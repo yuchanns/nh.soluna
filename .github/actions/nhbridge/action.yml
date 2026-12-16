@@ -100,7 +100,7 @@ runs:
       shell: bash
       run: |
         # Build host Lua code-generator tool required by lua2c.lua during emcc cross-compile.
-        "${{ steps.luamake.outputs.path }}" -mode "${{ inputs.build_mode }}" lua
+        "${{ steps.luamake.outputs.path }}" build -mode "${{ inputs.build_mode }}" lua
         "${{ steps.luamake.outputs.path }}" init -mode "${{ inputs.build_mode }}" -compiler emcc
         # Keep 3rd/soluna source clean: adjust only the untracked generated build.ninja so
         # Soluna exports full libc/pthread/Wasm-setjmp symbols required by extlua_nh.wasm.
