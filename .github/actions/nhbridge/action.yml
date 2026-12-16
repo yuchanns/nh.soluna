@@ -44,7 +44,7 @@ runs:
         path: |
           3rd/soluna/bin/emcc/${{ inputs.build_mode }}/soluna.js
           3rd/soluna/bin/emcc/${{ inputs.build_mode }}/soluna.wasm
-          bin/linux/${{ inputs.build_mode }}/nhdata
+          asset/nhdata
           bin/emcc/${{ inputs.build_mode }}/extlua_nh.wasm
         key: ${{ steps.refs.outputs.key }}
 
@@ -134,7 +134,7 @@ runs:
         root="$PWD"
         soluna_js="$root/3rd/soluna/bin/emcc/${{ inputs.build_mode }}/soluna.js"
         soluna_wasm="$root/3rd/soluna/bin/emcc/${{ inputs.build_mode }}/soluna.wasm"
-        nhdata_dir="$root/bin/linux/${{ inputs.build_mode }}/nhdata"
+        nhdata_dir="$root/asset/nhdata"
         wasm_path="$root/bin/emcc/${{ inputs.build_mode }}/extlua_nh.wasm"
         for f in "$soluna_js" "$soluna_wasm" "$wasm_path"; do
           if [ ! -s "$f" ]; then

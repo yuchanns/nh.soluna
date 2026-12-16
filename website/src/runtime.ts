@@ -18,18 +18,23 @@ function setBootProgress(ui: BootUi, text: string, fraction: number, isError = f
   ui.fill.style.width = `${Math.max(0, Math.min(100, Math.round(fraction * 100)))}%`
 }
 
-function parseQueryArgs(): string[] {
+function parseQueryArgs(): { entryGame: string, isDebug: boolean, extra: string[] } {
   const params = new URLSearchParams(window.location.search)
+  const debugParam = params.get('debug')
+  const isDebug = debugParam === '1' || debugParam === 'true'
+  const entryGame = isDebug ? 'debug.game' : 'main.game'
   const extra: string[] = []
   const lang = params.get('lang')
   if (lang === 'english' || lang === 'schinese') {
     extra.push(`lang=${lang}`)
   }
-  const player = params.get('player')
-  if (player && /^[A-Za-z0-9_-]{1,24}$/.test(player)) {
-    extra.push(`player=${player}`)
+  if (!isDebug) {
+    const player = params.get('player')
+    if (player && /^[A-Za-z0-9_-]{1,24}$/.test(player)) {
+      extra.push(`player=${player}`)
+    }
   }
-  return extra
+  return { entryGame, isDebug, extra }
 }
 
 async function ensureCrossOriginIsolation(ui: BootUi): Promise<boolean> {
@@ -144,7 +149,8 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
       console.log(line)
     }
 
-    const args = ['main.game', 'cpath=/runtime/?.wasm', ...parseQueryArgs()]
+    const { entryGame, isDebug, extra } = parseQueryArgs()
+    const args = [entryGame, 'cpath=/runtime/?.wasm', ...extra]
     const mod: SolunaModule = await createApp({
       canvas: ui.canvas,
       arguments: args,
@@ -156,7 +162,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
           for (const [memfsPath, data] of bootBlobs) {
             atomicWriteMemfs(runtimeModule, memfsPath, data)
           }
-          storage = new SaveStorage(runtimeModule)
+          storage = new SaveStorage(runtimeModule, isDebug)
           storage.mount()
         },
       ],
@@ -167,7 +173,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
     })
 
     if (!storage) {
-      storage = new SaveStorage(mod)
+      storage = new SaveStorage(mod, isDebug)
       storage.mount()
     }
     streamer = new AssetStreamer(mod, manifest, storage)

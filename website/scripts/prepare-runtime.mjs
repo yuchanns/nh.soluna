@@ -9,7 +9,7 @@ const repoRoot = path.resolve(websiteDir, '..')
 
 const runtimeOut = path.join(websiteDir, 'public/runtime')
 const gameOut = path.join(websiteDir, 'public/game')
-const nhdataOut = path.join(websiteDir, 'public/nhdata')
+const nhdataOut = path.join(websiteDir, 'public/asset/nhdata')
 const fontsOut = path.join(websiteDir, 'public/fonts')
 
 const NHDATA_FILES = ['nhdat', 'symbols', 'sysconf', 'license']
@@ -40,23 +40,6 @@ async function collectFiles(directory) {
   return out
 }
 
-async function resolveNhdataDir() {
-  const candidates = [
-    process.env.NHDATA_DIR,
-    path.join(repoRoot, 'bin/linux/release/nhdata'),
-    path.join(repoRoot, 'bin/macos/release/nhdata'),
-    path.join(repoRoot, 'bin/msvc/release/nhdata'),
-    path.join(repoRoot, 'bin/mingw/release/nhdata'),
-  ].filter(Boolean)
-
-  for (const dir of candidates) {
-    if (await exists(path.join(dir, 'nhdat')) && await exists(path.join(dir, 'sysconf'))) {
-      return dir
-    }
-  }
-  throw new Error(`Could not locate NetHack nhdata directory. Checked: ${candidates.join(', ')}`)
-}
-
 function hashPrefix(buf) {
   return createHash('sha256').update(buf).digest('hex').slice(0, 12)
 }
@@ -64,7 +47,8 @@ function hashPrefix(buf) {
 await Promise.all([
   rm(runtimeOut, { recursive: true, force: true }),
   rm(gameOut, { recursive: true, force: true }),
-  rm(nhdataOut, { recursive: true, force: true }),
+  rm(path.join(websiteDir, 'public/asset'), { recursive: true, force: true }),
+  rm(path.join(websiteDir, 'public/nhdata'), { recursive: true, force: true }),
   rm(fontsOut, { recursive: true, force: true }),
 ])
 await Promise.all([
@@ -114,6 +98,7 @@ async function stageBootFile(relPath, contentHashed = false) {
 }
 
 await stageBootFile('main.game')
+await stageBootFile('debug.game')
 
 for (const dirName of ['localization', 'src']) {
   const files = await collectFiles(path.join(repoRoot, dirName))
@@ -129,7 +114,10 @@ for (const dirName of ['localization', 'src']) {
 await stageBootFile('asset/font/JetBrainsMono-Regular.ttf', true)
 
 // 3. Stage in-game NetHack data tier (streamed after Soluna canvas enters frame 1).
-const nhdataSrc = await resolveNhdataDir()
+const nhdataSrc = process.env.NHDATA_DIR || path.join(repoRoot, 'asset/nhdata')
+if (!(await exists(path.join(nhdataSrc, 'nhdat'))) || !(await exists(path.join(nhdataSrc, 'sysconf')))) {
+  throw new Error(`Missing NetHack data directory: ${nhdataSrc} (run luamake nh_data first)`)
+}
 const nhdataManifest = []
 for (const name of NHDATA_FILES) {
   const srcPath = path.join(nhdataSrc, name)
@@ -138,8 +126,8 @@ for (const name of NHDATA_FILES) {
   await writeFile(path.join(nhdataOut, hashed), data)
   nhdataManifest.push({
     name,
-    memfs: `/nhdata/${name}`,
-    url: `nhdata/${hashed}`,
+    memfs: `/asset/nhdata/${name}`,
+    url: `asset/nhdata/${hashed}`,
     size: data.length,
   })
 }
@@ -149,6 +137,12 @@ const cjkRel = 'asset/font/SourceHanSansSC-Regular.ttf'
 const cjkData = await readFile(path.join(repoRoot, cjkRel))
 const cjkHashed = `SourceHanSansSC-Regular.${hashPrefix(cjkData)}.ttf`
 await writeFile(path.join(fontsOut, cjkHashed), cjkData)
+
+// Ship third-party notices and OFL-1.1 license text alongside redistributed Web fonts.
+await Promise.all([
+  copyFile(path.join(repoRoot, 'THIRD_PARTY_NOTICES.md'), path.join(websiteDir, 'public/THIRD_PARTY_NOTICES.md')),
+  copyFile(path.join(repoRoot, 'asset/font/OFL-1.1.txt'), path.join(fontsOut, 'OFL-1.1.txt')),
+])
 
 const extluaPath = path.join(runtimeOut, 'extlua_nh.wasm')
 const extluaSize = (await exists(extluaPath)) ? (await stat(extluaPath)).size : 0

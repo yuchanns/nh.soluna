@@ -1,9 +1,9 @@
 -- Authentic NetHack 5.0 16-color ANSI/IBM terminal palette + dark terminal UI chrome.
 -- Indices match 3rd/nh/include/color.h (CLR_BLACK = 0 .. CLR_WHITE = 15).
-local palette = {}
+global <const> none
 
-palette.NH = {
-	[0]  = 0xff4c566a, -- CLR_BLACK (visible dark slate on obsidian terminal bg)
+local NH <const> = {
+	[0]  = 0xff4c566a, -- CLR_BLACK
 	[1]  = 0xffd15353, -- CLR_RED
 	[2]  = 0xff52b76b, -- CLR_GREEN
 	[3]  = 0xffb88346, -- CLR_BROWN
@@ -11,7 +11,7 @@ palette.NH = {
 	[5]  = 0xffb267c9, -- CLR_MAGENTA
 	[6]  = 0xff4cb8c4, -- CLR_CYAN
 	[7]  = 0xffc8ced8, -- CLR_GRAY
-	[8]  = 0xffd5dbe5, -- NO_COLOR (default crisp terminal foreground)
+	[8]  = 0xffd5dbe5, -- NO_COLOR
 	[9]  = 0xfff08a3e, -- CLR_ORANGE
 	[10] = 0xff7ae082, -- CLR_BRIGHT_GREEN
 	[11] = 0xfff3d462, -- CLR_YELLOW
@@ -21,19 +21,7 @@ palette.NH = {
 	[15] = 0xfff8fafc, -- CLR_WHITE
 }
 
--- NetHack glyph flags from 3rd/nh/include/display.h
-palette.MG_DETECT  = 0x00008
-palette.MG_PET     = 0x00010
-palette.MG_RIDDEN  = 0x00020
-palette.MG_OBJPILE = 0x00080
-
--- NetHack menu selection modes from 3rd/nh/include/wintype.h
-palette.PICK_NONE = 0
-palette.PICK_ONE  = 1
-palette.PICK_ANY  = 2
-
--- Terminal UI chrome (0xAARRGGBB)
-palette.UI = {
+local UI <const> = {
 	bg           = 0xff0d1117,
 	panel        = 0xff141a23,
 	panel_border = 0xff2b3545,
@@ -48,6 +36,8 @@ palette.UI = {
 	live_fg      = 0xff6ee79c,
 	paused_bg    = 0xff3d2a14,
 	paused_fg    = 0xfff6be5c,
+	debug_bg     = 0xff3b1c3e,
+	debug_fg     = 0xffe48ef5,
 	modal_bg     = 0xff121720,
 	modal_dim    = 0xb806090e,
 	row_hover    = 0xff1f2a3a,
@@ -65,8 +55,22 @@ palette.UI = {
 	err_fg       = 0xffff7b72,
 }
 
+local palette <const> = {
+	NH = NH,
+	UI = UI,
+	-- NetHack glyph flags from 3rd/nh/include/display.h
+	MG_DETECT  = 0x00008,
+	MG_PET     = 0x00010,
+	MG_RIDDEN  = 0x00020,
+	MG_OBJPILE = 0x00080,
+	-- NetHack menu selection modes from 3rd/nh/include/wintype.h
+	PICK_NONE = 0,
+	PICK_ONE  = 1,
+	PICK_ANY  = 2,
+}
+
 function palette.color_for(idx)
-	return palette.NH[idx] or palette.NH[8]
+	return NH[idx] or NH[8]
 end
 
 return palette

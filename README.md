@@ -22,6 +22,8 @@ Build with the `luamake` binary bundled in `3rd/soluna`:
 # macOS (Apple Silicon)
 ./3rd/soluna/bin/luamake-bin/bin/osx_arm64/luamake
 ./3rd/soluna/bin/macos/release/soluna main.game cpath=bin/macos/release/?.so
+# Debug (Wizard -D) mode:
+./3rd/soluna/bin/macos/release/soluna debug.game cpath=bin/macos/release/?.so
 
 # macOS (Intel)
 ./3rd/soluna/bin/luamake-bin/bin/osx/luamake

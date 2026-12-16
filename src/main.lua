@@ -1,47 +1,74 @@
--- nh.soluna — NetHack 5.0 formal Soluna entry point.
--- Always-on real-time world tick (LOGIC_STEP = 0.5s, 2 Hz) in callback.frame:
+-- nh.soluna — NetHack 5.0 formal Soluna entry point (shared by main.game and debug.game).
+-- Always-on real-time world tick (LOGIC_STEP = 0.5s, 2 Hz) via ltask.counter():
 --   * Space toggles Pause / Resume during normal play (auto-paused in modals/prompts)
 --   * Every player action executes immediately and resets idle_acc = 0 (zero ghost double-turns)
---   * Unified bundled fonts on all platforms + Day-0 i18n + in-game Web staged loading
+--   * debug.game sets debug=true to launch NetHack in native -D Wizard mode + F3 Debug menu
+local package <const> = package
 package.path = "src/?.lua;src/?/init.lua;" .. package.path
 
-local soluna = require "soluna"
-local ltask = require "ltask"
-local nh = require "ext.nh"
-local lang = require "core.language"
-local progress = require "core.progress"
-local loader_mod = require "core.loader"
-local input_mod = require "nh.input"
-local palette = require "nh.palette"
-local terminal_mod = require "nh.terminal"
+local math_max <const> = math.max
+local print <const> = print
+local require <const> = require
+local string_byte <const> = string.byte
+local string_char <const> = string.char
+local string_find <const> = string.find
+local string_lower <const> = string.lower
+local string_sub <const> = string.sub
+local table_create <const> = table.create
+local tostring <const> = tostring
 
-local math = math
-local string = string
-local table = table
-local pairs = pairs
-local ipairs = ipairs
-local tostring = tostring
-local print = print
+local soluna <const> = require "soluna"
+local ltask <const> = require "ltask"
+local nh <const> = require "ext.nh"
+local lang <const> = require "core.language"
+local progress <const> = require "core.progress"
+local loader_mod <const> = require "core.loader"
+local input_mod <const> = require "nh.input"
+local palette <const> = require "nh.palette"
+local terminal_mod <const> = require "nh.terminal"
 
-local args = ...
-local batch = args.batch
-local settings = soluna.settings()
+global <const> none
+
+local args <const> = ...
+local batch <const> = args.batch
+local settings <const> = soluna.settings()
+local IS_DEBUG <const> = (settings.debug == true or settings.debug == "true" or settings.debug == "1")
 
 -- Boot unified bundled font & i18n catalogs BEFORE NetHack thread chdir().
 lang.init(settings.lang)
 
-local tracker = progress.new()
-local loader = loader_mod.new(settings, tracker)
-local inp = input_mod.new()
-local term = terminal_mod.new(args.width, args.height)
+local tracker <const> = progress.new()
+local loader <const> = loader_mod.new(settings, tracker, IS_DEBUG)
+local inp <const> = input_mod.new()
+local term <const> = terminal_mod.new(args.width, args.height)
 
 local LOGIC_STEP <const> = 0.5   -- 2 Hz real-time world cadence
 local HOLD_DELAY <const> = 0.28  -- initial delay before held movement repeats
 local HOLD_REPEAT <const> = 0.16 -- controlled repeat cadence while holding a direction
+local PICK_NONE <const> = palette.PICK_NONE
+local PICK_ONE <const> = palette.PICK_ONE
+local PICK_ANY <const> = palette.PICK_ANY
 
-local NETHACK_OPTIONS <const> = "color,lit_corridor,showexp,time,hitpointbar,!autopickup,name:" .. tostring(settings.player or "Player")
+local PLAYER_NAME <const> = IS_DEBUG and "wizard" or tostring(settings.player or "Player")
+local NETHACK_OPTIONS <const> = "color,lit_corridor,showexp,time,hitpointbar,!autopickup,name:" .. PLAYER_NAME
 
-local state = {
+-- Real NetHack 5.0 Wizard-mode actions exposed ONLY when launched via debug.game.
+local DEBUG_ACTIONS <const> = IS_DEBUG and {
+	{ ch = "a", key_label = "a -", label_key = "debug.wizmap",       ctrl_byte = 6  }, -- ^F
+	{ ch = "b", key_label = "b -", label_key = "debug.wizlevelport", ctrl_byte = 22 }, -- ^V
+	{ ch = "c", key_label = "c -", label_key = "debug.wizwish",      ctrl_byte = 23 }, -- ^W
+	{ ch = "d", key_label = "d -", label_key = "debug.wizgenesis",   ctrl_byte = 7  }, -- ^G
+	{ ch = "e", key_label = "e -", label_key = "debug.wizidentify",  ctrl_byte = 9  }, -- ^I
+	{ ch = "f", key_label = "f -", label_key = "debug.wizdetect",    ctrl_byte = 5  }, -- ^E
+	{ ch = "g", key_label = "g -", label_key = "debug.wizmakemap",   ext_name = "wizmakemap" },
+	{ ch = "h", key_label = "h -", label_key = "debug.wizkill",      ext_name = "wizkill" },
+} or nil
+
+local state <const> = {
+	debug = IS_DEBUG,
+	debug_actions = DEBUG_ACTIONS,
+	debug_menu_open = false,
+	pending_ext_cmd = nil,
 	started = false,
 	start_error = nil,
 	snap = nil,
@@ -51,8 +78,11 @@ local state = {
 	logic_step = LOGIC_STEP,
 	clock = 0,
 	last_now = ltask.counter(),
-	-- Prompt-specific transient UI state (reset whenever generation/prompt changes)
-	last_prompt_sig = "",
+	-- Prompt-specific transient UI state (reset whenever active prompt identity changes)
+	last_pkind = "none",
+	last_pwin = 0,
+	last_phow = 0,
+	last_pquery = "",
 	line_buf = "",
 	modal_scroll = 0,
 	menu_selected = {},
@@ -60,60 +90,98 @@ local state = {
 	ext_query = "",
 	ext_filtered = {},
 	ext_selected = 1,
-	-- Guard to avoid sending duplicate key+char for Space or printable keys
 	suppress_next_char = nil,
 }
 
 local function current_prompt_kind()
-	if not state.snap or not state.snap.prompt then
+	local snap <const> = state.snap
+	if not snap or not snap.prompt then
 		return "none"
 	end
-	return state.snap.prompt.kind or "none"
+	return snap.prompt.kind or "none"
 end
 
 local function refresh_ext_filter()
-	local all = state.ext_all or {}
-	local q = string.lower(state.ext_query or "")
-	local out = {}
-	for _, cmd in ipairs(all) do
-		local name = string.lower(cmd.name or "")
-		local desc = string.lower(cmd.desc or "")
-		if q == "" or name:find(q, 1, true) or desc:find(q, 1, true) then
-			out[#out + 1] = cmd
+	local all <const> = state.ext_all
+	local q <const> = string_lower(state.ext_query or "")
+	local out <const> = state.ext_filtered
+	local n = 0
+	if all then
+		for i = 1, #all do
+			local cmd <const> = all[i]
+			local name <const> = string_lower(cmd.name or "")
+			local desc <const> = string_lower(cmd.desc or "")
+			if q == "" or string_find(name, q, 1, true) or string_find(desc, q, 1, true) then
+				n = n + 1
+				out[n] = cmd
+			end
 		end
 	end
-	state.ext_filtered = out
-	if state.ext_selected > #out then
-		state.ext_selected = math.max(1, #out)
+	for i = n + 1, #out do
+		out[i] = nil
+	end
+	if state.ext_selected > n then
+		state.ext_selected = math_max(1, n)
 	end
 	state.modal_scroll = 0
 end
 
+local function find_ext_cmd_index(target_name)
+	local all <const> = state.ext_all or nh.ext_cmds()
+	state.ext_all = all
+	for i = 1, #all do
+		local cmd <const> = all[i]
+		if cmd.name == target_name then
+			return cmd.index
+		end
+	end
+	return nil
+end
+
 local function sync_prompt_state(snap)
-	local p = snap.prompt or {}
-	local sig = string.format("%s:%d:%d:%s", p.kind or "none", p.win or 0, p.how or 0, p.query or "")
-	if sig == state.last_prompt_sig then
+	local p <const> = snap.prompt
+	local pkind <const> = (p and p.kind) or "none"
+	local pwin <const> = (p and p.win) or 0
+	local phow <const> = (p and p.how) or 0
+	local pquery <const> = (p and p.query) or ""
+	if pkind == state.last_pkind and pwin == state.last_pwin and phow == state.last_phow and pquery == state.last_pquery then
 		return
 	end
-	state.last_prompt_sig = sig
+	state.last_pkind = pkind
+	state.last_pwin = pwin
+	state.last_phow = phow
+	state.last_pquery = pquery
 	state.modal_scroll = 0
 	state.line_buf = ""
 	state.menu_selected = {}
 	inp:clear_hold()
 
-	if p.kind == "menu" and p.items then
-		for _, item in ipairs(p.items) do
+	if pkind == "menu" and p.items then
+		local items <const> = p.items
+		local sel <const> = state.menu_selected
+		for i = 1, #items do
+			local item <const> = items[i]
 			if item.selected then
-				state.menu_selected[item.index] = true
+				sel[item.index] = true
 			end
 		end
-	elseif p.kind == "extcmd" then
+	elseif pkind == "extcmd" then
 		state.ext_all = state.ext_all or nh.ext_cmds()
+		if state.pending_ext_cmd then
+			local target <const> = state.pending_ext_cmd
+			state.pending_ext_cmd = nil
+			local idx <const> = find_ext_cmd_index(target)
+			if idx then
+				state.idle_acc = 0
+				nh.send_ext_cmd(idx)
+				return
+			end
+		end
 		state.ext_query = ""
 		state.ext_selected = 1
 		refresh_ext_filter()
-	elseif p.kind == "exited" then
-		-- Trigger Web IDBFS flush and acknowledge worker exit cleanly.
+	elseif pkind == "exited" then
+		state.debug_menu_open = false
 		print("[NH-EXIT]")
 		nh.ack_exit()
 	end
@@ -123,7 +191,7 @@ local function refresh_snapshot(force)
 	if not state.started then
 		return
 	end
-	local gen = nh.generation()
+	local gen <const> = nh.generation()
 	if force or gen ~= state.last_gen then
 		state.last_gen = gen
 		state.snap = nh.snapshot()
@@ -131,7 +199,6 @@ local function refresh_snapshot(force)
 	end
 end
 
--- Send a player action to NetHack and reset the 2 Hz idle world-tick timer (no ghost double-turns).
 local function act_send_key(byte_val)
 	state.idle_acc = 0
 	if nh.send_key(byte_val) then
@@ -151,9 +218,14 @@ local function act_send_pos(x, y, mod)
 end
 
 local function first_selected_menu_item()
-	local items = (state.snap and state.snap.prompt and state.snap.prompt.items) or {}
-	for _, item in ipairs(items) do
-		if item.selectable and state.menu_selected[item.index] then
+	local items <const> = state.snap and state.snap.prompt and state.snap.prompt.items
+	if not items then
+		return nil
+	end
+	local sel <const> = state.menu_selected
+	for i = 1, #items do
+		local item <const> = items[i]
+		if item.selectable and sel[item.index] then
 			return item.index
 		end
 	end
@@ -161,16 +233,33 @@ local function first_selected_menu_item()
 end
 
 local function submit_menu_selected()
-	local chosen = {}
-	local items = (state.snap and state.snap.prompt and state.snap.prompt.items) or {}
-	for _, item in ipairs(items) do
-		if state.menu_selected[item.index] then
-			chosen[#chosen + 1] = item.index
+	local items <const> = state.snap and state.snap.prompt and state.snap.prompt.items
+	local chosen <const> = table_create(items and #items or 4, 0)
+	if items then
+		local sel <const> = state.menu_selected
+		for i = 1, #items do
+			local item <const> = items[i]
+			if sel[item.index] then
+				chosen[#chosen + 1] = item.index
+			end
 		end
 	end
 	state.idle_acc = 0
 	nh.send_menu(chosen)
 	refresh_snapshot(false)
+end
+
+local function run_debug_action(act)
+	state.debug_menu_open = false
+	if not act or current_prompt_kind() ~= "poskey" then
+		return
+	end
+	if act.ctrl_byte then
+		act_send_key(act.ctrl_byte)
+	elseif act.ext_name then
+		state.pending_ext_cmd = act.ext_name
+		act_send_key(35) -- '#' opens extcmd, which sync_prompt_state fulfills immediately
+	end
 end
 
 local function start_nethack()
@@ -183,10 +272,10 @@ local function start_nethack()
 		total = 1,
 		ready = false,
 	})
-	local player_name = tostring(settings.player or "Player")
+	local nh_args <const> = IS_DEBUG and { "-D", "-u", "wizard" } or { "-u", PLAYER_NAME }
 	local ok, rc = nh.start({
 		dir = loader.play_dir,
-		args = { "-u", player_name },
+		args = nh_args,
 		options = NETHACK_OPTIONS,
 	})
 	if not ok then
@@ -209,7 +298,7 @@ local function start_nethack()
 end
 
 local function toggle_language()
-	local next_lang = lang.toggle()
+	local next_lang <const> = lang.toggle()
 	if next_lang == "schinese" and not lang.font_ready("schinese") then
 		loader:request_cjk()
 	end
@@ -221,11 +310,26 @@ local function toggle_pause()
 	inp:clear_hold()
 end
 
-local function scroll_modal(delta)
-	state.modal_scroll = math.max(0, (state.modal_scroll or 0) + delta)
+local function toggle_debug_menu()
+	if not IS_DEBUG or not state.started then
+		return
+	end
+	if state.debug_menu_open then
+		state.debug_menu_open = false
+		state.modal_scroll = 0
+	elseif current_prompt_kind() == "poskey" then
+		state.debug_menu_open = true
+		state.modal_scroll = 0
+		state.idle_acc = 0
+		inp:clear_hold()
+	end
 end
 
-local callback = {}
+local function scroll_modal(delta)
+	state.modal_scroll = math_max(0, (state.modal_scroll or 0) + delta)
+end
+
+local callback <const> = {}
 
 function callback.window_resize(w, h)
 	term:resize(w, h)
@@ -236,9 +340,9 @@ function callback.mouse_move(x, y)
 end
 
 function callback.mouse_scroll(dy, dx)
-	local pkind = current_prompt_kind()
-	if pkind == "menu" or pkind == "text" or pkind == "extcmd" then
-		local step = dy > 0 and -3 or (dy < 0 and 3 or 0)
+	local pkind <const> = current_prompt_kind()
+	if state.debug_menu_open or pkind == "menu" or pkind == "text" or pkind == "extcmd" then
+		local step <const> = dy > 0 and -3 or (dy < 0 and 3 or 0)
 		if step ~= 0 then
 			scroll_modal(step)
 		end
@@ -257,9 +361,9 @@ function callback.mouse_button(btn, pressed)
 	if not state.started or not state.snap then
 		return
 	end
-	local pkind = current_prompt_kind()
-	local modal_open = (pkind == "menu" or pkind == "text" or pkind == "extcmd" or pkind == "exited")
-	local hit = term:hit_test(term.hover_x, term.hover_y, modal_open)
+	local pkind <const> = current_prompt_kind()
+	local modal_open <const> = state.debug_menu_open or pkind == "menu" or pkind == "text" or pkind == "extcmd" or pkind == "exited"
+	local hit <const> = term:hit_test(term.hover_x, term.hover_y, modal_open)
 	if not hit then
 		return
 	end
@@ -267,12 +371,14 @@ function callback.mouse_button(btn, pressed)
 	if hit.kind == "button" then
 		if hit.id == "lang" then
 			toggle_language()
+		elseif hit.id == "debug" then
+			toggle_debug_menu()
 		elseif hit.id == "pause" then
 			toggle_pause()
 		elseif hit.id == "save" and pkind == "poskey" then
-			act_send_key(string.byte("S"))
+			act_send_key(string_byte("S"))
 		elseif hit.id == "help" and pkind == "poskey" then
-			act_send_key(string.byte("?"))
+			act_send_key(string_byte("?"))
 		end
 		return
 	end
@@ -283,7 +389,9 @@ function callback.mouse_button(btn, pressed)
 	end
 
 	if hit.kind == "modal_action" then
-		if pkind == "menu" then
+		if state.debug_menu_open then
+			state.debug_menu_open = false
+		elseif pkind == "menu" then
 			if hit.id == "confirm" then
 				submit_menu_selected()
 			elseif hit.id == "cancel" then
@@ -304,16 +412,18 @@ function callback.mouse_button(btn, pressed)
 	end
 
 	if hit.kind == "modal_row" then
-		local row = hit.row
-		if pkind == "menu" and row.selectable then
-			local how = state.snap.prompt.how or palette.PICK_NONE
-			if how == palette.PICK_ONE then
+		local row <const> = hit.row
+		if state.debug_menu_open and row.debug_index then
+			run_debug_action(DEBUG_ACTIONS[row.debug_index])
+		elseif pkind == "menu" and row.selectable then
+			local how <const> = state.snap.prompt.how or PICK_NONE
+			if how == PICK_ONE then
 				state.idle_acc = 0
 				nh.send_menu({ row.index })
 				refresh_snapshot(false)
-			elseif how == palette.PICK_ANY then
+			elseif how == PICK_ANY then
 				state.menu_selected[row.index] = not state.menu_selected[row.index]
-			elseif how == palette.PICK_NONE then
+			elseif how == PICK_NONE then
 				state.idle_acc = 0
 				nh.send_menu(nil)
 				refresh_snapshot(false)
@@ -327,7 +437,7 @@ function callback.mouse_button(btn, pressed)
 end
 
 function callback.key(keycode, pressed)
-	local down = (pressed == 1)
+	local down <const> = (pressed == 1)
 	if inp:update_modifier(keycode, down) then
 		return
 	end
@@ -336,9 +446,12 @@ function callback.key(keycode, pressed)
 		return
 	end
 
-	-- F2 switches language immediately anywhere.
 	if keycode == input_mod.K_F2 then
 		toggle_language()
+		return
+	end
+	if IS_DEBUG and keycode == input_mod.K_F3 then
+		toggle_debug_menu()
 		return
 	end
 
@@ -346,8 +459,24 @@ function callback.key(keycode, pressed)
 		return
 	end
 
-	local pkind = current_prompt_kind()
-	local prompt = state.snap.prompt
+	if state.debug_menu_open then
+		if keycode == input_mod.K_ESCAPE then
+			state.debug_menu_open = false
+			state.modal_scroll = 0
+		elseif keycode == input_mod.K_UP then
+			scroll_modal(-1)
+		elseif keycode == input_mod.K_DOWN then
+			scroll_modal(1)
+		elseif keycode == input_mod.K_PAGE_UP then
+			scroll_modal(-math_max(1, term.visible_modal_rows - 2))
+		elseif keycode == input_mod.K_PAGE_DOWN then
+			scroll_modal(math_max(1, term.visible_modal_rows - 2))
+		end
+		return
+	end
+
+	local pkind <const> = current_prompt_kind()
+	local prompt <const> = state.snap.prompt
 
 	if pkind == "exited" then
 		if keycode == input_mod.K_ESCAPE and soluna.platform ~= "wasm" then
@@ -356,7 +485,6 @@ function callback.key(keycode, pressed)
 		return
 	end
 
-	-- Modal: NHW_TEXT (scrollable help / lore / previous messages)
 	if pkind == "text" then
 		if keycode == input_mod.K_SPACE or keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER or keycode == input_mod.K_ESCAPE then
 			state.suppress_next_char = (keycode == input_mod.K_SPACE) and 32 or nil
@@ -368,50 +496,50 @@ function callback.key(keycode, pressed)
 		elseif keycode == input_mod.K_DOWN then
 			scroll_modal(1)
 		elseif keycode == input_mod.K_PAGE_UP then
-			scroll_modal(-math.max(1, term.visible_modal_rows - 2))
+			scroll_modal(-math_max(1, term.visible_modal_rows - 2))
 		elseif keycode == input_mod.K_PAGE_DOWN then
-			scroll_modal(math.max(1, term.visible_modal_rows - 2))
+			scroll_modal(math_max(1, term.visible_modal_rows - 2))
 		end
 		return
 	end
 
-	-- Modal: NHW_MENU
 	if pkind == "menu" then
-		local how = prompt.how or palette.PICK_NONE
+		local how <const> = prompt.how or PICK_NONE
 		if keycode == input_mod.K_ESCAPE then
 			state.idle_acc = 0
 			nh.send_menu(nil)
 			refresh_snapshot(false)
 		elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
-			if how == palette.PICK_ANY then
+			if how == PICK_ANY then
 				submit_menu_selected()
-			elseif how == palette.PICK_ONE then
-				local sel = first_selected_menu_item()
+			elseif how == PICK_ONE then
+				local sel <const> = first_selected_menu_item()
 				if sel then
 					state.idle_acc = 0
 					nh.send_menu({ sel })
 					refresh_snapshot(false)
 				end
-			elseif how == palette.PICK_NONE then
+			elseif how == PICK_NONE then
 				state.idle_acc = 0
 				nh.send_menu(nil)
 				refresh_snapshot(false)
 			end
 		elseif keycode == input_mod.K_SPACE then
 			state.suppress_next_char = 32
-			if how == palette.PICK_ANY then
+			if how == PICK_ANY then
 				submit_menu_selected()
-			elseif how == palette.PICK_NONE then
+			elseif how == PICK_NONE then
 				state.idle_acc = 0
 				nh.send_menu(nil)
 				refresh_snapshot(false)
 			else
-				local total = #(prompt.items or {})
-				local max_scroll = math.max(0, total - term.visible_modal_rows)
+				local items <const> = prompt.items
+				local total <const> = items and #items or 0
+				local max_scroll <const> = math_max(0, total - term.visible_modal_rows)
 				if (state.modal_scroll or 0) < max_scroll then
-					scroll_modal(math.max(1, term.visible_modal_rows - 2))
+					scroll_modal(math_max(1, term.visible_modal_rows - 2))
 				else
-					local sel = first_selected_menu_item()
+					local sel <const> = first_selected_menu_item()
 					if sel then
 						state.idle_acc = 0
 						nh.send_menu({ sel })
@@ -424,14 +552,13 @@ function callback.key(keycode, pressed)
 		elseif keycode == input_mod.K_DOWN then
 			scroll_modal(1)
 		elseif keycode == input_mod.K_PAGE_UP then
-			scroll_modal(-math.max(1, term.visible_modal_rows - 2))
+			scroll_modal(-math_max(1, term.visible_modal_rows - 2))
 		elseif keycode == input_mod.K_PAGE_DOWN then
-			scroll_modal(math.max(1, term.visible_modal_rows - 2))
+			scroll_modal(math_max(1, term.visible_modal_rows - 2))
 		end
 		return
 	end
 
-	-- Modal: # Extended command picker
 	if pkind == "extcmd" then
 		if keycode == input_mod.K_ESCAPE then
 			state.idle_acc = 0
@@ -439,7 +566,7 @@ function callback.key(keycode, pressed)
 			refresh_snapshot(false)
 		elseif keycode == input_mod.K_BACKSPACE then
 			if #state.ext_query > 0 then
-				state.ext_query = state.ext_query:sub(1, -2)
+				state.ext_query = string_sub(state.ext_query, 1, -2)
 				refresh_ext_filter()
 			end
 		elseif keycode == input_mod.K_UP then
@@ -457,7 +584,7 @@ function callback.key(keycode, pressed)
 				end
 			end
 		elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
-			local sel = state.ext_filtered[state.ext_selected]
+			local sel <const> = state.ext_filtered[state.ext_selected]
 			state.idle_acc = 0
 			nh.send_ext_cmd(sel and sel.index or -1)
 			refresh_snapshot(false)
@@ -465,7 +592,6 @@ function callback.key(keycode, pressed)
 		return
 	end
 
-	-- Inline prompt: getlin
 	if pkind == "line" then
 		if keycode == input_mod.K_ESCAPE then
 			state.idle_acc = 0
@@ -477,41 +603,39 @@ function callback.key(keycode, pressed)
 			refresh_snapshot(false)
 		elseif keycode == input_mod.K_BACKSPACE then
 			if #state.line_buf > 0 then
-				state.line_buf = state.line_buf:sub(1, -2)
+				state.line_buf = string_sub(state.line_buf, 1, -2)
 			end
 		end
 		return
 	end
 
-	-- Inline prompt: yn_function
 	if pkind == "yn" then
 		if keycode == input_mod.K_ESCAPE then
 			act_send_key(27)
 		elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
-			local def = prompt.def or ""
-			act_send_key(#def > 0 and string.byte(def, 1) or 13)
+			local def <const> = prompt.def or ""
+			act_send_key(#def > 0 and string_byte(def, 1) or 13)
 		elseif keycode == input_mod.K_SPACE then
 			state.suppress_next_char = 32
-			local def = prompt.def or ""
-			act_send_key(#def > 0 and string.byte(def, 1) or 32)
+			local def <const> = prompt.def or ""
+			act_send_key(#def > 0 and string_byte(def, 1) or 32)
 		end
 		return
 	end
 
-	-- Normal gameplay: poskey / key
 	if pkind == "poskey" then
 		if keycode == input_mod.K_SPACE then
 			state.suppress_next_char = 32
 			toggle_pause()
 			return
 		end
-		local dir_b = inp:dir_byte(keycode)
+		local dir_b <const> = inp:dir_byte(keycode)
 		if dir_b then
 			act_send_key(dir_b)
 			inp:start_hold(keycode, dir_b)
 			return
 		end
-		local ctrl_b = inp:ctrl_byte(keycode)
+		local ctrl_b <const> = inp:ctrl_byte(keycode)
 		if ctrl_b then
 			act_send_key(ctrl_b)
 			return
@@ -524,7 +648,7 @@ function callback.key(keycode, pressed)
 			act_send_key(9)
 		end
 	elseif pkind == "key" then
-		local dir_b = inp:dir_byte(keycode)
+		local dir_b <const> = inp:dir_byte(keycode)
 		if dir_b then
 			act_send_key(dir_b)
 		elseif keycode == input_mod.K_ESCAPE then
@@ -552,9 +676,21 @@ function callback.char(codepoint)
 		return
 	end
 
-	local ch = string.char(codepoint)
-	local pkind = current_prompt_kind()
-	local prompt = state.snap.prompt
+	local ch <const> = string_char(codepoint)
+
+	if state.debug_menu_open then
+		for i = 1, #DEBUG_ACTIONS do
+			local act <const> = DEBUG_ACTIONS[i]
+			if act.ch == ch then
+				run_debug_action(act)
+				return
+			end
+		end
+		return
+	end
+
+	local pkind <const> = current_prompt_kind()
+	local prompt <const> = state.snap.prompt
 
 	if pkind == "line" then
 		if #state.line_buf < 120 then
@@ -572,21 +708,25 @@ function callback.char(codepoint)
 	end
 
 	if pkind == "menu" then
-		local items = prompt.items or {}
-		local how = prompt.how or palette.PICK_NONE
-		if how == palette.PICK_NONE then
+		local items <const> = prompt.items
+		local how <const> = prompt.how or PICK_NONE
+		if how == PICK_NONE then
 			state.idle_acc = 0
 			nh.send_menu(nil)
 			refresh_snapshot(false)
 			return
 		end
-		for _, item in ipairs(items) do
+		if not items then
+			return
+		end
+		for i = 1, #items do
+			local item <const> = items[i]
 			if item.selectable and item.ch == ch then
-				if how == palette.PICK_ONE then
+				if how == PICK_ONE then
 					state.idle_acc = 0
 					nh.send_menu({ item.index })
 					refresh_snapshot(false)
-				elseif how == palette.PICK_ANY then
+				elseif how == PICK_ANY then
 					state.menu_selected[item.index] = not state.menu_selected[item.index]
 				end
 				return
@@ -621,8 +761,8 @@ function callback.char(codepoint)
 	end
 end
 
-function callback.frame(count)
-	local now = ltask.counter()
+function callback.frame()
+	local now <const> = ltask.counter()
 	local dt = now - state.last_now
 	state.last_now = now
 	if dt < 0 then
@@ -632,26 +772,21 @@ function callback.frame(count)
 	end
 	state.clock = state.clock + dt
 
-	-- Stage 1: Wait for nhdata (instant on native; streamed in-game on Web) and launch NetHack.
 	if not state.started then
-		if loader:poll() then
+		if loader.nhdata_ready then
 			start_nethack()
 		end
 		if not state.started then
 			term:draw_loading(batch, tracker, state.start_error or loader.error)
 			return
 		end
-	else
-		-- Continue polling on Web so deferred CJK font hot-swaps seamlessly when downloaded.
-		loader:poll()
 	end
 
 	refresh_snapshot(false)
 
-	-- Stage 2: Always-on 2 Hz real-time world cadence in poskey play (unless paused).
-	local pkind = current_prompt_kind()
-	if pkind == "poskey" and not state.paused then
-		local rep = inp:step_hold(dt, HOLD_DELAY, HOLD_REPEAT)
+	local pkind <const> = current_prompt_kind()
+	if pkind == "poskey" and not state.paused and not state.debug_menu_open then
+		local rep <const> = inp:step_hold(dt, HOLD_DELAY, HOLD_REPEAT)
 		if rep then
 			act_send_key(rep)
 		else

@@ -1,6 +1,7 @@
 import type { SolunaModule } from './types'
 
 export const SAVE_MOUNT_PATH = '/run/save'
+export const DEBUG_SAVE_MOUNT_PATH = '/run_debug/save'
 
 export function ensureMemfsDir(module: SolunaModule, filePath: string): void {
   const slash = filePath.lastIndexOf('/')
@@ -22,32 +23,36 @@ export function atomicWriteMemfs(module: SolunaModule, targetPath: string, data:
 
 export class SaveStorage {
   private readonly module: SolunaModule
+  private readonly mountPath: string
+  private readonly mountRelDir: string
   private mounted = false
   private hydrated = false
   private hydrating: Promise<void> | null = null
   private flushing: Promise<void> | null = null
   private pendingFlush = false
 
-  constructor(module: SolunaModule) {
+  constructor(module: SolunaModule, debugMode = false) {
     this.module = module
+    this.mountPath = debugMode ? DEBUG_SAVE_MOUNT_PATH : SAVE_MOUNT_PATH
+    this.mountRelDir = debugMode ? 'run_debug/save' : 'run/save'
   }
 
   mount(): void {
     if (this.mounted) {
       return
     }
-    this.module.FS_createPath('/', 'run/save', true, true)
+    this.module.FS_createPath('/', this.mountRelDir, true, true)
     const idbfs = this.module.IDBFS ?? this.module.FS.filesystems?.IDBFS
     if (!idbfs) {
       console.warn('[nh.soluna] IDBFS unavailable; saves will be session-only.')
       return
     }
     try {
-      this.module.FS.mount(idbfs, {}, SAVE_MOUNT_PATH)
+      this.module.FS.mount(idbfs, {}, this.mountPath)
       this.mounted = true
     }
     catch (error) {
-      console.warn('[nh.soluna] Failed to mount IDBFS at /run/save:', error)
+      console.warn(`[nh.soluna] Failed to mount IDBFS at ${this.mountPath}:`, error)
     }
   }
 
