@@ -316,10 +316,13 @@ static void wait_for_reply_locked(int32_t kind) {
 	G.generation++;
 }
 
+static void nhw_exit_nhwindows(const char *str);
+
 static void nhw_init_nhwindows(int *argcp, char **argv) {
 	(void)argcp;
 	(void)argv;
 	iflags.window_inited = TRUE;
+	iflags.toptenwin = TRUE;
 	windowprocs.wincap2 |= WC2_FLUSH_STATUS;
 	nh_mutex_lock(&G.mu);
 	clear_map_locked();
@@ -330,7 +333,7 @@ static void nhw_init_nhwindows(int *argcp, char **argv) {
 static void nhw_player_selection(void) {
 	if (!genl_player_setup(20)) {
 		clearlocks();
-		nh_terminate(EXIT_SUCCESS);
+		nhw_exit_nhwindows("Cancelled.");
 	}
 }
 
@@ -354,15 +357,18 @@ static void nhw_exit_nhwindows(const char *str) {
 	fflush(stdout);
 	nh_mutex_lock(&G.mu);
 	G.exited = 1;
+	G.running = 0;
 	copy_str(G.exit_msg, NHRT_LINE_BUF, str ? str : "Game ended.");
 	G.prompt_kind = NHRT_PROMPT_EXITED;
 	G.generation++;
 	nh_cond_broadcast(&G.cv);
-	while (!G.exit_acked && !G.stopping) {
-		nh_cond_wait(&G.cv, &G.mu);
-	}
-	G.running = 0;
 	nh_mutex_unlock(&G.mu);
+	/* Terminate only the NetHack worker thread; returning would invoke exit() and kill Soluna/WASM. */
+#ifdef _WIN32
+	ExitThread(0);
+#else
+	pthread_exit(NULL);
+#endif
 }
 
 static void nhw_suspend_nhwindows(const char *str) { (void)str; }

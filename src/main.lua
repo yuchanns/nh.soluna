@@ -113,7 +113,8 @@ local function sync_prompt_state(snap)
 		state.ext_selected = 1
 		refresh_ext_filter()
 	elseif p.kind == "exited" then
-		-- Acknowledge exit cleanly so libnh flushes save/bones/log files and Web syncs IDBFS.
+		-- Trigger Web IDBFS flush and acknowledge worker exit cleanly.
+		print("[NH-EXIT]")
 		nh.ack_exit()
 	end
 end
