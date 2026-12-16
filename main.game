@@ -8,3 +8,4 @@ high_dpi : true
 window_title : "nh.soluna"
 batch_size : 16384
 sprite_max : 4096
+debug : false

@@ -32,13 +32,13 @@ global <const> none
 local args <const> = ...
 local batch <const> = args.batch
 local settings <const> = soluna.settings()
-local IS_DEBUG <const> = (settings.debug == true or settings.debug == 1)
+local IS_DEBUG <const> = settings.debug == true
 
 -- Boot unified bundled font & i18n catalogs BEFORE NetHack thread chdir().
-lang.init(settings.lang, IS_DEBUG)
+lang.init(settings.lang)
 
 local tracker <const> = progress.new()
-local loader <const> = loader_mod.new(settings, tracker, IS_DEBUG)
+local loader <const> = loader_mod.new(tracker)
 local inp <const> = input_mod.new()
 local term <const> = terminal_mod.new(args.width, args.height)
 

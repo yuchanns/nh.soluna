@@ -23,7 +23,7 @@ function parseQueryArgs(): { entryGame: string, isDebug: boolean, extra: string[
   const params = url.searchParams
   const debugParam = params.get('debug')
   const isDebug = debugParam === '1' || debugParam === 'true'
-  if (params.has('debug')) {
+  if (debugParam !== null) {
     if (isDebug) {
       params.set('debug', 'true')
     }
