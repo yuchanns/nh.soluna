@@ -49,7 +49,7 @@ local PICK_NONE <const> = palette.PICK_NONE
 local PICK_ONE <const> = palette.PICK_ONE
 local PICK_ANY <const> = palette.PICK_ANY
 
-local PLAYER_NAME <const> = IS_DEBUG and tostring(settings.player or "wizard") or tostring(settings.player or "Player")
+local PLAYER_NAME <const> = IS_DEBUG and "wizard" or tostring(settings.player or "Player")
 local NETHACK_OPTIONS <const> = "color,lit_corridor,showexp,time,hitpointbar,!autopickup,name:" .. PLAYER_NAME
 
 -- Real NetHack 5.0 Wizard-mode actions exposed ONLY when launched via debug.game.
@@ -272,7 +272,7 @@ local function start_nethack()
 		total = 1,
 		ready = false,
 	})
-	local nh_args <const> = IS_DEBUG and { "-D" } or { "-u", PLAYER_NAME }
+	local nh_args <const> = IS_DEBUG and { "-D", "-u", "wizard" } or { "-u", PLAYER_NAME }
 	local ok, rc = nh.start({
 		dir = loader.play_dir,
 		args = nh_args,
@@ -316,8 +316,10 @@ local function toggle_debug_menu()
 	end
 	if state.debug_menu_open then
 		state.debug_menu_open = false
+		state.modal_scroll = 0
 	elseif current_prompt_kind() == "poskey" then
 		state.debug_menu_open = true
+		state.modal_scroll = 0
 		state.idle_acc = 0
 		inp:clear_hold()
 	end
@@ -339,7 +341,7 @@ end
 
 function callback.mouse_scroll(dy, dx)
 	local pkind <const> = current_prompt_kind()
-	if pkind == "menu" or pkind == "text" or pkind == "extcmd" then
+	if state.debug_menu_open or pkind == "menu" or pkind == "text" or pkind == "extcmd" then
 		local step <const> = dy > 0 and -3 or (dy < 0 and 3 or 0)
 		if step ~= 0 then
 			scroll_modal(step)
@@ -460,6 +462,15 @@ function callback.key(keycode, pressed)
 	if state.debug_menu_open then
 		if keycode == input_mod.K_ESCAPE then
 			state.debug_menu_open = false
+			state.modal_scroll = 0
+		elseif keycode == input_mod.K_UP then
+			scroll_modal(-1)
+		elseif keycode == input_mod.K_DOWN then
+			scroll_modal(1)
+		elseif keycode == input_mod.K_PAGE_UP then
+			scroll_modal(-math_max(1, term.visible_modal_rows - 2))
+		elseif keycode == input_mod.K_PAGE_DOWN then
+			scroll_modal(math_max(1, term.visible_modal_rows - 2))
 		end
 		return
 	end
@@ -522,7 +533,8 @@ function callback.key(keycode, pressed)
 				nh.send_menu(nil)
 				refresh_snapshot(false)
 			else
-				local total <const> = #(prompt.items or {})
+				local items <const> = prompt.items
+				local total <const> = items and #items or 0
 				local max_scroll <const> = math_max(0, total - term.visible_modal_rows)
 				if (state.modal_scroll or 0) < max_scroll then
 					scroll_modal(math_max(1, term.visible_modal_rows - 2))
@@ -696,12 +708,15 @@ function callback.char(codepoint)
 	end
 
 	if pkind == "menu" then
-		local items <const> = prompt.items or {}
+		local items <const> = prompt.items
 		local how <const> = prompt.how or PICK_NONE
 		if how == PICK_NONE then
 			state.idle_acc = 0
 			nh.send_menu(nil)
 			refresh_snapshot(false)
+			return
+		end
+		if not items then
 			return
 		end
 		for i = 1, #items do
@@ -758,15 +773,13 @@ function callback.frame()
 	state.clock = state.clock + dt
 
 	if not state.started then
-		if loader:poll() then
+		if loader.nhdata_ready then
 			start_nethack()
 		end
 		if not state.started then
 			term:draw_loading(batch, tracker, state.start_error or loader.error)
 			return
 		end
-	else
-		loader:poll()
 	end
 
 	refresh_snapshot(false)

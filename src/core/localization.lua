@@ -15,6 +15,7 @@ global <const> none
 
 local localization <const> = {}
 local TEXT = {}
+local CURRENT_ARGS = nil
 
 local function subtext_static(bracket_tag)
 	local key <const> = string_sub(bracket_tag, 2, -2)
@@ -32,6 +33,27 @@ local function subtext_runtime(tag)
 	local key <const> = string_sub(tag, 2, -2)
 	local val <const> = TEXT[key]
 	return type(val) == "string" and val or key
+end
+
+local function subargs(tag)
+	local inner = string_sub(tag, 2, -2)
+	local <const> realtag, def = string_match(inner, "(.-)|(.*)")
+	if realtag then
+		inner = realtag
+	end
+	local tbl = CURRENT_ARGS
+	if type(tbl) ~= "table" then
+		return def or inner
+	end
+	for k in string_gmatch(inner, "[^.]+") do
+		local key <const> = tointeger(k) or k
+		local subtbl <const> = tbl[key]
+		if subtbl == nil then
+			return def or inner
+		end
+		tbl = subtbl
+	end
+	return tostring(tbl)
 end
 
 function localization.load(source)
@@ -61,32 +83,14 @@ function localization.convert(str, args)
 	if not string_find(t, "$", 1, true) then
 		return t
 	end
-	local function subargs(tag)
-		local inner = string_sub(tag, 2, -2)
-		local realtag, def = string_match(inner, "(.-)|(.*)")
-		if realtag then
-			inner = realtag
-		end
-		local tbl = args
-		if type(tbl) ~= "table" then
-			return def or inner
-		end
-		for k in string_gmatch(inner, "[^.]+") do
-			local key <const> = tointeger(k) or k
-			local subtbl <const> = tbl[key]
-			if subtbl == nil then
-				return def or inner
-			end
-			tbl = subtbl
-		end
-		return tostring(tbl)
-	end
+	CURRENT_ARGS = args
 	local depth = 0
 	repeat
 		local s <const> = string_gsub(t, "$(%b{})", subargs)
 		local next_t <const> = string_gsub(s, "$(%b())", subtext_runtime)
 		depth = depth + 1
 		if depth > 64 then
+			CURRENT_ARGS = nil
 			error("Too deep localization replacement: " .. t)
 		end
 		if next_t == t then
@@ -94,6 +98,7 @@ function localization.convert(str, args)
 		end
 		t = next_t
 	until not string_find(t, "${", 1, true)
+	CURRENT_ARGS = nil
 	return t
 end
 

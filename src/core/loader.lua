@@ -1,7 +1,4 @@
--- Staged resource loader supporting both:
---   - Native (macOS/Linux/Windows): instant local nhdata + bundled fonts + persistent playground
---   - WebAssembly (GitHub Pages): fast entry into Soluna after engine + boot scripts,
---     then streaming nhdata and CJK font in-game via atomic placeholder->ready swaps in MEMFS.
+-- Staged resource loader for native and Web builds.
 local io_open <const> = io.open
 local os_getenv <const> = os.getenv
 local pcall <const> = pcall
@@ -13,12 +10,11 @@ local string_gmatch <const> = string.gmatch
 local string_gsub <const> = string.gsub
 local string_sub <const> = string.sub
 local table_create <const> = table.create
-local tonumber <const> = tonumber
 local tostring <const> = tostring
 
 local soluna <const> = require "soluna"
+local ltask <const> = require "ltask"
 local lfs <const> = require "soluna.lfs"
-local file <const> = require "soluna.file"
 local lang <const> = require "core.language"
 
 global <const> none
@@ -70,7 +66,14 @@ local function write_all(p, data)
 	if not f then
 		return nil, err
 	end
-	f:write(data)
+	local <const> ok, werr = f:write(data)
+	if not ok then
+		return nil, werr
+	end
+	local <const> cok, cerr = f:close()
+	if not cok then
+		return nil, cerr
+	end
 	return true
 end
 
@@ -124,7 +127,7 @@ end
 
 local function resolve_playground_dir(args, debug_mode)
 	if soluna.platform == "wasm" then
-		return "/run"
+		return debug_mode and "/run_debug" or "/run"
 	end
 	if args and args.nhdir and args.nhdir ~= "" then
 		ensure_dir(args.nhdir)
@@ -163,7 +166,7 @@ local function stage_playground(src_dir, play_dir, debug_mode)
 		if debug_mode and name == "sysconf" then
 			data = patch_debug_sysconf(data)
 		end
-		local ok, err = write_all(play_dir .. "/" .. name, data)
+		local <const> ok, err = write_all(play_dir .. "/" .. name, data)
 		if not ok then
 			return false, "Failed writing " .. play_dir .. "/" .. name .. ": " .. tostring(err)
 		end
@@ -171,7 +174,10 @@ local function stage_playground(src_dir, play_dir, debug_mode)
 	for i = 1, #EMPTY_RUNTIME_FILES do
 		local target <const> = play_dir .. "/" .. EMPTY_RUNTIME_FILES[i]
 		if not path_exists(target) then
-			write_all(target, "")
+			local <const> ok, err = write_all(target, "")
+			if not ok then
+				return false, "Failed creating " .. target .. ": " .. tostring(err)
+			end
 		end
 	end
 	return true
@@ -187,85 +193,36 @@ function Loader:request_cjk()
 	end
 end
 
-function Loader:poll()
-	if not self.is_web then
-		return self.nhdata_ready
-	end
-	local read_local <const> = file.local_load or file.load
-	self._poll_tick = self._poll_tick + 1
-	if (self._poll_tick & 3) == 1 then
-		local pok, source = pcall(read_local, "/progress")
-		if pok and source and source ~= self._progress_raw then
-			local fields <const> = self._fields
-			local count = 0
-			for value in string_gmatch(source, "([^\n]*)\n") do
-				count = count + 1
-				fields[count] = value
-			end
-			if count >= 7 then
-				self._progress_raw = source
-				local id <const> = fields[1]
-				local st <const> = fields[6]
-				local patch <const> = self._stage_patch
-				patch.label = fields[2]
-				patch.current = fields[3]
-				patch.done = tonumber(fields[4]) or 0
-				patch.total = tonumber(fields[5]) or 0
-				patch.ready = (st == "ready")
-				patch.error = (st == "failed") and fields[7] or nil
-				self.tracker:update(id, patch)
-				if st == "failed" and id == "nhdata" then
-					self.error = fields[7] ~= "" and fields[7] or lang.t("loading.failed")
-				end
-			end
-		end
-	end
-	-- Check if deferred CJK font has been atomically swapped into MEMFS.
-	if not self.cjk_ready then
-		local cjk_path <const> = lang.font_file("schinese")
-		if cjk_path then
-			local full_path <const> = "/" .. cjk_path
-			if path_exists(full_path) then
-				local ok, data = pcall(read_local, full_path)
-				if ok and data and #data > 1024 then
-					if lang.refresh_fonts("schinese") then
-						self.cjk_ready = true
-					end
-				end
-			end
-		end
-	end
+function Loader:on_nhdata_ready()
 	if self.nhdata_ready or self.error then
-		return self.nhdata_ready
+		return
 	end
-	if path_exists("/nhdata/.ready") then
-		self.nhdata_dir = "/nhdata"
-		self.play_dir = resolve_playground_dir(self.args, self.debug_mode)
-		local ok, err = stage_playground(self.nhdata_dir, self.play_dir, self.debug_mode)
-		if not ok then
-			self.error = err
-			self.tracker:update("nhdata", {
-				label = lang.t("loading.nhdata"),
-				ready = false,
-				error = err,
-			})
-		else
-			self.nhdata_ready = true
-			self.tracker:update("nhdata", {
-				label = lang.t("loading.ready"),
-				done = 1,
-				total = 1,
-				ready = true,
-			})
-		end
+	self.nhdata_dir = "/nhdata"
+	self.play_dir = resolve_playground_dir(self.args, self.debug_mode)
+	local <const> ok, err = stage_playground(self.nhdata_dir, self.play_dir, self.debug_mode)
+	if not ok then
+		self.error = err
+		self.tracker:update("nhdata", {
+			label = lang.t("loading.nhdata"),
+			ready = false,
+			error = err,
+		})
+	else
+		self.nhdata_ready = true
+		self.tracker:update("nhdata", {
+			label = lang.t("loading.ready"),
+			done = 1,
+			total = 1,
+			ready = true,
+		})
 	end
-	return self.nhdata_ready
 end
 
 function loader.new(args, tracker, debug_mode)
 	local is_web <const> = (soluna.platform == "wasm")
 	local is_dbg <const> = debug_mode == true
-	local self <const> = setmetatable(table_create(0, 14), Loader)
+	local cjk_path <const> = lang.font_file("schinese")
+	local self <const> = setmetatable(table_create(0, 10), Loader)
 	self.is_web = is_web
 	self.debug_mode = is_dbg
 	self.args = args or {}
@@ -274,12 +231,8 @@ function loader.new(args, tracker, debug_mode)
 	self.play_dir = nil
 	self.nhdata_ready = false
 	self.cjk_requested = false
-	self.cjk_ready = false
+	self.cjk_ready = lang.font_ready("schinese") or (cjk_path == nil)
 	self.error = nil
-	self._progress_raw = nil
-	self._poll_tick = 0
-	self._fields = table_create(7, 0)
-	self._stage_patch = table_create(0, 6)
 
 	if is_web then
 		tracker:update("nhdata", {
@@ -288,12 +241,32 @@ function loader.new(args, tracker, debug_mode)
 			total = 0,
 			ready = false,
 		})
+		ltask.dispatch {
+			_resource_progress = function(info)
+				self.tracker:update(info.id, info)
+				if info.error and info.id == "nhdata" then
+					self.error = info.error ~= "" and info.error or lang.t("loading.failed")
+				end
+			end,
+			_nhdata_ready = function()
+				self:on_nhdata_ready()
+			end,
+			_font_ready = function(lang_name)
+				if lang.refresh_fonts(lang_name) then
+					self.cjk_ready = true
+				end
+			end,
+		}
+		local cjk_full <const> = (not self.cjk_ready and cjk_path) and ("/" .. cjk_path) or ""
+		ltask.spawn("resource_loader", ltask.self(), cjk_full)
 		print("[ASSET-NEED] nhdata")
-		if lang.current() == "schinese" then
-			self.cjk_requested = true
-			print("[ASSET-NEED] font_cjk")
-		else
-			print("[ASSET-PREFETCH] font_cjk")
+		if not self.cjk_ready then
+			if lang.current() == "schinese" then
+				self.cjk_requested = true
+				print("[ASSET-NEED] font_cjk")
+			else
+				print("[ASSET-PREFETCH] font_cjk")
+			end
 		end
 	else
 		local src <const> = resolve_native_nhdata(args)
@@ -307,7 +280,7 @@ function loader.new(args, tracker, debug_mode)
 		else
 			self.nhdata_dir = src
 			self.play_dir = resolve_playground_dir(args, is_dbg)
-			local ok, err = stage_playground(self.nhdata_dir, self.play_dir, is_dbg)
+			local <const> ok, err = stage_playground(self.nhdata_dir, self.play_dir, is_dbg)
 			if not ok then
 				self.error = err
 				tracker:update("nhdata", {
@@ -325,7 +298,6 @@ function loader.new(args, tracker, debug_mode)
 				})
 			end
 		end
-		self.cjk_ready = lang.font_ready("schinese") or path_exists("asset/font/SourceHanSansSC-Regular.ttf")
 	end
 
 	return self

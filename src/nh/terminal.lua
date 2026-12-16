@@ -45,16 +45,6 @@ for c = 33, 126 do
 	ASCII_GLYPHS[c] = (c == 91) and "[[" or string_char(c)
 end
 
-local function esc(s)
-	if not s then
-		return ""
-	end
-	if not string_find(s, "[", 1, true) then
-		return s
-	end
-	return (string_gsub(s, "%[", "[["))
-end
-
 local function clamp(v, lo, hi)
 	if v < lo then return lo end
 	if v > hi then return hi end
@@ -74,6 +64,28 @@ end
 
 local Terminal <const> = {}
 Terminal.__index = Terminal
+
+function Terminal:_esc(s)
+	if not s or s == "" then
+		return ""
+	end
+	if not string_find(s, "[", 1, true) then
+		return s
+	end
+	local cache <const> = self._esc_cache
+	local hit <const> = cache[s]
+	if hit then
+		return hit
+	end
+	if self._esc_count >= 256 then
+		self._esc_cache = table_create(0, 64)
+		self._esc_count = 0
+	end
+	local escaped <const> = (string_gsub(s, "%[", "[["))
+	self._esc_cache[s] = escaped
+	self._esc_count = self._esc_count + 1
+	return escaped
+end
 
 function Terminal:_get_block(font_id, size, color, align_id)
 	local bucket_key <const> = (font_id * 64 + size) * 4 + align_id
@@ -170,7 +182,7 @@ function Terminal:_draw_button(batch, rect, label, ui_font, font_sz, active_bg, 
 	batch:add(matquad.quad(rect.w, rect.h, bg), rect.x, rect.y)
 	draw_border(batch, rect.x, rect.y, rect.w, rect.h, hovered and UI.cursor_frame or UI.panel_border)
 	local blk <const> = self:_get_block(ui_font, font_sz, fg, ALIGN_CV)
-	batch:add(blk(esc(label), rect.w, rect.h), rect.x, rect.y)
+	batch:add(blk(self:_esc(label), rect.w, rect.h), rect.x, rect.y)
 end
 
 function Terminal:resize(w, h)
@@ -259,8 +271,8 @@ function Terminal:hit_test(x, y, modal_active)
 end
 
 function Terminal:draw_loading(batch, tracker, err_msg)
-	local mono_font, ui_font = self:_sync_fonts()
-	local w <const>, h <const> = self.w, self.h
+	local <const> mono_font, ui_font = self:_sync_fonts()
+	local <const> w, h = self.w, self.h
 	self.button_count = 0
 	self.modal_row_count = 0
 	self.modal_action_count = 0
@@ -276,7 +288,7 @@ function Terminal:draw_loading(batch, tracker, err_msg)
 	draw_border(batch, cx, cy, card_w, card_h, UI.panel_border)
 
 	local title_blk <const> = self:_get_block(mono_font, 28, UI.accent, ALIGN_CV)
-	batch:add(title_blk(esc(lang.t("loading.title")), card_w, 42), cx, cy + 20)
+	batch:add(title_blk(self:_esc(lang.t("loading.title")), card_w, 42), cx, cy + 20)
 
 	local stage <const> = tracker and tracker:current() or nil
 	local label <const> = err_msg or (stage and stage.error) or (stage and stage.label) or lang.t("loading.boot")
@@ -292,7 +304,7 @@ function Terminal:draw_loading(batch, tracker, err_msg)
 
 	local is_err <const> = (err_msg ~= nil) or (stage and stage.error ~= nil)
 	local stage_blk <const> = self:_get_block(ui_font, 15, is_err and UI.err_fg or UI.text, ALIGN_CV)
-	batch:add(stage_blk(esc(label), card_w - 40, 26), cx + 20, cy + 76)
+	batch:add(stage_blk(self:_esc(label), card_w - 40, 26), cx + 20, cy + 76)
 
 	local bar_x <const> = cx + 40
 	local bar_y <const> = cy + 112
@@ -307,7 +319,7 @@ function Terminal:draw_loading(batch, tracker, err_msg)
 
 	if detail ~= "" then
 		local det_blk <const> = self:_get_block(mono_font, 13, UI.text_muted, ALIGN_CV)
-		batch:add(det_blk(esc(detail), card_w - 40, 22), cx + 20, cy + 136)
+		batch:add(det_blk(self:_esc(detail), card_w - 40, 22), cx + 20, cy + 136)
 	elseif stage and stage.total and stage.total > 0 then
 		local pct <const> = math_floor(frac * 100 + 0.5)
 		local pct_blk <const> = self:_get_block(mono_font, 13, UI.text_dim, ALIGN_CV)
@@ -316,8 +328,8 @@ function Terminal:draw_loading(batch, tracker, err_msg)
 end
 
 function Terminal:draw(batch, state)
-	local mono_font, ui_font = self:_sync_fonts()
-	local w <const>, h <const> = self.w, self.h
+	local <const> mono_font, ui_font = self:_sync_fonts()
+	local <const> w, h = self.w, self.h
 	local snap <const> = state.snap
 	local prompt <const> = snap and snap.prompt or nil
 	local pkind <const> = (prompt and prompt.kind) or "none"
@@ -364,7 +376,7 @@ function Terminal:draw(batch, state)
 	batch:add(matquad.quad(bw, 24, badge_bg), bx, 8)
 	draw_border(batch, bx, 8, bw, 24, badge_fg)
 	local badge_blk <const> = self:_get_block(ui_font, 13, badge_fg, ALIGN_CV)
-	batch:add(badge_blk(esc(badge_text), bw, 24), bx, 8)
+	batch:add(badge_blk(self:_esc(badge_text), bw, 24), bx, 8)
 
 	local next_x = bx + bw + 8
 	if state.debug then
@@ -372,7 +384,7 @@ function Terminal:draw(batch, state)
 		batch:add(matquad.quad(dw, 24, UI.debug_bg), next_x, 8)
 		draw_border(batch, next_x, 8, dw, 24, UI.debug_fg)
 		local dbg_blk <const> = self:_get_block(ui_font, 13, UI.debug_fg, ALIGN_CV)
-		batch:add(dbg_blk(esc(lang.t("hud.debug")), dw, 24), next_x, 8)
+		batch:add(dbg_blk(self:_esc(lang.t("hud.debug")), dw, 24), next_x, 8)
 		next_x = next_x + dw + 8
 	end
 
@@ -383,7 +395,7 @@ function Terminal:draw(batch, state)
 	end
 
 	-- Right-aligned clickable HUD buttons (zero per-frame table allocation)
-	local cjk_font_id, cjk_ready = lang.ui_font_id("schinese")
+	local <const> cjk_font_id, cjk_ready = lang.ui_font_id("schinese")
 	local lang_btn_font = ui_font
 	local lang_btn_label = lang.t("hud.btn.lang")
 	if lang.current() == "english" then
@@ -423,7 +435,7 @@ function Terminal:draw(batch, state)
 		local is_latest <const> = (i == mcount) and not show_inline
 		local col <const> = is_latest and UI.text or UI.text_dim
 		local blk <const> = self:_get_block(mono_font, msg_font_sz, col, ALIGN_LV)
-		batch:add(blk(esc(msgs[i]), msg_w - 20, msg_row_h), pad_x + 10, row_y)
+		batch:add(blk(self:_esc(msgs[i]), msg_w - 20, msg_row_h), pad_x + 10, row_y)
 		row_y = row_y + msg_row_h
 	end
 	if show_inline then
@@ -431,20 +443,32 @@ function Terminal:draw(batch, state)
 		if pkind == "yn" then
 			local q <const> = prompt.query or ""
 			local resp <const> = prompt.resp or ""
-			if resp ~= "" and not string_find(q, "[", 1, true) then
-				line_text = string_format("%s [%s]", q, resp)
-			else
-				line_text = q
+			if q ~= self._yn_q or resp ~= self._yn_resp then
+				self._yn_q = q
+				self._yn_resp = resp
+				if resp ~= "" and not string_find(q, "[", 1, true) then
+					self._yn_str = self:_esc(string_format("%s [%s]", q, resp))
+				else
+					self._yn_str = self:_esc(q)
+				end
 			end
+			line_text = self._yn_str
 		else
 			local q <const> = prompt.query or ""
-			local caret <const> = (math_floor(state.clock * 2) & 1) == 0 and "_" or " "
-			line_text = string_format("%s %s%s", q, state.line_buf or "", caret)
+			local buf <const> = state.line_buf or ""
+			local caret_on <const> = (math_floor(state.clock * 2) & 1) == 0
+			if q ~= self._line_q or buf ~= self._line_buf or caret_on ~= self._line_caret then
+				self._line_q = q
+				self._line_buf = buf
+				self._line_caret = caret_on
+				self._line_str = self:_esc(string_format("%s %s%s", q, buf, caret_on and "_" or " "))
+			end
+			line_text = self._line_str
 		end
 		local prompt_y <const> = msg_y + msg_h - msg_row_h - 4
 		batch:add(matquad.quad(msg_w - 8, msg_row_h + 2, UI.row_selected), pad_x + 4, prompt_y - 1)
 		local pblk <const> = self:_get_block(mono_font, msg_font_sz, UI.accent, ALIGN_LV)
-		batch:add(pblk(esc(line_text), msg_w - 20, msg_row_h), pad_x + 10, prompt_y)
+		batch:add(pblk(line_text, msg_w - 20, msg_row_h), pad_x + 10, prompt_y)
 	end
 	batch:add(matclip.rect())
 
@@ -548,11 +572,11 @@ function Terminal:draw(batch, state)
 	if status then
 		if status[1] and status[1] ~= "" then
 			local st1_blk <const> = self:_get_block(mono_font, stat_sz, UI.text, ALIGN_LV)
-			batch:add(st1_blk(esc(status[1]), grid_w + 40, 22), gx, bot_y + 10)
+			batch:add(st1_blk(self:_esc(status[1]), grid_w + 40, 22), gx, bot_y + 10)
 		end
 		if status[2] and status[2] ~= "" then
 			local st2_blk <const> = self:_get_block(mono_font, stat_sz, UI.accent, ALIGN_LV)
-			batch:add(st2_blk(esc(status[2]), grid_w + 40, 22), gx, bot_y + 32)
+			batch:add(st2_blk(self:_esc(status[2]), grid_w + 40, 22), gx, bot_y + 32)
 		end
 	end
 
@@ -575,7 +599,7 @@ function Terminal:draw(batch, state)
 		hint_key = "hud.hint.paused"
 	end
 	local hint_blk <const> = self:_get_block(ui_font, 13, UI.text_dim, ALIGN_LV)
-	batch:add(hint_blk(esc(lang.t(hint_key)), w - pad_x * 2, 20), pad_x, bot_y + 58)
+	batch:add(hint_blk(self:_esc(lang.t(hint_key)), w - pad_x * 2, 20), pad_x, bot_y + 58)
 
 	-- 5. Modal Overlay
 	if modal_open then
@@ -584,7 +608,7 @@ function Terminal:draw(batch, state)
 end
 
 function Terminal:draw_modal(batch, state, mono_font, ui_font, debug_open)
-	local w <const>, h <const> = self.w, self.h
+	local <const> w, h = self.w, self.h
 	local snap <const> = state.snap
 	local prompt <const> = snap and snap.prompt or nil
 	local pkind <const> = debug_open and "debug" or ((prompt and prompt.kind) or "none")
@@ -620,15 +644,15 @@ function Terminal:draw_modal(batch, state, mono_font, ui_font, debug_open)
 		end
 	end
 	local hdr_blk <const> = self:_get_block(ui_font, 16, debug_open and UI.debug_fg or UI.accent, ALIGN_LV)
-	batch:add(hdr_blk(esc(title), mw - 180, hdr_h), mx + 16, my)
+	batch:add(hdr_blk(self:_esc(title), mw - 180, hdr_h), mx + 16, my)
 
 	if pkind == "exited" then
 		local msg = (snap and snap.exit_msg) or ""
 		if msg == "" then msg = lang.t("exit.title") end
 		local body_blk <const> = self:_get_block(ui_font, 18, UI.text, ALIGN_CV)
-		batch:add(body_blk(esc(msg), mw - 40, 120), mx + 20, my + 90)
+		batch:add(body_blk(self:_esc(msg), mw - 40, 120), mx + 20, my + 90)
 		local hint_blk <const> = self:_get_block(ui_font, 15, UI.text_dim, ALIGN_CV)
-		batch:add(hint_blk(esc(lang.t("exit.hint")), mw - 40, 40), mx + 20, my + 220)
+		batch:add(hint_blk(self:_esc(lang.t("exit.hint")), mw - 40, 40), mx + 20, my + 220)
 		return
 	end
 
@@ -637,9 +661,15 @@ function Terminal:draw_modal(batch, state, mono_font, ui_font, debug_open)
 		local box_h <const> = 30
 		batch:add(matquad.quad(mw - 32, box_h, UI.map_bg), mx + 16, body_y)
 		draw_border(batch, mx + 16, body_y, mw - 32, box_h, UI.cursor_frame)
-		local caret <const> = (math_floor(state.clock * 2) & 1) == 0 and "_" or " "
+		local q <const> = state.ext_query or ""
+		local caret_on <const> = (math_floor(state.clock * 2) & 1) == 0
+		if q ~= self._ext_q or caret_on ~= self._ext_caret then
+			self._ext_q = q
+			self._ext_caret = caret_on
+			self._ext_str = self:_esc("# " .. q .. (caret_on and "_" or " "))
+		end
 		local qblk <const> = self:_get_block(mono_font, 16, UI.text, ALIGN_LV)
-		batch:add(qblk(esc("# " .. (state.ext_query or "") .. caret), mw - 48, box_h), mx + 24, body_y)
+		batch:add(qblk(self._ext_str, mw - 48, box_h), mx + 24, body_y)
 		body_y = body_y + box_h + 8
 	end
 
@@ -668,32 +698,43 @@ function Terminal:draw_modal(batch, state, mono_font, ui_font, debug_open)
 	state.modal_scroll = scroll
 
 	if total > visible then
-		local fmt_args <const> = self._fmt_args
-		fmt_args.top = scroll + 1
-		fmt_args.bottom = math_min(total, scroll + visible)
-		fmt_args.total = total
-		local info <const> = lang.t("modal.scroll_info", fmt_args)
+		local cur_lang <const> = lang.current()
+		local top_i <const> = scroll + 1
+		local bot_i <const> = math_min(total, scroll + visible)
+		if cur_lang ~= self._scroll_lang or top_i ~= self._scroll_top or bot_i ~= self._scroll_bot or total ~= self._scroll_total then
+			self._scroll_lang = cur_lang
+			self._scroll_top = top_i
+			self._scroll_bot = bot_i
+			self._scroll_total = total
+			local fmt_args <const> = self._fmt_args
+			fmt_args.top = top_i
+			fmt_args.bottom = bot_i
+			fmt_args.total = total
+			self._scroll_str = self:_esc(lang.t("modal.scroll_info", fmt_args))
+		end
 		local iblk <const> = self:_get_block(ui_font, 13, UI.text_dim, ALIGN_RV)
-		batch:add(iblk(esc(info), 160, hdr_h), mx + mw - 176, my)
+		batch:add(iblk(self._scroll_str, 160, hdr_h), mx + mw - 176, my)
 	end
 
 	batch:add(matclip.rect(mw - 24, body_h), mx + 12, body_y)
-	local hx <const>, hy <const> = self.hover_x, self.hover_y
+	local <const> hx, hy = self.hover_x, self.hover_y
 
 	if pkind == "debug" then
 		local actions <const> = state.debug_actions
 		if actions then
-			for i = 1, #actions do
-				local act <const> = actions[i]
+			for i = 1, visible do
+				local idx <const> = scroll + i
+				local act <const> = actions[idx]
+				if not act then break end
 				local ry <const> = body_y + (i - 1) * row_h
-				local rect <const> = self:_push_modal_row(mx + 14, ry, mw - 28, row_h - 4, nil, nil, i, true)
+				local rect <const> = self:_push_modal_row(mx + 14, ry, mw - 28, row_h - 4, nil, nil, idx, true)
 				if pt_in(hx, hy, rect) then
 					batch:add(matquad.quad(rect.w, rect.h, UI.row_hover), rect.x, rect.y)
 				end
 				local key_blk <const> = self:_get_block(mono_font, 15, UI.debug_fg, ALIGN_LV)
 				batch:add(key_blk(act.key_label, 36, rect.h), rect.x + 8, rect.y)
 				local lbl_blk <const> = self:_get_block(ui_font, 15, UI.text, ALIGN_LV)
-				batch:add(lbl_blk(esc(lang.t(act.label_key)), rect.w - 52, rect.h), rect.x + 44, rect.y)
+				batch:add(lbl_blk(self:_esc(lang.t(act.label_key)), rect.w - 52, rect.h), rect.x + 44, rect.y)
 			end
 		end
 	elseif pkind == "menu" then
@@ -742,7 +783,7 @@ function Terminal:draw_modal(batch, state, mono_font, ui_font, debug_open)
 				end
 				local txt <const> = item.text
 				if txt and txt ~= "" then
-					batch:add(blk(esc(txt), text_w, rh), text_x, ry)
+					batch:add(blk(self:_esc(txt), text_w, rh), text_x, ry)
 				end
 			end
 		end
@@ -756,14 +797,14 @@ function Terminal:draw_modal(batch, state, mono_font, ui_font, debug_open)
 				local ry <const> = body_y + (i - 1) * row_h
 				local col <const> = (line.attr and line.attr > 0) and UI.accent or UI.text
 				local blk <const> = self:_get_block(mono_font, 15, col, ALIGN_LV)
-				batch:add(blk(esc(line.text or ""), mw - 36, row_h), mx + 18, ry)
+				batch:add(blk(self:_esc(line.text or ""), mw - 36, row_h), mx + 18, ry)
 			end
 		end
 	elseif pkind == "extcmd" then
 		local filtered <const> = state.ext_filtered
 		if not filtered or #filtered == 0 then
 			local eblk <const> = self:_get_block(ui_font, 15, UI.text_dim, ALIGN_CV)
-			batch:add(eblk(esc(lang.t("modal.ext_empty")), mw - 36, 40), mx + 18, body_y + 12)
+			batch:add(eblk(self:_esc(lang.t("modal.ext_empty")), mw - 36, 40), mx + 18, body_y + 12)
 		else
 			for i = 1, visible do
 				local idx <const> = scroll + i
@@ -779,9 +820,9 @@ function Terminal:draw_modal(batch, state, mono_font, ui_font, debug_open)
 				end
 				local col <const> = is_cur and UI.accent or UI.text
 				local blk <const> = self:_get_block(mono_font, 15, col, ALIGN_LV)
-				batch:add(blk(esc(cmd.name or ""), 170, rect.h), rect.x + 6, rect.y)
+				batch:add(blk(self:_esc(cmd.name or ""), 170, rect.h), rect.x + 6, rect.y)
 				if cmd.desc and cmd.desc ~= "" then
-					batch:add(blk(esc(cmd.desc), rect.w - 184, rect.h), rect.x + 178, rect.y)
+					batch:add(blk(self:_esc(cmd.desc), rect.w - 184, rect.h), rect.x + 178, rect.y)
 				end
 			end
 		end
@@ -795,10 +836,10 @@ function Terminal:draw_modal(batch, state, mono_font, ui_font, debug_open)
 
 	local fx = mx + mw - 14
 	if pkind == "debug" then
-		local bw <const> = 120
+		local bw <const> = 130
 		fx = fx - bw
 		local brect <const> = self:_push_modal_action("close", fx, fy + 8, bw, 26)
-		self:_draw_button(batch, brect, lang.t("modal.cancel"), ui_font, 13)
+		self:_draw_button(batch, brect, lang.t("modal.close"), ui_font, 13)
 	elseif pkind == "menu" then
 		local how <const> = prompt.how or PICK_NONE
 		if how == PICK_ANY then
@@ -812,9 +853,15 @@ function Terminal:draw_modal(batch, state, mono_font, ui_font, debug_open)
 			local cw <const> = 210
 			fx = fx - cw
 			local crect <const> = self:_push_modal_action("confirm", fx, fy + 8, cw, 26)
-			local fmt_args <const> = self._fmt_args
-			fmt_args.count = cnt
-			self:_draw_button(batch, crect, lang.t("modal.multi_confirm", fmt_args), ui_font, 13, UI.live_bg, UI.live_fg)
+			local cur_lang <const> = lang.current()
+			if cur_lang ~= self._multi_lang or cnt ~= self._multi_cnt then
+				self._multi_lang = cur_lang
+				self._multi_cnt = cnt
+				local fmt_args <const> = self._fmt_args
+				fmt_args.count = cnt
+				self._multi_str = lang.t("modal.multi_confirm", fmt_args)
+			end
+			self:_draw_button(batch, crect, self._multi_str, ui_font, 13, UI.live_bg, UI.live_fg)
 			fx = fx - 10
 		end
 		local bw <const> = 120
@@ -838,13 +885,33 @@ end
 local terminal <const> = {}
 
 function terminal.new(width, height)
-	local self <const> = setmetatable(table_create(0, 18), Terminal)
+	local self <const> = setmetatable(table_create(0, 34), Terminal)
 	self._fontcobj = font.cobj()
 	self._block_cache = table_create(0, 32)
+	self._esc_cache = table_create(0, 64)
+	self._esc_count = 0
 	self._cache_mono_id = nil
 	self._cache_ui_id = nil
 	self._hit_result = table_create(0, 5)
 	self._fmt_args = table_create(0, 4)
+	self._yn_q = nil
+	self._yn_resp = nil
+	self._yn_str = ""
+	self._line_q = nil
+	self._line_buf = nil
+	self._line_caret = nil
+	self._line_str = ""
+	self._ext_q = nil
+	self._ext_caret = nil
+	self._ext_str = ""
+	self._scroll_lang = nil
+	self._scroll_top = nil
+	self._scroll_bot = nil
+	self._scroll_total = nil
+	self._scroll_str = ""
+	self._multi_lang = nil
+	self._multi_cnt = nil
+	self._multi_str = ""
 	self.w = width or 1280
 	self.h = height or 720
 	self.buttons = table_create(6, 0)

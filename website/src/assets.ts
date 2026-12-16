@@ -181,6 +181,7 @@ export class AssetStreamer {
       atomicWriteMemfs(this.module, entry.memfs, bytes)
     }
     catch (error) {
+      atomicWriteMemfs(this.module, '/asset/font/.failed', '1\n')
       console.warn('[nh.soluna] Deferred CJK font download failed:', error)
     }
   }

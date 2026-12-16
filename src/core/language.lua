@@ -149,14 +149,6 @@ function lang.ui_font_id(name)
 	if cached then
 		return cached, true
 	end
-	local cfg <const> = DATA.setting and DATA.setting[key]
-	if cfg then
-		local id <const> = load_bundled_font(cfg.fontfile, cfg.font)
-		if id then
-			FONT_IDS[key] = id
-			return id, true
-		end
-	end
 	return FONT_IDS.mono, false
 end
 
@@ -193,10 +185,7 @@ end
 
 function lang.font_ready(name)
 	local key <const> = name or CURRENT
-	if FONT_IDS[key] then
-		return true
-	end
-	return lang.refresh_fonts(key)
+	return FONT_IDS[key] ~= nil
 end
 
 function lang.font_file(name)
@@ -209,7 +198,7 @@ function lang.switch(name)
 	local target <const> = DATA[name] and name or "english"
 	CURRENT = target
 	localization.load(DATA[target])
-	lang.refresh_fonts()
+	lang.refresh_fonts(target)
 	local settings <const> = soluna.settings()
 	local is_debug <const> = settings.debug == true or settings.debug == "true" or settings.debug == "1"
 	local title <const> = localization.convert "app.title"
