@@ -32,7 +32,7 @@ global <const> none
 local args <const> = ...
 local batch <const> = args.batch
 local settings <const> = soluna.settings()
-local IS_DEBUG <const> = (settings.debug == true or settings.debug == "true" or settings.debug == "1")
+local IS_DEBUG <const> = (settings.debug == true or settings.debug == 1 or settings.debug == "true" or settings.debug == "1")
 
 -- Boot unified bundled font & i18n catalogs BEFORE NetHack thread chdir().
 lang.init(settings.lang)

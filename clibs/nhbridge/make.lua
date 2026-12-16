@@ -49,7 +49,7 @@ lm:source_set "nhcore_src" {
 }
 
 lm:dll "extlua_nh" {
-	deps = { "nh", "nhcore_src" },
+	deps = { "nhcore_src", "nh" },
 	sources = {
 		"3rd/soluna/extlua/extlua.c",
 		"clibs/nhbridge/luanh.c",

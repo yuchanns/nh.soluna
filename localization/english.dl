@@ -46,5 +46,4 @@ english :
 	modal.scroll_info : "${top}-${bottom} / ${total}"
 	exit.title : "Game Over / Saved"
 	exit.hint : "Press Esc or close window to exit"
-	error.nhdata_missing : "NetHack data files (nhdat/symbols/sysconf) not found in ${dir}"
 	error.start_failed : "Failed to start NetHack runtime (code ${code})"

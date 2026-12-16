@@ -200,7 +200,7 @@ function lang.switch(name)
 	localization.load(DATA[target])
 	lang.refresh_fonts(target)
 	local settings <const> = soluna.settings()
-	local is_debug <const> = settings.debug == true or settings.debug == "true" or settings.debug == "1"
+	local is_debug <const> = settings.debug == true or settings.debug == 1 or settings.debug == "true" or settings.debug == "1"
 	local title <const> = localization.convert "app.title"
 	soluna.set_window_title(is_debug and (title .. " [DEBUG]") or title)
 end

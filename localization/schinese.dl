@@ -46,5 +46,4 @@ schinese :
 	modal.scroll_info : "第 ${top}-${bottom} / 共 ${total} 项"
 	exit.title : "游戏结束 / 已存档"
 	exit.hint : "按 Esc 或关闭窗口退出"
-	error.nhdata_missing : "未在 ${dir} 找到 NetHack 数据文件（nhdat/symbols/sysconf）"
 	error.start_failed : "启动 NetHack 内核失败（错误码 ${code}）"
