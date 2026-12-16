@@ -18,12 +18,12 @@ PlayScreen.__index = PlayScreen
 
 function PlayScreen:sync_snapshot(snap)
 	local changed <const> = self.prompt:sync(snap, self.session, self.inp)
-	self.dialogs:sync(self.prompt, self.session, self.ui_layout, changed)
+	self.dialogs:sync(self.prompt, self.session, self.ui_layout, self.draw_ctx, changed)
 	self.world:sync_world(snap)
 end
 
 function PlayScreen:toggle_debug()
-	self.dialogs:toggle_debug(self.prompt, self.session, self.inp, self.ui_layout)
+	self.dialogs:toggle_debug(self.prompt, self.session, self.inp, self.ui_layout, self.draw_ctx)
 end
 
 function PlayScreen:cycle_tod()
@@ -31,7 +31,7 @@ function PlayScreen:cycle_tod()
 end
 
 function PlayScreen:on_resize()
-	self.dialogs:on_resize(self.ui_layout, self.prompt, self.session)
+	self.dialogs:on_resize(self.ui_layout, self.draw_ctx, self.prompt, self.session)
 end
 
 function PlayScreen:on_mouse_move(x, y)
@@ -44,7 +44,7 @@ function PlayScreen:on_mouse_scroll(dy)
 	end
 	local step <const> = dy > 0 and -3 or (dy < 0 and 3 or 0)
 	if step ~= 0 then
-		self.dialogs:on_scroll(step, self.prompt, self.session)
+		self.dialogs:on_scroll(step, self.ui_layout, self.draw_ctx, self.prompt, self.session)
 	end
 end
 
@@ -70,7 +70,7 @@ function PlayScreen:on_pointer_down(x, y)
 
 	-- Layer 1: Modal dialog host
 	if self.dialogs:is_open(self.prompt) then
-		if self.dialogs:handle_click(mx, my, self.prompt, self.session, self._cycle_tod) then
+		if self.dialogs:handle_click(mx, my, self.ui_layout, self.draw_ctx, self.prompt, self.session, self._cycle_tod) then
 			return
 		end
 		local bhit <const> = self.hud:hit_test_overlay_buttons(mx, my)
@@ -110,13 +110,13 @@ function PlayScreen:on_key(keycode, down)
 	end
 
 	-- Layer 1: Active modal dialog
-	local m_handled <const>, m_sup <const> = self.dialogs:on_key(keycode, self.prompt, self.session, self.on_quit)
+	local m_handled <const>, m_sup <const> = self.dialogs:on_key(keycode, self.ui_layout, self.draw_ctx, self.prompt, self.session, self.on_quit)
 	if m_handled then
 		self._suppress_char = m_sup
 		return
 	end
 
-	-- Layer 2: Inline prompt (yn / line / key)
+	-- Layer 2: Inline prompt (yn / msgmenu / line / key)
 	local p_handled <const>, p_sup <const> = self.prompt:on_key(keycode, self.session, self.inp)
 	if p_handled then
 		self._suppress_char = p_sup
@@ -164,7 +164,7 @@ function PlayScreen:on_char(codepoint)
 	local ch <const> = string_char(codepoint)
 
 	-- Layer 1: Active modal dialog
-	if self.dialogs:on_char(codepoint, ch, self.prompt, self.session, self._cycle_tod) then
+	if self.dialogs:on_char(codepoint, ch, self.ui_layout, self.draw_ctx, self.prompt, self.session, self._cycle_tod) then
 		return
 	end
 	-- Layer 2: Inline prompt
@@ -193,17 +193,19 @@ function PlayScreen:draw(batch, draw_ctx, dt, clock, lang_busy, mono_font, ui_fo
 	local hmy <const> = show_hover and self.hud.hover_y or nil
 
 	local world_drawn <const> = self.world:draw(batch, self.session.snap, dt, clock, hmx, hmy)
-	self.hud:draw(batch, draw_ctx, self.ui_layout, self.session.snap, self.session, self.prompt, modal_kind, clock, lang_busy, world_drawn, mono_font, ui_font)
+	local hint_key <const> = self.dialogs:active_hint_key(self.prompt) or self.prompt:hint_key(self.session.paused)
+	self.hud:draw(batch, draw_ctx, self.ui_layout, self.session.snap, self.session, self.prompt, modal_kind, hint_key, clock, lang_busy, world_drawn, mono_font, ui_font)
 	self.dialogs:draw(batch, draw_ctx, self.ui_layout, self.hud.hover_x, self.hud.hover_y, self.prompt, self.session, clock, mono_font, ui_font)
 end
 
 local play_mod <const> = {}
 
 function play_mod.new(opts)
-	local self <const> = setmetatable(table_create(0, 12), PlayScreen)
+	local self <const> = setmetatable(table_create(0, 13), PlayScreen)
 	self.world = opts.world
 	self.session = opts.session
 	self.ui_layout = opts.ui_layout
+	self.draw_ctx = opts.draw_ctx
 	self.on_toggle_lang = opts.on_toggle_lang
 	self.on_quit = opts.on_quit
 	self.inp = input_mod.new()

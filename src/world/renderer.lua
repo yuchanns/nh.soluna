@@ -272,40 +272,48 @@ function Renderer:_stale()
 		or math_abs(self.cam_y - self._cull_y) > 96
 end
 
+local function flush_run(parts, run, run_n)
+	if run_n == 0 then
+		return 0
+	end
+	local c <const> = table_create(5, 0)
+	for k = 1, 5 do
+		local r <const> = run[k]
+		c[k] = table_concat(r, "", 1, run_n)
+		for j = 1, run_n do
+			r[j] = nil
+		end
+	end
+	parts[#parts + 1] = c
+	return 0
+end
+
 function Renderer:_rebuild_cull(index)
 	local cx <const>, cy <const> = self.cam_x, self.cam_y
 	local vw <const>, vh <const> = self.vw, self.vh
 	if self:_stale() then
 		local gm <const> = 144
 		local parts <const> = {}
-		local run <const> = { {}, {}, {}, {}, {} }
-		local function flush()
-			if #run[1] == 0 then return end
-			local c <const> = table_create(5, 0)
-			for k = 1, 5 do
-				c[k] = table_concat(run[k])
-				run[k] = {}
-			end
-			parts[#parts + 1] = c
-		end
+		local run <const> = self._cull_run
+		local run_n = 0
 		local items <const> = self._scene.items
 		for i = 1, #items do
 			local it <const> = items[i]
 			local bx <const>, by <const> = it.bx, it.by
 			if bx < cx + vw + gm and bx + it.w > cx - gm and by < cy + vh + gm and by + it.h > cy - gm then
 				if #it.fids > 1 then
-					flush()
+					run_n = flush_run(parts, run, run_n)
 					parts[#parts + 1] = it
 				else
 					local c <const> = self:_item_strings(it, it.fids[1])
+					run_n = run_n + 1
 					for k = 1, 5 do
-						local r <const> = run[k]
-						r[#r + 1] = c[k]
+						run[k][run_n] = c[k]
 					end
 				end
 			end
 		end
-		flush()
+		flush_run(parts, run, run_n)
 		self._cull_x = cx
 		self._cull_y = cy
 		self._cull_parts = parts
@@ -320,21 +328,24 @@ function Renderer:_rebuild_cull(index)
 	end
 	local parts <const> = self._cull_parts
 	local pn <const> = #parts
-	local out <const> = {
-		table_create(pn, 0), table_create(pn, 0), table_create(pn, 0),
-		table_create(pn, 0), table_create(pn, 0),
-	}
+	local out <const> = self._cull_out
 	for i = 1, pn do
 		local p <const> = parts[i]
 		local c = p.fids and self:_item_strings(p, p.fids[(index + p.tick) % #p.fids + 1]) or p
 		for k = 1, 5 do out[k][i] = c[k] end
 	end
 	cached = table_create(5, 0)
+	local prev_n <const> = self._cull_out_n
 	for k = 1, 5 do
-		local s <const> = table_concat(out[k])
+		local ok <const> = out[k]
+		local s <const> = pn > 0 and table_concat(ok, "", 1, pn) or ""
+		for i = pn + 1, prev_n do
+			ok[i] = nil
+		end
 		cached[k] = s
 		strs[k] = s
 	end
+	self._cull_out_n = pn
 	self._cull_ticks[index] = cached
 end
 
@@ -437,7 +448,11 @@ function Renderer:draw(batch, snap, dt, clock, hover_mx, hover_my)
 		self:_rebuild_cull(index)
 	end
 
-	local tt <const> = tod_mod.eval(self._tod_data, self.hour, self._tod)
+	local tt <const> = self._tod
+	if self._tod_hour ~= self.hour then
+		tod_mod.eval(self._tod_data, self.hour, tt)
+		self._tod_hour = self.hour
+	end
 	local char_n <const>, char_fu <const>, char_fv <const>, char_gz <const> =
 		hero:collect_layers(self._sheets, sc.cells, self.cam_x, self.cam_y)
 	local ox <const>, oy <const> = -self.cam_x, -self.cam_y
@@ -567,6 +582,7 @@ function renderer_mod.new(win_w, win_h)
 	self._sheets = nil
 	self._tod_data = nil
 	self._tod = tod_mod.new_state()
+	self._tod_hour = nil
 	self._dummy = nil
 	self._scene = nil
 	self._dnum = nil
@@ -577,6 +593,9 @@ function renderer_mod.new(win_w, win_h)
 	self._hero = hero_mod.new()
 	self._entities = entities_mod.new()
 	self._strs = table_create(5, 0)
+	self._cull_run = { table_create(256, 0), table_create(256, 0), table_create(256, 0), table_create(256, 0), table_create(256, 0) }
+	self._cull_out = { table_create(64, 0), table_create(64, 0), table_create(64, 0), table_create(64, 0), table_create(64, 0) }
+	self._cull_out_n = 0
 	self._cull_parts = nil
 	self._cull_ticks = nil
 	self._cull_x = 1e9

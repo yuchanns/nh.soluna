@@ -1,5 +1,5 @@
 -- NetHack 5.0 runtime session owner: lifecycle, snapshot sync, 2 Hz turn cadence,
--- single command submission boundary, and Wizard debug actions.
+-- single command submission boundary, and protocol-level extended command dispatch.
 local print <const> = print
 local require <const> = require
 local setmetatable <const> = setmetatable
@@ -13,18 +13,6 @@ global <const> none
 local LOGIC_STEP <const> = 0.5   -- 2 Hz real-time world cadence
 local HOLD_DELAY <const> = 0.28  -- initial delay before held movement repeats
 local HOLD_REPEAT <const> = 0.16 -- controlled repeat cadence while holding a direction
-
-local DEBUG_ACTIONS <const> = {
-	{ ch = "a", key_label = "a -", label_key = "debug.wizmap",       ctrl_byte = 6  }, -- ^F
-	{ ch = "b", key_label = "b -", label_key = "debug.wizlevelport", ctrl_byte = 22 }, -- ^V
-	{ ch = "c", key_label = "c -", label_key = "debug.wizwish",      ctrl_byte = 23 }, -- ^W
-	{ ch = "d", key_label = "d -", label_key = "debug.wizgenesis",   ctrl_byte = 7  }, -- ^G
-	{ ch = "e", key_label = "e -", label_key = "debug.wizidentify",  ctrl_byte = 9  }, -- ^I
-	{ ch = "f", key_label = "f -", label_key = "debug.wizdetect",    ctrl_byte = 5  }, -- ^E
-	{ ch = "g", key_label = "g -", label_key = "debug.wizmakemap",   ext_name = "wizmakemap" },
-	{ ch = "h", key_label = "h -", label_key = "debug.wizkill",      ext_name = "wizkill" },
-	{ ch = "t", key_label = "t -", label_key = "debug.cycle_tod",    cycle_tod = true },
-}
 
 local Session <const> = {}
 Session.__index = Session
@@ -89,6 +77,30 @@ function Session:refresh(force)
 	end
 	self.last_gen = gen
 	self.snap = self._nh.snapshot()
+
+	-- Auto-fulfill protocol-initiated extended commands (e.g. #wizmakemap, #wizkill)
+	-- directly in the nh layer without leaking pending state into UI dialogs.
+	if self._pending_ext_cmd then
+		local pkind <const> = self:prompt_kind()
+		if pkind == "extcmd" then
+			local target <const> = self._pending_ext_cmd
+			self._pending_ext_cmd = nil
+			local all <const> = self:ext_cmds()
+			if all then
+				for i = 1, #all do
+					if all[i].name == target then
+						self:send_ext_cmd(all[i].index)
+						return true
+					end
+				end
+			end
+			self:send_ext_cmd(-1)
+			return true
+		elseif pkind ~= "none" then
+			self._pending_ext_cmd = nil
+		end
+	end
+
 	if self._on_snapshot then
 		self._on_snapshot(self.snap)
 	end
@@ -169,26 +181,18 @@ function Session:send_ext_cmd(index)
 	return ok
 end
 
-function Session:run_debug_action(act, on_cycle_tod)
-	if not act then return end
-	if act.cycle_tod then
-		if on_cycle_tod then on_cycle_tod() end
-		return
+function Session:request_ext_cmd(name)
+	if not self.started or self:prompt_kind() ~= "poskey" then
+		return false
 	end
-	if self:prompt_kind() ~= "poskey" then
-		return
-	end
-	if act.ctrl_byte then
-		self:send_key(act.ctrl_byte)
-	elseif act.ext_name then
-		self.pending_ext_cmd = act.ext_name
-		self:send_key(35) -- '#' opens extcmd, fulfilled immediately by prompt:sync
-	end
+	self._pending_ext_cmd = name
+	return self:send_key(35) -- '#' opens extcmd, fulfilled immediately by refresh()
 end
 
 function Session:step_realtime(dt, inp, modal_open)
 	self:refresh(false)
-	if self:prompt_kind() == "poskey" and not self.paused and not modal_open then
+	local pkind <const> = self:prompt_kind()
+	if pkind == "poskey" and not self.paused and not modal_open then
 		local rep <const> = inp:step_hold(dt, HOLD_DELAY, HOLD_REPEAT)
 		if rep then
 			self:send_key(rep)
@@ -201,7 +205,7 @@ function Session:step_realtime(dt, inp, modal_open)
 				end
 			end
 		end
-	elseif self:prompt_kind() ~= "poskey" then
+	elseif pkind ~= "poskey" then
 		self.idle_acc = 0
 	end
 end
@@ -209,10 +213,9 @@ end
 local session_mod <const> = {}
 
 function session_mod.new(is_debug, player_name, on_snapshot)
-	local self <const> = setmetatable(table_create(0, 14), Session)
+	local self <const> = setmetatable(table_create(0, 13), Session)
 	local name <const> = is_debug and "wizard" or tostring(player_name or "Player")
 	self.debug = is_debug == true
-	self.debug_actions = self.debug and DEBUG_ACTIONS or nil
 	self.player_name = name
 	self.options = "color,lit_corridor,showexp,time,hitpointbar,!autopickup,name:" .. name
 	self.started = false
@@ -221,7 +224,7 @@ function session_mod.new(is_debug, player_name, on_snapshot)
 	self.last_gen = -1
 	self.paused = false
 	self.idle_acc = 0
-	self.pending_ext_cmd = nil
+	self._pending_ext_cmd = nil
 	self._nh = nil
 	self._ext_all = nil
 	self._on_snapshot = on_snapshot

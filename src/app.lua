@@ -44,12 +44,20 @@ function app_mod.new(args)
 	end)
 
 	local loader
+	local function apply_lang_switch(name)
+		if lang.switch(name) then
+			loader:refresh_labels()
+			draw_ctx:sync_fonts()
+			if play then
+				play:on_resize()
+			end
+		end
+	end
+
 	loader = loader_mod.new(tracker, function(name, ok)
 		if ok and pending_lang == name then
 			pending_lang = nil
-			if lang.switch(name) then
-				loader:refresh_labels()
-			end
+			apply_lang_switch(name)
 		elseif not ok and pending_lang == name then
 			pending_lang = nil
 		end
@@ -62,9 +70,7 @@ function app_mod.new(args)
 		end
 		local target <const> = lang.toggle_target()
 		if loader:request_lang(target) then
-			if lang.switch(target) then
-				loader:refresh_labels()
-			end
+			apply_lang_switch(target)
 		else
 			pending_lang = target
 		end
@@ -80,6 +86,7 @@ function app_mod.new(args)
 		world = world,
 		session = session,
 		ui_layout = ui_layout,
+		draw_ctx = draw_ctx,
 		on_toggle_lang = toggle_language,
 		on_quit = quit_native,
 	})
@@ -188,7 +195,7 @@ function app_mod.new(args)
 		local mono_font <const>, ui_font <const> = draw_ctx:sync_fonts()
 		if world.unsupported then
 			play:clear_hits()
-			loading_screen:draw_unsupported(batch, draw_ctx, ui_layout.w, ui_layout.h, ui_font)
+			loading_screen:draw_unsupported(batch, draw_ctx)
 			return
 		end
 
@@ -211,7 +218,7 @@ function app_mod.new(args)
 			end
 			if not session.started then
 				play:clear_hits()
-				loading_screen:draw_loading(batch, draw_ctx, ui_layout.w, ui_layout.h, tracker, session.start_error or loader.error, ui_font)
+				loading_screen:draw_loading(batch, draw_ctx, tracker, session.start_error or loader.error)
 				return
 			end
 		end

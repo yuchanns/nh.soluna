@@ -100,6 +100,17 @@ struct nh_reply {
 	int32_t ext_cmd_index;
 };
 
+#define MAX_MEM_LEVELS 16
+
+struct nh_mem_level {
+	int32_t dnum;
+	int32_t dlevel;
+	uint64_t stamp;
+	uint8_t valid[NHRT_ROWS][NHRT_COLS];
+	uint8_t terrain[NHRT_ROWS][NHRT_COLS];
+	uint8_t orient[NHRT_ROWS][NHRT_COLS];
+};
+
 static struct {
 	int initialized;
 	nh_mutex_t mu;
@@ -134,11 +145,8 @@ static struct {
 	uint32_t last_vis_hash;
 	int32_t last_dnum;
 	int32_t last_dlevel;
-	int32_t mem_dnum;
-	int32_t mem_dlevel;
-	uint8_t mem_valid[NHRT_ROWS][NHRT_COLS];
-	uint8_t mem_terrain[NHRT_ROWS][NHRT_COLS];
-	uint8_t mem_orient[NHRT_ROWS][NHRT_COLS];
+	struct nh_mem_level mem_levels[MAX_MEM_LEVELS];
+	uint64_t mem_clock;
 
 	/* Status lines */
 	char status[NHRT_STATUS_ROWS][NHRT_LINE_BUF];
@@ -394,6 +402,30 @@ static int classify_cmap_terrain(int cmap, const struct rm *loc, uint8_t *out_te
 	return 1;
 }
 
+/* Per-(dnum, dlevel) LRU cache of last-seen terrain so returning to a visited
+ * level keeps remembered door/terrain states even when covered by an object/monster. */
+static struct nh_mem_level *get_mem_level_locked(int32_t dnum, int32_t dlevel) {
+	G.mem_clock++;
+	int lru_idx = 0;
+	for (int i = 0; i < MAX_MEM_LEVELS; i++) {
+		if (G.mem_levels[i].stamp != 0
+			&& G.mem_levels[i].dnum == dnum
+			&& G.mem_levels[i].dlevel == dlevel) {
+			G.mem_levels[i].stamp = G.mem_clock;
+			return &G.mem_levels[i];
+		}
+		if (G.mem_levels[i].stamp < G.mem_levels[lru_idx].stamp) {
+			lru_idx = i;
+		}
+	}
+	struct nh_mem_level *slot = &G.mem_levels[lru_idx];
+	slot->dnum = dnum;
+	slot->dlevel = dlevel;
+	slot->stamp = G.mem_clock;
+	memset(slot->valid, 0, sizeof(slot->valid));
+	return slot;
+}
+
 /* Read-only world capture executed synchronously on the NetHack worker thread
  * while holding G.mu (never mutates NetHack engine state). */
 static void capture_world_locked(void) {
@@ -406,11 +438,7 @@ static void capture_world_locked(void) {
 	w->ready = 1;
 	w->dnum = (int32_t)u.uz.dnum;
 	w->dlevel = (int32_t)u.uz.dlevel;
-	if (w->dnum != G.mem_dnum || w->dlevel != G.mem_dlevel) {
-		G.mem_dnum = w->dnum;
-		G.mem_dlevel = w->dlevel;
-		memset(G.mem_valid, 0, sizeof(G.mem_valid));
-	}
+	struct nh_mem_level *mem = get_mem_level_locked(w->dnum, w->dlevel);
 	w->hero_x = (int32_t)u.ux;
 	w->hero_y = (int32_t)u.uy;
 	w->hp = (int32_t)(Upolyd ? u.mh : u.uhp);
@@ -461,27 +489,35 @@ static void capture_world_locked(void) {
 			uint8_t orient = NHRT_ORIENT_NONE;
 			if (vis == NHRT_VIS_VISIBLE) {
 				classify_cell_terrain(loc, &terrain, &orient);
-				G.mem_valid[y][x] = 1;
-				G.mem_terrain[y][x] = terrain;
-				G.mem_orient[y][x] = orient;
+				mem->valid[y][x] = 1;
+				mem->terrain[y][x] = terrain;
+				mem->orient[y][x] = orient;
 			} else if (vis == NHRT_VIS_EXPLORED) {
 				if (glyph_is_cmap(loc->glyph)
 					&& classify_cmap_terrain(glyph_to_cmap(loc->glyph), loc, &terrain, &orient)) {
-					if (terrain == NHRT_TERRAIN_DOORWAY && G.mem_valid[y][x]
-						&& G.mem_terrain[y][x] == NHRT_TERRAIN_BROKEN_DOOR) {
+					if (terrain == NHRT_TERRAIN_DOORWAY && mem->valid[y][x]
+						&& mem->terrain[y][x] == NHRT_TERRAIN_BROKEN_DOOR) {
 						terrain = NHRT_TERRAIN_BROKEN_DOOR;
+					} else if (terrain == NHRT_TERRAIN_ROOM_DARK && mem->valid[y][x]
+						&& mem->terrain[y][x] == NHRT_TERRAIN_ROOM_LIT) {
+						/* NetHack writes S_darkroom when a lit room leaves FOV; preserve remembered lit terrain */
+						terrain = NHRT_TERRAIN_ROOM_LIT;
 					}
-					G.mem_valid[y][x] = 1;
-					G.mem_terrain[y][x] = terrain;
-					G.mem_orient[y][x] = orient;
-				} else if (G.mem_valid[y][x]) {
-					terrain = G.mem_terrain[y][x];
-					orient = G.mem_orient[y][x];
+					mem->valid[y][x] = 1;
+					mem->terrain[y][x] = terrain;
+					mem->orient[y][x] = orient;
+				} else if (mem->valid[y][x]) {
+					terrain = mem->terrain[y][x];
+					orient = mem->orient[y][x];
 				} else {
 					classify_cell_terrain(loc, &terrain, &orient);
-					G.mem_valid[y][x] = 1;
-					G.mem_terrain[y][x] = terrain;
-					G.mem_orient[y][x] = orient;
+					/* Never leak live door state for uncached explored cells covered by an entity glyph */
+					if (loc->typ == DOOR) {
+						terrain = NHRT_TERRAIN_CLOSED_DOOR;
+					}
+					mem->valid[y][x] = 1;
+					mem->terrain[y][x] = terrain;
+					mem->orient[y][x] = orient;
 				}
 			} else {
 				classify_cell_terrain(loc, &terrain, &orient);
@@ -534,11 +570,14 @@ static void capture_world_locked(void) {
 			wc->vis = vis;
 			wc->flags = cflags;
 
-			if (!floor_sig && terrain == NHRT_TERRAIN_ROOM_LIT) {
+			if (!floor_sig && (terrain == NHRT_TERRAIN_ROOM_LIT || terrain == NHRT_TERRAIN_ROOM_DARK)) {
 				floor_sig = (uint32_t)(x * 31 + y * 97);
 			}
-			/* Hash static terrain layout so terrain_ver only bumps on visible/remembered map changes */
-			uint32_t cell_sig = ((uint32_t)terrain)
+			/* Hash static terrain layout so terrain_ver only bumps on structural map changes.
+			 * Normalize ROOM_DARK -> ROOM_LIT because both share identical geometry and FOV
+			 * updates lighting via vis_ver / WFLAG_LIT without rebuilding the scene. */
+			uint8_t struct_terrain = (terrain == NHRT_TERRAIN_ROOM_DARK) ? NHRT_TERRAIN_ROOM_LIT : terrain;
+			uint32_t cell_sig = ((uint32_t)struct_terrain)
 				| ((uint32_t)orient << 8)
 				| ((uint32_t)(uint8_t)(room_idx + 1) << 16)
 				| ((uint32_t)(cflags & NHRT_WFLAG_TRAP) << 24);
@@ -977,13 +1016,19 @@ static char nhw_message_menu(char let, int how, const char *mesg) {
 	char ans = 0;
 	nh_mutex_lock(&G.mu);
 	copy_str(G.prompt_query, NHRT_LINE_BUF, mesg);
+	G.prompt_resp[0] = '\0';
 	G.prompt_how = how;
 	G.prompt_def = let;
 	wait_for_reply_locked(NHRT_PROMPT_MSGMENU);
 	if (!G.stopping) {
 		int k = G.reply.key;
-		if (k == '\r' || k == '\n' || k == ' ' || k == '\033') ans = 0;
-		else ans = (char)k;
+		if (k == '\033') {
+			ans = '\033';
+		} else if (how == PICK_ONE && let != 0 && k == (unsigned char)let) {
+			ans = let;
+		} else {
+			ans = 0;
+		}
 	}
 	nh_mutex_unlock(&G.mu);
 	return ans;
@@ -1351,6 +1396,12 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 		return -1;
 	}
 	clear_map_locked();
+	memset(G.mem_levels, 0, sizeof(G.mem_levels));
+	G.mem_clock = 0;
+	G.last_terrain_hash = 0;
+	G.last_vis_hash = 0;
+	G.last_dnum = -1;
+	G.last_dlevel = -1;
 	G.message_count = 0;
 	G.clear_msgs_on_next = 0;
 	G.started = 1;

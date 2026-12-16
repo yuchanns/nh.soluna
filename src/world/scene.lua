@@ -29,6 +29,9 @@ local rand_choice <const> = rand.choice
 
 local BORDER <const> = 4
 local WFLAG_TRAP <const> = 2
+-- Match C cell_sig (clibs/nhbridge/nh_runtime.c): terrain | orient<<8 | room<<16 | (wflags & TRAP)<<24.
+-- Ignores dynamic occupancy/lighting bits (HERO/PET/MON/OBJ/LIT) so walking never defeats O(1) door updates.
+local CELL_SIG_MASK <const> = 0x00ffffff | (WFLAG_TRAP << 24)
 
 -- Integer PRNG stream IDs (zero string hashing/concatenation)
 local S_VARIANT <const> = 1
@@ -502,7 +505,7 @@ function scene_mod.build(atlas, world)
 				b:put(m.attachment, x, y)
 			end
 		end
-		if c.terrain == "room_lit" then
+		if c.terrain == "room_lit" or c.terrain == "room_dark" then
 			local rk <const> = c.room or -1
 			local room = room_buckets[rk]
 			if not room then
@@ -536,29 +539,36 @@ function scene_mod.try_update_doors(sc, atlas, world, prev_terrain)
 	local changed <const> = table_create(4, 0)
 	local cn = 0
 	for idx = 1, MAP_W * MAP_H do
-		local a <const> = prev_terrain[idx] or 0
-		local b <const> = cur[idx] or 0
+		local a <const> = (prev_terrain[idx] or 0) & CELL_SIG_MASK
+		local b <const> = (cur[idx] or 0) & CELL_SIG_MASK
 		if a ~= b then
-			local ta <const> = a & 0xff
-			local tb <const> = b & 0xff
-			-- Only fast-path pure door-state transitions with unchanged trap/room metadata
-			if not (is_door_enum(ta) and is_door_enum(tb)) then
-				return false
+			local ta_raw <const> = a & 0xff
+			local tb_raw <const> = b & 0xff
+			local ta <const> = (ta_raw == 3) and 2 or ta_raw
+			local tb <const> = (tb_raw == 3) and 2 or tb_raw
+			local meta_same <const> = ((a >> 8) == (b >> 8))
+			if ta == tb and meta_same then
+				-- room_lit (2) <-> room_dark (3) share identical floor geometry & room buckets; no rebuild needed
+			else
+				-- Only fast-path pure door-state transitions with unchanged trap/room metadata
+				if not (is_door_enum(ta) and is_door_enum(tb)) then
+					return false
+				end
+				if ((a >> 16) & 0xff) ~= ((b >> 16) & 0xff) then
+					return false
+				end
+				if ((a >> 24) & WFLAG_TRAP) ~= ((b >> 24) & WFLAG_TRAP) then
+					return false
+				end
+				local y <const> = (idx - 1) // MAP_W
+				local x <const> = (idx - 1) % MAP_W
+				local ck <const> = cell_key(x, y)
+				if not sc.door_map[ck] then
+					return false
+				end
+				cn = cn + 1
+				changed[cn] = { x, y, ck, tb, (b >> 8) & 0xff }
 			end
-			if ((a >> 16) & 0xff) ~= ((b >> 16) & 0xff) then
-				return false
-			end
-			if ((a >> 24) & WFLAG_TRAP) ~= ((b >> 24) & WFLAG_TRAP) then
-				return false
-			end
-			local y <const> = (idx - 1) // MAP_W
-			local x <const> = (idx - 1) % MAP_W
-			local ck <const> = cell_key(x, y)
-			if not sc.door_map[ck] then
-				return false
-			end
-			cn = cn + 1
-			changed[cn] = { x, y, ck, tb, (b >> 8) & 0xff }
 		end
 	end
 

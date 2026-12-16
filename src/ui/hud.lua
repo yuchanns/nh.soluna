@@ -119,7 +119,7 @@ function Hud:clear_hits()
 	self._msg_visible = false
 end
 
-function Hud:draw(batch, ctx, layout, snap, session, prompt, modal_kind, clock, lang_loading, world_drawn, mono_font, ui_font)
+function Hud:draw(batch, ctx, layout, snap, session, prompt, modal_kind, hint_key, clock, lang_loading, world_drawn, mono_font, ui_font)
 	if not world_drawn then
 		batch:add(matquad.quad(layout.w, layout.h, UI.bg), 0, 0)
 	end
@@ -129,7 +129,7 @@ function Hud:draw(batch, ctx, layout, snap, session, prompt, modal_kind, clock, 
 
 	topbar.draw(batch, ctx, self, layout, session, prompt, modal_kind, lang_loading, mono_font, ui_font)
 	self.promptbar:draw(batch, ctx, self, layout, snap, prompt, clock, mono_font, ui_font)
-	self.statusbar:draw(batch, ctx, layout, snap, session, prompt, modal_kind, mono_font, ui_font)
+	self.statusbar:draw(batch, ctx, layout, snap, hint_key, mono_font, ui_font)
 end
 
 local hud_mod <const> = {}

@@ -5,6 +5,7 @@ local error <const> = error
 local io_open <const> = io.open
 local pairs <const> = pairs
 local pcall <const> = pcall
+local print <const> = print
 local require <const> = require
 local string_sub <const> = string.sub
 local tostring <const> = tostring
@@ -119,7 +120,12 @@ local function load_catalog(name)
 	if not raw then
 		return false
 	end
-	merge_table(DATA, datalist.parse(raw))
+	local ok <const>, parsed <const> = pcall(datalist.parse, raw)
+	if not ok or type(parsed) ~= "table" or type(parsed[name]) ~= "table" then
+		print("[nh.soluna] Failed to parse localization/" .. name .. ".dl: " .. tostring(parsed))
+		return false
+	end
+	merge_table(DATA, parsed)
 	return DATA[name] ~= nil
 end
 

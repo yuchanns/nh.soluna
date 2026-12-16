@@ -138,6 +138,11 @@ export class AssetStreamer {
     return this.worldPromise
   }
 
+  invalidateLanguage(name: string): void {
+    this.langReady.delete(name)
+    this.langPromises.delete(name)
+  }
+
   ensureLanguage(name: string): Promise<boolean> {
     if (this.langReady.has(name)) {
       return Promise.resolve(true)
@@ -207,8 +212,8 @@ export class AssetStreamer {
           total: Math.max(total, done),
         })
       })
-      if (bytes.length === 0) {
-        throw new Error(`Empty WebAssembly module: ${entry.url}`)
+      if (bytes.length === 0 || (entry.size > 0 && bytes.length !== entry.size)) {
+        throw new Error(`Incomplete WebAssembly module: ${entry.url} (${bytes.length}/${entry.size})`)
       }
       atomicWriteMemfs(this.module, entry.memfs, bytes)
       this.prelinkExtlua(entry.memfs)
@@ -254,8 +259,8 @@ export class AssetStreamer {
           },
           controller.signal,
         )
-        if (bytes.length === 0) {
-          throw new Error(`Empty asset: ${entry.url}`)
+        if (bytes.length === 0 || (entry.size > 0 && bytes.length !== entry.size)) {
+          throw new Error(`Incomplete asset: ${entry.url} (${bytes.length}/${entry.size})`)
         }
         atomicWriteMemfs(this.module, entry.memfs, bytes)
       }))

@@ -1,7 +1,8 @@
 -- Independent modal dialog host (sibling to ui.hud and world.renderer).
--- Single registry for all dialogs; owns shared backdrop, frame, scroll bar, and generic
--- hit-test list with ONE opaque row id. Replacing or adding a dialog never touches main,
--- app, screens/play, hud, or nh/prompt.
+-- Single registry for all dialogs; owns shared backdrop, frame, non-overlapping scroll footer,
+-- and generic hit-test list with ONE opaque row id. Replacing or adding a dialog never touches
+-- main, app, screens/play, ui/layout, ui/statusbar, ui/hud, or nh/prompt.
+local math_max <const> = math.max
 local math_min <const> = math.min
 local require <const> = require
 local setmetatable <const> = setmetatable
@@ -49,52 +50,57 @@ function Host:is_open(prompt)
 	return self:active_kind(prompt) ~= nil
 end
 
-function Host:toggle_debug(prompt, session, inp, layout)
-	self._debug:toggle(prompt, session, inp, layout:visible_modal_rows("debug"))
+function Host:active_hint_key(prompt)
+	local dlg <const> = self:active(prompt)
+	return dlg and dlg.SPEC and dlg.SPEC.hint_key or nil
 end
 
-function Host:sync(prompt, session, layout, changed)
+function Host:toggle_debug(prompt, session, inp, layout, draw_ctx)
+	self._debug:toggle(prompt, session, inp, layout:modal_rect(self._debug.SPEC), draw_ctx)
+end
+
+function Host:sync(prompt, session, layout, draw_ctx, changed)
 	if prompt.kind == "exited" then
 		self._debug:close()
 	end
-	local dlg <const>, kind <const> = self:active(prompt)
+	local dlg <const> = self:active(prompt)
 	if dlg and dlg.sync then
-		dlg:sync(prompt, session, layout:visible_modal_rows(kind), changed)
+		dlg:sync(prompt, session, layout:modal_rect(dlg.SPEC), draw_ctx, changed)
 	end
 end
 
-function Host:on_resize(layout, prompt, session)
-	local dlg <const>, kind <const> = self:active(prompt)
+function Host:on_resize(layout, draw_ctx, prompt, session)
+	local dlg <const> = self:active(prompt)
 	if dlg and dlg.on_resize then
-		dlg:on_resize(layout:visible_modal_rows(kind), prompt, session)
+		dlg:on_resize(layout:modal_rect(dlg.SPEC), draw_ctx, prompt, session)
 	end
 end
 
-function Host:on_scroll(delta, prompt, session)
+function Host:on_scroll(delta, layout, draw_ctx, prompt, session)
 	local dlg <const> = self:active(prompt)
 	if dlg and dlg.on_scroll then
-		dlg:on_scroll(delta, prompt, session)
+		dlg:on_scroll(delta, layout:modal_rect(dlg.SPEC), draw_ctx, prompt, session)
 	end
 end
 
-function Host:on_key(keycode, prompt, session, on_quit)
+function Host:on_key(keycode, layout, draw_ctx, prompt, session, on_quit)
 	local dlg <const> = self:active(prompt)
 	if not dlg then
 		return false, nil
 	end
 	if dlg.on_key then
-		return dlg:on_key(keycode, prompt, session, on_quit)
+		return dlg:on_key(keycode, layout:modal_rect(dlg.SPEC), draw_ctx, prompt, session, on_quit)
 	end
 	return true, nil
 end
 
-function Host:on_char(codepoint, ch, prompt, session, on_cycle_tod)
+function Host:on_char(codepoint, ch, layout, draw_ctx, prompt, session, on_cycle_tod)
 	local dlg <const> = self:active(prompt)
 	if not dlg then
 		return false
 	end
 	if dlg.on_char then
-		return dlg:on_char(codepoint, ch, prompt, session, on_cycle_tod)
+		return dlg:on_char(codepoint, ch, layout:modal_rect(dlg.SPEC), draw_ctx, prompt, session, on_cycle_tod)
 	end
 	return true
 end
@@ -125,7 +131,7 @@ function Host:push_row(x, y, w, h, id, selectable)
 	return rect
 end
 
-function Host:handle_click(x, y, prompt, session, on_cycle_tod)
+function Host:handle_click(x, y, layout, draw_ctx, prompt, session, on_cycle_tod)
 	local dlg <const> = self:active(prompt)
 	if not dlg then
 		return false
@@ -135,7 +141,7 @@ function Host:handle_click(x, y, prompt, session, on_cycle_tod)
 		local act <const> = acts[i]
 		if pt_in(x, y, act) then
 			if dlg.on_action then
-				dlg:on_action(act.id, prompt, session)
+				dlg:on_action(act.id, layout:modal_rect(dlg.SPEC), draw_ctx, prompt, session)
 			end
 			return true
 		end
@@ -153,14 +159,21 @@ function Host:handle_click(x, y, prompt, session, on_cycle_tod)
 	return false
 end
 
-function Host:_scroll_text(top, bottom, total)
+function Host:button_width(ctx, ui_font, bfs, label, min_w)
+	return math_max(min_w or 48, ctx:measure_width(ui_font, bfs, label) + 14)
+end
+
+function Host:_scroll_text(top, bottom, total, short)
 	local lc <const> = lang.current()
-	if self._sc_top ~= top or self._sc_bot ~= bottom or self._sc_tot ~= total or self._sc_lang ~= lc then
+	if self._sc_top ~= top or self._sc_bot ~= bottom or self._sc_tot ~= total
+		or self._sc_lang ~= lc or self._sc_short ~= short then
 		self._sc_top = top
 		self._sc_bot = bottom
 		self._sc_tot = total
 		self._sc_lang = lc
-		self._sc_str = lang.t("modal.scroll_info", { top = top, bottom = bottom, total = total })
+		self._sc_short = short
+		local key <const> = short and "modal.scroll_info_s" or "modal.scroll_info"
+		self._sc_str = lang.t(key, { top = top, bottom = bottom, total = total })
 	end
 	return self._sc_str
 end
@@ -179,12 +192,14 @@ function Host:draw_frame(batch, ctx, w, h, m, title, ui_font)
 	batch:add(matclip.rect())
 end
 
-function Host:draw_scroll_controls(batch, ctx, hover_x, hover_y, m, scroll, vis_rows, total, ui_font, btn_y, btn_h, fy)
-	if total <= vis_rows then
+-- Draws [▲] [▼] and page indicator strictly inside [m.x + 8, right_limit_x - 6] so footer
+-- controls NEVER collide with right-aligned buttons on 320px / 540px viewports.
+function Host:draw_scroll_controls(batch, ctx, hover_x, hover_y, m, scroll, vis_count, total, ui_font, btn_y, btn_h, fy, right_limit_x)
+	if total <= 0 or (scroll <= 0 and vis_count >= total) then
 		return
 	end
 	local compact <const> = m.compact
-	local pbtn_w <const> = compact and 26 or 30
+	local pbtn_w <const> = compact and 24 or 30
 	local lx = m.x + 8
 	local up_rect <const> = self:push_action("page_up", lx, btn_y, pbtn_w, btn_h)
 	ctx:button(batch, up_rect, "▲", hover_x, hover_y, ui_font, 11)
@@ -193,9 +208,22 @@ function Host:draw_scroll_controls(batch, ctx, hover_x, hover_y, m, scroll, vis_
 	ctx:button(batch, dn_rect, "▼", hover_x, hover_y, ui_font, 11)
 	lx = lx + pbtn_w + 6
 
-	local info <const> = self:_scroll_text(scroll + 1, math_min(total, scroll + vis_rows), total)
+	local limit_x <const> = right_limit_x or (m.x + m.w - 8)
+	local avail_w <const> = limit_x - lx - 6
+	if avail_w < 34 then
+		return
+	end
+	local top <const> = math_min(total, scroll + 1)
+	local bot <const> = math_min(total, scroll + math_max(1, vis_count))
+	local full_info <const> = self:_scroll_text(top, bot, total, false)
+	local info = full_info
+	if ctx:measure_width(ui_font, 11, full_info) > avail_w then
+		info = self:_scroll_text(top, bot, total, true)
+	end
 	local s_blk <const> = ctx:block(ui_font, 11, UI.text_dim, ALIGN_LV)
-	batch:add(s_blk(ctx:esc(info), 110, m.footer_h), lx, fy)
+	batch:add(matclip.rect(avail_w, m.footer_h), lx, fy)
+	batch:add(s_blk(ctx:esc(info), avail_w, m.footer_h), lx, fy)
+	batch:add(matclip.rect())
 end
 
 function Host:clear_hits()
@@ -208,13 +236,14 @@ function Host:draw(batch, ctx, layout, hover_x, hover_y, prompt, session, clock,
 	self.row_count = 0
 	local dlg <const> = self:active(prompt)
 	if not dlg then return end
-	dlg:draw(self, batch, ctx, layout, hover_x, hover_y, prompt, session, clock, mono_font, ui_font)
+	local m <const> = layout:modal_rect(dlg.SPEC)
+	dlg:draw(self, batch, ctx, layout, m, hover_x, hover_y, prompt, session, clock, mono_font, ui_font)
 end
 
 local host_mod <const> = {}
 
 function host_mod.new()
-	local self <const> = setmetatable(table_create(0, 14), Host)
+	local self <const> = setmetatable(table_create(0, 15), Host)
 	local dbg <const> = debug_dlg.new()
 	self._debug = dbg
 	self._registry = {
@@ -232,6 +261,7 @@ function host_mod.new()
 	self._sc_bot = -1
 	self._sc_tot = -1
 	self._sc_lang = nil
+	self._sc_short = nil
 	self._sc_str = ""
 	return self
 end

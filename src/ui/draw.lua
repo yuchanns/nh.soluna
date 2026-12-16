@@ -1,5 +1,5 @@
--- Shared Soluna UI drawing primitives, cached mattext block+layout measurer,
--- bracket escaper, and menu prefix cache (zero steady-frame allocations).
+-- Shared Soluna UI drawing primitives, cached mattext block/width/height measurer,
+-- bracket escaper, and button helper (zero steady-frame allocations, domain-agnostic).
 local math_max <const> = math.max
 local require <const> = require
 local setmetatable <const> = setmetatable
@@ -49,6 +49,8 @@ function DrawCtx:sync_fonts()
 		self._layout_cache = table_create(0, 16)
 		self._height_cache = table_create(0, 64)
 		self._height_count = 0
+		self._width_cache = table_create(0, 32)
+		self._width_count = 0
 		self._mono_id = m
 		self._ui_id = u
 	end
@@ -71,39 +73,30 @@ function DrawCtx:esc(s)
 		self._esc_cache = table_create(0, 64)
 		self._esc_count = 0
 	end
-	local escaped <const> = (string_gsub(s, "%[", "[["))
-	self._esc_cache[s] = escaped
+	local out <const> = string_gsub(s, "%[", "[[")
+	self._esc_cache[s] = out
 	self._esc_count = self._esc_count + 1
-	return escaped
+	return out
 end
 
-function DrawCtx:block(font_id, size, color, align_id)
-	local bkey <const> = (font_id * 64 + size) * 4 + align_id
-	local cache <const> = self._block_cache
-	local bucket = cache[bkey]
-	if not bucket then
-		bucket = table_create(0, 16)
-		cache[bkey] = bucket
+function DrawCtx:_layout_fn(font_id, size)
+	local bkey <const> = (font_id * 64 + size) * 4 + ALIGN_LT
+	local lfn = self._layout_cache[bkey]
+	if not lfn then
+		local _, layout_fn = mattext.block(self._fontcobj, font_id, size, theme.text, "LT")
+		lfn = layout_fn
+		self._layout_cache[bkey] = lfn
 	end
-	local fn = bucket[color]
-	if not fn then
-		local blk, lfn = mattext.block(self._fontcobj, font_id, size, color, ALIGN_STR[align_id])
-		fn = blk
-		bucket[color] = blk
-		if align_id == ALIGN_LT and not self._layout_cache[bkey] then
-			self._layout_cache[bkey] = lfn
-		end
-	end
-	return fn
+	return lfn
 end
 
--- Measure exact wrapped pixel height using Soluna's native mattext layout engine (cached).
+-- Exact wrapped pixel height using Soluna's native mattext.block layout engine (cached).
 function DrawCtx:measure_height(font_id, size, text, width, max_h)
 	if not text or text == "" then
-		return size + 4
+		return size + 2
 	end
 	local w <const> = math_max(16, width)
-	local key <const> = ((font_id * 64 + size) * 4096 + w)
+	local key <const> = (font_id * 64 + size) * 4096 + w
 	local hcache <const> = self._height_cache
 	local sub = hcache[key]
 	if sub then
@@ -113,13 +106,7 @@ function DrawCtx:measure_height(font_id, size, text, width, max_h)
 		end
 	end
 
-	local bkey <const> = (font_id * 64 + size) * 4 + ALIGN_LT
-	local lfn = self._layout_cache[bkey]
-	if not lfn then
-		local _, layout_fn = mattext.block(self._fontcobj, font_id, size, theme.text, "LT")
-		lfn = layout_fn
-		self._layout_cache[bkey] = lfn
-	end
+	local lfn <const> = self:_layout_fn(font_id, size)
 	local lay <const> = lfn(self:esc(text), w, max_h or 400)
 	local h <const> = math_max(size + 3, lay:height() + 2)
 
@@ -137,14 +124,49 @@ function DrawCtx:measure_height(font_id, size, text, width, max_h)
 	return h
 end
 
-function DrawCtx:menu_prefix(ch, selected)
-	local tbl <const> = selected and self._pfx_sel or self._pfx_def
-	local s = tbl[ch]
-	if not s then
-		s = selected and (ch .. " + ") or (ch .. " - ")
-		tbl[ch] = s
+-- Exact unwrapped single-line pixel width using Soluna's native mattext.block layout engine (cached).
+function DrawCtx:measure_width(font_id, size, text)
+	if not text or text == "" then
+		return 0
 	end
-	return s
+	local key <const> = font_id * 64 + size
+	local wcache <const> = self._width_cache
+	local sub = wcache[key]
+	if sub then
+		local hit <const> = sub[text]
+		if hit then
+			return hit
+		end
+	end
+
+	local lfn <const> = self:_layout_fn(font_id, size)
+	local lay <const> = lfn(self:esc(text), 4096, size * 4)
+	local line1 <const> = lay:line(1)
+	local w <const> = (line1 and line1.width) or 0
+
+	if self._width_count >= 256 then
+		self._width_cache = table_create(0, 16)
+		self._width_count = 0
+		sub = nil
+	end
+	if not sub then
+		sub = table_create(0, 16)
+		self._width_cache[key] = sub
+	end
+	sub[text] = w
+	self._width_count = self._width_count + 1
+	return w
+end
+
+function DrawCtx:block(font_id, size, color, align_code)
+	local a <const> = align_code or ALIGN_LT
+	local key <const> = (((font_id * 64 + size) * 4 + a) * 4294967296) + color
+	local blk = self._block_cache[key]
+	if not blk then
+		blk = mattext.block(self._fontcobj, font_id, size, color, ALIGN_STR[a])
+		self._block_cache[key] = blk
+	end
+	return blk
 end
 
 function DrawCtx:button(batch, rect, label, hover_x, hover_y, ui_font, font_sz, active_bg, active_fg)
@@ -175,10 +197,10 @@ function draw_mod.new()
 	self._layout_cache = table_create(0, 16)
 	self._height_cache = table_create(0, 32)
 	self._height_count = 0
+	self._width_cache = table_create(0, 16)
+	self._width_count = 0
 	self._esc_cache = table_create(0, 64)
 	self._esc_count = 0
-	self._pfx_sel = table_create(0, 64)
-	self._pfx_def = table_create(0, 64)
 	return self
 end
 

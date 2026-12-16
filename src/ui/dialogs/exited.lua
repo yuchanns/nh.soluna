@@ -1,4 +1,4 @@
--- Session saved / exited dialog (self-contained quit handling and view).
+-- Session saved / exited dialog (self-contained layout spec, quit handling, and view).
 local require <const> = require
 
 local lang <const> = require "core.language"
@@ -11,17 +11,25 @@ global <const> none
 local UI <const> = theme
 local ALIGN_CV <const> = draw_mod.ALIGN_CV
 
-local exited_dlg <const> = {}
+local exited_dlg <const> = {
+	SPEC = {
+		max_w = 480,
+		max_h = 180,
+		row_h = 24,
+		compact_row_h = 20,
+		extra_top = 0,
+		hint_key = "hud.hint.exited",
+	},
+}
 
-function exited_dlg.on_key(_self, keycode, _prompt, _session, on_quit)
+function exited_dlg.on_key(_self, keycode, _m, _ctx, _prompt, _session, on_quit)
 	if keycode == input_mod.K_ESCAPE and on_quit then
 		on_quit()
 	end
 	return true, nil
 end
 
-function exited_dlg.draw(_self, host, batch, ctx, layout, _hover_x, _hover_y, _prompt, _session, _clock, _mono_font, ui_font)
-	local m <const> = layout:modal("exited")
+function exited_dlg.draw(_self, host, batch, ctx, layout, m, _hover_x, _hover_y, _prompt, _session, _clock, _mono_font, ui_font)
 	host:draw_frame(batch, ctx, layout.w, layout.h, m, lang.t("exit.title"), ui_font)
 	local h_blk <const> = ctx:block(ui_font, 14, UI.text, ALIGN_CV)
 	batch:add(h_blk(ctx:esc(lang.t("exit.hint")), m.w - 24, m.h - m.header_h - 16), m.x + 12, m.y + m.header_h + 8)

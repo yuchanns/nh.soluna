@@ -142,6 +142,11 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
         }
         return
       }
+      const invMatch = /\[ASSET-INVALIDATE\]\s+lang_(\S+)/.exec(line)
+      if (invMatch) {
+        streamer?.invalidateLanguage(invMatch[1])
+        return
+      }
       if (line.includes('[NH-EXIT]')) {
         void storage?.flush()
         return

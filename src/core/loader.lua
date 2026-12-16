@@ -1,6 +1,7 @@
 -- Staged resource loader for native and Web builds (zero language prefetch, retryable on-demand packs).
 local io_open <const> = io.open
 local os_getenv <const> = os.getenv
+local os_remove <const> = os.remove
 local package <const> = package
 local pcall <const> = pcall
 local print <const> = print
@@ -198,8 +199,10 @@ function Loader:request_lang(name)
 		return false
 	end
 	self.lang_loading[name] = true
-	-- Print synchronously BEFORE spawning watcher so JS overwrites /progress_lang_<name>
-	-- with state=loading before the fresh resource_loader reads it (clean retry semantics).
+	-- Remove any stale terminal progress file from a prior failed attempt BEFORE
+	-- emitting [ASSET-NEED] so the fresh resource_loader cannot read an old failure
+	-- while Emscripten's print() message is still in flight to the JS main thread.
+	os_remove("/progress_lang_" .. name)
 	print("[ASSET-NEED] lang_" .. name)
 	ltask.spawn("resource_loader", ltask.self(), "lang_" .. name)
 	return false
@@ -268,6 +271,10 @@ function Loader:_on_progress(info)
 		if info.ready then
 			self.lang_loading[name] = false
 			local ok <const> = lang.load_pack(name)
+			if not ok then
+				os_remove("/progress_lang_" .. name)
+				print("[ASSET-INVALIDATE] lang_" .. name)
+			end
 			if self._on_lang_result then
 				self._on_lang_result(name, ok)
 			end
