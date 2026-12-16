@@ -286,12 +286,8 @@ static void push_history_locked(const char *msg) {
 }
 
 static void push_message_locked(int32_t attr, const char *str) {
-	if (!str) return;
-	if (G.clear_msgs_on_next) {
-		G.message_count = 0;
-		G.clear_msgs_on_next = 0;
-	}
-	if (!(attr & ATR_NOHISTORY) && *str) {
+	if (!str || !*str) return;
+	if (!(attr & ATR_NOHISTORY)) {
 		push_history_locked(str);
 	}
 	if (G.message_count < NHRT_MAX_MSG_LINES) {
@@ -400,7 +396,7 @@ static void nhw_clear_nhwindow(winid w) {
 	if (w == G.win_map || w == WIN_MAP) {
 		clear_map_locked();
 	} else if (w == G.win_message || w == WIN_MESSAGE) {
-		G.message_count = 0;
+		/* Keep recent messages visible as a rolling log across 2 Hz turns. */
 		G.clear_msgs_on_next = 0;
 	} else if (w == G.win_status || w == WIN_STATUS) {
 		memset(G.status, 0, sizeof(G.status));
@@ -695,7 +691,6 @@ static int nhw_nh_poskey(coordxy *px, coordxy *py, int *pmod) {
 	int ret = 0;
 	nh_mutex_lock(&G.mu);
 	wait_for_reply_locked(NHRT_PROMPT_POSKEY);
-	G.clear_msgs_on_next = 1;
 	if (G.stopping) {
 		ret = '\033';
 	} else if (G.reply.is_pos) {
@@ -983,6 +978,8 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 		return -1;
 	}
 	clear_map_locked();
+	G.message_count = 0;
+	G.clear_msgs_on_next = 0;
 	G.started = 1;
 	G.running = 1;
 	G.stopping = 0;
