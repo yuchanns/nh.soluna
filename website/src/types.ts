@@ -29,6 +29,12 @@ export interface SolunaModule {
   FS: EmscriptenFS
   IDBFS?: unknown
   FS_createPath(parent: string, path: string, canRead: boolean, canWrite: boolean): void
+  ccall(
+    ident: string,
+    returnType: 'number' | 'string' | 'boolean' | null,
+    argTypes: Array<'number' | 'string' | 'boolean'>,
+    args: Array<number | string | boolean>,
+  ): number | string | boolean | null
 }
 
 export interface SolunaCreateOptions {

@@ -100,7 +100,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
     setBootProgress(ui, 'Loading…', 0.05)
 
     // Load Soluna ES module + minimal boot scripts only (extlua_nh.wasm streams asynchronously after frame 1).
-    const bootItems: AssetEntry[] = [...manifest.boot]
+    const bootItems: AssetEntry[] = manifest.boot
     const totalBootBytes = Math.max(1, bootItems.reduce((sum, item) => sum + item.size, 0))
     let loadedBootBytes = 0
 
@@ -192,13 +192,11 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
     ui.overlay.hidden = true
     ui.canvas.focus()
 
-    // Drain any asset signals emitted during frame 1 startup.
+    // Drain any asset signals emitted during startup; core async tiers are triggered by Lua
+    // after the first in-game loading frame is submitted.
     for (const sig of pendingSignals.splice(0)) {
       streamer.request(sig.tier, sig.kind === 'need')
     }
-    // Always guarantee core async tiers start streaming promptly even if print signals arrive later.
-    void streamer.ensureExtlua()
-    void streamer.ensureNhdata()
 
     // Persist IDBFS /run/save on navigation, tab hide, and periodic checkpoints.
     const flushNow = () => {

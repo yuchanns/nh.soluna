@@ -169,6 +169,33 @@ local function stage_playground(src_dir, play_dir)
 	return true
 end
 
+local function stage_label(id, ready, err)
+	if err then
+		return lang.t("loading.failed")
+	end
+	if ready then
+		return lang.t("loading.ready")
+	end
+	return lang.t("loading." .. id)
+end
+
+function Loader:request_core()
+	if self.core_requested or not self.is_web then
+		return
+	end
+	self.core_requested = true
+	print("[ASSET-NEED] extlua")
+	print("[ASSET-NEED] nhdata")
+	if not self.cjk_ready and not self.cjk_requested then
+		if lang.current() == "schinese" then
+			self.cjk_requested = true
+			print("[ASSET-NEED] font_cjk")
+		else
+			print("[ASSET-PREFETCH] font_cjk")
+		end
+	end
+end
+
 function Loader:request_cjk()
 	if self.cjk_ready or not self.is_web then
 		return
@@ -179,13 +206,23 @@ function Loader:request_cjk()
 	end
 end
 
+function Loader:refresh_labels()
+	local tr <const> = self.tracker
+	for i = 1, #tr do
+		local st <const> = tr[i]
+		if st.id == "extlua" or st.id == "nhdata" then
+			st.label = stage_label(st.id, st.ready, st.error)
+		end
+	end
+end
+
 function Loader:_stage(src_dir)
 	self.play_dir = resolve_playground_dir()
 	local <const> ok, err = stage_playground(src_dir, self.play_dir)
 	if not ok then
 		self.error = err
 		self.tracker:update("nhdata", {
-			label = lang.t("loading.nhdata"),
+			label = stage_label("nhdata", false, err),
 			ready = false,
 			error = err,
 		})
@@ -201,76 +238,55 @@ function Loader:_stage(src_dir)
 end
 
 function Loader:load_nh()
-	if self.nh then
-		return self.nh
-	end
-	local entry <const> = soluna.settings().extlua_entry or "extlua_init"
-	local lib_path, search_err = package.searchpath("extlua_nh", package.cpath)
-	if not lib_path and self.is_web then
-		lib_path = "/runtime/extlua_nh.wasm"
-	end
+	local entry <const> = soluna.settings().extlua_entry
+	local <const> lib_path, search_err = package.searchpath("extlua_nh", package.cpath)
 	if not lib_path then
-		return nil, tostring(search_err or "extlua_nh not found in cpath")
+		return nil, search_err
 	end
-	local mod, err
-	local function do_load()
-		local <const> init_fn, lerr = package.loadlib(lib_path, entry)
-		if not init_fn then
-			err = tostring(lerr or ("failed to load " .. lib_path))
-			return
-		end
-		local <const> ok, libs = pcall(extlua.load, init_fn)
-		if not ok then
-			err = tostring(libs)
-			return
-		end
-		mod = libs and libs["ext.nh"]
-		if not mod then
-			err = "ext.nh module missing in " .. lib_path
-		end
+	local <const> init_fn, lerr = package.loadlib(lib_path, entry)
+	if not init_fn then
+		return nil, lerr
 	end
-	if self.is_web then
-		-- Emscripten dlopen must execute on the browser main thread while ltask yields it,
-		-- avoiding deadlock with boot.mainthread_wait() when invoked from a pthread worker.
-		ltask.mainthread_run(do_load)
-	else
-		do_load()
+	local <const> ok, libs = pcall(extlua.load, init_fn)
+	if not ok then
+		return nil, libs
 	end
+	local mod <const> = libs["ext.nh"]
 	if not mod then
-		return nil, err
+		return nil, "ext.nh module missing in " .. lib_path
 	end
-	self.nh = mod
 	return mod
 end
 
-function Loader:on_extlua_ready()
-	if self.extlua_ready or self.error then
+function Loader:_on_progress(info)
+	local id <const> = info.id
+	if id == "font_cjk" then
+		if info.ready and lang.refresh_fonts("schinese") then
+			self.cjk_ready = true
+			self:refresh_labels()
+		end
 		return
 	end
-	self.extlua_ready = true
-	self.tracker:update("extlua", {
-		label = lang.t("loading.ready"),
-		done = 1,
-		total = 1,
-		ready = true,
-	})
-end
-
-function Loader:on_extlua_failed(err)
-	local msg <const> = err or lang.t("loading.failed")
-	self.error = self.error or msg
-	self.tracker:update("extlua", {
-		label = lang.t("loading.extlua"),
-		ready = false,
-		error = msg,
-	})
-end
-
-function Loader:on_nhdata_ready()
-	if self.nhdata_ready or self.error then
+	if id == "nhdata" and info.ready then
+		if not self.nhdata_ready and not self.error then
+			self:_stage(WEB_NHDATA_DIR)
+		end
 		return
 	end
-	self:_stage(WEB_NHDATA_DIR)
+	local err <const> = info.error and (info.error ~= "" and info.error or lang.t("loading.failed")) or nil
+	self.tracker:update(id, {
+		label = stage_label(id, info.ready, err),
+		current = info.current,
+		done = info.done,
+		total = info.total,
+		ready = info.ready,
+		error = err,
+	})
+	if err then
+		self.error = self.error or err
+	elseif id == "extlua" and info.ready then
+		self.extlua_ready = true
+	end
 end
 
 function loader.new(tracker)
@@ -280,9 +296,9 @@ function loader.new(tracker)
 	self.is_web = is_web
 	self.tracker = tracker
 	self.play_dir = nil
-	self.nh = nil
 	self.extlua_ready = not is_web
 	self.nhdata_ready = false
+	self.core_requested = not is_web
 	self.cjk_requested = false
 	self.cjk_ready = lang.font_ready("schinese") or (cjk_path == nil)
 	self.error = nil
@@ -302,38 +318,10 @@ function loader.new(tracker)
 		})
 		ltask.dispatch {
 			_resource_progress = function(info)
-				self.tracker:update(info.id, info)
-				if info.error and (info.id == "extlua" or info.id == "nhdata") then
-					self.error = info.error ~= "" and info.error or lang.t("loading.failed")
-				end
-			end,
-			_extlua_ready = function()
-				self:on_extlua_ready()
-			end,
-			_extlua_failed = function(err)
-				self:on_extlua_failed(err)
-			end,
-			_nhdata_ready = function()
-				self:on_nhdata_ready()
-			end,
-			_font_ready = function(lang_name)
-				if lang.refresh_fonts(lang_name) then
-					self.cjk_ready = true
-				end
+				self:_on_progress(info)
 			end,
 		}
-		local cjk_full <const> = (not self.cjk_ready and cjk_path) and ("/" .. cjk_path) or ""
-		ltask.spawn("resource_loader", ltask.self(), cjk_full)
-		print("[ASSET-NEED] extlua")
-		print("[ASSET-NEED] nhdata")
-		if not self.cjk_ready then
-			if lang.current() == "schinese" then
-				self.cjk_requested = true
-				print("[ASSET-NEED] font_cjk")
-			else
-				print("[ASSET-PREFETCH] font_cjk")
-			end
-		end
+		ltask.spawn("resource_loader", ltask.self(), not self.cjk_ready)
 	else
 		local settings <const> = soluna.settings()
 		local src <const> = (settings.nhdata and settings.nhdata ~= "") and settings.nhdata or NHDATA_DIR

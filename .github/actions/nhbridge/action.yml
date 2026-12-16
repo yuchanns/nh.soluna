@@ -103,15 +103,24 @@ runs:
         "${{ steps.luamake.outputs.path }}" build -mode "${{ inputs.build_mode }}" lua
         "${{ steps.luamake.outputs.path }}" init -mode "${{ inputs.build_mode }}" -compiler emcc
         # Keep 3rd/soluna source clean: adjust only the untracked generated build.ninja so
-        # Soluna exports full libc/pthread/Wasm-setjmp symbols and reserves worker slots for libnh.
+        # Soluna exports full libc/pthread/Wasm-setjmp symbols, dlopen/dlsym/dlerror+ccall
+        # for main-thread side-module pre-linking, and reserves worker slots for libnh.
         sed -i 's/-s MAIN_MODULE=2/-s MAIN_MODULE=1 -s SUPPORT_LONGJMP=wasm/g' build/build.ninja
         sed -i 's/PTHREAD_POOL_SIZE=Math.max(2,navigator.hardwareConcurrency)/PTHREAD_POOL_SIZE=Math.max(8,navigator.hardwareConcurrency+4)/g' build/build.ninja
+        perl -0pi -e 's/EXPORTED_FUNCTIONS=\[\\"_main\\"\]/EXPORTED_FUNCTIONS=[\\"_main\\",\\"_dlopen\\",\\"_dlsym\\",\\"_dlerror\\"]/g; s/EXPORTED_RUNTIME_METHODS=\[\\"FS\\",\\"FS_createPath\\",\\"FS_createDataFile\\",\\"IDBFS\\"\]/EXPORTED_RUNTIME_METHODS=[\\"FS\\",\\"FS_createPath\\",\\"FS_createDataFile\\",\\"IDBFS\\",\\"ccall\\"]/g' build/build.ninja
         if ! grep -Fq -- '-s MAIN_MODULE=1 -s SUPPORT_LONGJMP=wasm' build/build.ninja; then
           echo "Failed to configure MAIN_MODULE=1 in 3rd/soluna/build/build.ninja" >&2
           exit 1
         fi
         if ! grep -Fq -- 'PTHREAD_POOL_SIZE=Math.max(8,navigator.hardwareConcurrency+4)' build/build.ninja; then
           echo "Failed to configure PTHREAD_POOL_SIZE in 3rd/soluna/build/build.ninja" >&2
+          exit 1
+        fi
+        if ! grep -Fq -- '_dlopen' build/build.ninja || \
+           ! grep -Fq -- '_dlsym' build/build.ninja || \
+           ! grep -Fq -- '_dlerror' build/build.ninja || \
+           ! grep -Fq -- '\"ccall\"' build/build.ninja; then
+          echo "Failed to configure dlopen/ccall exports in 3rd/soluna/build/build.ninja" >&2
           exit 1
         fi
         ninja -f build/build.ninja soluna

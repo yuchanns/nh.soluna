@@ -2,13 +2,15 @@ import type { AssetEntry, AssetManifest, SolunaModule } from './types'
 import { atomicWriteMemfs, type SaveStorage } from './storage'
 
 interface ProgressPayload {
-  label: string
   current?: string
   done?: number
   total?: number
   state?: 'loading' | 'ready' | 'failed'
   error?: string
 }
+
+const RTLD_NOW = 2
+const RTLD_LOCAL = 0
 
 export function resolveSiteUrl(relPath: string): string {
   return new URL(relPath, document.baseURI).href
@@ -63,7 +65,6 @@ function createProgressReporter(module: SolunaModule, id: string, memfsPath: str
     lastPublished = now
     const fields = [
       id,
-      payload.label,
       payload.current ?? '',
       payload.done ?? 0,
       payload.total ?? 0,
@@ -80,10 +81,11 @@ export class AssetStreamer {
   private readonly module: SolunaModule
   private readonly manifest: AssetManifest
   private readonly storage: SaveStorage
-  private extluaPromise: Promise<void> | null = null
-  private nhdataPromise: Promise<void> | null = null
+  private extluaPromise: Promise<boolean> | null = null
+  private nhdataPromise: Promise<boolean> | null = null
   private cjkPromise: Promise<void> | null = null
   private cjkPrefetchQueued = false
+  private cjkFinished = false
 
   constructor(module: SolunaModule, manifest: AssetManifest, storage: SaveStorage) {
     this.module = module
@@ -108,7 +110,7 @@ export class AssetStreamer {
     }
   }
 
-  ensureExtlua(): Promise<void> {
+  ensureExtlua(): Promise<boolean> {
     if (this.extluaPromise) {
       return this.extluaPromise
     }
@@ -116,7 +118,7 @@ export class AssetStreamer {
     return this.extluaPromise
   }
 
-  ensureNhdata(): Promise<void> {
+  ensureNhdata(): Promise<boolean> {
     if (this.nhdataPromise) {
       return this.nhdataPromise
     }
@@ -125,8 +127,8 @@ export class AssetStreamer {
   }
 
   ensureCjkFont(): Promise<void> {
-    if (this.cjkPromise) {
-      return this.cjkPromise
+    if (this.cjkPromise || this.cjkFinished) {
+      return this.cjkPromise ?? Promise.resolve()
     }
     this.cjkPromise = this.downloadCjkFont()
     return this.cjkPromise
@@ -138,46 +140,88 @@ export class AssetStreamer {
     }
     this.cjkPrefetchQueued = true
     const afterCore = Promise.all([
-      this.extluaPromise ?? Promise.resolve(),
-      this.nhdataPromise ?? Promise.resolve(),
+      this.extluaPromise ?? Promise.resolve(true),
+      this.nhdataPromise ?? Promise.resolve(true),
     ])
-    void afterCore.then(() => {
-      if (!this.cjkPromise) {
-        void this.ensureCjkFont()
+    void afterCore.then(([extluaOk, nhdataOk]) => {
+      if (this.cjkPromise) {
+        return
       }
+      if (!extluaOk || !nhdataOk) {
+        this.finishCjkSkipped()
+        return
+      }
+      void this.ensureCjkFont()
     })
   }
 
-  private async downloadExtlua(): Promise<void> {
+  private finishCjkSkipped(): void {
+    if (this.cjkFinished) {
+      return
+    }
+    this.cjkFinished = true
+    const publish = createProgressReporter(this.module, 'font_cjk', '/progress_cjk')
+    publish({ state: 'failed', error: 'skipped' }, true)
+  }
+
+  private prelinkExtlua(memfsPath: string): void {
+    const handle = this.module.ccall(
+      'dlopen',
+      'number',
+      ['string', 'number'],
+      [memfsPath, RTLD_NOW | RTLD_LOCAL],
+    ) as number
+    if (!handle) {
+      const dlerr = this.module.ccall('dlerror', 'string', [], []) as string
+      throw new Error(dlerr || `dlopen failed for ${memfsPath}`)
+    }
+    const sym = this.module.ccall(
+      'dlsym',
+      'number',
+      ['number', 'string'],
+      [handle, 'extlua_init'],
+    ) as number
+    if (!sym) {
+      const dlerr = this.module.ccall('dlerror', 'string', [], []) as string
+      throw new Error(dlerr || `dlsym(extlua_init) failed for ${memfsPath}`)
+    }
+  }
+
+  private async downloadExtlua(): Promise<boolean> {
     const entry = this.manifest.extlua
     const total = entry.size
     let done = 0
     const publish = createProgressReporter(this.module, 'extlua', '/progress_extlua')
 
     try {
-      publish({ label: 'Loading engine...', current: entry.name ?? 'extlua_nh.wasm', done: 0, total }, true)
+      publish({ current: entry.name ?? 'extlua_nh.wasm', done: 0, total }, true)
       const bytes = await fetchBytesWithProgress(entry, (delta) => {
         done += delta
         publish({
-          label: 'Loading engine...',
           current: entry.name ?? 'extlua_nh.wasm',
           done,
           total: Math.max(total, done),
         })
       })
+      if (bytes.length === 0) {
+        throw new Error(`Empty WebAssembly module: ${entry.url}`)
+      }
       atomicWriteMemfs(this.module, entry.memfs, bytes)
-      atomicWriteMemfs(this.module, '/runtime/.ready', 'ok\n')
-      publish({ label: 'Ready', done: bytes.length, total: bytes.length, state: 'ready' }, true)
+      // Perform initial dlopen + dlsym on the browser main thread before notifying Lua so
+      // Lua's package.loadlib + soluna.extlua.load runs without extra main-thread handoffs.
+      this.prelinkExtlua(entry.memfs)
+      publish({ current: entry.name ?? 'extlua_nh.wasm', done: bytes.length, total: bytes.length, state: 'ready' }, true)
+      return true
     }
     catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
-      atomicWriteMemfs(this.module, '/runtime/.failed', `${msg}\n`)
-      publish({ label: 'Failed to load', done, total, state: 'failed', error: msg }, true)
-      console.error('[nh.soluna] Failed downloading extlua_nh.wasm:', error)
+      publish({ current: entry.name ?? 'extlua_nh.wasm', done, total, state: 'failed', error: msg }, true)
+      console.error('[nh.soluna] Failed loading extlua_nh.wasm:', error)
+      return false
     }
   }
 
-  private async downloadNhdata(): Promise<void> {
+  private async downloadNhdata(): Promise<boolean> {
     const files = this.manifest.nhdata
     const total = files.reduce((sum, item) => sum + item.size, 0)
     let done = 0
@@ -185,7 +229,7 @@ export class AssetStreamer {
     const controller = new AbortController()
 
     try {
-      publish({ label: 'Loading data...', done: 0, total }, true)
+      publish({ done: 0, total }, true)
 
       const hydrateTask = this.storage.hydrate()
 
@@ -195,7 +239,6 @@ export class AssetStreamer {
           (delta) => {
             done += delta
             publish({
-              label: 'Loading data...',
               current: entry.name ?? entry.memfs,
               done,
               total,
@@ -207,25 +250,31 @@ export class AssetStreamer {
       }))
 
       await hydrateTask
-      atomicWriteMemfs(this.module, '/asset/nhdata/.ready', 'ok\n')
-      publish({ label: 'Ready', done: total, total, state: 'ready' }, true)
+      publish({ done: total, total, state: 'ready' }, true)
+      return true
     }
     catch (error) {
       controller.abort()
       const msg = error instanceof Error ? error.message : String(error)
-      publish({ label: 'Failed to load', done, total, state: 'failed', error: msg }, true)
+      publish({ done, total, state: 'failed', error: msg }, true)
       console.error('[nh.soluna] Failed downloading nhdata tier:', error)
+      return false
     }
   }
 
   private async downloadCjkFont(): Promise<void> {
     const entry = this.manifest.font_cjk
+    const publish = createProgressReporter(this.module, 'font_cjk', '/progress_cjk')
     try {
       const bytes = await fetchBytesWithProgress(entry, () => {})
       atomicWriteMemfs(this.module, entry.memfs, bytes)
+      this.cjkFinished = true
+      publish({ current: entry.name ?? entry.memfs, done: bytes.length, total: bytes.length, state: 'ready' }, true)
     }
     catch (error) {
-      atomicWriteMemfs(this.module, '/asset/font/.failed', '1\n')
+      const msg = error instanceof Error ? error.message : String(error)
+      this.cjkFinished = true
+      publish({ current: entry.name ?? entry.memfs, state: 'failed', error: msg }, true)
       console.warn('[nh.soluna] Deferred CJK font download failed:', error)
     }
   }
