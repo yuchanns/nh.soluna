@@ -273,10 +273,10 @@ function terminal.new(width, height)
 		local badge_blk = get_block(ui_font, 13, badge_fg, "CV")
 		batch:add(badge_blk(esc(badge_text), bw, 24), bx, 8)
 
-		-- Subtle CJK download indicator if Web is still streaming CJK font
+		-- Subtle CJK download indicator if Web is still streaming CJK font (ASCII-safe before CJK font loads)
 		if lang.current() == "schinese" and not lang.font_ready("schinese") then
 			local cjk_blk = get_block(mono_font, 12, UI.paused_fg, "LV")
-			batch:add(cjk_blk(esc(lang.t("hud.cjk_loading")), 220, top_h), bx + bw + 12, 0)
+			batch:add(cjk_blk("Loading CJK font...", 220, top_h), bx + bw + 12, 0)
 		end
 
 		-- Right-aligned clickable HUD buttons
@@ -513,7 +513,7 @@ function terminal.new(width, height)
 		if pkind == "exited" then
 			local msg = snap.exit_msg or ""
 			if msg == "" then msg = lang.t("exit.title") end
-			local body_blk = get_block(mono_font, 18, UI.text, "CV")
+			local body_blk = get_block(ui_font, 18, UI.text, "CV")
 			batch:add(body_blk(esc(msg), mw - 40, 120), mx + 20, my + 90)
 			local hint_blk = get_block(ui_font, 15, UI.text_dim, "CV")
 			batch:add(hint_blk(esc(lang.t("exit.hint")), mw - 40, 40), mx + 20, my + 220)
@@ -557,8 +557,8 @@ function terminal.new(width, height)
 				bottom = math.min(total, scroll + visible),
 				total = total,
 			})
-			local iblk = get_block(mono_font, 13, UI.text_dim, "RV")
-			batch:add(iblk(esc(info), 140, hdr_h), mx + mw - 156, my)
+			local iblk = get_block(ui_font, 13, UI.text_dim, "RV")
+			batch:add(iblk(esc(info), 160, hdr_h), mx + mw - 176, my)
 		end
 
 		-- Clipped list content

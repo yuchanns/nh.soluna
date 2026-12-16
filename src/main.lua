@@ -50,7 +50,7 @@ local state = {
 	idle_acc = 0,
 	logic_step = LOGIC_STEP,
 	clock = 0,
-	last_now = ltask.now(),
+	last_now = ltask.counter(),
 	-- Prompt-specific transient UI state (reset whenever generation/prompt changes)
 	last_prompt_sig = "",
 	line_buf = "",
@@ -147,6 +147,16 @@ local function act_send_pos(x, y, mod)
 		return true
 	end
 	return false
+end
+
+local function first_selected_menu_item()
+	local items = (state.snap and state.snap.prompt and state.snap.prompt.items) or {}
+	for _, item in ipairs(items) do
+		if item.selectable and state.menu_selected[item.index] then
+			return item.index
+		end
+	end
+	return nil
 end
 
 local function submit_menu_selected()
@@ -369,6 +379,13 @@ function callback.key(keycode, pressed)
 		elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
 			if how == palette.PICK_ANY then
 				submit_menu_selected()
+			elseif how == palette.PICK_ONE then
+				local sel = first_selected_menu_item()
+				if sel then
+					state.idle_acc = 0
+					nh.send_menu({ sel })
+					refresh_snapshot(false)
+				end
 			elseif how == palette.PICK_NONE then
 				state.idle_acc = 0
 				nh.send_menu(nil)
@@ -383,7 +400,18 @@ function callback.key(keycode, pressed)
 				nh.send_menu(nil)
 				refresh_snapshot(false)
 			else
-				scroll_modal(math.max(1, term.visible_modal_rows - 2))
+				local total = #(prompt.items or {})
+				local max_scroll = math.max(0, total - term.visible_modal_rows)
+				if (state.modal_scroll or 0) < max_scroll then
+					scroll_modal(math.max(1, term.visible_modal_rows - 2))
+				else
+					local sel = first_selected_menu_item()
+					if sel then
+						state.idle_acc = 0
+						nh.send_menu({ sel })
+						refresh_snapshot(false)
+					end
+				end
 			end
 		elseif keycode == input_mod.K_UP then
 			scroll_modal(-1)
@@ -588,11 +616,13 @@ function callback.char(codepoint)
 end
 
 function callback.frame(count)
-	local now = ltask.now()
-	local dt = (now - state.last_now) * 0.01
+	local now = ltask.counter()
+	local dt = now - state.last_now
 	state.last_now = now
-	if dt <= 0 or dt > 0.1 then
-		dt = 1 / 60
+	if dt < 0 then
+		dt = 0
+	elseif dt > 0.25 then
+		dt = 0.25
 	end
 	state.clock = state.clock + dt
 
