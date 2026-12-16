@@ -1,0 +1,97 @@
+import type { SolunaModule } from './types'
+
+export const SAVE_MOUNT_PATH = '/run/save'
+
+export function ensureMemfsDir(module: SolunaModule, filePath: string): void {
+  const slash = filePath.lastIndexOf('/')
+  if (slash <= 0) {
+    return
+  }
+  const dir = filePath.slice(1, slash)
+  if (dir.length > 0) {
+    module.FS_createPath('/', dir, true, true)
+  }
+}
+
+export function atomicWriteMemfs(module: SolunaModule, targetPath: string, data: Uint8Array | string): void {
+  ensureMemfsDir(module, targetPath)
+  const tmpPath = `${targetPath}.tmp`
+  module.FS.writeFile(tmpPath, data)
+  module.FS.rename(tmpPath, targetPath)
+}
+
+export class SaveStorage {
+  private readonly module: SolunaModule
+  private mounted = false
+  private hydrated = false
+  private hydrating: Promise<void> | null = null
+  private flushing: Promise<void> | null = null
+  private pendingFlush = false
+
+  constructor(module: SolunaModule) {
+    this.module = module
+  }
+
+  mount(): void {
+    if (this.mounted) {
+      return
+    }
+    this.module.FS_createPath('/', 'run/save', true, true)
+    const idbfs = this.module.IDBFS ?? this.module.FS.filesystems?.IDBFS
+    if (!idbfs) {
+      console.warn('[nh.soluna] IDBFS unavailable; saves will be session-only.')
+      return
+    }
+    try {
+      this.module.FS.mount(idbfs, {}, SAVE_MOUNT_PATH)
+      this.mounted = true
+    }
+    catch (error) {
+      console.warn('[nh.soluna] Failed to mount IDBFS at /run/save:', error)
+    }
+  }
+
+  hydrate(): Promise<void> {
+    if (!this.mounted || this.hydrated) {
+      return Promise.resolve()
+    }
+    if (!this.hydrating) {
+      this.hydrating = new Promise<void>((resolve) => {
+        this.module.FS.syncfs(true, (err) => {
+          if (err) {
+            console.warn('[nh.soluna] IDBFS hydrate error:', err)
+          }
+          this.hydrated = true
+          resolve()
+        })
+      })
+    }
+    return this.hydrating
+  }
+
+  flush(): Promise<void> {
+    if (!this.mounted) {
+      return Promise.resolve()
+    }
+    if (this.flushing) {
+      this.pendingFlush = true
+      return this.flushing
+    }
+    this.flushing = new Promise<void>((resolve) => {
+      this.module.FS.syncfs(false, (err) => {
+        if (err) {
+          console.warn('[nh.soluna] IDBFS flush error:', err)
+        }
+        this.flushing = null
+        if (this.pendingFlush) {
+          this.pendingFlush = false
+          void this.flush().then(resolve)
+        }
+        else {
+          resolve()
+        }
+      })
+    })
+    return this.flushing
+  }
+}

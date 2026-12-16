@@ -1,0 +1,72 @@
+local lm = require "luamake"
+
+lm.rootdir = lm.basedir
+
+local rename_hdr = tostring(lm.basedir / "clibs/nhbridge/nhlua_rename.h")
+local force_include = (lm.os == "windows" and lm.compiler == "msvc")
+	and { "/FI" .. rename_hdr }
+	or { "-include", rename_hdr }
+
+local nh_defines = {
+	"SHIM_GRAPHICS",
+	"NOTTYGRAPHICS",
+	"NOSHELL",
+	"LIBNH",
+	"DLB",
+	"NOMAIL",
+	"NONHUUID",
+	'DEFAULT_WINDOW_SYS=\\"shim\\"',
+	'HACKDIR=\\".\\"',
+}
+
+if lm.os == "windows" and lm.platform ~= "emcc" then
+	nh_defines[#nh_defines + 1] = "WIN32"
+end
+
+if lm.platform == "emcc" then
+	nh_defines[#nh_defines + 1] = "CROSSCOMPILE"
+	nh_defines[#nh_defines + 1] = "CROSSCOMPILE_TARGET"
+	nh_defines[#nh_defines + 1] = "CROSS_TO_WASM"
+end
+
+local pic_flags = lm.os ~= "windows" and { "-fPIC" } or {}
+local nhcore_flags = {}
+for i = 1, #pic_flags do nhcore_flags[#nhcore_flags + 1] = pic_flags[i] end
+for i = 1, #force_include do nhcore_flags[#nhcore_flags + 1] = force_include[i] end
+
+lm:source_set "nhcore_src" {
+	sources = {
+		"clibs/nhbridge/nh_runtime.c",
+	},
+	includes = {
+		"3rd/nh/include",
+		"3rd/nh/nhlua/lua/src",
+		"clibs/nhbridge",
+	},
+	defines = nh_defines,
+	flags = nhcore_flags,
+	visibility = "hidden",
+}
+
+lm:dll "extlua_nh" {
+	deps = { "nh", "nhcore_src" },
+	sources = {
+		"3rd/soluna/extlua/extlua.c",
+		"clibs/nhbridge/luanh.c",
+	},
+	includes = {
+		"3rd/soluna/3rd/lua",
+		"3rd/soluna/extlua",
+		"clibs/nhbridge",
+	},
+	macos = {
+		links = { "m", "pthread" },
+	},
+	linux = {
+		links = { "m", "pthread" },
+	},
+	emcc = {
+		flags = { "-pthread", "-fPIC", "-fwasm-exceptions" },
+		ldflags = { "-pthread", "-fwasm-exceptions" },
+	},
+}

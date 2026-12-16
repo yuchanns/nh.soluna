@@ -1,0 +1,23 @@
+setting :
+	english :
+		name : English
+		english_name : English
+		fontfile : asset/font/JetBrainsMono-Regular.ttf
+		font :
+			"JetBrains Mono Regular"
+			"JetBrains Mono"
+		monofile : asset/font/JetBrainsMono-Regular.ttf
+		mono :
+			"JetBrains Mono Regular"
+			"JetBrains Mono"
+	schinese :
+		name : 简体中文
+		english_name : "Simplified Chinese"
+		fontfile : asset/font/SourceHanSansSC-Regular.ttf
+		font :
+			"Source Han Sans SC"
+			"Source Han Sans SC Regular"
+		monofile : asset/font/JetBrainsMono-Regular.ttf
+		mono :
+			"JetBrains Mono Regular"
+			"JetBrains Mono"

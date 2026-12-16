@@ -1,0 +1,100 @@
+name: Build NetHack Bridge and Data
+description: Build host NetHack 5.0 runtime data (nhdata) and Emscripten extlua_nh.wasm side module
+
+inputs:
+  build_mode:
+    description: LuaMake build mode (release or debug)
+    required: false
+    default: release
+  emsdk_version:
+    description: Emscripten SDK version matching 3rd/soluna
+    required: false
+    default: "4.0.17"
+
+outputs:
+  NHDATA_DIR:
+    description: Directory containing generated NetHack 5.0 nhdata files
+    value: ${{ steps.set-output.outputs.NHDATA_DIR }}
+  EXTLUA_NH_WASM_PATH:
+    description: Path to compiled extlua_nh.wasm side module
+    value: ${{ steps.set-output.outputs.EXTLUA_NH_WASM_PATH }}
+
+runs:
+  using: composite
+  steps:
+    - name: Compute cache key inputs
+      id: refs
+      shell: bash
+      run: |
+        nh_commit=$(git -C 3rd/nh rev-parse HEAD)
+        soluna_commit=$(git -C 3rd/soluna rev-parse HEAD)
+        bridge_hash=$(git hash-object make.lua clibs/nh/make.lua clibs/nh/build_data.lua clibs/nhbridge/make.lua clibs/nhbridge/nh_runtime.h clibs/nhbridge/nh_runtime.c clibs/nhbridge/luanh.c clibs/nhbridge/nhlua_rename.h | sha256sum | cut -d' ' -f1)
+        echo "key=${{ runner.os }}-nhbridge-${nh_commit}-${soluna_commit}-${bridge_hash}-${{ inputs.build_mode }}-${{ inputs.emsdk_version }}" >> "$GITHUB_OUTPUT"
+
+    - name: Cache NetHack bridge artifacts
+      id: cache
+      uses: actions/cache@v6
+      with:
+        path: |
+          bin/linux/${{ inputs.build_mode }}/nhdata
+          bin/emcc/${{ inputs.build_mode }}/extlua_nh.wasm
+        key: ${{ steps.refs.outputs.key }}
+
+    - name: Resolve bundled LuaMake
+      id: luamake
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        case "${RUNNER_OS}-${RUNNER_ARCH}" in
+          Linux-X64)
+            lm_path="3rd/soluna/bin/luamake-bin/bin/linux/luamake"
+            ;;
+          Linux-ARM64)
+            lm_path="3rd/soluna/bin/luamake-bin/bin/linux_arm64/luamake"
+            ;;
+          *)
+            echo "Unsupported runner for Web build: ${RUNNER_OS}-${RUNNER_ARCH}" >&2
+            exit 1
+            ;;
+        esac
+        chmod +x "$lm_path"
+        echo "path=$lm_path" >> "$GITHUB_OUTPUT"
+
+    - name: Build host NetHack 5.0 data (nhdata)
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        "${{ steps.luamake.outputs.path }}" -mode "${{ inputs.build_mode }}" nh_data
+
+    - name: Setup Emscripten
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: emscripten-core/setup-emsdk@v16
+      with:
+        version: ${{ inputs.emsdk_version }}
+        actions-cache-folder: emsdk-cache
+
+    - name: Build extlua_nh.wasm side module
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        "${{ steps.luamake.outputs.path }}" -mode "${{ inputs.build_mode }}" -compiler emcc extlua_nh
+
+    - name: Verify and export outputs
+      id: set-output
+      shell: bash
+      run: |
+        root="$PWD"
+        nhdata_dir="$root/bin/linux/${{ inputs.build_mode }}/nhdata"
+        wasm_path="$root/bin/emcc/${{ inputs.build_mode }}/extlua_nh.wasm"
+        for f in nhdat symbols sysconf license; do
+          if [ ! -s "$nhdata_dir/$f" ]; then
+            echo "Missing nhdata artifact: $nhdata_dir/$f" >&2
+            exit 1
+          fi
+        done
+        if [ ! -s "$wasm_path" ]; then
+          echo "Missing extlua_nh.wasm artifact: $wasm_path" >&2
+          exit 1
+        fi
+        echo "NHDATA_DIR=$nhdata_dir" >> "$GITHUB_OUTPUT"
+        echo "EXTLUA_NH_WASM_PATH=$wasm_path" >> "$GITHUB_OUTPUT"

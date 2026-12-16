@@ -1,0 +1,44 @@
+export interface AssetEntry {
+  name?: string
+  memfs: string
+  url: string
+  size: number
+}
+
+export interface AssetManifest {
+  extlua: AssetEntry
+  boot: AssetEntry[]
+  nhdata: AssetEntry[]
+  font_cjk: AssetEntry
+}
+
+export interface EmscriptenFS {
+  mkdir(path: string): void
+  mount(type: unknown, opts: Record<string, unknown>, mountpoint: string): void
+  syncfs(populate: boolean, callback: (err: unknown) => void): void
+  writeFile(path: string, data: Uint8Array | string): void
+  rename(oldPath: string, newPath: string): void
+  unlink(path: string): void
+  analyzePath(path: string): { exists: boolean }
+  filesystems?: {
+    IDBFS?: unknown
+  }
+}
+
+export interface SolunaModule {
+  FS: EmscriptenFS
+  IDBFS?: unknown
+  FS_createPath(parent: string, path: string, canRead: boolean, canWrite: boolean): void
+}
+
+export interface SolunaCreateOptions {
+  canvas: HTMLCanvasElement
+  arguments: string[]
+  locateFile: (path: string) => string
+  print: (message: string) => void
+  printErr: (message: string) => void
+  preRun: Array<(module: SolunaModule) => void>
+  onAbort: (reason: unknown) => void
+}
+
+export type SolunaFactory = (options: SolunaCreateOptions) => Promise<SolunaModule>

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+public/runtime/
+public/game/
+public/nhdata/
+public/fonts/
+src/asset-manifest.json

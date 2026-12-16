@@ -1,0 +1,108 @@
+:root {
+  color-scheme: dark;
+  --bg: #0d1117;
+  --panel: #141a23;
+  --border: #2b3545;
+  --text: #e6edf3;
+  --dim: #8b949e;
+  --accent: #f3d462;
+  --bar-bg: #1e2736;
+  --bar-fill: #58a6ff;
+  --err: #ff7b72;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#shell {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+#shell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+}
+
+#boot-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  z-index: 10;
+  transition: opacity 0.16s ease-out;
+}
+
+#boot-overlay[hidden] {
+  display: none;
+}
+
+.boot-card {
+  width: min(520px, calc(100vw - 32px));
+  padding: 28px 32px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  text-align: center;
+}
+
+.boot-card h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 0.04em;
+}
+
+.boot-sub {
+  margin: 8px 0 20px;
+  font-size: 13px;
+  color: var(--dim);
+}
+
+#boot-status {
+  margin: 0 0 14px;
+  font-size: 14px;
+  color: var(--text);
+  min-height: 20px;
+  word-break: break-word;
+}
+
+#boot-status.error {
+  color: var(--err);
+}
+
+.boot-bar {
+  width: 100%;
+  height: 10px;
+  background: var(--bar-bg);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+#boot-fill {
+  width: 0%;
+  height: 100%;
+  background: var(--bar-fill);
+  transition: width 0.12s linear;
+}

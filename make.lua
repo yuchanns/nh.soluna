@@ -37,6 +37,12 @@ lm:conf {
 	flags = {
 		lm.mode ~= "debug" and "-O2",
 	},
+	gcc = {
+		defines = {
+			"_POSIX_C_SOURCE=200809L",
+			"_GNU_SOURCE",
+		},
+	},
 	emcc = {
 		c = "gnu11",
 		flags = {
@@ -48,10 +54,19 @@ lm:conf {
 			"-pthread",
 			"-fwasm-exceptions",
 		},
+		defines = {
+			"_POSIX_C_SOURCE=200809L",
+			"_GNU_SOURCE",
+		},
 	},
 }
 
 lm:import "clibs/soluna/make.lua"
 lm:import "clibs/nh/make.lua"
+lm:import "clibs/nhbridge/make.lua"
 
-lm:default { "soluna", "nh" }
+if lm.platform == "emcc" then
+	lm:default { "extlua_nh" }
+else
+	lm:default { "soluna", "nh", "nh_data", "extlua_nh" }
+end

@@ -1,0 +1,358 @@
+/* Thin Soluna extlua Lua 5.5 binding for libnhcore (nh_runtime.h).
+ * Contains ZERO NetHack headers and links only against libnhcore so
+ * Soluna's Lua 5.5 extlua trampolines never collide with NetHack's internal Lua 5.4.
+ */
+#include <lua.h>
+#include <lauxlib.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "nh_runtime.h"
+
+LUA_API void luaapi_init(lua_State *L);
+
+#if defined(_WIN32)
+#define EXTLUA_EXPORT __declspec(dllexport)
+#else
+#define EXTLUA_EXPORT __attribute__((visibility("default")))
+#endif
+
+static const char *prompt_kind_name(int32_t kind) {
+	switch (kind) {
+	case NHRT_PROMPT_NONE:    return "none";
+	case NHRT_PROMPT_KEY:     return "key";
+	case NHRT_PROMPT_POSKEY:  return "poskey";
+	case NHRT_PROMPT_YN:      return "yn";
+	case NHRT_PROMPT_LINE:    return "line";
+	case NHRT_PROMPT_MENU:    return "menu";
+	case NHRT_PROMPT_TEXT:    return "text";
+	case NHRT_PROMPT_EXTCMD:  return "extcmd";
+	case NHRT_PROMPT_MSGMENU: return "msgmenu";
+	case NHRT_PROMPT_EXITED:  return "exited";
+	default:                  return "none";
+	}
+}
+
+static int lstart(lua_State *L) {
+	luaL_checktype(L, 1, LUA_TTABLE);
+	lua_getfield(L, 1, "dir");
+	const char *dir = luaL_optstring(L, -1, ".");
+	lua_getfield(L, 1, "options");
+	const char *opts = luaL_optstring(L, -1, "");
+
+	const char *args_buf[32];
+	int argc = 0;
+	lua_getfield(L, 1, "args");
+	if (lua_istable(L, -1)) {
+		lua_Integer n = luaL_len(L, -1);
+		if (n > 32) n = 32;
+		for (lua_Integer i = 1; i <= n; i++) {
+			lua_geti(L, -1, i);
+			if (lua_isstring(L, -1)) {
+				args_buf[argc++] = lua_tostring(L, -1);
+			}
+			lua_pop(L, 1);
+		}
+	}
+	int rc = nhrt_start(dir, argc, args_buf, opts);
+	lua_pop(L, 3);
+	lua_pushboolean(L, rc == 0);
+	lua_pushinteger(L, rc);
+	return 2;
+}
+
+static int lstop(lua_State *L) {
+	(void)L;
+	nhrt_stop();
+	return 0;
+}
+
+static int lack_exit(lua_State *L) {
+	(void)L;
+	nhrt_ack_exit();
+	return 0;
+}
+
+static int lgeneration(lua_State *L) {
+	lua_pushinteger(L, (lua_Integer)nhrt_generation());
+	return 1;
+}
+
+struct text_cb_ctx {
+	lua_State *L;
+	int tbl_idx;
+};
+
+static void push_text_line_cb(int32_t idx, int32_t attr, const char *text, void *ud) {
+	struct text_cb_ctx *ctx = (struct text_cb_ctx *)ud;
+	lua_State *L = ctx->L;
+	lua_createtable(L, 0, 2);
+	lua_pushinteger(L, attr);
+	lua_setfield(L, -2, "attr");
+	lua_pushstring(L, text);
+	lua_setfield(L, -2, "text");
+	lua_rawseti(L, ctx->tbl_idx, idx + 1);
+}
+
+static void push_menu_item_cb(const struct nhrt_menu_item_view *item, void *ud) {
+	struct text_cb_ctx *ctx = (struct text_cb_ctx *)ud;
+	lua_State *L = ctx->L;
+	lua_createtable(L, 0, 9);
+	lua_pushinteger(L, item->index);
+	lua_setfield(L, -2, "index");
+	lua_pushinteger(L, item->glyph);
+	lua_setfield(L, -2, "glyph");
+	if (item->ch != 0) {
+		lua_pushlstring(L, &item->ch, 1);
+	} else {
+		lua_pushliteral(L, "");
+	}
+	lua_setfield(L, -2, "ch");
+	if (item->gch != 0) {
+		lua_pushlstring(L, &item->gch, 1);
+	} else {
+		lua_pushliteral(L, "");
+	}
+	lua_setfield(L, -2, "gch");
+	lua_pushinteger(L, item->attr);
+	lua_setfield(L, -2, "attr");
+	lua_pushinteger(L, item->color);
+	lua_setfield(L, -2, "color");
+	lua_pushboolean(L, item->selectable != 0);
+	lua_setfield(L, -2, "selectable");
+	lua_pushboolean(L, item->preselected != 0);
+	lua_setfield(L, -2, "selected");
+	lua_pushstring(L, item->text);
+	lua_setfield(L, -2, "text");
+	lua_rawseti(L, ctx->tbl_idx, item->index + 1);
+}
+
+static int lsnapshot(lua_State *L) {
+	struct nhrt_snapshot *snap = (struct nhrt_snapshot *)malloc(sizeof(*snap));
+	if (!snap) return luaL_error(L, "out of memory");
+	nhrt_get_snapshot(snap);
+
+	lua_createtable(L, 0, 16);
+
+	lua_pushinteger(L, (lua_Integer)snap->generation);
+	lua_setfield(L, -2, "generation");
+	lua_pushboolean(L, snap->running != 0);
+	lua_setfield(L, -2, "running");
+	lua_pushboolean(L, snap->exited != 0);
+	lua_setfield(L, -2, "exited");
+	lua_pushinteger(L, snap->curs_x);
+	lua_setfield(L, -2, "curs_x");
+	lua_pushinteger(L, snap->curs_y);
+	lua_setfield(L, -2, "curs_y");
+	lua_pushinteger(L, snap->bell_count);
+	lua_setfield(L, -2, "bell_count");
+	lua_pushstring(L, snap->exit_msg);
+	lua_setfield(L, -2, "exit_msg");
+
+	/* Prompt descriptor */
+	lua_createtable(L, 0, 8);
+	lua_pushstring(L, prompt_kind_name(snap->prompt_kind));
+	lua_setfield(L, -2, "kind");
+	lua_pushinteger(L, snap->prompt_win);
+	lua_setfield(L, -2, "win");
+	lua_pushinteger(L, snap->prompt_how);
+	lua_setfield(L, -2, "how");
+	lua_pushstring(L, snap->prompt_query);
+	lua_setfield(L, -2, "query");
+	lua_pushstring(L, snap->prompt_resp);
+	lua_setfield(L, -2, "resp");
+	if (snap->prompt_def != 0) {
+		lua_pushlstring(L, &snap->prompt_def, 1);
+	} else {
+		lua_pushliteral(L, "");
+	}
+	lua_setfield(L, -2, "def");
+	lua_pushstring(L, snap->modal_prompt);
+	lua_setfield(L, -2, "modal_prompt");
+
+	if (snap->prompt_kind == NHRT_PROMPT_TEXT && snap->prompt_win > 0) {
+		lua_newtable(L);
+		struct text_cb_ctx ctx = { L, lua_gettop(L) };
+		nhrt_visit_modal_text(snap->prompt_win, push_text_line_cb, &ctx);
+		lua_setfield(L, -2, "lines");
+	} else if (snap->prompt_kind == NHRT_PROMPT_MENU && snap->prompt_win > 0) {
+		lua_newtable(L);
+		struct text_cb_ctx ctx = { L, lua_gettop(L) };
+		nhrt_visit_modal_menu(snap->prompt_win, push_menu_item_cb, &ctx);
+		lua_setfield(L, -2, "items");
+	}
+	lua_setfield(L, -2, "prompt");
+
+	/* Status lines */
+	lua_createtable(L, snap->status_rows, 0);
+	for (int i = 0; i < snap->status_rows; i++) {
+		lua_pushstring(L, snap->status[i]);
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "status");
+
+	/* Messages */
+	lua_createtable(L, snap->message_count, 0);
+	for (int i = 0; i < snap->message_count; i++) {
+		lua_pushstring(L, snap->messages[i]);
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "messages");
+
+	/* Map rows: compact row tables of { chars, colors, flags, glyphs } */
+	lua_createtable(L, NHRT_ROWS, 0);
+	for (int y = 0; y < NHRT_ROWS; y++) {
+		lua_createtable(L, NHRT_COLS, 0);
+		for (int x = 0; x < NHRT_COLS; x++) {
+			const struct nhrt_cell *c = &snap->cells[y][x];
+			/* Pack cell as integer: ch (8b) | (color << 8) (8b) | (flags << 16) */
+			lua_Integer packed = ((lua_Integer)(unsigned char)(c->ch & 0xff))
+				| (((lua_Integer)(c->color & 0xff)) << 8)
+				| (((lua_Integer)(c->flags & 0xffff)) << 16);
+			lua_pushinteger(L, packed);
+			lua_rawseti(L, -2, x + 1);
+		}
+		lua_rawseti(L, -2, y + 1);
+	}
+	lua_setfield(L, -2, "map");
+
+	free(snap);
+	return 1;
+}
+
+struct ext_cb_ctx {
+	lua_State *L;
+	int tbl_idx;
+	int count;
+};
+
+static void push_ext_cmd_cb(const struct nhrt_ext_cmd *cmd, void *ud) {
+	struct ext_cb_ctx *ctx = (struct ext_cb_ctx *)ud;
+	lua_State *L = ctx->L;
+	ctx->count++;
+	lua_createtable(L, 0, 3);
+	lua_pushinteger(L, cmd->index);
+	lua_setfield(L, -2, "index");
+	lua_pushstring(L, cmd->name);
+	lua_setfield(L, -2, "name");
+	lua_pushstring(L, cmd->desc);
+	lua_setfield(L, -2, "desc");
+	lua_rawseti(L, ctx->tbl_idx, ctx->count);
+}
+
+static int lext_cmds(lua_State *L) {
+	lua_newtable(L);
+	struct ext_cb_ctx ctx = { L, lua_gettop(L), 0 };
+	nhrt_visit_ext_cmds(push_ext_cmd_cb, &ctx);
+	return 1;
+}
+
+static int lsend_key(lua_State *L) {
+	int32_t key = (int32_t)luaL_checkinteger(L, 1);
+	lua_pushboolean(L, nhrt_send_key(key) > 0);
+	return 1;
+}
+
+static int lsend_pos(lua_State *L) {
+	int32_t x = (int32_t)luaL_checkinteger(L, 1);
+	int32_t y = (int32_t)luaL_checkinteger(L, 2);
+	int32_t mod = (int32_t)luaL_optinteger(L, 3, 1);
+	lua_pushboolean(L, nhrt_send_pos(x, y, mod) > 0);
+	return 1;
+}
+
+static int lsend_line(lua_State *L) {
+	if (lua_isnoneornil(L, 1)) {
+		lua_pushboolean(L, nhrt_send_line(NULL, 1) > 0);
+		return 1;
+	}
+	const char *s = luaL_checkstring(L, 1);
+	lua_pushboolean(L, nhrt_send_line(s, 0) > 0);
+	return 1;
+}
+
+static int lsend_menu(lua_State *L) {
+	if (lua_isnoneornil(L, 1)) {
+		lua_pushboolean(L, nhrt_send_menu(1, 0, NULL, NULL) > 0);
+		return 1;
+	}
+	luaL_checktype(L, 1, LUA_TTABLE);
+	lua_Integer n = luaL_len(L, 1);
+	if (n <= 0) {
+		lua_pushboolean(L, nhrt_send_menu(0, 0, NULL, NULL) > 0);
+		return 1;
+	}
+	int32_t *indices = (int32_t *)malloc((size_t)n * sizeof(int32_t));
+	int64_t *counts = (int64_t *)malloc((size_t)n * sizeof(int64_t));
+	if (!indices || !counts) {
+		free(indices);
+		free(counts);
+		return luaL_error(L, "out of memory");
+	}
+	int32_t out_n = 0;
+	for (lua_Integer i = 1; i <= n; i++) {
+		lua_geti(L, 1, i);
+		if (lua_isinteger(L, -1)) {
+			indices[out_n] = (int32_t)lua_tointeger(L, -1);
+			counts[out_n] = -1;
+			out_n++;
+		} else if (lua_istable(L, -1)) {
+			lua_getfield(L, -1, "index");
+			int32_t idx = (int32_t)luaL_checkinteger(L, -1);
+			lua_pop(L, 1);
+			lua_getfield(L, -1, "count");
+			int64_t cnt = (int64_t)luaL_optinteger(L, -1, -1);
+			lua_pop(L, 1);
+			indices[out_n] = idx;
+			counts[out_n] = cnt;
+			out_n++;
+		}
+		lua_pop(L, 1);
+	}
+	int rc = nhrt_send_menu(0, out_n, indices, counts);
+	free(indices);
+	free(counts);
+	lua_pushboolean(L, rc > 0);
+	return 1;
+}
+
+static int lsend_ext_cmd(lua_State *L) {
+	int32_t idx = (int32_t)luaL_optinteger(L, 1, -1);
+	lua_pushboolean(L, nhrt_send_ext_cmd(idx) > 0);
+	return 1;
+}
+
+static int luaopen_ext_nh(lua_State *L) {
+	luaL_checkversion(L);
+	luaL_Reg l[] = {
+		{ "start", lstart },
+		{ "stop", lstop },
+		{ "ack_exit", lack_exit },
+		{ "generation", lgeneration },
+		{ "snapshot", lsnapshot },
+		{ "ext_cmds", lext_cmds },
+		{ "send_key", lsend_key },
+		{ "send_pos", lsend_pos },
+		{ "send_line", lsend_line },
+		{ "send_menu", lsend_menu },
+		{ "send_ext_cmd", lsend_ext_cmd },
+		{ NULL, NULL },
+	};
+	luaL_newlib(L, l);
+	lua_pushinteger(L, NHRT_COLS);
+	lua_setfield(L, -2, "COLS");
+	lua_pushinteger(L, NHRT_ROWS);
+	lua_setfield(L, -2, "ROWS");
+	return 1;
+}
+
+EXTLUA_EXPORT int
+extlua_init(lua_State *L) {
+	luaapi_init(L);
+	luaL_Reg l[] = {
+		{ "ext.nh", luaopen_ext_nh },
+		{ NULL, NULL },
+	};
+	luaL_newlib(L, l);
+	return 1;
+}

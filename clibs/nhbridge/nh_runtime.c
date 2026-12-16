@@ -1,0 +1,1243 @@
+/* Pure-C NetHack 5.0 shim_graphics runtime for nh.soluna.
+ * Runs nhmain() on a dedicated worker thread and synchronizes snapshots
+ * and blocking input requests with the host frontend via mutex/condvar.
+ */
+#include "hack.h"
+#include "dlb.h"
+#include "func_tab.h"
+#include "nh_runtime.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef _WIN32
+#include <windows.h>
+typedef CRITICAL_SECTION nh_mutex_t;
+typedef CONDITION_VARIABLE nh_cond_t;
+typedef HANDLE nh_thread_t;
+static void nh_mutex_init(nh_mutex_t *m) { InitializeCriticalSection(m); }
+static void nh_mutex_lock(nh_mutex_t *m) { EnterCriticalSection(m); }
+static void nh_mutex_unlock(nh_mutex_t *m) { LeaveCriticalSection(m); }
+static void nh_cond_init(nh_cond_t *c) { InitializeConditionVariable(c); }
+static void nh_cond_wait(nh_cond_t *c, nh_mutex_t *m) { SleepConditionVariableCS(c, m, INFINITE); }
+static void nh_cond_broadcast(nh_cond_t *c) { WakeAllConditionVariable(c); }
+static void nh_sleep_ms(int ms) { Sleep((DWORD)ms); }
+#else
+#include <pthread.h>
+#include <unistd.h>
+#include <time.h>
+typedef pthread_mutex_t nh_mutex_t;
+typedef pthread_cond_t nh_cond_t;
+typedef pthread_t nh_thread_t;
+static void nh_mutex_init(nh_mutex_t *m) { pthread_mutex_init(m, NULL); }
+static void nh_mutex_lock(nh_mutex_t *m) { pthread_mutex_lock(m); }
+static void nh_mutex_unlock(nh_mutex_t *m) { pthread_mutex_unlock(m); }
+static void nh_cond_init(nh_cond_t *c) { pthread_cond_init(c, NULL); }
+static void nh_cond_wait(nh_cond_t *c, nh_mutex_t *m) { pthread_cond_wait(c, m); }
+static void nh_cond_broadcast(nh_cond_t *c) { pthread_cond_broadcast(c); }
+static void nh_sleep_ms(int ms) {
+	struct timespec ts;
+	ts.tv_sec = ms / 1000;
+	ts.tv_nsec = (long)(ms % 1000) * 1000000L;
+	nanosleep(&ts, NULL);
+}
+#endif
+
+extern int nhmain(int argc, char **argv);
+
+#define MAX_WINDOWS 64
+#define MAX_SELECTED 512
+
+struct nh_text_entry {
+	int32_t attr;
+	char *text;
+};
+
+struct nh_menu_entry {
+	ANY_P identifier;
+	int32_t glyph;
+	char ch;
+	char gch;
+	int32_t attr;
+	int32_t color;
+	uint32_t itemflags;
+	int32_t selectable;
+	int32_t preselected;
+	char *text;
+};
+
+struct nh_window {
+	int active;
+	int type;
+	int curs_x;
+	int curs_y;
+	unsigned long mbehavior;
+	char prompt[NHRT_LINE_BUF];
+
+	struct nh_text_entry *lines;
+	int32_t line_count;
+	int32_t line_cap;
+
+	struct nh_menu_entry *items;
+	int32_t item_count;
+	int32_t item_cap;
+};
+
+struct nh_reply {
+	int ready;
+	int32_t key;
+	int32_t pos_x;
+	int32_t pos_y;
+	int32_t pos_mod;
+	int32_t is_pos;
+	int32_t cancelled;
+	char line[BUFSZ];
+	int32_t menu_count;
+	int32_t menu_indices[MAX_SELECTED];
+	int64_t menu_counts[MAX_SELECTED];
+	int32_t ext_cmd_index;
+};
+
+static struct {
+	int initialized;
+	nh_mutex_t mu;
+	nh_cond_t cv;
+	nh_thread_t thread;
+
+	int started;
+	int running;
+	int stopping;
+	int exited;
+	int exit_acked;
+	uint64_t generation;
+	int32_t bell_count;
+
+	/* Standard window ids */
+	winid win_message;
+	winid win_status;
+	winid win_map;
+	winid win_perminv;
+
+	struct nh_window windows[MAX_WINDOWS];
+
+	/* Map grid (80x21) */
+	struct nhrt_cell cells[NHRT_ROWS][NHRT_COLS];
+	int32_t curs_x;
+	int32_t curs_y;
+
+	/* Status lines */
+	char status[NHRT_STATUS_ROWS][NHRT_LINE_BUF];
+	int32_t status_rows;
+	int32_t status_curs_y;
+
+	/* Current turn messages + persistent history ring */
+	char messages[NHRT_MAX_MSG_LINES][NHRT_LINE_BUF];
+	int32_t message_count;
+	int32_t clear_msgs_on_next;
+
+	char history[NHRT_MAX_HISTORY][NHRT_LINE_BUF];
+	int32_t history_count;
+	int32_t history_head; /* oldest index when full */
+	int32_t history_iter;
+
+	/* Active blocking prompt */
+	int32_t prompt_kind;
+	int32_t prompt_win;
+	int32_t prompt_how;
+	char prompt_query[NHRT_LINE_BUF];
+	char prompt_resp[64];
+	char prompt_def;
+	char exit_msg[NHRT_LINE_BUF];
+
+	struct nh_reply reply;
+
+	/* Startup arguments for worker thread */
+	int argc;
+	char **argv;
+	char playground_dir[1024];
+	char options[1024];
+} G;
+
+static void copy_str(char *dst, size_t cap, const char *src) {
+	if (!dst || cap == 0) return;
+	if (!src) {
+		dst[0] = '\0';
+		return;
+	}
+	size_t n = strlen(src);
+	if (n >= cap) n = cap - 1;
+	memcpy(dst, src, n);
+	dst[n] = '\0';
+}
+
+static char *dup_cstr(const char *s) {
+	if (!s) s = "";
+	size_t n = strlen(s);
+	char *p = (char *)malloc(n + 1);
+	if (p) memcpy(p, s, n + 1);
+	return p;
+}
+
+static void clear_map_locked(void) {
+	for (int y = 0; y < NHRT_ROWS; y++) {
+		for (int x = 0; x < NHRT_COLS; x++) {
+			struct nhrt_cell *c = &G.cells[y][x];
+			c->glyph = NO_GLYPH;
+			c->ch = ' ';
+			c->color = NO_COLOR;
+			c->flags = 0;
+			c->utf8[0] = ' ';
+			c->utf8[1] = '\0';
+		}
+	}
+}
+
+static void win_clear_contents(struct nh_window *w) {
+	if (!w) return;
+	for (int32_t i = 0; i < w->line_count; i++) {
+		free(w->lines[i].text);
+	}
+	w->line_count = 0;
+	for (int32_t i = 0; i < w->item_count; i++) {
+		free(w->items[i].text);
+	}
+	w->item_count = 0;
+	w->prompt[0] = '\0';
+	w->curs_x = 0;
+	w->curs_y = 0;
+}
+
+static void win_free(struct nh_window *w) {
+	if (!w) return;
+	win_clear_contents(w);
+	free(w->lines);
+	free(w->items);
+	memset(w, 0, sizeof(*w));
+}
+
+static struct nh_window *get_win_locked(winid id) {
+	if (id <= 0 || id >= MAX_WINDOWS) return NULL;
+	if (!G.windows[id].active) return NULL;
+	return &G.windows[id];
+}
+
+static void win_append_line_locked(struct nh_window *w, int32_t attr, const char *str) {
+	if (!w) return;
+	if (w->line_count >= w->line_cap) {
+		int32_t new_cap = w->line_cap ? w->line_cap * 2 : 32;
+		struct nh_text_entry *nl = (struct nh_text_entry *)realloc(w->lines, (size_t)new_cap * sizeof(*nl));
+		if (!nl) return;
+		w->lines = nl;
+		w->line_cap = new_cap;
+	}
+	w->lines[w->line_count].attr = attr;
+	w->lines[w->line_count].text = dup_cstr(str);
+	w->line_count++;
+}
+
+static void win_append_item_locked(
+	struct nh_window *w,
+	const glyph_info *g,
+	const ANY_P *id,
+	char ch,
+	char gch,
+	int32_t attr,
+	int32_t color,
+	const char *str,
+	uint32_t itemflags
+) {
+	if (!w) return;
+	if (w->item_count >= w->item_cap) {
+		int32_t new_cap = w->item_cap ? w->item_cap * 2 : 32;
+		struct nh_menu_entry *ni = (struct nh_menu_entry *)realloc(w->items, (size_t)new_cap * sizeof(*ni));
+		if (!ni) return;
+		w->items = ni;
+		w->item_cap = new_cap;
+	}
+	struct nh_menu_entry *e = &w->items[w->item_count++];
+	memset(e, 0, sizeof(*e));
+	if (id) {
+		e->identifier = *id;
+		e->selectable = (id->a_void != NULL) ? 1 : 0;
+	}
+	e->glyph = g ? g->glyph : NO_GLYPH;
+	e->ch = ch;
+	e->gch = gch;
+	e->attr = attr;
+	e->color = color;
+	e->itemflags = itemflags;
+	e->preselected = (itemflags & MENU_ITEMFLAGS_SELECTED) ? 1 : 0;
+	e->text = dup_cstr(str);
+}
+
+static void push_history_locked(const char *msg) {
+	if (!msg || !*msg) return;
+	int32_t slot;
+	if (G.history_count < NHRT_MAX_HISTORY) {
+		slot = (G.history_head + G.history_count) % NHRT_MAX_HISTORY;
+		G.history_count++;
+	} else {
+		slot = G.history_head;
+		G.history_head = (G.history_head + 1) % NHRT_MAX_HISTORY;
+	}
+	copy_str(G.history[slot], NHRT_LINE_BUF, msg);
+}
+
+static void push_message_locked(int32_t attr, const char *str) {
+	if (!str) return;
+	if (G.clear_msgs_on_next) {
+		G.message_count = 0;
+		G.clear_msgs_on_next = 0;
+	}
+	if (!(attr & ATR_NOHISTORY) && *str) {
+		push_history_locked(str);
+	}
+	if (G.message_count < NHRT_MAX_MSG_LINES) {
+		copy_str(G.messages[G.message_count++], NHRT_LINE_BUF, str);
+	} else {
+		memmove(G.messages[0], G.messages[1], (size_t)(NHRT_MAX_MSG_LINES - 1) * NHRT_LINE_BUF);
+		copy_str(G.messages[NHRT_MAX_MSG_LINES - 1], NHRT_LINE_BUF, str);
+	}
+	G.generation++;
+}
+
+static void wait_for_reply_locked(int32_t kind) {
+	G.prompt_kind = kind;
+	G.reply.ready = 0;
+	G.generation++;
+	nh_cond_broadcast(&G.cv);
+	while (!G.reply.ready && !G.stopping) {
+		nh_cond_wait(&G.cv, &G.mu);
+	}
+	G.prompt_kind = NHRT_PROMPT_NONE;
+	G.prompt_win = 0;
+	G.generation++;
+}
+
+static void nhw_init_nhwindows(int *argcp, char **argv) {
+	(void)argcp;
+	(void)argv;
+	iflags.window_inited = TRUE;
+	windowprocs.wincap2 |= WC2_FLUSH_STATUS;
+	nh_mutex_lock(&G.mu);
+	clear_map_locked();
+	G.generation++;
+	nh_mutex_unlock(&G.mu);
+}
+
+static void nhw_player_selection(void) {
+	if (!genl_player_setup(20)) {
+		clearlocks();
+		nh_terminate(EXIT_SUCCESS);
+	}
+}
+
+static void nhw_askname(void) {
+	char buf[BUFSZ];
+	buf[0] = '\0';
+	getlin("Who are you?", buf);
+	if (buf[0] == '\033' || buf[0] == '\0') {
+		copy_str(svp.plname, PL_NSIZ, "Adventurer");
+	} else {
+		copy_str(svp.plname, PL_NSIZ, buf);
+	}
+}
+
+static void nhw_get_nh_event(void) {
+}
+
+static void nhw_exit_nhwindows(const char *str) {
+	/* Notify Web shell (if any) to flush IDBFS saves immediately. */
+	fprintf(stdout, "[NH-EXIT]\n");
+	fflush(stdout);
+	nh_mutex_lock(&G.mu);
+	G.exited = 1;
+	copy_str(G.exit_msg, NHRT_LINE_BUF, str ? str : "Game ended.");
+	G.prompt_kind = NHRT_PROMPT_EXITED;
+	G.generation++;
+	nh_cond_broadcast(&G.cv);
+	while (!G.exit_acked && !G.stopping) {
+		nh_cond_wait(&G.cv, &G.mu);
+	}
+	G.running = 0;
+	nh_mutex_unlock(&G.mu);
+}
+
+static void nhw_suspend_nhwindows(const char *str) { (void)str; }
+static void nhw_resume_nhwindows(void) { }
+
+static winid nhw_create_nhwindow(int type) {
+	nh_mutex_lock(&G.mu);
+	winid assigned = WIN_ERR;
+	for (int i = 1; i < MAX_WINDOWS; i++) {
+		if (!G.windows[i].active) {
+			G.windows[i].active = 1;
+			G.windows[i].type = type;
+			assigned = i;
+			break;
+		}
+	}
+	if (assigned != WIN_ERR) {
+		if (type == NHW_MESSAGE && G.win_message == 0) G.win_message = assigned;
+		else if (type == NHW_STATUS && G.win_status == 0) G.win_status = assigned;
+		else if (type == NHW_MAP && G.win_map == 0) G.win_map = assigned;
+		else if (type == NHW_PERMINVENT) G.win_perminv = assigned;
+	}
+	nh_mutex_unlock(&G.mu);
+	return assigned;
+}
+
+static void nhw_clear_nhwindow(winid w) {
+	nh_mutex_lock(&G.mu);
+	if (w == G.win_map || w == WIN_MAP) {
+		clear_map_locked();
+	} else if (w == G.win_message || w == WIN_MESSAGE) {
+		G.message_count = 0;
+		G.clear_msgs_on_next = 0;
+	} else if (w == G.win_status || w == WIN_STATUS) {
+		memset(G.status, 0, sizeof(G.status));
+		G.status_rows = 0;
+		G.status_curs_y = 0;
+	} else {
+		win_clear_contents(get_win_locked(w));
+	}
+	G.generation++;
+	nh_mutex_unlock(&G.mu);
+}
+
+static void nhw_display_nhwindow(winid w, boolean blocking) {
+	nh_mutex_lock(&G.mu);
+	struct nh_window *win = get_win_locked(w);
+	int is_modal = (win && (win->type == NHW_TEXT || win->type == NHW_MENU));
+	if (blocking && is_modal) {
+		G.prompt_win = w;
+		G.prompt_how = PICK_NONE;
+		copy_str(G.prompt_query, NHRT_LINE_BUF, win->prompt[0] ? win->prompt : "");
+		wait_for_reply_locked(NHRT_PROMPT_TEXT);
+	} else if (blocking && (w == G.win_map || w == WIN_MAP)) {
+		G.prompt_win = w;
+		wait_for_reply_locked(NHRT_PROMPT_KEY);
+	} else {
+		G.generation++;
+	}
+	nh_mutex_unlock(&G.mu);
+}
+
+static void nhw_destroy_nhwindow(winid w) {
+	nh_mutex_lock(&G.mu);
+	if (w > 0 && w < MAX_WINDOWS) {
+		win_free(&G.windows[w]);
+		if (w == G.win_message) G.win_message = 0;
+		if (w == G.win_status) G.win_status = 0;
+		if (w == G.win_map) G.win_map = 0;
+		if (w == G.win_perminv) G.win_perminv = 0;
+	}
+	G.generation++;
+	nh_mutex_unlock(&G.mu);
+}
+
+static void nhw_curs(winid w, int x, int y) {
+	nh_mutex_lock(&G.mu);
+	if (w == G.win_map || w == WIN_MAP) {
+		G.curs_x = x;
+		G.curs_y = y;
+	} else if (w == G.win_status || w == WIN_STATUS) {
+		G.status_curs_y = y;
+	} else {
+		struct nh_window *win = get_win_locked(w);
+		if (win) {
+			win->curs_x = x;
+			win->curs_y = y;
+		}
+	}
+	G.generation++;
+	nh_mutex_unlock(&G.mu);
+}
+
+static void nhw_putstr(winid w, int attr, const char *str) {
+	nh_mutex_lock(&G.mu);
+	if (w == G.win_message || w == WIN_MESSAGE) {
+		push_message_locked(attr, str);
+	} else if (w == G.win_status || w == WIN_STATUS) {
+		int row = G.status_curs_y;
+		if (row >= 0 && row < NHRT_STATUS_ROWS) {
+			copy_str(G.status[row], NHRT_LINE_BUF, str);
+			if (row + 1 > G.status_rows) G.status_rows = row + 1;
+			G.status_curs_y = row + 1;
+		}
+		G.generation++;
+	} else if (w == G.win_map || w == WIN_MAP) {
+		int y = G.curs_y;
+		int x = G.curs_x;
+		if (str && y >= 0 && y < NHRT_ROWS) {
+			for (const char *p = str; *p && x < NHRT_COLS; p++, x++) {
+				if (x >= 0) {
+					struct nhrt_cell *c = &G.cells[y][x];
+					c->ch = (unsigned char)*p;
+					c->color = NO_COLOR;
+					c->flags = 0;
+					c->utf8[0] = *p;
+					c->utf8[1] = '\0';
+				}
+			}
+			G.curs_x = x;
+		}
+		G.generation++;
+	} else {
+		struct nh_window *win = get_win_locked(w);
+		if (win) {
+			win_append_line_locked(win, attr, str);
+			G.generation++;
+		}
+	}
+	nh_mutex_unlock(&G.mu);
+}
+
+static void nhw_display_file(const char *fname, boolean complain) {
+	dlb *fp = fname ? dlb_fopen(fname, RDTMODE) : NULL;
+	if (!fp) {
+		if (complain) {
+			pline("Cannot open %s.", fname ? fname : "(null)");
+		}
+		return;
+	}
+	winid tw = create_nhwindow(NHW_TEXT);
+	char line[BUFSZ];
+	while (dlb_fgets(line, (int)sizeof(line), fp) != NULL) {
+		size_t len = strlen(line);
+		while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) {
+			line[--len] = '\0';
+		}
+		putstr(tw, ATR_NONE, line);
+	}
+	dlb_fclose(fp);
+	display_nhwindow(tw, TRUE);
+	destroy_nhwindow(tw);
+}
+
+static void nhw_start_menu(winid w, unsigned long mbehavior) {
+	nh_mutex_lock(&G.mu);
+	struct nh_window *win = get_win_locked(w);
+	if (win) {
+		win_clear_contents(win);
+		win->mbehavior = mbehavior;
+	}
+	nh_mutex_unlock(&G.mu);
+}
+
+static void nhw_add_menu(winid w, const glyph_info *g, const ANY_P *id,
+                         char ch, char gch, int attr, int clr,
+                         const char *str, unsigned int itemflags) {
+	nh_mutex_lock(&G.mu);
+	struct nh_window *win = get_win_locked(w);
+	if (win) {
+		win_append_item_locked(win, g, id, ch, gch, attr, clr, str, itemflags);
+	}
+	nh_mutex_unlock(&G.mu);
+}
+
+static void nhw_end_menu(winid w, const char *prompt) {
+	nh_mutex_lock(&G.mu);
+	struct nh_window *win = get_win_locked(w);
+	if (win) {
+		copy_str(win->prompt, NHRT_LINE_BUF, prompt);
+		int next_let = 0;
+		for (int32_t i = 0; i < win->item_count; i++) {
+			struct nh_menu_entry *e = &win->items[i];
+			if (e->selectable && e->ch == 0) {
+				if (next_let < 26) e->ch = (char)('a' + next_let);
+				else if (next_let < 52) e->ch = (char)('A' + (next_let - 26));
+				next_let++;
+			}
+		}
+		G.generation++;
+	}
+	nh_mutex_unlock(&G.mu);
+}
+
+static int nhw_select_menu(winid w, int how, MENU_ITEM_P **menu_list) {
+	int ret = 0;
+	if (menu_list) *menu_list = NULL;
+	nh_mutex_lock(&G.mu);
+	struct nh_window *win = get_win_locked(w);
+	if (win) {
+		G.prompt_win = w;
+		G.prompt_how = how;
+		copy_str(G.prompt_query, NHRT_LINE_BUF, win->prompt);
+		wait_for_reply_locked(NHRT_PROMPT_MENU);
+		if (G.stopping || G.reply.cancelled) {
+			ret = -1;
+		} else if (how == PICK_NONE || G.reply.menu_count <= 0) {
+			ret = 0;
+		} else {
+			int32_t valid = 0;
+			for (int32_t i = 0; i < G.reply.menu_count; i++) {
+				int32_t idx = G.reply.menu_indices[i];
+				if (idx >= 0 && idx < win->item_count && win->items[idx].selectable) {
+					valid++;
+				}
+			}
+			if (valid > 0 && menu_list) {
+				MENU_ITEM_P *out = (MENU_ITEM_P *)alloc((size_t)valid * sizeof(MENU_ITEM_P));
+				int32_t pos = 0;
+				for (int32_t i = 0; i < G.reply.menu_count; i++) {
+					int32_t idx = G.reply.menu_indices[i];
+					if (idx >= 0 && idx < win->item_count && win->items[idx].selectable) {
+						out[pos].item = win->items[idx].identifier;
+						out[pos].count = (long)G.reply.menu_counts[i];
+						out[pos].itemflags = win->items[idx].itemflags;
+						pos++;
+					}
+				}
+				*menu_list = out;
+				ret = valid;
+			}
+		}
+	}
+	nh_mutex_unlock(&G.mu);
+	return ret;
+}
+
+static char nhw_message_menu(char let, int how, const char *mesg) {
+	char ans = 0;
+	nh_mutex_lock(&G.mu);
+	copy_str(G.prompt_query, NHRT_LINE_BUF, mesg);
+	G.prompt_how = how;
+	G.prompt_def = let;
+	wait_for_reply_locked(NHRT_PROMPT_MSGMENU);
+	if (!G.stopping) {
+		int k = G.reply.key;
+		if (k == '\r' || k == '\n' || k == ' ' || k == '\033') ans = 0;
+		else ans = (char)k;
+	}
+	nh_mutex_unlock(&G.mu);
+	return ans;
+}
+
+static void nhw_mark_synch(void) {
+	nh_mutex_lock(&G.mu);
+	G.generation++;
+	nh_mutex_unlock(&G.mu);
+}
+
+static void nhw_wait_synch(void) {
+	nhw_mark_synch();
+}
+
+#ifdef CLIPPING
+static void nhw_cliparound(int x, int y) { (void)x; (void)y; }
+#endif
+#ifdef POSITIONBAR
+static void nhw_update_positionbar(char *posbar) { (void)posbar; }
+#endif
+
+static void nhw_print_glyph(winid w, coordxy x, coordxy y,
+                            const glyph_info *g, const glyph_info *bg) {
+	(void)bg;
+	if ((w == G.win_map || w == WIN_MAP) && g && x >= 0 && x < NHRT_COLS && y >= 0 && y < NHRT_ROWS) {
+		nh_mutex_lock(&G.mu);
+		struct nhrt_cell *c = &G.cells[y][x];
+		c->glyph = g->glyph;
+		c->ch = g->ttychar;
+		c->color = g->gm.sym.color;
+		c->flags = g->gm.glyphflags;
+#ifdef ENHANCED_SYMBOLS
+		if (g->gm.u && g->gm.u->utf8str && g->gm.u->utf8str[0]) {
+			copy_str(c->utf8, sizeof(c->utf8), (const char *)g->gm.u->utf8str);
+		} else
+#endif
+		{
+			int ch = g->ttychar;
+			if (ch >= 32 && ch < 127) {
+				c->utf8[0] = (char)ch;
+				c->utf8[1] = '\0';
+			} else {
+				c->utf8[0] = ' ';
+				c->utf8[1] = '\0';
+			}
+		}
+		G.generation++;
+		nh_mutex_unlock(&G.mu);
+	}
+}
+
+static void nhw_raw_print(const char *str) {
+	if (str && *str) {
+		fprintf(stderr, "[nh] %s\n", str);
+		nh_mutex_lock(&G.mu);
+		push_message_locked(ATR_NONE, str);
+		nh_mutex_unlock(&G.mu);
+	}
+}
+
+static void nhw_raw_print_bold(const char *str) {
+	nhw_raw_print(str);
+}
+
+static int nhw_nhgetch(void) {
+	int ch = '\033';
+	nh_mutex_lock(&G.mu);
+	wait_for_reply_locked(NHRT_PROMPT_KEY);
+	if (!G.stopping) ch = G.reply.key;
+	nh_mutex_unlock(&G.mu);
+	return ch;
+}
+
+static int nhw_nh_poskey(coordxy *px, coordxy *py, int *pmod) {
+	int ret = 0;
+	nh_mutex_lock(&G.mu);
+	wait_for_reply_locked(NHRT_PROMPT_POSKEY);
+	G.clear_msgs_on_next = 1;
+	if (G.stopping) {
+		ret = '\033';
+	} else if (G.reply.is_pos) {
+		if (px) *px = (coordxy)G.reply.pos_x;
+		if (py) *py = (coordxy)G.reply.pos_y;
+		if (pmod) *pmod = G.reply.pos_mod;
+		ret = 0;
+	} else {
+		ret = G.reply.key;
+	}
+	nh_mutex_unlock(&G.mu);
+	return ret;
+}
+
+static void nhw_nhbell(void) {
+	nh_mutex_lock(&G.mu);
+	G.bell_count++;
+	G.generation++;
+	nh_mutex_unlock(&G.mu);
+}
+
+static int nhw_doprev_message(void) {
+	winid tw = create_nhwindow(NHW_TEXT);
+	nh_mutex_lock(&G.mu);
+	int32_t count = G.history_count;
+	int32_t head = G.history_head;
+	char copy_hist[NHRT_MAX_HISTORY][NHRT_LINE_BUF];
+	for (int32_t i = 0; i < count; i++) {
+		copy_str(copy_hist[i], NHRT_LINE_BUF, G.history[(head + i) % NHRT_MAX_HISTORY]);
+	}
+	nh_mutex_unlock(&G.mu);
+	if (count == 0) {
+		putstr(tw, ATR_NONE, "No previous messages.");
+	} else {
+		for (int32_t i = 0; i < count; i++) {
+			putstr(tw, ATR_NONE, copy_hist[i]);
+		}
+	}
+	display_nhwindow(tw, TRUE);
+	destroy_nhwindow(tw);
+	return 0;
+}
+
+static char nhw_yn_function(const char *query, const char *resp, char def) {
+	char ans = def ? def : 'n';
+	nh_mutex_lock(&G.mu);
+	copy_str(G.prompt_query, NHRT_LINE_BUF, query);
+	copy_str(G.prompt_resp, sizeof(G.prompt_resp), resp);
+	G.prompt_def = def;
+	for (;;) {
+		wait_for_reply_locked(NHRT_PROMPT_YN);
+		if (G.stopping) {
+			ans = def ? def : '\033';
+			break;
+		}
+		int k = G.reply.key;
+		if (k == '\r' || k == '\n' || k == ' ') {
+			if (def) {
+				ans = def;
+				break;
+			}
+			if (!resp || !*resp) {
+				ans = (char)k;
+				break;
+			}
+			continue;
+		}
+		if (k == '\033') {
+			if (!resp || !*resp) {
+				ans = '\033';
+				break;
+			}
+			if (strchr(resp, 'q')) { ans = 'q'; break; }
+			if (strchr(resp, 'n')) { ans = 'n'; break; }
+			if (def) { ans = def; break; }
+			ans = '\033';
+			break;
+		}
+		if (!resp || !*resp) {
+			ans = (char)k;
+			break;
+		}
+		char c = (char)k;
+		if (strchr(resp, c)) {
+			ans = c;
+			break;
+		}
+		if (c >= 'A' && c <= 'Z' && strchr(resp, c + 32)) {
+			ans = (char)(c + 32);
+			break;
+		}
+		if (c == '#') {
+			continue;
+		}
+	}
+	nh_mutex_unlock(&G.mu);
+	return ans;
+}
+
+static void nhw_getlin(const char *query, char *bufp) {
+	nh_mutex_lock(&G.mu);
+	copy_str(G.prompt_query, NHRT_LINE_BUF, query);
+	wait_for_reply_locked(NHRT_PROMPT_LINE);
+	if (bufp) {
+		if (G.stopping || G.reply.cancelled) {
+			bufp[0] = '\033';
+			bufp[1] = '\0';
+		} else {
+			copy_str(bufp, BUFSZ, G.reply.line);
+		}
+	}
+	nh_mutex_unlock(&G.mu);
+}
+
+static int nhw_get_ext_cmd(void) {
+	int idx = -1;
+	nh_mutex_lock(&G.mu);
+	copy_str(G.prompt_query, NHRT_LINE_BUF, "#");
+	wait_for_reply_locked(NHRT_PROMPT_EXTCMD);
+	if (!G.stopping && !G.reply.cancelled) {
+		idx = G.reply.ext_cmd_index;
+	}
+	nh_mutex_unlock(&G.mu);
+	return idx;
+}
+
+static void nhw_number_pad(int state) { (void)state; }
+static void nhw_delay_output(void) { nh_sleep_ms(40); }
+#ifdef CHANGE_COLOR
+static void nhw_change_color(int color, long rgb, int reverse) { (void)color; (void)rgb; (void)reverse; }
+#ifdef MAC68K
+static void nhw_change_background(int white_or_black) { (void)white_or_black; }
+static short nhw_set_font_name(winid w, char *name) { (void)w; (void)name; return 0; }
+#endif
+static char *nhw_get_color_string(void) { return NULL; }
+#endif
+
+static void nhw_preference_update(const char *pref) { (void)pref; }
+
+static char *nhw_getmsghistory(boolean init) {
+	char *res = NULL;
+	nh_mutex_lock(&G.mu);
+	if (init) G.history_iter = 0;
+	if (G.history_iter < G.history_count) {
+		int32_t slot = (G.history_head + G.history_iter) % NHRT_MAX_HISTORY;
+		G.history_iter++;
+		res = G.history[slot];
+	}
+	nh_mutex_unlock(&G.mu);
+	return res;
+}
+
+static void nhw_putmsghistory(const char *msg, boolean restoring) {
+	(void)restoring;
+	nh_mutex_lock(&G.mu);
+	push_history_locked(msg);
+	nh_mutex_unlock(&G.mu);
+}
+
+static void nhw_update_inventory(int unused) {
+	(void)unused;
+	nh_mutex_lock(&G.mu);
+	G.generation++;
+	nh_mutex_unlock(&G.mu);
+}
+
+static win_request_info *nhw_ctrl_nhwindow(winid w, int request, win_request_info *wri) {
+	(void)w; (void)request; (void)wri;
+	return NULL;
+}
+
+struct window_procs shim_procs = {
+	WPID(shim),
+	(0 | WC_ASCII_MAP | WC_MOUSE_SUPPORT | WC_COLOR | WC_HILITE_PET | WC_INVERSE | WC_EIGHT_BIT_IN),
+	(0
+#if defined(SELECTSAVED)
+	 | WC2_SELECTSAVED
+#endif
+#if defined(STATUS_HILITES)
+	 | WC2_HILITE_STATUS | WC2_HITPOINTBAR | WC2_FLUSH_STATUS | WC2_RESET_STATUS
+#endif
+	 | WC2_DARKGRAY | WC2_SUPPRESS_HIST | WC2_STATUSLINES),
+	{ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 },
+	nhw_init_nhwindows,
+	nhw_player_selection,
+	nhw_askname,
+	nhw_get_nh_event,
+	nhw_exit_nhwindows,
+	nhw_suspend_nhwindows,
+	nhw_resume_nhwindows,
+	nhw_create_nhwindow,
+	nhw_clear_nhwindow,
+	nhw_display_nhwindow,
+	nhw_destroy_nhwindow,
+	nhw_curs,
+	nhw_putstr,
+	genl_putmixed,
+	nhw_display_file,
+	nhw_start_menu,
+	nhw_add_menu,
+	nhw_end_menu,
+	nhw_select_menu,
+	nhw_message_menu,
+	nhw_mark_synch,
+	nhw_wait_synch,
+#ifdef CLIPPING
+	nhw_cliparound,
+#endif
+#ifdef POSITIONBAR
+	nhw_update_positionbar,
+#endif
+	nhw_print_glyph,
+	nhw_raw_print,
+	nhw_raw_print_bold,
+	nhw_nhgetch,
+	nhw_nh_poskey,
+	nhw_nhbell,
+	nhw_doprev_message,
+	nhw_yn_function,
+	nhw_getlin,
+	nhw_get_ext_cmd,
+	nhw_number_pad,
+	nhw_delay_output,
+#ifdef CHANGE_COLOR
+	nhw_change_color,
+#ifdef MAC68K
+	nhw_change_background,
+	nhw_set_font_name,
+#endif
+	nhw_get_color_string,
+#endif
+	genl_outrip,
+	nhw_preference_update,
+	nhw_getmsghistory,
+	nhw_putmsghistory,
+	genl_status_init,
+	genl_status_finish,
+	genl_status_enablefield,
+	genl_status_update,
+	genl_can_suspend_yes,
+	nhw_update_inventory,
+	nhw_ctrl_nhwindow,
+};
+
+#ifdef _WIN32
+#include <direct.h>
+static DWORD WINAPI nh_thread_entry(LPVOID unused) {
+	(void)unused;
+	if (G.playground_dir[0]) (void)_chdir(G.playground_dir);
+	nhmain(G.argc, G.argv);
+	nh_mutex_lock(&G.mu);
+	G.running = 0;
+	G.exited = 1;
+	G.prompt_kind = NHRT_PROMPT_EXITED;
+	G.generation++;
+	nh_cond_broadcast(&G.cv);
+	nh_mutex_unlock(&G.mu);
+	return 0;
+}
+#else
+static void *nh_thread_entry(void *unused) {
+	(void)unused;
+	if (G.playground_dir[0]) (void)chdir(G.playground_dir);
+	nhmain(G.argc, G.argv);
+	nh_mutex_lock(&G.mu);
+	G.running = 0;
+	G.exited = 1;
+	G.prompt_kind = NHRT_PROMPT_EXITED;
+	G.generation++;
+	nh_cond_broadcast(&G.cv);
+	nh_mutex_unlock(&G.mu);
+	return NULL;
+}
+#endif
+
+NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv, const char *options) {
+	if (!G.initialized) {
+		nh_mutex_init(&G.mu);
+		nh_cond_init(&G.cv);
+		G.initialized = 1;
+	}
+	nh_mutex_lock(&G.mu);
+	if (G.started) {
+		nh_mutex_unlock(&G.mu);
+		return -1;
+	}
+	clear_map_locked();
+	G.started = 1;
+	G.running = 1;
+	G.stopping = 0;
+	G.exited = 0;
+	G.exit_acked = 0;
+	G.generation = 1;
+	copy_str(G.playground_dir, sizeof(G.playground_dir), playground_dir ? playground_dir : ".");
+	copy_str(G.options, sizeof(G.options), options ? options : "");
+
+	int total_args = 1 + (argc > 0 ? argc : 0);
+	G.argv = (char **)calloc((size_t)(total_args + 1), sizeof(char *));
+	G.argv[0] = dup_cstr("nethack");
+	for (int i = 0; i < argc; i++) {
+		G.argv[1 + i] = dup_cstr(argv[i]);
+	}
+	G.argc = total_args;
+
+#ifdef _WIN32
+	_putenv_s("NETHACKDIR", G.playground_dir);
+	if (G.options[0]) _putenv_s("NETHACKOPTIONS", G.options);
+#else
+	setenv("NETHACKDIR", G.playground_dir, 1);
+	if (G.options[0]) setenv("NETHACKOPTIONS", G.options, 1);
+#endif
+
+#ifdef _WIN32
+	G.thread = CreateThread(NULL, 0, nh_thread_entry, NULL, 0, NULL);
+	if (!G.thread) {
+		G.running = 0;
+		nh_mutex_unlock(&G.mu);
+		return -2;
+	}
+#else
+	if (pthread_create(&G.thread, NULL, nh_thread_entry, NULL) != 0) {
+		G.running = 0;
+		nh_mutex_unlock(&G.mu);
+		return -2;
+	}
+	pthread_detach(G.thread);
+#endif
+
+	nh_mutex_unlock(&G.mu);
+	return 0;
+}
+
+NHRT_API void nhrt_stop(void) {
+	if (!G.initialized) return;
+	nh_mutex_lock(&G.mu);
+	G.stopping = 1;
+	G.exit_acked = 1;
+	G.reply.ready = 1;
+	G.reply.cancelled = 1;
+	G.reply.key = '\033';
+	nh_cond_broadcast(&G.cv);
+	nh_mutex_unlock(&G.mu);
+}
+
+NHRT_API void nhrt_ack_exit(void) {
+	if (!G.initialized) return;
+	nh_mutex_lock(&G.mu);
+	G.exit_acked = 1;
+	nh_cond_broadcast(&G.cv);
+	nh_mutex_unlock(&G.mu);
+}
+
+NHRT_API uint64_t nhrt_generation(void) {
+	if (!G.initialized) return 0;
+	nh_mutex_lock(&G.mu);
+	uint64_t g = G.generation;
+	nh_mutex_unlock(&G.mu);
+	return g;
+}
+
+NHRT_API void nhrt_get_snapshot(struct nhrt_snapshot *out) {
+	if (!out) return;
+	memset(out, 0, sizeof(*out));
+	if (!G.initialized) return;
+	nh_mutex_lock(&G.mu);
+	out->generation = G.generation;
+	out->running = G.running;
+	out->exited = G.exited;
+	out->curs_x = G.curs_x;
+	out->curs_y = G.curs_y;
+	out->bell_count = G.bell_count;
+	out->prompt_kind = G.prompt_kind;
+	out->prompt_win = G.prompt_win;
+	out->prompt_how = G.prompt_how;
+	copy_str(out->prompt_query, NHRT_LINE_BUF, G.prompt_query);
+	copy_str(out->prompt_resp, sizeof(out->prompt_resp), G.prompt_resp);
+	out->prompt_def = G.prompt_def;
+	copy_str(out->exit_msg, NHRT_LINE_BUF, G.exit_msg);
+	memcpy(out->cells, G.cells, sizeof(G.cells));
+	memcpy(out->status, G.status, sizeof(G.status));
+	out->status_rows = G.status_rows;
+	memcpy(out->messages, G.messages, sizeof(G.messages));
+	out->message_count = G.message_count;
+	struct nh_window *w = get_win_locked(G.prompt_win);
+	if (w) {
+		copy_str(out->modal_prompt, NHRT_LINE_BUF, w->prompt);
+	}
+	nh_mutex_unlock(&G.mu);
+}
+
+NHRT_API int32_t nhrt_visit_modal_text(int32_t wid, nhrt_text_line_cb cb, void *ud) {
+	if (!G.initialized) return 0;
+	nh_mutex_lock(&G.mu);
+	struct nh_window *w = get_win_locked(wid);
+	int32_t n = w ? w->line_count : 0;
+	if (w && cb) {
+		for (int32_t i = 0; i < w->line_count; i++) {
+			cb(i, w->lines[i].attr, w->lines[i].text ? w->lines[i].text : "", ud);
+		}
+	}
+	nh_mutex_unlock(&G.mu);
+	return n;
+}
+
+NHRT_API int32_t nhrt_visit_modal_menu(int32_t wid, nhrt_menu_item_cb cb, void *ud) {
+	if (!G.initialized) return 0;
+	nh_mutex_lock(&G.mu);
+	struct nh_window *w = get_win_locked(wid);
+	int32_t n = w ? w->item_count : 0;
+	if (w && cb) {
+		for (int32_t i = 0; i < w->item_count; i++) {
+			struct nh_menu_entry *e = &w->items[i];
+			struct nhrt_menu_item_view v;
+			v.index = i;
+			v.glyph = e->glyph;
+			v.ch = e->ch;
+			v.gch = e->gch;
+			v.attr = e->attr;
+			v.color = e->color;
+			v.itemflags = e->itemflags;
+			v.selectable = e->selectable;
+			v.preselected = e->preselected;
+			v.text = e->text ? e->text : "";
+			cb(&v, ud);
+		}
+	}
+	nh_mutex_unlock(&G.mu);
+	return n;
+}
+
+NHRT_API int32_t nhrt_visit_ext_cmds(nhrt_ext_cmd_cb cb, void *ud) {
+	int32_t count = 0;
+	for (int i = 0; extcmdlist[i].ef_txt != NULL; i++) {
+		unsigned fl = extcmdlist[i].flags;
+		if (fl & (INTERNALCMD | CMD_NOT_AVAILABLE)) continue;
+		if ((fl & WIZMODECMD) && !wizard) continue;
+		if (cb) {
+			struct nhrt_ext_cmd c;
+			c.index = i;
+			c.name = extcmdlist[i].ef_txt;
+			c.desc = extcmdlist[i].ef_desc ? extcmdlist[i].ef_desc : "";
+			c.flags = fl;
+			cb(&c, ud);
+		}
+		count++;
+	}
+	return count;
+}
+
+NHRT_API int nhrt_send_key(int32_t key) {
+	if (!G.initialized) return -1;
+	nh_mutex_lock(&G.mu);
+	if (G.prompt_kind != NHRT_PROMPT_KEY
+		&& G.prompt_kind != NHRT_PROMPT_POSKEY
+		&& G.prompt_kind != NHRT_PROMPT_YN
+		&& G.prompt_kind != NHRT_PROMPT_TEXT
+		&& G.prompt_kind != NHRT_PROMPT_MSGMENU) {
+		nh_mutex_unlock(&G.mu);
+		return 0;
+	}
+	G.reply.key = key;
+	G.reply.is_pos = 0;
+	G.reply.cancelled = (key == '\033');
+	G.reply.ready = 1;
+	G.prompt_kind = NHRT_PROMPT_NONE;
+	G.generation++;
+	nh_cond_broadcast(&G.cv);
+	nh_mutex_unlock(&G.mu);
+	return 1;
+}
+
+NHRT_API int nhrt_send_pos(int32_t x, int32_t y, int32_t mod) {
+	if (!G.initialized) return -1;
+	nh_mutex_lock(&G.mu);
+	if (G.prompt_kind != NHRT_PROMPT_POSKEY) {
+		nh_mutex_unlock(&G.mu);
+		return 0;
+	}
+	G.reply.is_pos = 1;
+	G.reply.pos_x = x;
+	G.reply.pos_y = y;
+	G.reply.pos_mod = mod;
+	G.reply.key = 0;
+	G.reply.cancelled = 0;
+	G.reply.ready = 1;
+	G.prompt_kind = NHRT_PROMPT_NONE;
+	G.generation++;
+	nh_cond_broadcast(&G.cv);
+	nh_mutex_unlock(&G.mu);
+	return 1;
+}
+
+NHRT_API int nhrt_send_line(const char *line, int32_t cancelled) {
+	if (!G.initialized) return -1;
+	nh_mutex_lock(&G.mu);
+	if (G.prompt_kind != NHRT_PROMPT_LINE) {
+		nh_mutex_unlock(&G.mu);
+		return 0;
+	}
+	G.reply.cancelled = cancelled ? 1 : 0;
+	copy_str(G.reply.line, sizeof(G.reply.line), line ? line : "");
+	G.reply.ready = 1;
+	G.prompt_kind = NHRT_PROMPT_NONE;
+	G.generation++;
+	nh_cond_broadcast(&G.cv);
+	nh_mutex_unlock(&G.mu);
+	return 1;
+}
+
+NHRT_API int nhrt_send_menu(int32_t cancelled, int32_t count, const int32_t *indices, const int64_t *counts) {
+	if (!G.initialized) return -1;
+	nh_mutex_lock(&G.mu);
+	if (G.prompt_kind != NHRT_PROMPT_MENU) {
+		nh_mutex_unlock(&G.mu);
+		return 0;
+	}
+	G.reply.cancelled = cancelled ? 1 : 0;
+	if (!cancelled && count > 0 && indices) {
+		if (count > MAX_SELECTED) count = MAX_SELECTED;
+		G.reply.menu_count = count;
+		for (int32_t i = 0; i < count; i++) {
+			G.reply.menu_indices[i] = indices[i];
+			G.reply.menu_counts[i] = counts ? counts[i] : -1;
+		}
+	} else {
+		G.reply.menu_count = 0;
+	}
+	G.reply.ready = 1;
+	G.prompt_kind = NHRT_PROMPT_NONE;
+	G.generation++;
+	nh_cond_broadcast(&G.cv);
+	nh_mutex_unlock(&G.mu);
+	return 1;
+}
+
+NHRT_API int nhrt_send_ext_cmd(int32_t index) {
+	if (!G.initialized) return -1;
+	nh_mutex_lock(&G.mu);
+	if (G.prompt_kind != NHRT_PROMPT_EXTCMD) {
+		nh_mutex_unlock(&G.mu);
+		return 0;
+	}
+	G.reply.cancelled = (index < 0) ? 1 : 0;
+	G.reply.ext_cmd_index = index;
+	G.reply.ready = 1;
+	G.prompt_kind = NHRT_PROMPT_NONE;
+	G.generation++;
+	nh_cond_broadcast(&G.cv);
+	nh_mutex_unlock(&G.mu);
+	return 1;
+}

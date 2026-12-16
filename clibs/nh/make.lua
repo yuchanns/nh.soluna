@@ -1,6 +1,10 @@
 local lm = require "luamake"
 
 local nh_root = lm.basedir / "3rd/nh"
+local rename_hdr = tostring(lm.basedir / "clibs/nhbridge/nhlua_rename.h")
+local force_include = (lm.os == "windows" and lm.compiler == "msvc")
+	and { "/FI" .. rename_hdr }
+	or { "-include", rename_hdr }
 
 lm.rootdir = nh_root
 
@@ -13,6 +17,20 @@ elseif lm.os == "linux" then
 	lua_defines[#lua_defines + 1] = "LUA_USE_LINUX"
 end
 
+local pic_flags = lm.os ~= "windows" and { "-fPIC" } or {}
+local function concat_flags(...)
+	local out = {}
+	for i = 1, select("#", ...) do
+		local t = select(i, ...)
+		if t then
+			for j = 1, #t do
+				out[#out + 1] = t[j]
+			end
+		end
+	end
+	return out
+end
+
 lm:source_set "nhlua_src" {
 	sources = {
 		"nhlua/lua/src/*.c",
@@ -20,12 +38,12 @@ lm:source_set "nhlua_src" {
 		"!nhlua/lua/src/luac.c",
 	},
 	defines = lua_defines,
+	flags = concat_flags(pic_flags, force_include),
 	visibility = "hidden",
 }
 
 local nh_sources = {
 	"src/*.c",
-	"win/shim/winshim.c",
 }
 
 local nh_defines = {
@@ -47,13 +65,15 @@ if lm.os == "windows" and lm.platform ~= "emcc" then
 	nh_sources[#nh_sources + 1] = "sys/share/pcunix.c"
 	nh_sources[#nh_sources + 1] = "sys/share/pmatchregex.c"
 	nh_defines[#nh_defines + 1] = "WIN32"
+	nh_defines[#nh_defines + 1] = "main=nhmain"
 else
-	nh_sources[#nh_sources + 1] = "sys/libnh/libnhmain.c"
+	nh_sources[#nh_sources + 1] = "sys/unix/unixmain.c"
 	nh_sources[#nh_sources + 1] = "sys/share/ioctl.c"
 	nh_sources[#nh_sources + 1] = "sys/share/unixtty.c"
 	nh_sources[#nh_sources + 1] = "sys/unix/unixunix.c"
 	nh_sources[#nh_sources + 1] = "sys/unix/unixres.c"
 	nh_sources[#nh_sources + 1] = "sys/share/posixregex.c"
+	nh_defines[#nh_defines + 1] = "main=nhmain"
 end
 
 if lm.platform == "emcc" then
@@ -70,8 +90,84 @@ lm:lib "nh" {
 		"nhlua/lua/src",
 	},
 	defines = nh_defines,
-	flags = lm.os ~= "windows" and {
-		"-fPIC",
-	},
-	visibility = "default",
+	flags = concat_flags(pic_flags, force_include),
+	visibility = "hidden",
 }
+
+if lm.platform ~= "emcc" then
+	local util_links = lm.os ~= "windows" and { "m" } or nil
+
+	lm:exe "nh_makedefs" {
+		sources = {
+			"util/makedefs.c",
+			"src/monst.c",
+			"src/objects.c",
+			"src/date.c",
+			"src/alloc.c",
+			"util/panic.c",
+			"src/hacklib.c",
+		},
+		includes = {
+			"include",
+			"util",
+			"nhlua/lua/src",
+		},
+		defines = {
+			"SHIM_GRAPHICS",
+			"NOTTYGRAPHICS",
+			"NOSHELL",
+			"LIBNH",
+			"DLB",
+			"NOMAIL",
+			"NONHUUID",
+			'DEFAULT_WINDOW_SYS=\\"shim\\"',
+			'HACKDIR=\\".\\"',
+		},
+		links = util_links,
+	}
+
+	lm:exe "nh_dlb" {
+		sources = {
+			"util/dlb_main.c",
+			"src/dlb.c",
+			"src/alloc.c",
+			"util/panic.c",
+			"src/hacklib.c",
+		},
+		includes = {
+			"include",
+			"util",
+			"nhlua/lua/src",
+		},
+		defines = {
+			"SHIM_GRAPHICS",
+			"NOTTYGRAPHICS",
+			"NOSHELL",
+			"LIBNH",
+			"DLB",
+			"NOMAIL",
+			"NONHUUID",
+			'DEFAULT_WINDOW_SYS=\\"shim\\"',
+			'HACKDIR=\\".\\"',
+		},
+		links = util_links,
+	}
+
+	local exe_ext = lm.os == "windows" and ".exe" or ""
+
+	lm.rootdir = lm.basedir
+	lm:runlua "nh_data" {
+		deps = { "nh_makedefs", "nh_dlb" },
+		script = "clibs/nh/build_data.lua",
+		outputs = {
+			lm.bindir .. "/nhdata/nhdat",
+		},
+		args = {
+			tostring(nh_root),
+			tostring(lm.basedir / lm.builddir / "nhdata_work"),
+			tostring(lm.basedir / lm.bindir / "nhdata"),
+			tostring(lm.basedir / lm.bindir / ("nh_makedefs" .. exe_ext)),
+			tostring(lm.basedir / lm.bindir / ("nh_dlb" .. exe_ext)),
+		},
+	}
+end

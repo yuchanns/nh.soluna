@@ -1,0 +1,9 @@
+entry : src/main.lua
+extlua_entry : extlua_init
+extlua_preload : extlua_nh
+width : 1280
+height : 720
+high_dpi : true
+window_title : "nh.soluna — NetHack 5.0"
+batch_size : 16384
+sprite_max : 4096
