@@ -55,7 +55,7 @@ ltask.fork(function()
 					end
 				end
 			end
-			if not nh_done and has_file("/nhdata/.ready") then
+			if not nh_done and has_file("/asset/nhdata/.ready") then
 				nh_done = true
 				ltask.send(owner, "_nhdata_ready")
 			end

@@ -5,7 +5,6 @@ local pcall <const> = pcall
 local print <const> = print
 local require <const> = require
 local setmetatable <const> = setmetatable
-local string_format <const> = string.format
 local string_gmatch <const> = string.gmatch
 local string_gsub <const> = string.gsub
 local string_sub <const> = string.sub
@@ -23,6 +22,9 @@ local loader <const> = {}
 local Loader <const> = {}
 Loader.__index = Loader
 
+local NHDATA_DIR <const> = "asset/nhdata"
+local WEB_NHDATA_DIR <const> = "/asset/nhdata"
+
 local NHDATA_FILES <const> = {
 	"nhdat",
 	"symbols",
@@ -35,14 +37,6 @@ local EMPTY_RUNTIME_FILES <const> = {
 	"perm",
 	"logfile",
 	"xlogfile",
-}
-
-local NATIVE_NHDATA_CANDIDATES <const> = {
-	"bin/macos/release/nhdata",
-	"bin/linux/release/nhdata",
-	"bin/msvc/release/nhdata",
-	"bin/mingw/release/nhdata",
-	"nhdata",
 }
 
 local function path_exists(p)
@@ -106,21 +100,9 @@ local function realpath_or(dir)
 end
 
 local function resolve_native_nhdata(args)
-	local candidates <const> = table_create(8, 0)
-	if args and args.nhdata and args.nhdata ~= "" then
-		candidates[#candidates + 1] = args.nhdata
-	end
-	local plat <const> = soluna.platform or "macos"
-	candidates[#candidates + 1] = string_format("bin/%s/release/nhdata", plat)
-	candidates[#candidates + 1] = string_format("bin/%s/debug/nhdata", plat)
-	for i = 1, #NATIVE_NHDATA_CANDIDATES do
-		candidates[#candidates + 1] = NATIVE_NHDATA_CANDIDATES[i]
-	end
-	for i = 1, #candidates do
-		local dir <const> = candidates[i]
-		if path_exists(dir .. "/nhdat") and path_exists(dir .. "/sysconf") then
-			return realpath_or(dir)
-		end
+	local dir <const> = (args and args.nhdata and args.nhdata ~= "") and args.nhdata or NHDATA_DIR
+	if path_exists(dir .. "/nhdat") and path_exists(dir .. "/sysconf") then
+		return realpath_or(dir)
 	end
 	return nil
 end
@@ -197,7 +179,7 @@ function Loader:on_nhdata_ready()
 	if self.nhdata_ready or self.error then
 		return
 	end
-	self.nhdata_dir = "/nhdata"
+	self.nhdata_dir = WEB_NHDATA_DIR
 	self.play_dir = resolve_playground_dir(self.args, self.debug_mode)
 	local <const> ok, err = stage_playground(self.nhdata_dir, self.play_dir, self.debug_mode)
 	if not ok then
@@ -271,7 +253,7 @@ function loader.new(args, tracker, debug_mode)
 	else
 		local src <const> = resolve_native_nhdata(args)
 		if not src then
-			self.error = lang.t("error.nhdata_missing", { dir = "bin/<plat>/release/nhdata" })
+			self.error = lang.t("error.nhdata_missing", { dir = NHDATA_DIR })
 			tracker:update("nhdata", {
 				label = lang.t("loading.nhdata"),
 				ready = false,

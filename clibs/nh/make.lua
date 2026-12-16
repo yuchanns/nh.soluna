@@ -160,12 +160,12 @@ if lm.platform ~= "emcc" then
 		deps = { "nh_makedefs", "nh_dlb" },
 		script = "clibs/nh/build_data.lua",
 		outputs = {
-			lm.bindir .. "/nhdata/nhdat",
+			"asset/nhdata/nhdat",
 		},
 		args = {
 			tostring(nh_root),
 			tostring(lm.basedir / lm.builddir / "nhdata_work"),
-			tostring(lm.basedir / lm.bindir / "nhdata"),
+			tostring(lm.basedir / "asset/nhdata"),
 			tostring(lm.basedir / lm.bindir / ("nh_makedefs" .. exe_ext)),
 			tostring(lm.basedir / lm.bindir / ("nh_dlb" .. exe_ext)),
 		},

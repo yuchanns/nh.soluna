@@ -163,7 +163,7 @@ export class AssetStreamer {
       }))
 
       await hydrateTask
-      atomicWriteMemfs(this.module, '/nhdata/.ready', 'ok\n')
+      atomicWriteMemfs(this.module, '/asset/nhdata/.ready', 'ok\n')
       publish({ label: 'Ready', done: total, total, state: 'ready' }, true)
     }
     catch (error) {
