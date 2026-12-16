@@ -1,15 +1,18 @@
 export interface AssetEntry {
-  name?: string
   memfs: string
   url: string
   size: number
 }
 
+export interface NamedAssetEntry extends AssetEntry {
+  name: string
+}
+
 export interface AssetManifest {
-  extlua: AssetEntry
+  extlua: NamedAssetEntry
   boot: AssetEntry[]
-  nhdata: AssetEntry[]
-  font_cjk: AssetEntry
+  nhdata: NamedAssetEntry[]
+  font_cjk: NamedAssetEntry
 }
 
 export interface EmscriptenFS {

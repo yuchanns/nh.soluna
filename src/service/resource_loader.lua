@@ -58,11 +58,9 @@ ltask.fork(function()
 		if not cjk_done then
 			prev_cjk, cjk_done = poll_channel("/progress_cjk", prev_cjk, fields)
 		end
-		if extlua_done and nh_done and cjk_done then
-			ltask.quit()
-			return
+		if not (extlua_done and nh_done and cjk_done) then
+			ltask.sleep(10)
 		end
-		ltask.sleep(10)
 	end
 
 	ltask.quit()

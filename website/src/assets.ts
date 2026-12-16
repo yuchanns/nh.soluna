@@ -194,11 +194,11 @@ export class AssetStreamer {
     const publish = createProgressReporter(this.module, 'extlua', '/progress_extlua')
 
     try {
-      publish({ current: entry.name ?? 'extlua_nh.wasm', done: 0, total }, true)
+      publish({ current: entry.name, done: 0, total }, true)
       const bytes = await fetchBytesWithProgress(entry, (delta) => {
         done += delta
         publish({
-          current: entry.name ?? 'extlua_nh.wasm',
+          current: entry.name,
           done,
           total: Math.max(total, done),
         })
@@ -210,12 +210,12 @@ export class AssetStreamer {
       // Perform initial dlopen + dlsym on the browser main thread before notifying Lua so
       // Lua's package.loadlib + soluna.extlua.load runs without extra main-thread handoffs.
       this.prelinkExtlua(entry.memfs)
-      publish({ current: entry.name ?? 'extlua_nh.wasm', done: bytes.length, total: bytes.length, state: 'ready' }, true)
+      publish({ current: entry.name, done: bytes.length, total: bytes.length, state: 'ready' }, true)
       return true
     }
     catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
-      publish({ current: entry.name ?? 'extlua_nh.wasm', done, total, state: 'failed', error: msg }, true)
+      publish({ current: entry.name, done, total, state: 'failed', error: msg }, true)
       console.error('[nh.soluna] Failed loading extlua_nh.wasm:', error)
       return false
     }
@@ -239,7 +239,7 @@ export class AssetStreamer {
           (delta) => {
             done += delta
             publish({
-              current: entry.name ?? entry.memfs,
+              current: entry.name,
               done,
               total,
             })
@@ -269,12 +269,12 @@ export class AssetStreamer {
       const bytes = await fetchBytesWithProgress(entry, () => {})
       atomicWriteMemfs(this.module, entry.memfs, bytes)
       this.cjkFinished = true
-      publish({ current: entry.name ?? entry.memfs, done: bytes.length, total: bytes.length, state: 'ready' }, true)
+      publish({ current: entry.name, done: bytes.length, total: bytes.length, state: 'ready' }, true)
     }
     catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
       this.cjkFinished = true
-      publish({ current: entry.name ?? entry.memfs, state: 'failed', error: msg }, true)
+      publish({ current: entry.name, state: 'failed', error: msg }, true)
       console.warn('[nh.soluna] Deferred CJK font download failed:', error)
     }
   }
