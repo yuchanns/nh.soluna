@@ -63,41 +63,10 @@ function MenuDialog:_measure_page(m, ctx, items)
 		self._max_scroll = 0
 		return 0, 0
 	end
-	local mono_font <const> = lang.mono_font_id()
-	local fs <const> = m.compact and 12 or 14
-	local list_w <const> = m.w - 20
-	local body_h <const> = m.body_h
-
-	-- Compute max_scroll: earliest index from the tail whose items fit inside body_h
-	local tail_h = 0
-	local tail_start = total
-	for i = total, 1, -1 do
-		local rh <const> = self:_item_height(ctx, mono_font, fs, m, items[i], list_w)
-		if tail_h > 0 and tail_h + rh > body_h then
-			break
-		end
-		tail_h = tail_h + rh
-		tail_start = i
-	end
-	local max_scroll <const> = math_max(0, tail_start - 1)
-	if self.scroll < 0 then
-		self.scroll = 0
-	elseif self.scroll > max_scroll then
-		self.scroll = max_scroll
-	end
-
-	local row_hs <const> = self._row_hs
-	local used = 0
-	local count = 0
-	for i = self.scroll + 1, total do
-		local rh <const> = self:_item_height(ctx, mono_font, fs, m, items[i], list_w)
-		if count > 0 and used + rh > body_h then
-			break
-		end
-		count = count + 1
-		row_hs[count] = rh
-		used = used + rh
-	end
+	local scroll <const>, count <const>, max_scroll <const> = draw_mod.measure_page(
+		self.scroll, total, m.body_h, self._row_hs, items,
+		MenuDialog._item_height, self, ctx, lang.mono_font_id(), m.compact and 12 or 14, m, m.w - 20)
+	self.scroll = scroll
 	self._page_count = count
 	self._max_scroll = max_scroll
 	return count, max_scroll
@@ -262,14 +231,30 @@ end
 
 function MenuDialog:_confirm_text(count, short)
 	local lc <const> = lang.current()
-	if self._cf_cnt ~= count or self._cf_lang ~= lc or self._cf_short ~= short then
+	if self._cf_cnt ~= count or self._cf_lang ~= lc then
 		self._cf_cnt = count
 		self._cf_lang = lc
-		self._cf_short = short
-		local key <const> = short and "modal.multi_confirm_s" or "modal.multi_confirm"
-		self._cf_str = lang.t(key, { count = count })
+		self._cf_long = nil
+		self._cf_short = nil
 	end
-	return self._cf_str
+	if short then
+		local s = self._cf_short
+		if not s then
+			local args <const> = self._cf_args
+			args.count = count
+			s = lang.t("modal.multi_confirm_s", args)
+			self._cf_short = s
+		end
+		return s
+	end
+	local s = self._cf_long
+	if not s then
+		local args <const> = self._cf_args
+		args.count = count
+		s = lang.t("modal.multi_confirm", args)
+		self._cf_long = s
+	end
+	return s
 end
 
 function MenuDialog:draw(host, batch, ctx, layout, m, hover_x, hover_y, prompt, _session, _clock, mono_font, ui_font)
@@ -376,8 +361,9 @@ function mod.new()
 	self._pfx_def = table_create(0, 64)
 	self._cf_cnt = -1
 	self._cf_lang = nil
+	self._cf_long = nil
 	self._cf_short = nil
-	self._cf_str = ""
+	self._cf_args = { count = 0 }
 	return self
 end
 

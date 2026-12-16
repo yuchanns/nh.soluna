@@ -100,17 +100,6 @@ struct nh_reply {
 	int32_t ext_cmd_index;
 };
 
-#define MAX_MEM_LEVELS 16
-
-struct nh_mem_level {
-	int32_t dnum;
-	int32_t dlevel;
-	uint64_t stamp;
-	uint8_t valid[NHRT_ROWS][NHRT_COLS];
-	uint8_t terrain[NHRT_ROWS][NHRT_COLS];
-	uint8_t orient[NHRT_ROWS][NHRT_COLS];
-};
-
 static struct {
 	int initialized;
 	nh_mutex_t mu;
@@ -145,8 +134,12 @@ static struct {
 	uint32_t last_vis_hash;
 	int32_t last_dnum;
 	int32_t last_dlevel;
-	struct nh_mem_level mem_levels[MAX_MEM_LEVELS];
-	uint64_t mem_clock;
+	int32_t door_dnum;
+	int32_t door_dlevel;
+	/* Current-level door sub-state memory (disambiguates broken_door vs doorway
+	 * and preserves last-seen door state while an object/monster covers it).
+	 * General per-level terrain memory uses NetHack's native svl.lastseentyp[][]. */
+	uint8_t door_mem[NHRT_ROWS][NHRT_COLS];
 
 	/* Status lines */
 	char status[NHRT_STATUS_ROWS][NHRT_LINE_BUF];
@@ -216,10 +209,15 @@ static void clear_map_locked(void) {
 	}
 }
 
-static void classify_cell_terrain(const struct rm *loc, uint8_t *out_terrain, uint8_t *out_orient) {
+static int is_door_terrain(uint8_t t) {
+	return t >= NHRT_TERRAIN_DOORWAY && t <= NHRT_TERRAIN_BROKEN_DOOR;
+}
+
+static void classify_typ_terrain(int typ, const struct rm *loc, int allow_live_door,
+                                 uint8_t *out_terrain, uint8_t *out_orient) {
 	uint8_t t = NHRT_TERRAIN_STONE;
 	uint8_t o = NHRT_ORIENT_NONE;
-	switch (loc->typ) {
+	switch (typ) {
 	case STONE:
 	case SCORR:
 		t = NHRT_TERRAIN_STONE;
@@ -261,7 +259,9 @@ static void classify_cell_terrain(const struct rm *loc, uint8_t *out_terrain, ui
 		break;
 	case DOOR:
 		o = loc->horizontal ? NHRT_ORIENT_EW : NHRT_ORIENT_NS;
-		if (loc->doormask & D_ISOPEN)
+		if (!allow_live_door)
+			t = NHRT_TERRAIN_CLOSED_DOOR;
+		else if (loc->doormask & D_ISOPEN)
 			t = NHRT_TERRAIN_OPEN_DOOR;
 		else if (loc->doormask & (D_CLOSED | D_LOCKED))
 			t = NHRT_TERRAIN_CLOSED_DOOR;
@@ -402,30 +402,6 @@ static int classify_cmap_terrain(int cmap, const struct rm *loc, uint8_t *out_te
 	return 1;
 }
 
-/* Per-(dnum, dlevel) LRU cache of last-seen terrain so returning to a visited
- * level keeps remembered door/terrain states even when covered by an object/monster. */
-static struct nh_mem_level *get_mem_level_locked(int32_t dnum, int32_t dlevel) {
-	G.mem_clock++;
-	int lru_idx = 0;
-	for (int i = 0; i < MAX_MEM_LEVELS; i++) {
-		if (G.mem_levels[i].stamp != 0
-			&& G.mem_levels[i].dnum == dnum
-			&& G.mem_levels[i].dlevel == dlevel) {
-			G.mem_levels[i].stamp = G.mem_clock;
-			return &G.mem_levels[i];
-		}
-		if (G.mem_levels[i].stamp < G.mem_levels[lru_idx].stamp) {
-			lru_idx = i;
-		}
-	}
-	struct nh_mem_level *slot = &G.mem_levels[lru_idx];
-	slot->dnum = dnum;
-	slot->dlevel = dlevel;
-	slot->stamp = G.mem_clock;
-	memset(slot->valid, 0, sizeof(slot->valid));
-	return slot;
-}
-
 /* Read-only world capture executed synchronously on the NetHack worker thread
  * while holding G.mu (never mutates NetHack engine state). */
 static void capture_world_locked(void) {
@@ -438,7 +414,11 @@ static void capture_world_locked(void) {
 	w->ready = 1;
 	w->dnum = (int32_t)u.uz.dnum;
 	w->dlevel = (int32_t)u.uz.dlevel;
-	struct nh_mem_level *mem = get_mem_level_locked(w->dnum, w->dlevel);
+	if (w->dnum != G.door_dnum || w->dlevel != G.door_dlevel) {
+		G.door_dnum = w->dnum;
+		G.door_dlevel = w->dlevel;
+		memset(G.door_mem, 0, sizeof(G.door_mem));
+	}
 	w->hero_x = (int32_t)u.ux;
 	w->hero_y = (int32_t)u.uy;
 	w->hp = (int32_t)(Upolyd ? u.mh : u.uhp);
@@ -488,43 +468,58 @@ static void capture_world_locked(void) {
 			uint8_t terrain = NHRT_TERRAIN_STONE;
 			uint8_t orient = NHRT_ORIENT_NONE;
 			if (vis == NHRT_VIS_VISIBLE) {
-				classify_cell_terrain(loc, &terrain, &orient);
-				mem->valid[y][x] = 1;
-				mem->terrain[y][x] = terrain;
-				mem->orient[y][x] = orient;
+				classify_typ_terrain((int)loc->typ, loc, 1, &terrain, &orient);
+				G.door_mem[y][x] = is_door_terrain(terrain) ? terrain : 0;
 			} else if (vis == NHRT_VIS_EXPLORED) {
-				if (glyph_is_cmap(loc->glyph)
-					&& classify_cmap_terrain(glyph_to_cmap(loc->glyph), loc, &terrain, &orient)) {
-					if (terrain == NHRT_TERRAIN_DOORWAY && mem->valid[y][x]
-						&& mem->terrain[y][x] == NHRT_TERRAIN_BROKEN_DOOR) {
-						terrain = NHRT_TERRAIN_BROKEN_DOOR;
-					} else if (terrain == NHRT_TERRAIN_ROOM_DARK && mem->valid[y][x]
-						&& mem->terrain[y][x] == NHRT_TERRAIN_ROOM_LIT) {
-						/* NetHack writes S_darkroom when a lit room leaves FOV; preserve remembered lit terrain */
-						terrain = NHRT_TERRAIN_ROOM_LIT;
-					}
-					mem->valid[y][x] = 1;
-					mem->terrain[y][x] = terrain;
-					mem->orient[y][x] = orient;
-				} else if (mem->valid[y][x]) {
-					terrain = mem->terrain[y][x];
-					orient = mem->orient[y][x];
-				} else {
-					classify_cell_terrain(loc, &terrain, &orient);
-					/* Never leak live door state for uncached explored cells covered by an entity glyph */
-					if (loc->typ == DOOR) {
+				int seen_typ = (int)svl.lastseentyp[x][y];
+				if (seen_typ == DOOR) {
+					uint8_t ct = NHRT_TERRAIN_CLOSED_DOOR;
+					uint8_t co = loc->horizontal ? NHRT_ORIENT_EW : NHRT_ORIENT_NS;
+					if (glyph_is_cmap(loc->glyph)
+						&& classify_cmap_terrain(glyph_to_cmap(loc->glyph), loc, &ct, &co)
+						&& is_door_terrain(ct)) {
+						if (ct == NHRT_TERRAIN_DOORWAY && G.door_mem[y][x] == NHRT_TERRAIN_BROKEN_DOOR) {
+							ct = NHRT_TERRAIN_BROKEN_DOOR;
+						}
+						G.door_mem[y][x] = ct;
+						terrain = ct;
+						orient = co;
+					} else if (G.door_mem[y][x] != 0) {
+						terrain = G.door_mem[y][x];
+						orient = loc->horizontal ? NHRT_ORIENT_EW : NHRT_ORIENT_NS;
+					} else {
+						/* Explored door covered by an entity glyph without cached sub-state:
+						 * safe closed fallback, never peek live doormask outside FOV. */
 						terrain = NHRT_TERRAIN_CLOSED_DOOR;
+						orient = loc->horizontal ? NHRT_ORIENT_EW : NHRT_ORIENT_NS;
 					}
-					mem->valid[y][x] = 1;
-					mem->terrain[y][x] = terrain;
-					mem->orient[y][x] = orient;
+				} else if (seen_typ != STONE) {
+					/* Use NetHack's native per-level svl.lastseentyp[][] (persisted across
+					 * levels & saves, cleared on amnesia/level-regen) so wall_angle()->S_stone
+					 * and S_darkroom display glyphs never overwrite confirmed structure or
+					 * trigger full-level rebuilds when walking past walls. */
+					classify_typ_terrain(seen_typ, loc, 0, &terrain, &orient);
+					G.door_mem[y][x] = 0;
+				} else if (loc->seenv == 0) {
+					/* Entity detected on an unseen tile (e.g. telepathy/object detection):
+					 * keep underlying base layout without leaking live door state. */
+					classify_typ_terrain((int)loc->typ, loc, 0, &terrain, &orient);
+					G.door_mem[y][x] = 0;
+				} else if (glyph_is_cmap(loc->glyph)
+					&& classify_cmap_terrain(glyph_to_cmap(loc->glyph), loc, &terrain, &orient)) {
+					if (terrain == NHRT_TERRAIN_DOORWAY && G.door_mem[y][x] == NHRT_TERRAIN_BROKEN_DOOR) {
+						terrain = NHRT_TERRAIN_BROKEN_DOOR;
+					}
+					G.door_mem[y][x] = is_door_terrain(terrain) ? terrain : 0;
+				} else {
+					terrain = NHRT_TERRAIN_STONE;
+					orient = NHRT_ORIENT_NONE;
+					G.door_mem[y][x] = 0;
 				}
 			} else {
-				classify_cell_terrain(loc, &terrain, &orient);
+				G.door_mem[y][x] = 0;
 				/* Do not leak or rehash unseen door-state changes outside player knowledge */
-				if (loc->typ == DOOR) {
-					terrain = NHRT_TERRAIN_CLOSED_DOOR;
-				}
+				classify_typ_terrain((int)loc->typ, loc, 0, &terrain, &orient);
 			}
 
 			int room_idx = (int)loc->roomno - ROOMOFFSET;
@@ -1013,6 +1008,14 @@ static int nhw_select_menu(winid w, int how, MENU_ITEM_P **menu_list) {
 }
 
 static char nhw_message_menu(char let, int how, const char *mesg) {
+	/* Match tty_message_menu (3rd/nh/win/tty/wintty.c:2861): PICK_NONE only displays
+	 * the single-item line in the message feed and returns 0 without blocking. */
+	if (how == PICK_NONE) {
+		if (mesg && mesg[0]) {
+			nhw_putstr(WIN_MESSAGE, 0, mesg);
+		}
+		return 0;
+	}
 	char ans = 0;
 	nh_mutex_lock(&G.mu);
 	copy_str(G.prompt_query, NHRT_LINE_BUF, mesg);
@@ -1396,8 +1399,9 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 		return -1;
 	}
 	clear_map_locked();
-	memset(G.mem_levels, 0, sizeof(G.mem_levels));
-	G.mem_clock = 0;
+	memset(G.door_mem, 0, sizeof(G.door_mem));
+	G.door_dnum = -1;
+	G.door_dlevel = -1;
 	G.last_terrain_hash = 0;
 	G.last_vis_hash = 0;
 	G.last_dnum = -1;

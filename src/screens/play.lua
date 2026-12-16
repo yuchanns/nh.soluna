@@ -124,12 +124,13 @@ function PlayScreen:on_key(keycode, down)
 	end
 
 	-- Layer 3: World exploration keys
+	-- Allow Space pause/resume during transient 'none' turn execution so pause stops held repeat immediately.
+	if keycode == input_mod.K_SPACE and (self.prompt.kind == "poskey" or self.prompt.kind == "none") then
+		self._suppress_char = 32
+		self.session:toggle_pause(self.inp)
+		return
+	end
 	if self.prompt.kind == "poskey" then
-		if keycode == input_mod.K_SPACE then
-			self._suppress_char = 32
-			self.session:toggle_pause(self.inp)
-			return
-		end
 		local dir_b <const> = self.inp:dir_byte(keycode)
 		if dir_b then
 			self.session:send_key(dir_b)
@@ -180,6 +181,11 @@ end
 function PlayScreen:clear_hits()
 	self.hud:clear_hits()
 	self.dialogs:clear_hits()
+end
+
+function PlayScreen:deactivate()
+	self.inp:clear_hold()
+	self:clear_hits()
 end
 
 function PlayScreen:draw(batch, draw_ctx, dt, clock, lang_busy, mono_font, ui_font)

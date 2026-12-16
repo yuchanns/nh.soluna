@@ -1,6 +1,7 @@
 -- Session saved / exited dialog (self-contained layout spec, quit handling, and view).
 local require <const> = require
 
+local soluna <const> = require "soluna"
 local lang <const> = require "core.language"
 local input_mod <const> = require "nh.input"
 local theme <const> = require "ui.theme"
@@ -10,6 +11,7 @@ global <const> none
 
 local UI <const> = theme
 local ALIGN_CV <const> = draw_mod.ALIGN_CV
+local BODY_HINT_KEY <const> = (soluna.platform == "wasm") and "hud.hint.exited" or "exit.hint"
 
 local exited_dlg <const> = {
 	SPEC = {
@@ -32,7 +34,7 @@ end
 function exited_dlg.draw(_self, host, batch, ctx, layout, m, _hover_x, _hover_y, _prompt, _session, _clock, _mono_font, ui_font)
 	host:draw_frame(batch, ctx, layout.w, layout.h, m, lang.t("exit.title"), ui_font)
 	local h_blk <const> = ctx:block(ui_font, 14, UI.text, ALIGN_CV)
-	batch:add(h_blk(ctx:esc(lang.t("exit.hint")), m.w - 24, m.h - m.header_h - 16), m.x + 12, m.y + m.header_h + 8)
+	batch:add(h_blk(ctx:esc(lang.t(BODY_HINT_KEY)), m.w - 24, m.h - m.header_h - 16), m.x + 12, m.y + m.header_h + 8)
 end
 
 return exited_dlg

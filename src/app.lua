@@ -126,6 +126,9 @@ function app_mod.new(args)
 		ui_layout:resize(w, h)
 		loading_screen:resize(w, h)
 		world:resize(w, h)
+		if world.unsupported then
+			play:deactivate()
+		end
 		play:on_resize()
 	end
 
@@ -156,23 +159,28 @@ function app_mod.new(args)
 
 	function callback.key(keycode, pressed)
 		local down <const> = (pressed == 1)
-		if down then
-			if keycode == input_mod.K_F2 then
-				toggle_language()
-				return
-			end
-			if IS_DEBUG and keycode == input_mod.K_F3 then
-				play:toggle_debug()
-				return
-			end
-			if keycode == input_mod.K_F4 then
-				play:cycle_tod()
-				return
-			end
+		if not down then
+			-- Always forward key-up and modifier release even when inactive / unsupported
+			-- so held directional repeat and Shift/Ctrl/Alt/Super state never get stuck.
+			play:on_key(keycode, false)
+			return
 		end
-		if play_active() then
-			play:on_key(keycode, down)
+		if keycode == input_mod.K_F2 then
+			toggle_language()
+			return
 		end
+		if not play_active() then
+			return
+		end
+		if IS_DEBUG and keycode == input_mod.K_F3 then
+			play:toggle_debug()
+			return
+		end
+		if keycode == input_mod.K_F4 then
+			play:cycle_tod()
+			return
+		end
+		play:on_key(keycode, true)
 	end
 
 	function callback.char(codepoint)
@@ -194,7 +202,7 @@ function app_mod.new(args)
 
 		local mono_font <const>, ui_font <const> = draw_ctx:sync_fonts()
 		if world.unsupported then
-			play:clear_hits()
+			play:deactivate()
 			loading_screen:draw_unsupported(batch, draw_ctx)
 			return
 		end
@@ -217,7 +225,7 @@ function app_mod.new(args)
 				session:start(loader, tracker)
 			end
 			if not session.started then
-				play:clear_hits()
+				play:deactivate()
 				loading_screen:draw_loading(batch, draw_ctx, tracker, session.start_error or loader.error)
 				return
 			end

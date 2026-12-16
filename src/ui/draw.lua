@@ -179,6 +179,43 @@ function DrawCtx:button(batch, rect, label, hover_x, hover_y, ui_font, font_sz, 
 	batch:add(blk(self:esc(label), rect.w, rect.h), rect.x, rect.y)
 end
 
+-- Shared tail-to-visible page layout for variable-height scrollable lists (zero closures/allocs).
+-- Returns clamped scroll, visible row count, and max_scroll while filling row_hs[1..count].
+local function measure_page(scroll, total, body_h, row_hs, items, height_fn, dlg, ctx, mono_font, fs, m, extra)
+	if total <= 0 then
+		return 0, 0, 0
+	end
+	local tail_h = 0
+	local tail_start = total
+	for i = total, 1, -1 do
+		local rh <const> = height_fn(dlg, ctx, mono_font, fs, m, items[i], extra)
+		if tail_h > 0 and tail_h + rh > body_h then
+			break
+		end
+		tail_h = tail_h + rh
+		tail_start = i
+	end
+	local max_scroll <const> = math_max(0, tail_start - 1)
+	if scroll < 0 then
+		scroll = 0
+	elseif scroll > max_scroll then
+		scroll = max_scroll
+	end
+
+	local used = 0
+	local count = 0
+	for i = scroll + 1, total do
+		local rh <const> = height_fn(dlg, ctx, mono_font, fs, m, items[i], extra)
+		if count > 0 and used + rh > body_h then
+			break
+		end
+		count = count + 1
+		row_hs[count] = rh
+		used = used + rh
+	end
+	return scroll, count, max_scroll
+end
+
 local draw_mod <const> = {
 	ALIGN_LT = ALIGN_LT,
 	ALIGN_LV = ALIGN_LV,
@@ -186,6 +223,7 @@ local draw_mod <const> = {
 	ALIGN_RV = ALIGN_RV,
 	pt_in = pt_in,
 	border = draw_border,
+	measure_page = measure_page,
 }
 
 function draw_mod.new()

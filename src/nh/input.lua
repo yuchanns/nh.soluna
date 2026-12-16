@@ -61,14 +61,6 @@ local DIR_KEY_BYTE <const> = {
 	[K_KP_9]      = string_byte("u"),
 }
 
--- Direct movement keys eligible for smooth held-key repeat during poskey play.
-local REPEATABLE_CHAR <const> = {
-	[string_byte("h")] = true, [string_byte("j")] = true,
-	[string_byte("k")] = true, [string_byte("l")] = true,
-	[string_byte("y")] = true, [string_byte("u")] = true,
-	[string_byte("b")] = true, [string_byte("n")] = true,
-}
-
 local Input <const> = {}
 Input.__index = Input
 
@@ -119,7 +111,7 @@ function Input:ctrl_byte(keycode)
 end
 
 function Input:start_hold(keycode, nh_byte)
-	if DIR_KEY_BYTE[keycode] or REPEATABLE_CHAR[nh_byte] then
+	if DIR_KEY_BYTE[keycode] then
 		self.held_keycode = keycode
 		self.held_byte = nh_byte
 		self.held_timer = 0

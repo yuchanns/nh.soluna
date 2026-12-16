@@ -165,17 +165,32 @@ end
 
 function Host:_scroll_text(top, bottom, total, short)
 	local lc <const> = lang.current()
-	if self._sc_top ~= top or self._sc_bot ~= bottom or self._sc_tot ~= total
-		or self._sc_lang ~= lc or self._sc_short ~= short then
+	if self._sc_top ~= top or self._sc_bot ~= bottom or self._sc_tot ~= total or self._sc_lang ~= lc then
 		self._sc_top = top
 		self._sc_bot = bottom
 		self._sc_tot = total
 		self._sc_lang = lc
-		self._sc_short = short
-		local key <const> = short and "modal.scroll_info_s" or "modal.scroll_info"
-		self._sc_str = lang.t(key, { top = top, bottom = bottom, total = total })
+		self._sc_long = nil
+		self._sc_short = nil
 	end
-	return self._sc_str
+	if short then
+		local s = self._sc_short
+		if not s then
+			local args <const> = self._sc_args
+			args.top, args.bottom, args.total = top, bottom, total
+			s = lang.t("modal.scroll_info_s", args)
+			self._sc_short = s
+		end
+		return s
+	end
+	local s = self._sc_long
+	if not s then
+		local args <const> = self._sc_args
+		args.top, args.bottom, args.total = top, bottom, total
+		s = lang.t("modal.scroll_info", args)
+		self._sc_long = s
+	end
+	return s
 end
 
 function Host:draw_frame(batch, ctx, w, h, m, title, ui_font)
@@ -200,12 +215,14 @@ function Host:draw_scroll_controls(batch, ctx, hover_x, hover_y, m, scroll, vis_
 	end
 	local compact <const> = m.compact
 	local pbtn_w <const> = compact and 24 or 30
+	-- JetBrains Mono always bundles U+25B2/U+25BC, whereas the subsetted CJK UI font does not.
+	local sym_font <const> = lang.mono_font_id()
 	local lx = m.x + 8
 	local up_rect <const> = self:push_action("page_up", lx, btn_y, pbtn_w, btn_h)
-	ctx:button(batch, up_rect, "▲", hover_x, hover_y, ui_font, 11)
+	ctx:button(batch, up_rect, "▲", hover_x, hover_y, sym_font, 11)
 	lx = lx + pbtn_w + 4
 	local dn_rect <const> = self:push_action("page_down", lx, btn_y, pbtn_w, btn_h)
-	ctx:button(batch, dn_rect, "▼", hover_x, hover_y, ui_font, 11)
+	ctx:button(batch, dn_rect, "▼", hover_x, hover_y, sym_font, 11)
 	lx = lx + pbtn_w + 6
 
 	local limit_x <const> = right_limit_x or (m.x + m.w - 8)
@@ -261,8 +278,9 @@ function host_mod.new()
 	self._sc_bot = -1
 	self._sc_tot = -1
 	self._sc_lang = nil
+	self._sc_long = nil
 	self._sc_short = nil
-	self._sc_str = ""
+	self._sc_args = { top = 0, bottom = 0, total = 0 }
 	return self
 end
 

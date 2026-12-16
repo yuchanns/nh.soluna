@@ -23,11 +23,6 @@ local NH <const> = {
 
 local palette <const> = {
 	NH = NH,
-	-- NetHack glyph flags from 3rd/nh/include/display.h
-	MG_DETECT  = 0x00008,
-	MG_PET     = 0x00010,
-	MG_RIDDEN  = 0x00020,
-	MG_OBJPILE = 0x00080,
 	-- NetHack menu selection modes from 3rd/nh/include/wintype.h
 	PICK_NONE = 0,
 	PICK_ONE  = 1,

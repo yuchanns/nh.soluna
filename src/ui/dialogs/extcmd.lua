@@ -85,56 +85,25 @@ function ExtCmdDialog:_measure_page(m, ctx)
 	local total <const> = #filtered
 	if total == 0 then
 		self._page_count = 0
-		self._max_scroll = 0
 		self.scroll = 0
 		self.selected = 0
-		return 0, 0
+		return 0
 	end
-	local mono_font <const> = lang.mono_font_id()
-	local fs <const> = m.compact and 12 or 14
-	local body_h <const> = m.body_h
-
-	local tail_h = 0
-	local tail_start = total
-	for i = total, 1, -1 do
-		local rh <const> = self:_row_height(ctx, mono_font, fs, m, filtered[i])
-		if tail_h > 0 and tail_h + rh > body_h then
-			break
-		end
-		tail_h = tail_h + rh
-		tail_start = i
-	end
-	local max_scroll <const> = math_max(0, tail_start - 1)
-	if self.scroll < 0 then
-		self.scroll = 0
-	elseif self.scroll > max_scroll then
-		self.scroll = max_scroll
-	end
-
-	local row_hs <const> = self._row_hs
-	local used = 0
-	local count = 0
-	for i = self.scroll + 1, total do
-		local rh <const> = self:_row_height(ctx, mono_font, fs, m, filtered[i])
-		if count > 0 and used + rh > body_h then
-			break
-		end
-		count = count + 1
-		row_hs[count] = rh
-		used = used + rh
-	end
+	local scroll <const>, count <const> = draw_mod.measure_page(
+		self.scroll, total, m.body_h, self._row_hs, filtered,
+		ExtCmdDialog._row_height, self, ctx, lang.mono_font_id(), m.compact and 12 or 14, m, nil)
+	self.scroll = scroll
 	self._page_count = count
-	self._max_scroll = max_scroll
 
 	-- Keep selection strictly inside visible page [scroll + 1, scroll + count] so Enter never submits off-screen.
-	local vis_lo <const> = self.scroll + 1
-	local vis_hi <const> = math_min(total, self.scroll + math_max(1, count))
+	local vis_lo <const> = scroll + 1
+	local vis_hi <const> = math_min(total, scroll + math_max(1, count))
 	if self.selected < vis_lo then
 		self.selected = vis_lo
 	elseif self.selected > vis_hi then
 		self.selected = vis_hi
 	end
-	return count, max_scroll
+	return count
 end
 
 function ExtCmdDialog:_refresh_filter(m, ctx)
@@ -328,14 +297,13 @@ end
 local mod <const> = {}
 
 function mod.new()
-	local self <const> = setmetatable(table_create(0, 12), ExtCmdDialog)
+	local self <const> = setmetatable(table_create(0, 11), ExtCmdDialog)
 	self._all = nil
 	self.query = ""
 	self.filtered = {}
 	self.selected = 0
 	self.scroll = 0
 	self._page_count = 0
-	self._max_scroll = 0
 	self._row_hs = table_create(32, 0)
 	self._eq_q = nil
 	self._eq_b = nil

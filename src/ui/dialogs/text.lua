@@ -44,46 +44,14 @@ function TextDialog:_measure_page(m, ctx, lines)
 	local total <const> = lines and #lines or 0
 	if total == 0 then
 		self._page_count = 0
-		self._max_scroll = 0
-		return 0, 0
+		return 0
 	end
-	local mono_font <const> = lang.mono_font_id()
-	local fs <const> = m.compact and 12 or 14
-	local tw <const> = m.w - 24
-	local body_h <const> = m.body_h
-
-	local tail_h = 0
-	local tail_start = total
-	for i = total, 1, -1 do
-		local lh <const> = self:_line_height(ctx, mono_font, fs, m, lines[i], tw)
-		if tail_h > 0 and tail_h + lh > body_h then
-			break
-		end
-		tail_h = tail_h + lh
-		tail_start = i
-	end
-	local max_scroll <const> = math_max(0, tail_start - 1)
-	if self.scroll < 0 then
-		self.scroll = 0
-	elseif self.scroll > max_scroll then
-		self.scroll = max_scroll
-	end
-
-	local row_hs <const> = self._row_hs
-	local used = 0
-	local count = 0
-	for i = self.scroll + 1, total do
-		local lh <const> = self:_line_height(ctx, mono_font, fs, m, lines[i], tw)
-		if count > 0 and used + lh > body_h then
-			break
-		end
-		count = count + 1
-		row_hs[count] = lh
-		used = used + lh
-	end
+	local scroll <const>, count <const> = draw_mod.measure_page(
+		self.scroll, total, m.body_h, self._row_hs, lines,
+		TextDialog._line_height, self, ctx, lang.mono_font_id(), m.compact and 12 or 14, m, m.w - 24)
+	self.scroll = scroll
 	self._page_count = count
-	self._max_scroll = max_scroll
-	return count, max_scroll
+	return count
 end
 
 function TextDialog:sync(prompt, _session, m, ctx, changed)
@@ -190,10 +158,9 @@ end
 local mod <const> = {}
 
 function mod.new()
-	local self <const> = setmetatable(table_create(0, 5), TextDialog)
+	local self <const> = setmetatable(table_create(0, 4), TextDialog)
 	self.scroll = 0
 	self._page_count = 0
-	self._max_scroll = 0
 	self._row_hs = table_create(32, 0)
 	return self
 end
