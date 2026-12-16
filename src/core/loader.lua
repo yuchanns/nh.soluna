@@ -134,7 +134,9 @@ local function stage_playground(src_dir, play_dir, debug_mode)
 		local name <const> = NHDATA_FILES[i]
 		local data = read_all(src_dir .. "/" .. name)
 		if not data or #data == 0 then
-			return false, "Missing NetHack data file: " .. src_dir .. "/" .. name
+			local msg <const> = "Missing " .. name .. " in " .. src_dir
+			print("[nh.soluna] " .. msg .. " (" .. realpath_or(src_dir) .. "/" .. name .. ")")
+			return false, msg
 		end
 		if debug_mode and name == "sysconf" then
 			data = patch_debug_sysconf(data)
@@ -248,7 +250,7 @@ function loader.new(args, tracker, debug_mode)
 			end
 		end
 	else
-		local src <const> = realpath_or((args and args.nhdata and args.nhdata ~= "") and args.nhdata or NHDATA_DIR)
+		local src <const> = (args and args.nhdata and args.nhdata ~= "") and args.nhdata or NHDATA_DIR
 		self.nhdata_dir = src
 		self.play_dir = resolve_playground_dir(args, is_dbg)
 		local <const> ok, err = stage_playground(src, self.play_dir, is_dbg)

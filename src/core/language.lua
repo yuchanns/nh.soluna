@@ -20,6 +20,7 @@ local lang <const> = {}
 
 local DATA = {}
 local CURRENT = "english"
+local IS_DEBUG = false
 local IMPORTED_FILES <const> = {}
 local FONT_IDS <const> = {}
 
@@ -94,7 +95,8 @@ local function load_bundled_font(fontfile, fontnames)
 	return nil, nil
 end
 
-function lang.init(initial_lang)
+function lang.init(initial_lang, debug_mode)
+	IS_DEBUG = (debug_mode == true)
 	DATA = {}
 	for i = 1, #CATALOG_FILES do
 		local path <const> = CATALOG_FILES[i]
@@ -199,10 +201,8 @@ function lang.switch(name)
 	CURRENT = target
 	localization.load(DATA[target])
 	lang.refresh_fonts(target)
-	local settings <const> = soluna.settings()
-	local is_debug <const> = settings.debug == true or settings.debug == 1 or settings.debug == "true" or settings.debug == "1"
 	local title <const> = localization.convert "app.title"
-	soluna.set_window_title(is_debug and (title .. " [DEBUG]") or title)
+	soluna.set_window_title(IS_DEBUG and (title .. " [DEBUG]") or title)
 end
 
 function lang.toggle()
