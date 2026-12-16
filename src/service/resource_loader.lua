@@ -1,4 +1,6 @@
--- Background ltask service monitoring Web MEMFS atomic progress channels.
+-- Short-lived background ltask service monitoring Web MEMFS atomic progress channels.
+-- Runs in either "core" mode (extlua + nhdata + world) or on-demand "lang_<name>" mode,
+-- exiting immediately once all watched channels reach ready or failed.
 local pcall <const> = pcall
 local require <const> = require
 local string_gmatch <const> = string.gmatch
@@ -10,12 +12,12 @@ local file <const> = require "soluna.file"
 
 global <const> none
 
-local <const> owner, watch_cjk = ...
+local owner <const>, mode <const> = ...
 
 local read_local <const> = file.local_load or file.load
 
 local function poll_channel(path, previous, fields)
-	local <const> ok, source = pcall(read_local, path)
+	local ok <const>, source <const> = pcall(read_local, path)
 	if not ok or not source or source == previous then
 		return previous, false
 	end
@@ -40,34 +42,35 @@ local function poll_channel(path, previous, fields)
 end
 
 ltask.fork(function()
-	local prev_extlua
-	local prev_nh
-	local prev_world
-	local prev_cjk
-	local extlua_done = false
-	local nh_done = false
-	local world_done = false
-	local cjk_done = not watch_cjk
 	local fields <const> = table_create(6, 0)
-
-	while not (extlua_done and nh_done and world_done and cjk_done) do
-		if not extlua_done then
-			prev_extlua, extlua_done = poll_channel("/progress_extlua", prev_extlua, fields)
+	if mode == "core" then
+		local prev_extlua, prev_nh, prev_world
+		local extlua_done, nh_done, world_done = false, false, false
+		while not (extlua_done and nh_done and world_done) do
+			if not extlua_done then
+				prev_extlua, extlua_done = poll_channel("/progress_extlua", prev_extlua, fields)
+			end
+			if not nh_done then
+				prev_nh, nh_done = poll_channel("/progress_nhdata", prev_nh, fields)
+			end
+			if not world_done then
+				prev_world, world_done = poll_channel("/progress_world", prev_world, fields)
+			end
+			if not (extlua_done and nh_done and world_done) then
+				ltask.sleep(10)
+			end
 		end
-		if not nh_done then
-			prev_nh, nh_done = poll_channel("/progress_nhdata", prev_nh, fields)
-		end
-		if not world_done then
-			prev_world, world_done = poll_channel("/progress_world", prev_world, fields)
-		end
-		if not cjk_done then
-			prev_cjk, cjk_done = poll_channel("/progress_cjk", prev_cjk, fields)
-		end
-		if not (extlua_done and nh_done and world_done and cjk_done) then
-			ltask.sleep(10)
+	else
+		local path <const> = "/progress_" .. mode
+		local prev
+		local done = false
+		while not done do
+			prev, done = poll_channel(path, prev, fields)
+			if not done then
+				ltask.sleep(10)
+			end
 		end
 	end
-
 	ltask.quit()
 end)
 

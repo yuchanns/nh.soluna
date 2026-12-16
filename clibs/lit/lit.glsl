@@ -209,8 +209,8 @@ vec3 hsv2rgb(float h, float s, float v) {
 	return vec3(v, p, q);
 }
 
-float toward_hue(float h, float target, float amt) {
-	float d = mod(target - h + 540.0, 360.0) - 180.0;
+float toward_hue(float h, float hue_target, float amt) {
+	float d = mod(hue_target - h + 540.0, 360.0) - 180.0;
 	return h + clamp(amt, -abs(d), abs(d)) * sign(d);
 }
 
@@ -615,7 +615,6 @@ void main() {
 		ivec2 lim = max(ivec2(1), ivec2(qz));
 		ivec2 hi = lim - 1;
 		int d = stored_raw(frag);
-		int view = int(f4.w + 0.5);
 		vec3 col = BG * f2.w;
 
 		if (d != 0) {
@@ -647,80 +646,66 @@ void main() {
 			float max_c = 1.65;
 			vec3 warm_glow = max_c * (1.0 - exp(-raw_glow / max_c));
 
-			if (view == 1) {
-				col = a.rgb;
-			} else if (view == 2) {
-				col = n * 0.5 + 0.5;
-			} else if (view == 3) {
-				col = a.rgb * mix(1.0, 0.35, sh2d);
-			} else if (view == 4) {
-				col = a.rgb * 0.25 + warm_glow * 1.4;
-			} else {
-				float ndl = is_cust_lf ? (0.78 * dot(n, sun) + 0.22 * n.z) : dot(n, sun);
-				int step = ndl < -0.05 ? 0 : (ndl < 0.36 ? 1 : 2);
-				if (!is_cust && (mat == MAT_LEAF || mat == MAT_PETAL) && step == 0 && ndl > -0.45) {
-					step = 1;
-				}
-				if (is_cust_lf) {
-					step = ndl < 0.14 ? 0 : (ndl < 0.50 ? 1 : (ndl < 0.80 ? 2 : 3));
-				} else if (is_cust_rk) {
-					step = ndl < 0.08 ? 0 : (ndl < 0.48 ? 1 : (ndl < 0.86 ? 2 : 3));
-				}
-
-				if (step == 2 && (mat == MAT_ROOF || mat == MAT_METAL || (mat == MAT_STONE && (z >= 0.05 || is_cust_rk)))) {
-					ivec2 nb = clamp(frag + ivec2(-1, -1), ivec2(0), hi);
-					vec3 n_nb = normalize(fetch(t4, nb).rgb * 2.0 - 1.0);
-					uint m_nb = uint(byte(fetch(t3, nb).a)) & 15u;
-					int d_nb = stored_lim(nb, lim);
-					float z_nb = d_nb != 0 ? zof(d_nb) : -10.0;
-					if (m_nb != mat || dot(n, n_nb) < 0.92 || z_nb < z - 0.08) {
-						step = 3;
-					}
-				}
-				if (mat == MAT_WATER) {
-					float hsh = fract(sin(dot(vec2(frag) + f0.xy, vec2(12.9898, 78.233))) * 43758.5453);
-					if (hsh > 0.90) step = 3;
-				}
-
-				vec3 hsv = rgb2hsv(a.rgb);
-				float ref_v = max(nr.a, 0.05);
-				float vv = hsv.z;
-				float det = is_cust
-					? (vv < ref_v * 0.62 ? (vv - ref_v) * 0.98 : clamp((vv - ref_v) * 0.90, -0.28, 0.32))
-					: clamp((vv - ref_v) * 0.85, -0.35, 0.25);
-
-				vec4 rp = mat_ramp(mat, step);
-				float cool = rp.x;
-				float ns = clamp(hsv.y * rp.y + rp.z, 0.0, 1.0);
-				float nh = hsv.x;
-				if (mat == MAT_LEAF || mat == MAT_PETAL) {
-					nh = toward_hue(nh, cool >= 0.0 ? 235.0 : 40.0, abs(cool) * 0.95);
-				}
-				bool ink_px = vv < 0.30;
-				float nv = ink_px ? (vv * min(rp.w, 1.02)) : clamp((ref_v + det) * rp.w, 0.0, 1.38);
-				vec3 c = hsv2rgb(nh, ns, min(nv, 1.0)) * max(nv, 1.0);
-				float lum = dot(c, LUMA);
-				float f = min(abs(cool) / 85.0, 0.30);
-				c = mix(c, (cool >= 0.0 ? COOL : WARM) * lum, f);
-
-				vec3 tint = step >= 2 ? f2.rgb : (step == 1 ? mix(f3.rgb, f2.rgb, 0.45) : f3.rgb);
-
-				float glow_l = dot(warm_glow, LUMA);
-				float eff_sh = sh2d * clamp(1.0 - glow_l * 0.80, 0.20, 1.0);
-				vec3 sh_col = mat_shadow_tint(mat, f4.rgb);
-				vec3 env_light = tint * (1.0 - eff_sh * (1.0 - sh_col));
-
-				c = c * (env_light + warm_glow) + warm_glow * 0.032 + em.rgb * f1.w;
-				col = c;
+			float ndl = is_cust_lf ? (0.78 * dot(n, sun) + 0.22 * n.z) : dot(n, sun);
+			int step = ndl < -0.05 ? 0 : (ndl < 0.36 ? 1 : 2);
+			if (!is_cust && (mat == MAT_LEAF || mat == MAT_PETAL) && step == 0 && ndl > -0.45) {
+				step = 1;
 			}
+			if (is_cust_lf) {
+				step = ndl < 0.14 ? 0 : (ndl < 0.50 ? 1 : (ndl < 0.80 ? 2 : 3));
+			} else if (is_cust_rk) {
+				step = ndl < 0.08 ? 0 : (ndl < 0.48 ? 1 : (ndl < 0.86 ? 2 : 3));
+			}
+
+			if (step == 2 && (mat == MAT_ROOF || mat == MAT_METAL || (mat == MAT_STONE && (z >= 0.05 || is_cust_rk)))) {
+				ivec2 nb = clamp(frag + ivec2(-1, -1), ivec2(0), hi);
+				vec3 n_nb = normalize(fetch(t4, nb).rgb * 2.0 - 1.0);
+				uint m_nb = uint(byte(fetch(t3, nb).a)) & 15u;
+				int d_nb = stored_lim(nb, lim);
+				float z_nb = d_nb != 0 ? zof(d_nb) : -10.0;
+				if (m_nb != mat || dot(n, n_nb) < 0.92 || z_nb < z - 0.08) {
+					step = 3;
+				}
+			}
+			if (mat == MAT_WATER) {
+				float hsh = fract(sin(dot(vec2(frag) + f0.xy, vec2(12.9898, 78.233))) * 43758.5453);
+				if (hsh > 0.90) step = 3;
+			}
+
+			vec3 hsv = rgb2hsv(a.rgb);
+			float ref_v = max(nr.a, 0.05);
+			float vv = hsv.z;
+			float det = is_cust
+				? (vv < ref_v * 0.62 ? (vv - ref_v) * 0.98 : clamp((vv - ref_v) * 0.90, -0.28, 0.32))
+				: clamp((vv - ref_v) * 0.85, -0.35, 0.25);
+
+			vec4 rp = mat_ramp(mat, step);
+			float cool = rp.x;
+			float ns = clamp(hsv.y * rp.y + rp.z, 0.0, 1.0);
+			float nh = hsv.x;
+			if (mat == MAT_LEAF || mat == MAT_PETAL) {
+				nh = toward_hue(nh, cool >= 0.0 ? 235.0 : 40.0, abs(cool) * 0.95);
+			}
+			bool ink_px = vv < 0.30;
+			float nv = ink_px ? (vv * min(rp.w, 1.02)) : clamp((ref_v + det) * rp.w, 0.0, 1.38);
+			vec3 c = hsv2rgb(nh, ns, min(nv, 1.0)) * max(nv, 1.0);
+			float lum = dot(c, LUMA);
+			float f = min(abs(cool) / 85.0, 0.30);
+			c = mix(c, (cool >= 0.0 ? COOL : WARM) * lum, f);
+
+			vec3 tint = step >= 2 ? f2.rgb : (step == 1 ? mix(f3.rgb, f2.rgb, 0.45) : f3.rgb);
+
+			float glow_l = dot(warm_glow, LUMA);
+			float eff_sh = sh2d * clamp(1.0 - glow_l * 0.80, 0.20, 1.0);
+			vec3 sh_col = mat_shadow_tint(mat, f4.rgb);
+			vec3 env_light = tint * (1.0 - eff_sh * (1.0 - sh_col));
+
+			c = c * (env_light + warm_glow) + warm_glow * 0.032 + em.rgb * f1.w;
+			col = c;
 		}
 
-		if (view != 0) {
-			frag_color = vec4(clamp(col, 0.0, 1.0), 1.0);
-		} else {
-			vec3 lin = pow(max(col, vec3(0.0)), vec3(2.2));
-			frag_color = vec4(enc_hdr(lin), 1.0);
-		}
+		vec3 lin = pow(max(col, vec3(0.0)), vec3(2.2));
+		frag_color = vec4(enc_hdr(lin), 1.0);
 		return;
 	}
 
@@ -817,11 +802,6 @@ void main() {
 	}
 
 	// --- Pass 13: GRADE (bloom composite + tone curve + lift/gain + sat + vignette + scenic TOD fog + Bayer dither) ---
-	int view = int(f4.w + 0.5);
-	if (view != 0) {
-		frag_color = vec4(fetch(t1, frag).rgb, 1.0);
-		return;
-	}
 	vec3 lin = dec_hdr(fetch(t1, frag).rgb);
 	vec2 b = (vec2(frag) + 0.5) * 0.5 - 0.5;
 	ivec2 bi = ivec2(floor(b));

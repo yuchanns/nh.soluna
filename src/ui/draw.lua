@@ -1,0 +1,185 @@
+-- Shared Soluna UI drawing primitives, cached mattext block+layout measurer,
+-- bracket escaper, and menu prefix cache (zero steady-frame allocations).
+local math_max <const> = math.max
+local require <const> = require
+local setmetatable <const> = setmetatable
+local string_find <const> = string.find
+local string_gsub <const> = string.gsub
+local table_create <const> = table.create
+
+local font <const> = require "soluna.font"
+local matquad <const> = require "soluna.material.quad"
+local mattext <const> = require "soluna.material.text"
+local lang <const> = require "core.language"
+local theme <const> = require "ui.theme"
+
+global <const> none
+
+local ALIGN_LT <const> = 0
+local ALIGN_LV <const> = 1
+local ALIGN_CV <const> = 2
+local ALIGN_RV <const> = 3
+
+local ALIGN_STR <const> = {
+	[ALIGN_LT] = "LT",
+	[ALIGN_LV] = "LV",
+	[ALIGN_CV] = "CV",
+	[ALIGN_RV] = "RV",
+}
+
+local function pt_in(px, py, r)
+	return r ~= nil and px >= r.x and px < (r.x + r.w) and py >= r.y and py < (r.y + r.h)
+end
+
+local function draw_border(batch, x, y, w, h, color)
+	batch:add(matquad.quad(w, 1, color), x, y)
+	batch:add(matquad.quad(w, 1, color), x, y + h - 1)
+	batch:add(matquad.quad(1, h, color), x, y)
+	batch:add(matquad.quad(1, h, color), x + w - 1, y)
+end
+
+local DrawCtx <const> = {}
+DrawCtx.__index = DrawCtx
+
+function DrawCtx:sync_fonts()
+	local m <const> = lang.mono_font_id()
+	local u <const> = lang.ui_font_id()
+	if m ~= self._mono_id or u ~= self._ui_id then
+		self._block_cache = table_create(0, 32)
+		self._layout_cache = table_create(0, 16)
+		self._height_cache = table_create(0, 64)
+		self._height_count = 0
+		self._mono_id = m
+		self._ui_id = u
+	end
+	return m, u
+end
+
+function DrawCtx:esc(s)
+	if not s or s == "" then
+		return ""
+	end
+	if not string_find(s, "[", 1, true) then
+		return s
+	end
+	local cache <const> = self._esc_cache
+	local hit <const> = cache[s]
+	if hit then
+		return hit
+	end
+	if self._esc_count >= 256 then
+		self._esc_cache = table_create(0, 64)
+		self._esc_count = 0
+	end
+	local escaped <const> = (string_gsub(s, "%[", "[["))
+	self._esc_cache[s] = escaped
+	self._esc_count = self._esc_count + 1
+	return escaped
+end
+
+function DrawCtx:block(font_id, size, color, align_id)
+	local bkey <const> = (font_id * 64 + size) * 4 + align_id
+	local cache <const> = self._block_cache
+	local bucket = cache[bkey]
+	if not bucket then
+		bucket = table_create(0, 16)
+		cache[bkey] = bucket
+	end
+	local fn = bucket[color]
+	if not fn then
+		local blk, lfn = mattext.block(self._fontcobj, font_id, size, color, ALIGN_STR[align_id])
+		fn = blk
+		bucket[color] = blk
+		if align_id == ALIGN_LT and not self._layout_cache[bkey] then
+			self._layout_cache[bkey] = lfn
+		end
+	end
+	return fn
+end
+
+-- Measure exact wrapped pixel height using Soluna's native mattext layout engine (cached).
+function DrawCtx:measure_height(font_id, size, text, width, max_h)
+	if not text or text == "" then
+		return size + 4
+	end
+	local w <const> = math_max(16, width)
+	local key <const> = ((font_id * 64 + size) * 4096 + w)
+	local hcache <const> = self._height_cache
+	local sub = hcache[key]
+	if sub then
+		local hit <const> = sub[text]
+		if hit then
+			return hit
+		end
+	end
+
+	local bkey <const> = (font_id * 64 + size) * 4 + ALIGN_LT
+	local lfn = self._layout_cache[bkey]
+	if not lfn then
+		local _, layout_fn = mattext.block(self._fontcobj, font_id, size, theme.text, "LT")
+		lfn = layout_fn
+		self._layout_cache[bkey] = lfn
+	end
+	local lay <const> = lfn(self:esc(text), w, max_h or 400)
+	local h <const> = math_max(size + 3, lay:height() + 2)
+
+	if self._height_count >= 256 then
+		self._height_cache = table_create(0, 32)
+		self._height_count = 0
+		sub = nil
+	end
+	if not sub then
+		sub = table_create(0, 16)
+		self._height_cache[key] = sub
+	end
+	sub[text] = h
+	self._height_count = self._height_count + 1
+	return h
+end
+
+function DrawCtx:menu_prefix(ch, selected)
+	local tbl <const> = selected and self._pfx_sel or self._pfx_def
+	local s = tbl[ch]
+	if not s then
+		s = selected and (ch .. " + ") or (ch .. " - ")
+		tbl[ch] = s
+	end
+	return s
+end
+
+function DrawCtx:button(batch, rect, label, hover_x, hover_y, ui_font, font_sz, active_bg, active_fg)
+	local hovered <const> = pt_in(hover_x, hover_y, rect)
+	local bg <const> = active_bg or (hovered and theme.btn_hover or theme.btn_bg)
+	local fg <const> = active_fg or theme.btn_fg
+	batch:add(matquad.quad(rect.w, rect.h, bg), rect.x, rect.y)
+	draw_border(batch, rect.x, rect.y, rect.w, rect.h, hovered and theme.cursor_frame or theme.hud_border)
+	local blk <const> = self:block(ui_font, font_sz, fg, ALIGN_CV)
+	batch:add(blk(self:esc(label), rect.w, rect.h), rect.x, rect.y)
+end
+
+local draw_mod <const> = {
+	ALIGN_LT = ALIGN_LT,
+	ALIGN_LV = ALIGN_LV,
+	ALIGN_CV = ALIGN_CV,
+	ALIGN_RV = ALIGN_RV,
+	pt_in = pt_in,
+	border = draw_border,
+}
+
+function draw_mod.new()
+	local self <const> = setmetatable(table_create(0, 12), DrawCtx)
+	self._fontcobj = font.cobj()
+	self._mono_id = nil
+	self._ui_id = nil
+	self._block_cache = table_create(0, 32)
+	self._layout_cache = table_create(0, 16)
+	self._height_cache = table_create(0, 32)
+	self._height_count = 0
+	self._esc_cache = table_create(0, 64)
+	self._esc_count = 0
+	self._pfx_sel = table_create(0, 64)
+	self._pfx_def = table_create(0, 64)
+	return self
+end
+
+return draw_mod

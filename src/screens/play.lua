@@ -1,0 +1,220 @@
+-- Play screen: composes sibling world, persistent HUD, and modal dialog host,
+-- routing input strictly by layer without interpreting dialog-specific options.
+local require <const> = require
+local setmetatable <const> = setmetatable
+local string_byte <const> = string.byte
+local string_char <const> = string.char
+local table_create <const> = table.create
+
+local input_mod <const> = require "nh.input"
+local prompt_mod <const> = require "nh.prompt"
+local hud_mod <const> = require "ui.hud"
+local dialogs_mod <const> = require "ui.dialogs.host"
+
+global <const> none
+
+local PlayScreen <const> = {}
+PlayScreen.__index = PlayScreen
+
+function PlayScreen:sync_snapshot(snap)
+	local changed <const> = self.prompt:sync(snap, self.session, self.inp)
+	self.dialogs:sync(self.prompt, self.session, self.ui_layout, changed)
+	self.world:sync_world(snap)
+end
+
+function PlayScreen:toggle_debug()
+	self.dialogs:toggle_debug(self.prompt, self.session, self.inp, self.ui_layout)
+end
+
+function PlayScreen:cycle_tod()
+	self.world:cycle_tod()
+end
+
+function PlayScreen:on_resize()
+	self.dialogs:on_resize(self.ui_layout, self.prompt, self.session)
+end
+
+function PlayScreen:on_mouse_move(x, y)
+	self.hud:set_mouse(x, y)
+end
+
+function PlayScreen:on_mouse_scroll(dy)
+	if not self.dialogs:is_open(self.prompt) then
+		return
+	end
+	local step <const> = dy > 0 and -3 or (dy < 0 and 3 or 0)
+	if step ~= 0 then
+		self.dialogs:on_scroll(step, self.prompt, self.session)
+	end
+end
+
+function PlayScreen:_handle_hud_button(id)
+	if id == "lang" then
+		self.on_toggle_lang()
+	elseif id == "debug" then
+		self:toggle_debug()
+	elseif id == "pause" then
+		self.session:toggle_pause(self.inp)
+	elseif id == "save" and self.prompt.kind == "poskey" then
+		self.session:send_key(string_byte("S"))
+	elseif id == "help" and self.prompt.kind == "poskey" then
+		self.session:send_key(string_byte("?"))
+	end
+end
+
+function PlayScreen:on_pointer_down(x, y)
+	if x and y then
+		self.hud:set_mouse(x, y)
+	end
+	local mx <const>, my <const> = self.hud.hover_x, self.hud.hover_y
+
+	-- Layer 1: Modal dialog host
+	if self.dialogs:is_open(self.prompt) then
+		if self.dialogs:handle_click(mx, my, self.prompt, self.session, self._cycle_tod) then
+			return
+		end
+		local bhit <const> = self.hud:hit_test_overlay_buttons(mx, my)
+		if bhit and bhit.kind == "button" then
+			self:_handle_hud_button(bhit.id)
+		end
+		return
+	end
+
+	-- Layer 2: Persistent HUD & inline prompt bar
+	local hit <const> = self.hud:hit_test(self.ui_layout, mx, my)
+	if hit then
+		if hit.kind == "button" then
+			self:_handle_hud_button(hit.id)
+		elseif hit.kind == "prompt_btn" then
+			self.prompt:on_button(hit.action, hit.byte, self.session)
+		end
+		return
+	end
+
+	-- Layer 3: World map click
+	if self.prompt.kind == "poskey" then
+		local tx <const>, ty <const> = self.world:screen_to_tile(mx, my)
+		if tx and ty then
+			self.session:send_pos(tx, ty, 1)
+		end
+	end
+end
+
+function PlayScreen:on_key(keycode, down)
+	if self.inp:update_modifier(keycode, down) then
+		return
+	end
+	if not down then
+		self.inp:stop_hold(keycode)
+		return
+	end
+
+	-- Layer 1: Active modal dialog
+	local m_handled <const>, m_sup <const> = self.dialogs:on_key(keycode, self.prompt, self.session, self.on_quit)
+	if m_handled then
+		self._suppress_char = m_sup
+		return
+	end
+
+	-- Layer 2: Inline prompt (yn / line / key)
+	local p_handled <const>, p_sup <const> = self.prompt:on_key(keycode, self.session, self.inp)
+	if p_handled then
+		self._suppress_char = p_sup
+		return
+	end
+
+	-- Layer 3: World exploration keys
+	if self.prompt.kind == "poskey" then
+		if keycode == input_mod.K_SPACE then
+			self._suppress_char = 32
+			self.session:toggle_pause(self.inp)
+			return
+		end
+		local dir_b <const> = self.inp:dir_byte(keycode)
+		if dir_b then
+			self.session:send_key(dir_b)
+			self.inp:start_hold(keycode, dir_b)
+			return
+		end
+		local ctrl_b <const> = self.inp:ctrl_byte(keycode)
+		if ctrl_b then
+			self.session:send_key(ctrl_b)
+			return
+		end
+		if keycode == input_mod.K_ESCAPE then
+			self.session:send_key(27)
+		elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
+			self.session:send_key(13)
+		elseif keycode == input_mod.K_TAB then
+			self.session:send_key(9)
+		end
+	end
+end
+
+function PlayScreen:on_char(codepoint)
+	if self._suppress_char and codepoint == self._suppress_char then
+		self._suppress_char = nil
+		return
+	end
+	self._suppress_char = nil
+
+	if codepoint < 32 or codepoint > 126 then
+		return
+	end
+	local ch <const> = string_char(codepoint)
+
+	-- Layer 1: Active modal dialog
+	if self.dialogs:on_char(codepoint, ch, self.prompt, self.session, self._cycle_tod) then
+		return
+	end
+	-- Layer 2: Inline prompt
+	if self.prompt:on_char(codepoint, ch, self.session) then
+		return
+	end
+	-- Layer 3: World command character
+	if self.prompt.kind == "poskey" and not (self.inp.ctrl or self.inp.super) then
+		self.session:send_key(codepoint)
+	end
+end
+
+function PlayScreen:clear_hits()
+	self.hud:clear_hits()
+	self.dialogs:clear_hits()
+end
+
+function PlayScreen:draw(batch, draw_ctx, dt, clock, lang_busy, mono_font, ui_font)
+	local modal_kind <const> = self.dialogs:active_kind(self.prompt)
+	local modal_open <const> = modal_kind ~= nil
+	self.session:step_realtime(dt, self.inp, modal_open)
+
+	local show_hover <const> = not modal_open and self.prompt.kind == "poskey"
+		and not self.hud:is_over_chrome(self.ui_layout, self.hud.hover_x, self.hud.hover_y)
+	local hmx <const> = show_hover and self.hud.hover_x or nil
+	local hmy <const> = show_hover and self.hud.hover_y or nil
+
+	local world_drawn <const> = self.world:draw(batch, self.session.snap, dt, clock, hmx, hmy)
+	self.hud:draw(batch, draw_ctx, self.ui_layout, self.session.snap, self.session, self.prompt, modal_kind, clock, lang_busy, world_drawn, mono_font, ui_font)
+	self.dialogs:draw(batch, draw_ctx, self.ui_layout, self.hud.hover_x, self.hud.hover_y, self.prompt, self.session, clock, mono_font, ui_font)
+end
+
+local play_mod <const> = {}
+
+function play_mod.new(opts)
+	local self <const> = setmetatable(table_create(0, 12), PlayScreen)
+	self.world = opts.world
+	self.session = opts.session
+	self.ui_layout = opts.ui_layout
+	self.on_toggle_lang = opts.on_toggle_lang
+	self.on_quit = opts.on_quit
+	self.inp = input_mod.new()
+	self.prompt = prompt_mod.new()
+	self.hud = hud_mod.new()
+	self.dialogs = dialogs_mod.new()
+	self._suppress_char = nil
+	self._cycle_tod = function()
+		self.world:cycle_tod()
+	end
+	return self
+end
+
+return play_mod

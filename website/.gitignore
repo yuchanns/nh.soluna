@@ -5,6 +5,7 @@ public/game/
 public/asset/nhdata/
 public/asset/world/
 public/asset/char/
+public/asset/lang/
 public/fonts/
 public/THIRD_PARTY_NOTICES.md
 src/asset-manifest.json

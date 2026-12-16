@@ -1,8 +1,10 @@
--- Language and unified bundled-font manager (cloudwu/deepfuture style).
--- Never loads OS system fonts: every platform (macOS/Linux/Windows/Web) uses
--- the repository's bundled TTF assets for identical glyph metrics and look.
+-- On-demand language & bundled-font manager (cloudwu/deepfuture style).
+-- Boot loads ONLY setting.dl, english.dl, and JetBrains Mono; non-English catalogs
+-- and fonts are loaded strictly on demand and never render missing-glyph boxes.
 local error <const> = error
+local io_open <const> = io.open
 local pairs <const> = pairs
+local pcall <const> = pcall
 local require <const> = require
 local string_sub <const> = string.sub
 local tostring <const> = tostring
@@ -11,6 +13,7 @@ local type <const> = type
 local datalist <const> = require "soluna.datalist"
 local file <const> = require "soluna.file"
 local font <const> = require "soluna.font"
+local lfs <const> = require "soluna.lfs"
 local soluna <const> = require "soluna"
 local localization <const> = require "core.localization"
 
@@ -20,14 +23,9 @@ local lang <const> = {}
 
 local DATA = {}
 local CURRENT = "english"
+local ROOT_DIR = nil
 local IMPORTED_FILES <const> = {}
 local FONT_IDS <const> = {}
-
-local CATALOG_FILES <const> = {
-	"localization/setting.dl",
-	"localization/english.dl",
-	"localization/schinese.dl",
-}
 
 local function merge_table(dst, src)
 	for k, v in pairs(src) do
@@ -37,6 +35,28 @@ local function merge_table(dst, src)
 			dst[k] = v
 		end
 	end
+end
+
+local function load_raw(rel_path)
+	if soluna.platform == "wasm" then
+		local abs <const> = (string_sub(rel_path, 1, 1) == "/") and rel_path or ("/" .. rel_path)
+		local data = file.load(abs)
+		if data and #data > 0 then
+			return data
+		end
+		return file.load(rel_path)
+	end
+	local data = file.load(rel_path)
+	if data and #data > 0 then
+		return data
+	end
+	if ROOT_DIR then
+		local f <close> = io_open(ROOT_DIR .. "/" .. rel_path, "rb")
+		if f then
+			return f:read "a"
+		end
+	end
+	return nil
 end
 
 local function fetch_font_id(names)
@@ -61,10 +81,7 @@ local function try_import_font(path)
 	if IMPORTED_FILES[path] then
 		return
 	end
-	local data = file.load(path)
-	if (not data or #data == 0) and soluna.platform == "wasm" and string_sub(path, 1, 1) ~= "/" then
-		data = file.load("/" .. path)
-	end
+	local data <const> = load_raw(path)
 	if data and #data > 0 then
 		font.import(data)
 		IMPORTED_FILES[path] = true
@@ -94,15 +111,35 @@ local function load_bundled_font(fontfile, fontnames)
 	return nil, nil
 end
 
+local function load_catalog(name)
+	if DATA[name] then
+		return true
+	end
+	local raw <const> = load_raw("localization/" .. name .. ".dl")
+	if not raw then
+		return false
+	end
+	merge_table(DATA, datalist.parse(raw))
+	return DATA[name] ~= nil
+end
+
 function lang.init(initial_lang)
-	DATA = {}
-	for i = 1, #CATALOG_FILES do
-		local path <const> = CATALOG_FILES[i]
-		local raw <const> = file.load(path)
-		if not raw then
-			error("Missing localization catalog: " .. path)
+	if soluna.platform ~= "wasm" and lfs and lfs.realpath then
+		local ok, real = pcall(lfs.realpath, ".")
+		if ok and real then
+			ROOT_DIR = real
 		end
-		merge_table(DATA, datalist.parse(raw))
+	end
+
+	DATA = {}
+	local setting_raw <const> = load_raw("localization/setting.dl")
+	if not setting_raw then
+		error("Missing localization catalog: localization/setting.dl")
+	end
+	merge_table(DATA, datalist.parse(setting_raw))
+
+	if not load_catalog("english") then
+		error("Missing localization catalog: localization/english.dl")
 	end
 	local en_cfg <const> = DATA.setting.english
 	local mono_id <const> = load_bundled_font(en_cfg.monofile, en_cfg.mono)
@@ -112,31 +149,34 @@ function lang.init(initial_lang)
 	FONT_IDS.mono = mono_id
 	FONT_IDS.english = mono_id
 
-	-- On native platforms all bundled fonts are local; preload before libnh chdir().
-	if soluna.platform ~= "wasm" and DATA.setting then
-		for name, cfg in pairs(DATA.setting) do
-			if not FONT_IDS[name] and cfg.fontfile and cfg.font then
-				local fid <const> = load_bundled_font(cfg.fontfile, cfg.font)
-				if fid then
-					FONT_IDS[name] = fid
-				end
-			end
-		end
-	end
+	CURRENT = "english"
+	localization.load(DATA.english)
+	lang.apply_title()
 
-	local target = initial_lang
-	if not target or not DATA[target] then
-		local settings <const> = soluna.settings()
-		target = settings.lang or "english"
+	-- If configured directly to a non-English language and assets exist locally (native), activate now;
+	-- otherwise return the requested language so the caller can stream it on demand without showing boxes.
+	local requested <const> = initial_lang or soluna.settings().lang or "english"
+	if requested ~= "english" and DATA.setting and DATA.setting[requested] then
+		if lang.load_pack(requested) then
+			lang.switch(requested)
+			return nil
+		end
+		return requested
 	end
-	if not DATA[target] then
-		target = "english"
-	end
-	lang.switch(target)
+	return nil
+end
+
+function lang.apply_title()
+	local title <const> = localization.convert "app.title"
+	soluna.set_window_title(soluna.settings().debug == true and (title .. " [DEBUG]") or title)
 end
 
 function lang.current()
 	return CURRENT
+end
+
+function lang.toggle_target()
+	return CURRENT == "schinese" and "english" or "schinese"
 end
 
 function lang.mono_font_id()
@@ -152,64 +192,40 @@ function lang.ui_font_id(name)
 	return FONT_IDS.mono, false
 end
 
-function lang.refresh_fonts(target_name)
-	if target_name then
-		if FONT_IDS[target_name] then
-			return true
-		end
-		local cfg <const> = DATA.setting and DATA.setting[target_name]
-		if cfg and cfg.fontfile and cfg.font then
-			local id <const> = load_bundled_font(cfg.fontfile, cfg.font)
-			if id then
-				FONT_IDS[target_name] = id
-				return true
-			end
-		end
+function lang.is_ready(name)
+	local key <const> = name or CURRENT
+	return DATA[key] ~= nil and FONT_IDS[key] ~= nil
+end
+
+function lang.load_pack(name)
+	if lang.is_ready(name) then
+		return true
+	end
+	local cfg <const> = DATA.setting and DATA.setting[name]
+	if not cfg then
 		return false
 	end
-	local loaded_any = false
-	local setting <const> = DATA.setting
-	if setting then
-		for name, cfg in pairs(setting) do
-			if not FONT_IDS[name] and cfg.fontfile and cfg.font then
-				local id <const> = load_bundled_font(cfg.fontfile, cfg.font)
-				if id then
-					FONT_IDS[name] = id
-					loaded_any = true
-				end
-			end
-		end
+	if not load_catalog(name) then
+		return false
 	end
-	return loaded_any or (FONT_IDS[CURRENT] ~= nil)
-end
-
-function lang.font_ready(name)
-	local key <const> = name or CURRENT
-	return FONT_IDS[key] ~= nil
-end
-
-function lang.font_file(name)
-	local key <const> = name or CURRENT
-	local cfg <const> = DATA.setting and DATA.setting[key]
-	return cfg and cfg.fontfile or nil
+	if not FONT_IDS[name] then
+		local id <const> = load_bundled_font(cfg.fontfile, cfg.font)
+		if not id then
+			return false
+		end
+		FONT_IDS[name] = id
+	end
+	return true
 end
 
 function lang.switch(name)
-	local target <const> = DATA[name] and name or "english"
-	CURRENT = target
-	localization.load(DATA[target])
-	lang.refresh_fonts(target)
-	local title <const> = localization.convert "app.title"
-	soluna.set_window_title(soluna.settings().debug == true and (title .. " [DEBUG]") or title)
-end
-
-function lang.toggle()
-	if CURRENT == "schinese" then
-		lang.switch("english")
-	else
-		lang.switch("schinese")
+	if not lang.is_ready(name) then
+		return false
 	end
-	return CURRENT
+	CURRENT = name
+	localization.load(DATA[name])
+	lang.apply_title()
+	return true
 end
 
 function lang.t(key, args)

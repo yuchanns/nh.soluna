@@ -13,7 +13,7 @@ export interface AssetManifest {
   boot: AssetEntry[]
   nhdata: NamedAssetEntry[]
   world: NamedAssetEntry[]
-  font_cjk: NamedAssetEntry
+  languages: Record<string, NamedAssetEntry[]>
 }
 
 export interface EmscriptenFS {

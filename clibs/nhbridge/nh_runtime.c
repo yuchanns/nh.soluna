@@ -131,8 +131,14 @@ static struct {
 	/* Structured read-only world snapshot captured synchronously on worker thread */
 	struct nhrt_world world;
 	uint32_t last_terrain_hash;
+	uint32_t last_vis_hash;
 	int32_t last_dnum;
 	int32_t last_dlevel;
+	int32_t mem_dnum;
+	int32_t mem_dlevel;
+	uint8_t mem_valid[NHRT_ROWS][NHRT_COLS];
+	uint8_t mem_terrain[NHRT_ROWS][NHRT_COLS];
+	uint8_t mem_orient[NHRT_ROWS][NHRT_COLS];
 
 	/* Status lines */
 	char status[NHRT_STATUS_ROWS][NHRT_LINE_BUF];
@@ -294,6 +300,100 @@ static void classify_cell_terrain(const struct rm *loc, uint8_t *out_terrain, ui
 	*out_orient = o;
 }
 
+static int classify_cmap_terrain(int cmap, const struct rm *loc, uint8_t *out_terrain, uint8_t *out_orient) {
+	uint8_t t = NHRT_TERRAIN_STONE;
+	uint8_t o = NHRT_ORIENT_NONE;
+	switch (cmap) {
+	case S_stone:
+		t = NHRT_TERRAIN_STONE; break;
+	case S_vwall:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_NS; break;
+	case S_hwall:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_EW; break;
+	case S_tlcorn:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_ES; break;
+	case S_trcorn:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_WS; break;
+	case S_blcorn:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_EN; break;
+	case S_brcorn:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_WN; break;
+	case S_crwall:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_NESW; break;
+	case S_tuwall:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_NEW; break;
+	case S_tdwall:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_SEW; break;
+	case S_tlwall:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_NSW; break;
+	case S_trwall:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_NSE; break;
+	case S_ndoor:
+		t = NHRT_TERRAIN_DOORWAY;
+		o = loc->horizontal ? NHRT_ORIENT_EW : NHRT_ORIENT_NS;
+		break;
+	case S_vodoor:
+		t = NHRT_TERRAIN_OPEN_DOOR; o = NHRT_ORIENT_NS; break;
+	case S_hodoor:
+		t = NHRT_TERRAIN_OPEN_DOOR; o = NHRT_ORIENT_EW; break;
+	case S_vcdoor:
+		t = NHRT_TERRAIN_CLOSED_DOOR; o = NHRT_ORIENT_NS; break;
+	case S_hcdoor:
+		t = NHRT_TERRAIN_CLOSED_DOOR; o = NHRT_ORIENT_EW; break;
+	case S_bars:
+		t = NHRT_TERRAIN_IRONBARS; break;
+	case S_tree:
+		t = NHRT_TERRAIN_TREE; break;
+	case S_room:
+	case S_engroom:
+		t = NHRT_TERRAIN_ROOM_LIT; break;
+	case S_darkroom:
+		t = NHRT_TERRAIN_ROOM_DARK; break;
+	case S_corr:
+	case S_litcorr:
+	case S_engrcorr:
+		t = NHRT_TERRAIN_CORRIDOR; break;
+	case S_upstair:
+	case S_upladder:
+	case S_brupstair:
+	case S_brupladder:
+		t = NHRT_TERRAIN_STAIRS_UP; break;
+	case S_dnstair:
+	case S_dnladder:
+	case S_brdnstair:
+	case S_brdnladder:
+		t = NHRT_TERRAIN_STAIRS_DOWN; break;
+	case S_altar:
+		t = NHRT_TERRAIN_ALTAR; break;
+	case S_grave:
+		t = NHRT_TERRAIN_GRAVE; break;
+	case S_throne:
+		t = NHRT_TERRAIN_THRONE; break;
+	case S_sink:
+		t = NHRT_TERRAIN_SINK; break;
+	case S_fountain:
+		t = NHRT_TERRAIN_FOUNTAIN; break;
+	case S_pool:
+	case S_water:
+		t = NHRT_TERRAIN_POOL; break;
+	case S_ice:
+		t = NHRT_TERRAIN_ICE; break;
+	case S_lava:
+	case S_lavawall:
+		t = NHRT_TERRAIN_LAVA; break;
+	case S_vodbridge:
+	case S_hodbridge:
+	case S_vcdbridge:
+	case S_hcdbridge:
+		t = NHRT_TERRAIN_DRAWBRIDGE; break;
+	default:
+		return 0;
+	}
+	*out_terrain = t;
+	*out_orient = o;
+	return 1;
+}
+
 /* Read-only world capture executed synchronously on the NetHack worker thread
  * while holding G.mu (never mutates NetHack engine state). */
 static void capture_world_locked(void) {
@@ -306,10 +406,15 @@ static void capture_world_locked(void) {
 	w->ready = 1;
 	w->dnum = (int32_t)u.uz.dnum;
 	w->dlevel = (int32_t)u.uz.dlevel;
+	if (w->dnum != G.mem_dnum || w->dlevel != G.mem_dlevel) {
+		G.mem_dnum = w->dnum;
+		G.mem_dlevel = w->dlevel;
+		memset(G.mem_valid, 0, sizeof(G.mem_valid));
+	}
 	w->hero_x = (int32_t)u.ux;
 	w->hero_y = (int32_t)u.uy;
-	w->hp = (int32_t)u.uhp;
-	w->hpmax = (int32_t)u.uhpmax;
+	w->hp = (int32_t)(Upolyd ? u.mh : u.uhp);
+	w->hpmax = (int32_t)(Upolyd ? u.mhmax : u.uhpmax);
 	w->pw = (int32_t)u.uen;
 	w->pwmax = (int32_t)u.uenmax;
 	w->ac = (int32_t)u.uac;
@@ -327,6 +432,7 @@ static void capture_world_locked(void) {
 	w->hero_flags = hflags;
 
 	uint32_t hash = 2166136261u;
+	uint32_t vis_hash = 2166136261u;
 	uint32_t floor_sig = 0;
 	int32_t ent_n = 0;
 
@@ -342,12 +448,6 @@ static void capture_world_locked(void) {
 				continue;
 			}
 			const struct rm *loc = &levl[x][y];
-			uint8_t terrain = NHRT_TERRAIN_STONE;
-			uint8_t orient = NHRT_ORIENT_NONE;
-			classify_cell_terrain(loc, &terrain, &orient);
-			int room_idx = (int)loc->roomno - ROOMOFFSET;
-			if (room_idx < 0 || room_idx > 120) room_idx = -1;
-
 			const struct nhrt_cell *mc = &G.cells[y][x];
 			int has_glyph = (mc->glyph != NO_GLYPH && mc->ch != ' ' && mc->ch != 0);
 			uint8_t vis = NHRT_VIS_UNEXPLORED;
@@ -356,6 +456,43 @@ static void capture_world_locked(void) {
 			} else if (loc->seenv != 0 || has_glyph) {
 				vis = NHRT_VIS_EXPLORED;
 			}
+
+			uint8_t terrain = NHRT_TERRAIN_STONE;
+			uint8_t orient = NHRT_ORIENT_NONE;
+			if (vis == NHRT_VIS_VISIBLE) {
+				classify_cell_terrain(loc, &terrain, &orient);
+				G.mem_valid[y][x] = 1;
+				G.mem_terrain[y][x] = terrain;
+				G.mem_orient[y][x] = orient;
+			} else if (vis == NHRT_VIS_EXPLORED) {
+				if (glyph_is_cmap(loc->glyph)
+					&& classify_cmap_terrain(glyph_to_cmap(loc->glyph), loc, &terrain, &orient)) {
+					if (terrain == NHRT_TERRAIN_DOORWAY && G.mem_valid[y][x]
+						&& G.mem_terrain[y][x] == NHRT_TERRAIN_BROKEN_DOOR) {
+						terrain = NHRT_TERRAIN_BROKEN_DOOR;
+					}
+					G.mem_valid[y][x] = 1;
+					G.mem_terrain[y][x] = terrain;
+					G.mem_orient[y][x] = orient;
+				} else if (G.mem_valid[y][x]) {
+					terrain = G.mem_terrain[y][x];
+					orient = G.mem_orient[y][x];
+				} else {
+					classify_cell_terrain(loc, &terrain, &orient);
+					G.mem_valid[y][x] = 1;
+					G.mem_terrain[y][x] = terrain;
+					G.mem_orient[y][x] = orient;
+				}
+			} else {
+				classify_cell_terrain(loc, &terrain, &orient);
+				/* Do not leak or rehash unseen door-state changes outside player knowledge */
+				if (loc->typ == DOOR) {
+					terrain = NHRT_TERRAIN_CLOSED_DOOR;
+				}
+			}
+
+			int room_idx = (int)loc->roomno - ROOMOFFSET;
+			if (room_idx < 0 || room_idx > 120) room_idx = -1;
 
 			uint8_t cflags = 0;
 			if (loc->lit || templit(x, y)) cflags |= NHRT_WFLAG_LIT;
@@ -376,10 +513,7 @@ static void capture_world_locked(void) {
 					e->kind = is_pet ? NHRT_ENT_PET : NHRT_ENT_MONSTER;
 					e->ch = (uint8_t)(mc->ch & 0xff);
 					e->color = (uint8_t)(mc->color & 0xff);
-					e->flags = (uint8_t)((mtmp && mtmp->mpeaceful) ? 1 : 0);
-					e->glyph = mc->glyph;
-					copy_str(e->name, sizeof(e->name),
-						(mtmp && mtmp->data) ? mon_pmname(mtmp) : "");
+					e->pad = 0;
 				}
 			} else if (vis >= NHRT_VIS_EXPLORED && has_glyph && glyph_is_object(mc->glyph)) {
 				cflags |= NHRT_WFLAG_OBJ;
@@ -390,11 +524,7 @@ static void capture_world_locked(void) {
 					e->kind = NHRT_ENT_ITEM;
 					e->ch = (uint8_t)(mc->ch & 0xff);
 					e->color = (uint8_t)(mc->color & 0xff);
-					e->flags = 0;
-					e->glyph = mc->glyph;
-					struct obj *otmp = svl.level.objects[x][y];
-					copy_str(e->name, sizeof(e->name),
-						(otmp && otmp->otyp < NUM_OBJECTS) ? OBJ_NAME(objects[otmp->otyp]) : "");
+					e->pad = 0;
 				}
 			}
 
@@ -407,13 +537,16 @@ static void capture_world_locked(void) {
 			if (!floor_sig && terrain == NHRT_TERRAIN_ROOM_LIT) {
 				floor_sig = (uint32_t)(x * 31 + y * 97);
 			}
-			/* Hash static terrain layout so terrain_ver only bumps on real map/door/level changes */
+			/* Hash static terrain layout so terrain_ver only bumps on visible/remembered map changes */
 			uint32_t cell_sig = ((uint32_t)terrain)
 				| ((uint32_t)orient << 8)
 				| ((uint32_t)(uint8_t)(room_idx + 1) << 16)
 				| ((uint32_t)(cflags & NHRT_WFLAG_TRAP) << 24);
 			hash ^= cell_sig;
 			hash *= 16777619u;
+
+			vis_hash ^= ((uint32_t)vis | ((uint32_t)(terrain != NHRT_TERRAIN_STONE) << 3));
+			vis_hash *= 16777619u;
 		}
 	}
 	w->entity_count = ent_n;
@@ -424,6 +557,10 @@ static void capture_world_locked(void) {
 		G.last_dnum = w->dnum;
 		G.last_dlevel = w->dlevel;
 		w->terrain_ver++;
+	}
+	if (vis_hash != G.last_vis_hash) {
+		G.last_vis_hash = vis_hash;
+		w->vis_ver++;
 	}
 }
 
@@ -1315,7 +1452,6 @@ NHRT_API void nhrt_get_snapshot(struct nhrt_snapshot *out) {
 	copy_str(out->prompt_resp, sizeof(out->prompt_resp), G.prompt_resp);
 	out->prompt_def = G.prompt_def;
 	copy_str(out->exit_msg, NHRT_LINE_BUF, G.exit_msg);
-	memcpy(out->cells, G.cells, sizeof(G.cells));
 	memcpy(out->status, G.status, sizeof(G.status));
 	out->status_rows = G.status_rows;
 	memcpy(out->messages, G.messages, sizeof(G.messages));

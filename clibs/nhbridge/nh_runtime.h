@@ -16,7 +16,7 @@
 #define NHRT_MAX_MSG_LINES 32
 #define NHRT_MAX_HISTORY 256
 #define NHRT_LINE_BUF 256
-#define NHRT_MAX_ENTITIES 192
+#define NHRT_MAX_ENTITIES (NHRT_ROWS * NHRT_COLS)
 
 enum nhrt_terrain {
 	NHRT_TERRAIN_STONE = 0,
@@ -122,14 +122,13 @@ struct nhrt_entity {
 	uint8_t kind;
 	uint8_t ch;
 	uint8_t color;
-	uint8_t flags;
-	int32_t glyph;
-	char name[48];
+	uint8_t pad;
 };
 
 struct nhrt_world {
 	int32_t ready;
 	uint32_t terrain_ver;
+	uint32_t vis_ver;
 	uint32_t level_seed;
 	int32_t dnum;
 	int32_t dlevel;
@@ -190,8 +189,6 @@ struct nhrt_snapshot {
 	char prompt_resp[64];
 	char prompt_def;
 	char exit_msg[NHRT_LINE_BUF];
-
-	struct nhrt_cell cells[NHRT_ROWS][NHRT_COLS];
 
 	char status[NHRT_STATUS_ROWS][NHRT_LINE_BUF];
 	int32_t status_rows;
