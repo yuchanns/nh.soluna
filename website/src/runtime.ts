@@ -99,8 +99,8 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
   try {
     setBootProgress(ui, 'Loading…', 0.05)
 
-    // Load Soluna ES module + minimal boot scripts + extlua_nh.wasm in parallel (zero .zip).
-    const bootItems: AssetEntry[] = [...manifest.boot, manifest.extlua]
+    // Load Soluna ES module + minimal boot scripts only (extlua_nh.wasm streams asynchronously after frame 1).
+    const bootItems: AssetEntry[] = [...manifest.boot]
     const totalBootBytes = Math.max(1, bootItems.reduce((sum, item) => sum + item.size, 0))
     let loadedBootBytes = 0
 
@@ -196,7 +196,8 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
     for (const sig of pendingSignals.splice(0)) {
       streamer.request(sig.tier, sig.kind === 'need')
     }
-    // Always guarantee nhdata starts streaming promptly even if print signal arrives later.
+    // Always guarantee core async tiers start streaming promptly even if print signals arrive later.
+    void streamer.ensureExtlua()
     void streamer.ensureNhdata()
 
     // Persist IDBFS /run/save on navigation, tab hide, and periodic checkpoints.

@@ -23,6 +23,7 @@ english :
 	hud.cjk_loading : "Downloading CJK font..."
 	loading.title : "nh.soluna"
 	loading.boot : "Loading..."
+	loading.extlua : "Loading engine..."
 	loading.nhdata : "Loading data..."
 	loading.fonts : "Loading fonts..."
 	loading.starting : "Starting..."

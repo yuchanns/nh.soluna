@@ -1,6 +1,7 @@
 -- Staged resource loader for native and Web builds.
 local io_open <const> = io.open
 local os_getenv <const> = os.getenv
+local package <const> = package
 local pcall <const> = pcall
 local print <const> = print
 local require <const> = require
@@ -12,6 +13,7 @@ local table_create <const> = table.create
 local tostring <const> = tostring
 
 local soluna <const> = require "soluna"
+local extlua <const> = require "soluna.extlua"
 local ltask <const> = require "ltask"
 local lfs <const> = require "soluna.lfs"
 local lang <const> = require "core.language"
@@ -198,6 +200,72 @@ function Loader:_stage(src_dir)
 	end
 end
 
+function Loader:load_nh()
+	if self.nh then
+		return self.nh
+	end
+	local entry <const> = soluna.settings().extlua_entry or "extlua_init"
+	local lib_path, search_err = package.searchpath("extlua_nh", package.cpath)
+	if not lib_path and self.is_web then
+		lib_path = "/runtime/extlua_nh.wasm"
+	end
+	if not lib_path then
+		return nil, tostring(search_err or "extlua_nh not found in cpath")
+	end
+	local mod, err
+	local function do_load()
+		local <const> init_fn, lerr = package.loadlib(lib_path, entry)
+		if not init_fn then
+			err = tostring(lerr or ("failed to load " .. lib_path))
+			return
+		end
+		local <const> ok, libs = pcall(extlua.load, init_fn)
+		if not ok then
+			err = tostring(libs)
+			return
+		end
+		mod = libs and libs["ext.nh"]
+		if not mod then
+			err = "ext.nh module missing in " .. lib_path
+		end
+	end
+	if self.is_web then
+		-- Emscripten dlopen must execute on the browser main thread while ltask yields it,
+		-- avoiding deadlock with boot.mainthread_wait() when invoked from a pthread worker.
+		ltask.mainthread_run(do_load)
+	else
+		do_load()
+	end
+	if not mod then
+		return nil, err
+	end
+	self.nh = mod
+	return mod
+end
+
+function Loader:on_extlua_ready()
+	if self.extlua_ready or self.error then
+		return
+	end
+	self.extlua_ready = true
+	self.tracker:update("extlua", {
+		label = lang.t("loading.ready"),
+		done = 1,
+		total = 1,
+		ready = true,
+	})
+end
+
+function Loader:on_extlua_failed(err)
+	local msg <const> = err or lang.t("loading.failed")
+	self.error = self.error or msg
+	self.tracker:update("extlua", {
+		label = lang.t("loading.extlua"),
+		ready = false,
+		error = msg,
+	})
+end
+
 function Loader:on_nhdata_ready()
 	if self.nhdata_ready or self.error then
 		return
@@ -208,16 +276,24 @@ end
 function loader.new(tracker)
 	local is_web <const> = (soluna.platform == "wasm")
 	local cjk_path <const> = lang.font_file("schinese")
-	local self <const> = setmetatable(table_create(0, 7), Loader)
+	local self <const> = setmetatable(table_create(0, 9), Loader)
 	self.is_web = is_web
 	self.tracker = tracker
 	self.play_dir = nil
+	self.nh = nil
+	self.extlua_ready = not is_web
 	self.nhdata_ready = false
 	self.cjk_requested = false
 	self.cjk_ready = lang.font_ready("schinese") or (cjk_path == nil)
 	self.error = nil
 
 	if is_web then
+		tracker:update("extlua", {
+			label = lang.t("loading.extlua"),
+			done = 0,
+			total = 0,
+			ready = false,
+		})
 		tracker:update("nhdata", {
 			label = lang.t("loading.nhdata"),
 			done = 0,
@@ -227,9 +303,15 @@ function loader.new(tracker)
 		ltask.dispatch {
 			_resource_progress = function(info)
 				self.tracker:update(info.id, info)
-				if info.error and info.id == "nhdata" then
+				if info.error and (info.id == "extlua" or info.id == "nhdata") then
 					self.error = info.error ~= "" and info.error or lang.t("loading.failed")
 				end
+			end,
+			_extlua_ready = function()
+				self:on_extlua_ready()
+			end,
+			_extlua_failed = function(err)
+				self:on_extlua_failed(err)
 			end,
 			_nhdata_ready = function()
 				self:on_nhdata_ready()
@@ -242,6 +324,7 @@ function loader.new(tracker)
 		}
 		local cjk_full <const> = (not self.cjk_ready and cjk_path) and ("/" .. cjk_path) or ""
 		ltask.spawn("resource_loader", ltask.self(), cjk_full)
+		print("[ASSET-NEED] extlua")
 		print("[ASSET-NEED] nhdata")
 		if not self.cjk_ready then
 			if lang.current() == "schinese" then

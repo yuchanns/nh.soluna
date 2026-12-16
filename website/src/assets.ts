@@ -51,7 +51,7 @@ export async function fetchBytesWithProgress(
   return out
 }
 
-function createProgressReporter(module: SolunaModule, id: string) {
+function createProgressReporter(module: SolunaModule, id: string, memfsPath: string) {
   let lastPublished = -Infinity
   let finished = false
   return function publish(payload: ProgressPayload, force = false): void {
@@ -71,7 +71,7 @@ function createProgressReporter(module: SolunaModule, id: string) {
       payload.error ?? '',
     ]
     const body = `${fields.map(v => String(v).replace(/[\r\n]/g, ' ')).join('\n')}\n`
-    atomicWriteMemfs(module, '/progress', body)
+    atomicWriteMemfs(module, memfsPath, body)
     finished = state === 'ready' || state === 'failed'
   }
 }
@@ -80,6 +80,7 @@ export class AssetStreamer {
   private readonly module: SolunaModule
   private readonly manifest: AssetManifest
   private readonly storage: SaveStorage
+  private extluaPromise: Promise<void> | null = null
   private nhdataPromise: Promise<void> | null = null
   private cjkPromise: Promise<void> | null = null
   private cjkPrefetchQueued = false
@@ -91,7 +92,10 @@ export class AssetStreamer {
   }
 
   request(tier: string, urgent: boolean): void {
-    if (tier === 'nhdata') {
+    if (tier === 'extlua') {
+      void this.ensureExtlua()
+    }
+    else if (tier === 'nhdata') {
       void this.ensureNhdata()
     }
     else if (tier === 'font_cjk') {
@@ -102,6 +106,14 @@ export class AssetStreamer {
         this.queueCjkPrefetch()
       }
     }
+  }
+
+  ensureExtlua(): Promise<void> {
+    if (this.extluaPromise) {
+      return this.extluaPromise
+    }
+    this.extluaPromise = this.downloadExtlua()
+    return this.extluaPromise
   }
 
   ensureNhdata(): Promise<void> {
@@ -125,19 +137,51 @@ export class AssetStreamer {
       return
     }
     this.cjkPrefetchQueued = true
-    const afterNh = this.nhdataPromise ?? Promise.resolve()
-    void afterNh.then(() => {
+    const afterCore = Promise.all([
+      this.extluaPromise ?? Promise.resolve(),
+      this.nhdataPromise ?? Promise.resolve(),
+    ])
+    void afterCore.then(() => {
       if (!this.cjkPromise) {
         void this.ensureCjkFont()
       }
     })
   }
 
+  private async downloadExtlua(): Promise<void> {
+    const entry = this.manifest.extlua
+    const total = entry.size
+    let done = 0
+    const publish = createProgressReporter(this.module, 'extlua', '/progress_extlua')
+
+    try {
+      publish({ label: 'Loading engine...', current: entry.name ?? 'extlua_nh.wasm', done: 0, total }, true)
+      const bytes = await fetchBytesWithProgress(entry, (delta) => {
+        done += delta
+        publish({
+          label: 'Loading engine...',
+          current: entry.name ?? 'extlua_nh.wasm',
+          done,
+          total: Math.max(total, done),
+        })
+      })
+      atomicWriteMemfs(this.module, entry.memfs, bytes)
+      atomicWriteMemfs(this.module, '/runtime/.ready', 'ok\n')
+      publish({ label: 'Ready', done: bytes.length, total: bytes.length, state: 'ready' }, true)
+    }
+    catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      atomicWriteMemfs(this.module, '/runtime/.failed', `${msg}\n`)
+      publish({ label: 'Failed to load', done, total, state: 'failed', error: msg }, true)
+      console.error('[nh.soluna] Failed downloading extlua_nh.wasm:', error)
+    }
+  }
+
   private async downloadNhdata(): Promise<void> {
     const files = this.manifest.nhdata
     const total = files.reduce((sum, item) => sum + item.size, 0)
     let done = 0
-    const publish = createProgressReporter(this.module, 'nhdata')
+    const publish = createProgressReporter(this.module, 'nhdata', '/progress_nhdata')
     const controller = new AbortController()
 
     try {

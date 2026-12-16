@@ -23,6 +23,7 @@ schinese :
 	hud.cjk_loading : "正在后台加载中文字体…"
 	loading.title : "nh.soluna"
 	loading.boot : "加载中…"
+	loading.extlua : "加载引擎模块…"
 	loading.nhdata : "加载数据…"
 	loading.fonts : "加载字体…"
 	loading.starting : "启动中…"

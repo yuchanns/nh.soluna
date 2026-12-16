@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { access, copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { access, copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
@@ -58,12 +58,11 @@ await Promise.all([
   mkdir(fontsOut, { recursive: true }),
 ])
 
-// 1. Copy Soluna WASM runtime + extlua_nh.wasm side module (no .zip archives).
+// 1. Copy Soluna WASM runtime (boot) and content-hashed extlua_nh.wasm side module (async tier).
 const engineDir = path.join(repoRoot, '3rd/soluna/bin/emcc/release')
 const runtimeSources = [
   ['soluna.js', process.env.SOLUNA_JS_PATH || path.join(engineDir, 'soluna.js')],
   ['soluna.wasm', process.env.SOLUNA_WASM_PATH || path.join(engineDir, 'soluna.wasm')],
-  ['extlua_nh.wasm', process.env.EXTLUA_NH_WASM_PATH || path.join(repoRoot, 'bin/emcc/release/extlua_nh.wasm')],
 ]
 
 const allowMissingWasm = process.env.ALLOW_MISSING_WASM === '1'
@@ -74,6 +73,20 @@ for (const [name, source] of runtimeSources) {
   else if (!allowMissingWasm) {
     throw new Error(`Missing required WebAssembly runtime artifact: ${source}`)
   }
+}
+
+const extluaSource = process.env.EXTLUA_NH_WASM_PATH || path.join(repoRoot, 'bin/emcc/release/extlua_nh.wasm')
+let extluaUrl = 'runtime/extlua_nh.wasm'
+let extluaSize = 0
+if (await exists(extluaSource)) {
+  const extluaData = await readFile(extluaSource)
+  const extluaHashed = `extlua_nh.${hashPrefix(extluaData)}.wasm`
+  await writeFile(path.join(runtimeOut, extluaHashed), extluaData)
+  extluaUrl = `runtime/${extluaHashed}`
+  extluaSize = extluaData.length
+}
+else if (!allowMissingWasm) {
+  throw new Error(`Missing required WebAssembly runtime artifact: ${extluaSource}`)
 }
 
 // 2. Stage individual boot files (main.game, localization/*.dl, src/**/*.lua, boot mono font).
@@ -144,13 +157,11 @@ await Promise.all([
   copyFile(path.join(repoRoot, 'asset/font/OFL-1.1.txt'), path.join(fontsOut, 'OFL-1.1.txt')),
 ])
 
-const extluaPath = path.join(runtimeOut, 'extlua_nh.wasm')
-const extluaSize = (await exists(extluaPath)) ? (await stat(extluaPath)).size : 0
-
 const manifest = {
   extlua: {
+    name: 'extlua_nh.wasm',
     memfs: '/runtime/extlua_nh.wasm',
-    url: 'runtime/extlua_nh.wasm',
+    url: extluaUrl,
     size: extluaSize,
   },
   boot: bootManifest,
@@ -172,6 +183,7 @@ const bootBytes = bootManifest.reduce((sum, f) => sum + f.size, 0)
 const nhBytes = nhdataManifest.reduce((sum, f) => sum + f.size, 0)
 process.stdout.write(
   `Prepared nh.soluna web assets (zero .zip): ${bootManifest.length} boot files (${(bootBytes / 1024).toFixed(1)} KiB), `
+  + `async extlua_nh.wasm (${(extluaSize / 1048576).toFixed(2)} MiB), `
   + `${nhdataManifest.length} nhdata files (${(nhBytes / 1024).toFixed(1)} KiB), `
   + `deferred CJK font (${(cjkData.length / 1048576).toFixed(2)} MiB).\n`,
 )
