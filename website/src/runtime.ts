@@ -32,16 +32,65 @@ function parseQueryArgs(): string[] {
   return extra
 }
 
+async function ensureCrossOriginIsolation(ui: BootUi): Promise<boolean> {
+  if (window.crossOriginIsolated) {
+    window.sessionStorage.removeItem('nh_coi_reloaded')
+    return true
+  }
+  if (!('serviceWorker' in navigator)) {
+    setBootProgress(
+      ui,
+      'Cross-origin isolation is required for WebAssembly threads, and Service Worker is unavailable in this browser context.',
+      0,
+      true,
+    )
+    return false
+  }
+  setBootProgress(ui, 'Activating Cross-Origin Isolation for WebAssembly threads…', 0.04)
+  try {
+    const swUrl = resolveSiteUrl('coi-serviceworker.min.js')
+    const reg = await navigator.serviceWorker.register(swUrl)
+    if (reg.installing) {
+      await new Promise<void>((resolve) => {
+        const sw = reg.installing!
+        const onChange = () => {
+          if (sw.state === 'activated' || sw.state === 'redundant') {
+            sw.removeEventListener('statechange', onChange)
+            resolve()
+          }
+        }
+        sw.addEventListener('statechange', onChange)
+      })
+    }
+    if (!navigator.serviceWorker.controller || !window.crossOriginIsolated) {
+      if (window.sessionStorage.getItem('nh_coi_reloaded') === '1') {
+        setBootProgress(
+          ui,
+          'Cross-origin isolation did not activate after reload. Please reload or check browser privacy/service-worker settings.',
+          0,
+          true,
+        )
+        return false
+      }
+      window.sessionStorage.setItem('nh_coi_reloaded', '1')
+      setBootProgress(ui, 'Reloading to enable WebAssembly threads…', 0.06)
+      window.location.reload()
+      return false
+    }
+    return true
+  }
+  catch (error) {
+    const msg = error instanceof Error ? error.message : String(error)
+    setBootProgress(ui, `Failed to register COI service worker: ${msg}`, 0, true)
+    return false
+  }
+}
+
 export async function bootRuntime(ui: BootUi): Promise<void> {
   ui.canvas.addEventListener('pointerdown', () => ui.canvas.focus())
   ui.canvas.addEventListener('contextmenu', event => event.preventDefault())
 
-  if (!window.crossOriginIsolated) {
-    setBootProgress(
-      ui,
-      'Enabling Cross-Origin Isolation for WebAssembly threads… Reloading page if service worker is activating.',
-      0.1,
-    )
+  if (!(await ensureCrossOriginIsolation(ui))) {
     return
   }
 

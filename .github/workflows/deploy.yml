@@ -38,13 +38,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: website/pnpm-lock.yaml
 
-      - name: Build Soluna WebAssembly runtime
-        id: soluna
-        uses: ./3rd/soluna/.github/actions/soluna
-        with:
-          soluna_path: 3rd/soluna
-
-      - name: Build NetHack data and extlua_nh.wasm
+      - name: Build Soluna MAIN_MODULE=1 runtime, NetHack data, and extlua_nh.wasm
         id: nhbridge
         uses: ./.github/actions/nhbridge
 
@@ -57,12 +51,12 @@ jobs:
         run: pnpm run build
         env:
           SITE_BASE: /${{ github.event.repository.name }}/
-          SOLUNA_JS_PATH: ${{ steps.soluna.outputs.SOLUNA_JS_PATH }}
-          SOLUNA_WASM_PATH: ${{ steps.soluna.outputs.SOLUNA_WASM_PATH }}
+          SOLUNA_JS_PATH: ${{ steps.nhbridge.outputs.SOLUNA_JS_PATH }}
+          SOLUNA_WASM_PATH: ${{ steps.nhbridge.outputs.SOLUNA_WASM_PATH }}
           EXTLUA_NH_WASM_PATH: ${{ steps.nhbridge.outputs.EXTLUA_NH_WASM_PATH }}
           NHDATA_DIR: ${{ steps.nhbridge.outputs.NHDATA_DIR }}
 
-      - name: Verify zero-zip delivery and required artifacts
+      - name: Verify zero-zip delivery, artifacts, and extlua_nh.wasm dynamic-link symbols
         shell: bash
         run: |
           if find website/dist -type f -name '*.zip' | grep -q .; then
@@ -82,6 +76,82 @@ jobs:
               exit 1
             fi
           done
+          python3 - <<'PY'
+          def read_uleb(b, i):
+              r, s = 0, 0
+              while True:
+                  byte = b[i]; i += 1
+                  r |= (byte & 0x7f) << s
+                  if not (byte & 0x80):
+                      return r, i
+                  s += 7
+
+          def read_str(b, i):
+              n, i = read_uleb(b, i)
+              return b[i:i + n].decode("utf-8", "replace"), i + n
+
+          def parse_wasm(path):
+              data = open(path, "rb").read()
+              assert data[:4] == b"\x00asm", f"Not wasm: {path}"
+              i = 8
+              imports, exports = [], set()
+              while i < len(data):
+                  sec_id = data[i]; i += 1
+                  sec_len, i = read_uleb(data, i)
+                  end = i + sec_len
+                  if sec_id == 2:
+                      cnt, j = read_uleb(data, i)
+                      for _ in range(cnt):
+                          mod, j = read_str(data, j)
+                          name, j = read_str(data, j)
+                          kind = data[j]; j += 1
+                          if kind == 0:
+                              _, j = read_uleb(data, j)
+                          elif kind == 1:
+                              j += 1; fl = data[j]; j += 1; _, j = read_uleb(data, j)
+                              if fl & 1:
+                                  _, j = read_uleb(data, j)
+                          elif kind == 2:
+                              fl = data[j]; j += 1; _, j = read_uleb(data, j)
+                              if fl & 1:
+                                  _, j = read_uleb(data, j)
+                          elif kind == 3:
+                              j += 2
+                          elif kind == 4:
+                              j += 1; _, j = read_uleb(data, j)
+                          imports.append((mod, name, kind))
+                  elif sec_id == 7:
+                      cnt, j = read_uleb(data, i)
+                      for _ in range(cnt):
+                          name, j = read_str(data, j)
+                          kind = data[j]; j += 1
+                          _, j = read_uleb(data, j)
+                          exports.add(name)
+                  i = end
+              return imports, exports
+
+          ext_imp, ext_exp = parse_wasm("website/dist/runtime/extlua_nh.wasm")
+          _, sol_exp = parse_wasm("website/dist/runtime/soluna.wasm")
+          import re
+          sol_js = open("website/dist/runtime/soluna.js", "r", encoding="utf-8", errors="replace").read()
+          m = re.search(r"var wasmImports\s*=\s*\{([^}]*)\}", sol_js)
+          js_imports = set(re.findall(r"([A-Za-z0-9_$]+)\s*:", m.group(1))) if m else set()
+          resolved = sol_exp | js_imports
+          assert "extlua_init" in ext_exp, "extlua_nh.wasm missing extlua_init export"
+          env_funcs = sorted({n for m, n, k in ext_imp if m == "env" and k == 0})
+          got_syms = sorted({n for m, n, k in ext_imp if m == "GOT.mem"})
+          missing_funcs = [n for n in env_funcs if n not in resolved]
+          missing_got = [n for n in got_syms if n not in resolved]
+          print(f"soluna.wasm exports: {len(sol_exp)}, soluna.js wasmImports: {len(js_imports)}")
+          print(f"extlua_nh.wasm env func imports: {len(env_funcs)}, unresolved: {len(missing_funcs)}")
+          print(f"extlua_nh.wasm GOT.mem imports: {got_syms}, unresolved: {missing_got}")
+          if missing_funcs:
+              print("UNRESOLVED FUNCS:", missing_funcs)
+          if missing_got:
+              print("UNRESOLVED GOT.mem:", missing_got)
+          assert not missing_funcs and not missing_got, "Unresolved dynamic-link imports in extlua_nh.wasm!"
+          print("ALL extlua_nh.wasm DYNAMIC-LINK IMPORTS RESOLVED!")
+          PY
 
       - name: Upload GitHub Pages artifact
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
