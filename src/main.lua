@@ -234,7 +234,7 @@ function callback.mouse_move(x, y)
 	term:set_mouse(x, y)
 end
 
-function callback.mouse_scroll(dx, dy)
+function callback.mouse_scroll(dy, dx)
 	local pkind = current_prompt_kind()
 	if pkind == "menu" or pkind == "text" or pkind == "extcmd" then
 		local step = dy > 0 and -3 or (dy < 0 and 3 or 0)
@@ -244,8 +244,13 @@ function callback.mouse_scroll(dx, dy)
 	end
 end
 
+function callback.touch_begin(x, y)
+	term:set_mouse(x, y)
+	callback.mouse_button(0, 1)
+end
+
 function callback.mouse_button(btn, pressed)
-	if not pressed or btn ~= 0 then
+	if pressed ~= 1 or btn ~= 0 then
 		return
 	end
 	if not state.started or not state.snap then
