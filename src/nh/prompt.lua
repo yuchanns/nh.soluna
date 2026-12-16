@@ -12,11 +12,8 @@ local string_sub <const> = string.sub
 local table_create <const> = table.create
 
 local input_mod <const> = require "nh.input"
-local palette <const> = require "nh.palette"
 
 global <const> none
-
-local PICK_NONE <const> = palette.PICK_NONE
 
 local KEY_PAD <const> = {
 	{ label = "NW", byte = string_byte("y") },
@@ -113,13 +110,9 @@ function Prompt:_rebuild_inline_options()
 		end
 		n = push_opt(out, n, nil, "prompt.cancel", "key", 27, false, "cancel")
 	elseif k == "msgmenu" then
-		-- Message-line single-item prompt: interpret solely from current how & def, never stale resp.
+		-- Single-candidate selection prompt (PICK_NONE returns early in nh_runtime.c).
 		local def <const> = self.def
-		if self.how ~= PICK_NONE and #def > 0 then
-			n = push_opt(out, n, def, nil, "key", string_byte(def, 1), true, "char")
-		else
-			n = push_opt(out, n, nil, "prompt.continue", "key", 32, true, "wide")
-		end
+		n = push_opt(out, n, def, nil, "key", string_byte(def, 1), true, "char")
 		n = push_opt(out, n, nil, "prompt.cancel", "key", 27, false, "cancel")
 	elseif k == "key" then
 		self.is_dir = true
@@ -263,10 +256,8 @@ function Prompt:on_char(codepoint, ch, session)
 		return true
 	end
 	if k == "msgmenu" then
-		if self.how ~= PICK_NONE and #self.def > 0 and codepoint == string_byte(self.def, 1) then
+		if codepoint == string_byte(self.def, 1) then
 			session:send_key(codepoint)
-		elseif codepoint == 32 then
-			session:send_key(32)
 		end
 		return true
 	end

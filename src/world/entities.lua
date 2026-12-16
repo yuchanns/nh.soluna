@@ -80,39 +80,36 @@ function Entities:draw(batch, world, view, hover_tx, hover_ty)
 		if ex >= 0 and ex < MAP_W and ey >= 0 and ey < MAP_H then
 			local v <const> = vis[ey * MAP_W + ex + 1] or 0
 			local kind <const> = e.kind
-			local show <const> = (kind == 3) and (v >= 1) or (v == 2)
-			if show then
-				local su <const>, sv <const> = project(ex, ey, kind == 3 and 0.06 or 0.35)
-				local px <const> = sx + math_floor((su - cx) * scale)
-				local py <const> = sy + math_floor((sv - cy) * scale)
-				if px >= sx - 32 and px <= sx + vw_px + 32 and py >= sy - 32 and py <= sy + vh_px + 32 then
-					local ch <const> = e.ch
-					local glyph <const> = (ch and ch > 32 and ch < 127) and ASCII_GLYPHS[ch] or "?"
-					if kind == 2 then
-						local r <const> = ent_sz // 2
-						batch:add(matquad.quad(ent_sz, 3, 0x70000000), px - r, py + r - 1)
-						batch:add(matquad.quad(ent_sz, ent_sz, 0xd8102a22), px - r, py - r)
-						draw_outline(batch, px - r, py - r, ent_sz, ent_sz, 0xff7ae8b8)
-						local blk <const> = self:_get_block(ent_font, 0xff98f5c8)
-						batch:add(blk(glyph, ent_sz, ent_sz), px - r, py - r)
-					elseif kind == 1 then
-						local r <const> = ent_sz // 2
-						local fg <const> = color_for(e.color)
-						batch:add(matquad.quad(ent_sz, 3, 0x70000000), px - r, py + r - 1)
-						batch:add(matquad.quad(ent_sz, ent_sz, 0xd82a1218), px - r, py - r)
-						draw_outline(batch, px - r, py - r, ent_sz, ent_sz, 0xffe06c75)
-						local blk <const> = self:_get_block(ent_font, fg)
-						batch:add(blk(glyph, ent_sz, ent_sz), px - r, py - r)
-					else
-						local r <const> = item_sz // 2
-						local bg <const> = (v == 2) and 0xcc221c12 or 0x80181a24
-						local bd <const> = (v == 2) and 0xffe5c07b or 0x886b7488
-						local fg <const> = (v == 2) and color_for(e.color) or 0xff9aa5bc
-						batch:add(matquad.quad(item_sz, item_sz, bg), px - r, py - r)
-						draw_outline(batch, px - r, py - r, item_sz, item_sz, bd)
-						local blk <const> = self:_get_block(item_font, fg)
-						batch:add(blk(glyph, item_sz, item_sz), px - r, py - r)
-					end
+			local su <const>, sv <const> = project(ex, ey, kind == 3 and 0.06 or 0.35)
+			local px <const> = sx + math_floor((su - cx) * scale)
+			local py <const> = sy + math_floor((sv - cy) * scale)
+			if px >= sx - 32 and px <= sx + vw_px + 32 and py >= sy - 32 and py <= sy + vh_px + 32 then
+				local ch <const> = e.ch
+				local glyph <const> = (ch and ch > 32 and ch < 127) and ASCII_GLYPHS[ch] or "?"
+				if kind == 2 then
+					local r <const> = ent_sz // 2
+					batch:add(matquad.quad(ent_sz, 3, 0x70000000), px - r, py + r - 1)
+					batch:add(matquad.quad(ent_sz, ent_sz, 0xd8102a22), px - r, py - r)
+					draw_outline(batch, px - r, py - r, ent_sz, ent_sz, 0xff7ae8b8)
+					local blk <const> = self:_get_block(ent_font, 0xff98f5c8)
+					batch:add(blk(glyph, ent_sz, ent_sz), px - r, py - r)
+				elseif kind == 1 then
+					local r <const> = ent_sz // 2
+					local fg <const> = color_for(e.color)
+					batch:add(matquad.quad(ent_sz, 3, 0x70000000), px - r, py + r - 1)
+					batch:add(matquad.quad(ent_sz, ent_sz, 0xd82a1218), px - r, py - r)
+					draw_outline(batch, px - r, py - r, ent_sz, ent_sz, 0xffe06c75)
+					local blk <const> = self:_get_block(ent_font, fg)
+					batch:add(blk(glyph, ent_sz, ent_sz), px - r, py - r)
+				else
+					local r <const> = item_sz // 2
+					local bg <const> = (v == 2) and 0xcc221c12 or 0x80181a24
+					local bd <const> = (v == 2) and 0xffe5c07b or 0x886b7488
+					local fg <const> = (v == 2) and color_for(e.color) or 0xff9aa5bc
+					batch:add(matquad.quad(item_sz, item_sz, bg), px - r, py - r)
+					draw_outline(batch, px - r, py - r, item_sz, item_sz, bd)
+					local blk <const> = self:_get_block(item_font, fg)
+					batch:add(blk(glyph, item_sz, item_sz), px - r, py - r)
 				end
 			end
 		end

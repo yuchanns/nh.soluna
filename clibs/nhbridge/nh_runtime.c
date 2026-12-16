@@ -458,10 +458,12 @@ static void capture_world_locked(void) {
 			const struct rm *loc = &levl[x][y];
 			const struct nhrt_cell *mc = &G.cells[y][x];
 			int has_glyph = (mc->glyph != NO_GLYPH && mc->ch != ' ' && mc->ch != 0);
+			/* Determine terrain visibility strictly from player sight/exploration state
+			 * (never from floating detected-monster/object glyphs on unknown cells). */
 			uint8_t vis = NHRT_VIS_UNEXPLORED;
 			if (cansee(x, y)) {
 				vis = NHRT_VIS_VISIBLE;
-			} else if (loc->seenv != 0 || has_glyph) {
+			} else if (loc->seenv != 0 || svl.lastseentyp[x][y] != STONE) {
 				vis = NHRT_VIS_EXPLORED;
 			}
 
@@ -495,15 +497,10 @@ static void capture_world_locked(void) {
 					}
 				} else if (seen_typ != STONE) {
 					/* Use NetHack's native per-level svl.lastseentyp[][] (persisted across
-					 * levels & saves, cleared on amnesia/level-regen) so wall_angle()->S_stone
-					 * and S_darkroom display glyphs never overwrite confirmed structure or
-					 * trigger full-level rebuilds when walking past walls. */
+					 * levels & saves via save.c/restore.c and reset on new level generation
+					 * via dungeon.c:2883) so wall_angle()->S_stone and S_darkroom display
+					 * glyphs never overwrite confirmed structure when walking past walls. */
 					classify_typ_terrain(seen_typ, loc, 0, &terrain, &orient);
-					G.door_mem[y][x] = 0;
-				} else if (loc->seenv == 0) {
-					/* Entity detected on an unseen tile (e.g. telepathy/object detection):
-					 * keep underlying base layout without leaking live door state. */
-					classify_typ_terrain((int)loc->typ, loc, 0, &terrain, &orient);
 					G.door_mem[y][x] = 0;
 				} else if (glyph_is_cmap(loc->glyph)
 					&& classify_cmap_terrain(glyph_to_cmap(loc->glyph), loc, &terrain, &orient)) {
@@ -532,10 +529,12 @@ static void capture_world_locked(void) {
 
 			if (x == u.ux && y == u.uy) {
 				cflags |= NHRT_WFLAG_HERO;
-			} else if (has_glyph && glyph_is_monster(mc->glyph)) {
+			} else if (has_glyph && (glyph_is_monster(mc->glyph)
+				|| glyph_is_warning(mc->glyph)
+				|| glyph_is_invisible(mc->glyph))) {
+				/* Trust solely NetHack's current displayed glyph (includes detected/telepathy/
+				 * warning/invisible-remembered glyphs without peeking hidden monster structs). */
 				int is_pet = glyph_is_pet(mc->glyph) != 0;
-				struct monst *mtmp = m_at(x, y);
-				if (mtmp && mtmp->mtame) is_pet = 1;
 				cflags |= is_pet ? NHRT_WFLAG_PET : NHRT_WFLAG_MON;
 				if (ent_n < NHRT_MAX_ENTITIES) {
 					struct nhrt_entity *e = &w->entities[ent_n++];
@@ -546,7 +545,7 @@ static void capture_world_locked(void) {
 					e->color = (uint8_t)(mc->color & 0xff);
 					e->pad = 0;
 				}
-			} else if (vis >= NHRT_VIS_EXPLORED && has_glyph && glyph_is_object(mc->glyph)) {
+			} else if (has_glyph && glyph_is_object(mc->glyph)) {
 				cflags |= NHRT_WFLAG_OBJ;
 				if (ent_n < NHRT_MAX_ENTITIES) {
 					struct nhrt_entity *e = &w->entities[ent_n++];

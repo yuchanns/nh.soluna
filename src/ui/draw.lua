@@ -182,9 +182,6 @@ end
 -- Shared tail-to-visible page layout for variable-height scrollable lists (zero closures/allocs).
 -- Returns clamped scroll, visible row count, and max_scroll while filling row_hs[1..count].
 local function measure_page(scroll, total, body_h, row_hs, items, height_fn, dlg, ctx, mono_font, fs, m, extra)
-	if total <= 0 then
-		return 0, 0, 0
-	end
 	local tail_h = 0
 	local tail_start = total
 	for i = total, 1, -1 do

@@ -88,6 +88,21 @@ function Input:clear_hold()
 	self.held_repeated = false
 end
 
+function Input:is_down(keycode)
+	return self._down[keycode] == true
+end
+
+function Input:mark_down(keycode)
+	self._down[keycode] = true
+end
+
+function Input:key_up(keycode)
+	self._down[keycode] = nil
+	if self.held_keycode == keycode then
+		self:clear_hold()
+	end
+end
+
 function Input:dir_byte(keycode)
 	local b <const> = DIR_KEY_BYTE[keycode]
 	if not b then
@@ -111,18 +126,10 @@ function Input:ctrl_byte(keycode)
 end
 
 function Input:start_hold(keycode, nh_byte)
-	if DIR_KEY_BYTE[keycode] then
-		self.held_keycode = keycode
-		self.held_byte = nh_byte
-		self.held_timer = 0
-		self.held_repeated = false
-	end
-end
-
-function Input:stop_hold(keycode)
-	if self.held_keycode == keycode then
-		self:clear_hold()
-	end
+	self.held_keycode = keycode
+	self.held_byte = nh_byte
+	self.held_timer = 0
+	self.held_repeated = false
 end
 
 function Input:step_hold(dt, delay, interval)
@@ -160,7 +167,7 @@ local input <const> = {
 }
 
 function input.new()
-	local self <const> = setmetatable(table_create(0, 8), Input)
+	local self <const> = setmetatable(table_create(0, 9), Input)
 	self.shift = false
 	self.ctrl = false
 	self.alt = false
@@ -169,6 +176,7 @@ function input.new()
 	self.held_byte = nil
 	self.held_timer = 0
 	self.held_repeated = false
+	self._down = table_create(0, 8)
 	return self
 end
 

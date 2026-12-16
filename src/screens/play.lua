@@ -105,13 +105,14 @@ function PlayScreen:on_key(keycode, down)
 		return
 	end
 	if not down then
-		self.inp:stop_hold(keycode)
+		self.inp:key_up(keycode)
 		return
 	end
 
-	-- Layer 1: Active modal dialog
+	-- Layer 1: Active modal dialog (preserves native OS repeat for scrolling/editing)
 	local m_handled <const>, m_sup <const> = self.dialogs:on_key(keycode, self.ui_layout, self.draw_ctx, self.prompt, self.session, self.on_quit)
 	if m_handled then
+		self.inp:mark_down(keycode)
 		self._suppress_char = m_sup
 		return
 	end
@@ -119,13 +120,24 @@ function PlayScreen:on_key(keycode, down)
 	-- Layer 2: Inline prompt (yn / msgmenu / line / key)
 	local p_handled <const>, p_sup <const> = self.prompt:on_key(keycode, self.session, self.inp)
 	if p_handled then
+		self.inp:mark_down(keycode)
 		self._suppress_char = p_sup
+		return
+	end
+
+	-- Ignore OS auto-repeat for exploration keys already claimed by the current physical press
+	-- (stops repeated movement after Pause and prevents Space hold from rapidly toggling pause).
+	if self.inp:is_down(keycode) then
+		if keycode == input_mod.K_SPACE then
+			self._suppress_char = 32
+		end
 		return
 	end
 
 	-- Layer 3: World exploration keys
 	-- Allow Space pause/resume during transient 'none' turn execution so pause stops held repeat immediately.
 	if keycode == input_mod.K_SPACE and (self.prompt.kind == "poskey" or self.prompt.kind == "none") then
+		self.inp:mark_down(keycode)
 		self._suppress_char = 32
 		self.session:toggle_pause(self.inp)
 		return
@@ -133,8 +145,11 @@ function PlayScreen:on_key(keycode, down)
 	if self.prompt.kind == "poskey" then
 		local dir_b <const> = self.inp:dir_byte(keycode)
 		if dir_b then
+			self.inp:mark_down(keycode)
 			self.session:send_key(dir_b)
-			self.inp:start_hold(keycode, dir_b)
+			if not self.session.paused then
+				self.inp:start_hold(keycode, dir_b)
+			end
 			return
 		end
 		local ctrl_b <const> = self.inp:ctrl_byte(keycode)
@@ -185,6 +200,7 @@ end
 
 function PlayScreen:deactivate()
 	self.inp:clear_hold()
+	self._suppress_char = nil
 	self:clear_hits()
 end
 
