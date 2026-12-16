@@ -19,7 +19,6 @@ local tostring <const> = tostring
 
 local soluna <const> = require "soluna"
 local ltask <const> = require "ltask"
-local nh <const> = require "ext.nh"
 local lang <const> = require "core.language"
 local progress <const> = require "core.progress"
 local loader_mod <const> = require "core.loader"
@@ -41,6 +40,7 @@ local tracker <const> = progress.new()
 local loader <const> = loader_mod.new(tracker)
 local inp <const> = input_mod.new()
 local term <const> = terminal_mod.new(args.width, args.height)
+local nh = nil
 
 local LOGIC_STEP <const> = 0.5   -- 2 Hz real-time world cadence
 local HOLD_DELAY <const> = 0.28  -- initial delay before held movement repeats
@@ -71,6 +71,7 @@ local state <const> = {
 	pending_ext_cmd = nil,
 	started = false,
 	start_error = nil,
+	loading_frames = 0,
 	snap = nil,
 	last_gen = -1,
 	paused = false,
@@ -266,6 +267,20 @@ local function start_nethack()
 	if state.started or state.start_error then
 		return
 	end
+	if not nh then
+		local <const> mod, lerr = loader:load_nh()
+		if not mod then
+			print("[nh.soluna] " .. tostring(lerr))
+			state.start_error = lang.t("error.start_failed", { code = tostring(lerr) })
+			tracker:update("extlua", {
+				label = lang.t("loading.failed"),
+				ready = false,
+				error = state.start_error,
+			})
+			return
+		end
+		nh = mod
+	end
 	tracker:update("nhdata", {
 		label = lang.t("loading.starting"),
 		done = 1,
@@ -281,7 +296,7 @@ local function start_nethack()
 	if not ok then
 		state.start_error = lang.t("error.start_failed", { code = rc })
 		tracker:update("nhdata", {
-			label = state.start_error,
+			label = lang.t("loading.failed"),
 			ready = false,
 			error = state.start_error,
 		})
@@ -299,6 +314,7 @@ end
 
 local function toggle_language()
 	local next_lang <const> = lang.toggle()
+	loader:refresh_labels()
 	if next_lang == "schinese" and not lang.font_ready("schinese") then
 		loader:request_cjk()
 	end
@@ -773,7 +789,14 @@ function callback.frame()
 	state.clock = state.clock + dt
 
 	if not state.started then
-		if loader.nhdata_ready then
+		if loader.is_web and not loader.core_requested then
+			if state.loading_frames >= 1 then
+				loader:request_core()
+			else
+				state.loading_frames = state.loading_frames + 1
+			end
+		end
+		if loader.extlua_ready and loader.nhdata_ready then
 			start_nethack()
 		end
 		if not state.started then

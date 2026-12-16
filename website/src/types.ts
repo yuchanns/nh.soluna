@@ -1,15 +1,18 @@
 export interface AssetEntry {
-  name?: string
   memfs: string
   url: string
   size: number
 }
 
+export interface NamedAssetEntry extends AssetEntry {
+  name: string
+}
+
 export interface AssetManifest {
-  extlua: AssetEntry
+  extlua: NamedAssetEntry
   boot: AssetEntry[]
-  nhdata: AssetEntry[]
-  font_cjk: AssetEntry
+  nhdata: NamedAssetEntry[]
+  font_cjk: NamedAssetEntry
 }
 
 export interface EmscriptenFS {
@@ -29,6 +32,12 @@ export interface SolunaModule {
   FS: EmscriptenFS
   IDBFS?: unknown
   FS_createPath(parent: string, path: string, canRead: boolean, canWrite: boolean): void
+  ccall(
+    ident: string,
+    returnType: 'number' | 'string' | 'boolean' | null,
+    argTypes: Array<'number' | 'string' | 'boolean'>,
+    args: Array<number | string | boolean>,
+  ): number | string | boolean | null
 }
 
 export interface SolunaCreateOptions {

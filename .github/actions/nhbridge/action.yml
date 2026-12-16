@@ -34,7 +34,7 @@ runs:
       run: |
         nh_commit=$(git -C 3rd/nh rev-parse HEAD)
         soluna_commit=$(git -C 3rd/soluna rev-parse HEAD)
-        bridge_hash=$(git hash-object make.lua clibs/nh/make.lua clibs/nh/build_data.lua clibs/nhbridge/make.lua clibs/nhbridge/nh_runtime.h clibs/nhbridge/nh_runtime.c clibs/nhbridge/luanh.c clibs/nhbridge/nhlua_rename.h .github/actions/nhbridge/action.yml | sha256sum | cut -d' ' -f1)
+        bridge_hash=$(git hash-object make.lua clibs/soluna/make.lua clibs/soluna/build.lua clibs/soluna/soluna.lua clibs/nh/make.lua clibs/nh/build_data.lua clibs/nhbridge/make.lua clibs/nhbridge/nh_runtime.h clibs/nhbridge/nh_runtime.c clibs/nhbridge/luanh.c clibs/nhbridge/nhlua_rename.h .github/actions/nhbridge/action.yml | sha256sum | cut -d' ' -f1)
         echo "key=${{ runner.os }}-nhweb-mm1-${nh_commit}-${soluna_commit}-${bridge_hash}-${{ inputs.build_mode }}-${{ inputs.emsdk_version }}" >> "$GITHUB_OUTPUT"
 
     - name: Cache WebAssembly build artifacts
@@ -73,7 +73,7 @@ runs:
       shell: bash
       run: |
         sudo apt-get update
-        sudo apt-get install -y build-essential ninja-build libfontconfig1-dev
+        sudo apt-get install -y build-essential libfontconfig1-dev
 
     - name: Build host NetHack 5.0 data (nhdata)
       if: steps.cache.outputs.cache-hit != 'true'
@@ -94,38 +94,11 @@ runs:
       run: |
         "${{ steps.luamake.outputs.path }}" -mode "${{ inputs.build_mode }}" -compiler emcc extlua_nh
 
-    - name: Build Soluna WebAssembly runtime with MAIN_MODULE=1 for libnh dynamic linking
+    - name: Build Soluna WebAssembly runtime
       if: steps.cache.outputs.cache-hit != 'true'
-      working-directory: 3rd/soluna
       shell: bash
       run: |
-        # Build host Lua code-generator tool required by lua2c.lua during emcc cross-compile.
-        "${{ steps.luamake.outputs.path }}" build -mode "${{ inputs.build_mode }}" lua
-        "${{ steps.luamake.outputs.path }}" init -mode "${{ inputs.build_mode }}" -compiler emcc
-        # Keep 3rd/soluna source clean: adjust only the untracked generated build.ninja so
-        # Soluna exports full libc/pthread/Wasm-setjmp symbols and reserves worker slots for libnh.
-        sed -i 's/-s MAIN_MODULE=2/-s MAIN_MODULE=1 -s SUPPORT_LONGJMP=wasm/g' build/build.ninja
-        sed -i 's/PTHREAD_POOL_SIZE=Math.max(2,navigator.hardwareConcurrency)/PTHREAD_POOL_SIZE=Math.max(8,navigator.hardwareConcurrency+4)/g' build/build.ninja
-        if ! grep -Fq -- '-s MAIN_MODULE=1 -s SUPPORT_LONGJMP=wasm' build/build.ninja; then
-          echo "Failed to configure MAIN_MODULE=1 in 3rd/soluna/build/build.ninja" >&2
-          exit 1
-        fi
-        if ! grep -Fq -- 'PTHREAD_POOL_SIZE=Math.max(8,navigator.hardwareConcurrency+4)' build/build.ninja; then
-          echo "Failed to configure PTHREAD_POOL_SIZE in 3rd/soluna/build/build.ninja" >&2
-          exit 1
-        fi
-        ninja -f build/build.ninja soluna
-
-        SOLUNA_JS_PATH="bin/emcc/${{ inputs.build_mode }}/soluna.js"
-        sed -i 's/setBindGroup(groupIndex,group,(growMemViews(),HEAPU32),dynamicOffsetsPtr>>2,dynamicOffsetCount)/setBindGroup(groupIndex,group,(growMemViews(),HEAPU32).subarray(dynamicOffsetsPtr>>2,(dynamicOffsetsPtr>>2)+dynamicOffsetCount))/g' "$SOLUNA_JS_PATH"
-        sed -i 's/setBindGroup(groupIndex, group, (growMemViews(), HEAPU32), ((dynamicOffsetsPtr) >> 2), dynamicOffsetCount)/setBindGroup(groupIndex, group, (growMemViews(), HEAPU32).subarray(((dynamicOffsetsPtr) >> 2), ((dynamicOffsetsPtr) >> 2) + dynamicOffsetCount))/g' "$SOLUNA_JS_PATH"
-        perl -0pi -e 's/var group=WebGPU\.getJsObject\(groupPtr\);if\(dynamicOffsetCount==0\)\{pass\.setBindGroup\(groupIndex,group\)\}else\{pass\.setBindGroup\(groupIndex,group,\(growMemViews\(\),HEAPU32\)\.subarray\(dynamicOffsetsPtr>>2,\(dynamicOffsetsPtr>>2\)\+dynamicOffsetCount\)\)\}/var group=WebGPU.getJsObject(groupPtr);if(!group){return}if(dynamicOffsetCount==0){pass.setBindGroup(groupIndex,group)}else{pass.setBindGroup(groupIndex,group,(growMemViews(),HEAPU32).subarray(dynamicOffsetsPtr>>2,(dynamicOffsetsPtr>>2)+dynamicOffsetCount))}/g' "$SOLUNA_JS_PATH"
-        perl -0pi -e 's/var group = WebGPU\.getJsObject\(groupPtr\);\n  if \(dynamicOffsetCount == 0\) \{\n    pass\.setBindGroup\(groupIndex, group\);\n  \} else \{\n    pass\.setBindGroup\(groupIndex, group, \(growMemViews\(\), HEAPU32\)\.subarray\(\(\(dynamicOffsetsPtr\) >> 2\), \(\(dynamicOffsetsPtr\) >> 2\) \+ dynamicOffsetCount\)\);\n  \}/var group = WebGPU.getJsObject(groupPtr);\n  if (!group) {\n    return;\n  }\n  if (dynamicOffsetCount == 0) {\n    pass.setBindGroup(groupIndex, group);\n  } else {\n    pass.setBindGroup(groupIndex, group, (growMemViews(), HEAPU32).subarray(((dynamicOffsetsPtr) >> 2), ((dynamicOffsetsPtr) >> 2) + dynamicOffsetCount));\n  }/g' "$SOLUNA_JS_PATH"
-        if grep -Fq 'setBindGroup(groupIndex,group,(growMemViews(),HEAPU32),dynamicOffsetsPtr>>2,dynamicOffsetCount)' "$SOLUNA_JS_PATH" || \
-           grep -Fq 'setBindGroup(groupIndex, group, (growMemViews(), HEAPU32), ((dynamicOffsetsPtr) >> 2), dynamicOffsetCount)' "$SOLUNA_JS_PATH"; then
-          echo "Unpatched WebGPU setBindGroup glue remains in $SOLUNA_JS_PATH" >&2
-          exit 1
-        fi
+        "${{ steps.luamake.outputs.path }}" -mode "${{ inputs.build_mode }}" -compiler emcc soluna
 
     - name: Verify and export outputs
       id: set-output

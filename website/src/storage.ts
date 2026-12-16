@@ -63,10 +63,13 @@ export class SaveStorage {
     if (!this.hydrating) {
       this.hydrating = new Promise<void>((resolve) => {
         this.module.FS.syncfs(true, (err) => {
+          this.hydrating = null
           if (err) {
-            console.warn('[nh.soluna] IDBFS hydrate error:', err)
+            console.warn('[nh.soluna] IDBFS hydrate failed; save persistence disabled for this session:', err)
           }
-          this.hydrated = true
+          else {
+            this.hydrated = true
+          }
           resolve()
         })
       })
@@ -75,7 +78,7 @@ export class SaveStorage {
   }
 
   flush(): Promise<void> {
-    if (!this.mounted) {
+    if (!this.mounted || !this.hydrated) {
       return Promise.resolve()
     }
     if (this.flushing) {
