@@ -21,18 +21,16 @@ function setBootProgress(ui: BootUi, text: string, fraction: number, isError = f
 function parseQueryArgs(): { entryGame: string, isDebug: boolean, extra: string[] } {
   const url = new URL(window.location.href)
   const params = url.searchParams
-  const debugValues = params.getAll('debug')
-  const debugParam = debugValues.length > 0 ? debugValues[debugValues.length - 1] : null
+  const debugParam = params.get('debug')
   const isDebug = debugParam === '1' || debugParam === 'true'
-  // Normalize debug query param before Soluna's sokol_args reads window.location.search
-  // so SaveStorage mount (/run/save vs /run_debug/save) and Lua settings.debug never diverge.
-  if (debugValues.length > 0) {
-    params.delete('debug')
+  if (params.has('debug')) {
     if (isDebug) {
       params.set('debug', 'true')
     }
-    const nextUrl = `${url.pathname}${params.toString() ? `?${params.toString()}` : ''}${url.hash}`
-    window.history.replaceState(null, '', nextUrl)
+    else {
+      params.delete('debug')
+    }
+    window.history.replaceState(null, '', url)
   }
   const entryGame = isDebug ? 'debug.game' : 'main.game'
   const extra: string[] = []
