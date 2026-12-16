@@ -114,6 +114,7 @@ async function stageBootFile(relPath, contentHashed = false) {
 }
 
 await stageBootFile('main.game')
+await stageBootFile('debug.game')
 
 for (const dirName of ['localization', 'src']) {
   const files = await collectFiles(path.join(repoRoot, dirName))
@@ -149,6 +150,12 @@ const cjkRel = 'asset/font/SourceHanSansSC-Regular.ttf'
 const cjkData = await readFile(path.join(repoRoot, cjkRel))
 const cjkHashed = `SourceHanSansSC-Regular.${hashPrefix(cjkData)}.ttf`
 await writeFile(path.join(fontsOut, cjkHashed), cjkData)
+
+// Ship third-party notices and OFL-1.1 license text alongside redistributed Web fonts.
+await Promise.all([
+  copyFile(path.join(repoRoot, 'THIRD_PARTY_NOTICES.md'), path.join(websiteDir, 'public/THIRD_PARTY_NOTICES.md')),
+  copyFile(path.join(repoRoot, 'asset/font/OFL-1.1.txt'), path.join(fontsOut, 'OFL-1.1.txt')),
+])
 
 const extluaPath = path.join(runtimeOut, 'extlua_nh.wasm')
 const extluaSize = (await exists(extluaPath)) ? (await stat(extluaPath)).size : 0

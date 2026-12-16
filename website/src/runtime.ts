@@ -18,8 +18,10 @@ function setBootProgress(ui: BootUi, text: string, fraction: number, isError = f
   ui.fill.style.width = `${Math.max(0, Math.min(100, Math.round(fraction * 100)))}%`
 }
 
-function parseQueryArgs(): string[] {
+function parseQueryArgs(): { entryGame: string, extra: string[] } {
   const params = new URLSearchParams(window.location.search)
+  const debugParam = params.get('debug')
+  const entryGame = (debugParam === '1' || debugParam === 'true') ? 'debug.game' : 'main.game'
   const extra: string[] = []
   const lang = params.get('lang')
   if (lang === 'english' || lang === 'schinese') {
@@ -29,7 +31,7 @@ function parseQueryArgs(): string[] {
   if (player && /^[A-Za-z0-9_-]{1,24}$/.test(player)) {
     extra.push(`player=${player}`)
   }
-  return extra
+  return { entryGame, extra }
 }
 
 async function ensureCrossOriginIsolation(ui: BootUi): Promise<boolean> {
@@ -144,7 +146,8 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
       console.log(line)
     }
 
-    const args = ['main.game', 'cpath=/runtime/?.wasm', ...parseQueryArgs()]
+    const { entryGame, extra } = parseQueryArgs()
+    const args = [entryGame, 'cpath=/runtime/?.wasm', ...extra]
     const mod: SolunaModule = await createApp({
       canvas: ui.canvas,
       arguments: args,

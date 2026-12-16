@@ -1,28 +1,37 @@
 -- Keyed text localization engine modeled after cloudwu/deepfuture:
 -- supports static $(ref) cross-references and runtime ${key|default} interpolation.
-local tointeger = math.tointeger
+local error <const> = error
+local pairs <const> = pairs
+local string_find <const> = string.find
+local string_gmatch <const> = string.gmatch
+local string_gsub <const> = string.gsub
+local string_match <const> = string.match
+local string_sub <const> = string.sub
+local tointeger <const> = math.tointeger
+local tostring <const> = tostring
+local type <const> = type
 
-global pairs, type, tostring, error
+global <const> none
 
-local localization = {}
+local localization <const> = {}
 local TEXT = {}
 
-local function substitution(text)
-	if type(text) ~= "string" then
-		return text
+local function subtext_static(bracket_tag)
+	local key <const> = string_sub(bracket_tag, 2, -2)
+	local val <const> = TEXT[key]
+	if type(val) == "string" then
+		TEXT[key] = nil
+		local resolved <const> = string_gsub(val, "$(%b())", subtext_static)
+		TEXT[key] = resolved
+		return resolved
 	end
-	local function subtext(bracket_tag)
-		local key = bracket_tag:sub(2, -2)
-		local convert = TEXT[key]
-		if type(convert) == "string" then
-			TEXT[key] = nil
-			local resolved = substitution(convert)
-			TEXT[key] = resolved
-			return resolved
-		end
-		return key
-	end
-	return (text:gsub("$(%b())", subtext))
+	return key
+end
+
+local function subtext_runtime(tag)
+	local key <const> = string_sub(tag, 2, -2)
+	local val <const> = TEXT[key]
+	return type(val) == "string" and val or key
 end
 
 function localization.load(source)
@@ -34,8 +43,8 @@ function localization.load(source)
 		TEXT[k] = v
 	end
 	for k, v in pairs(source) do
-		if type(v) == "string" then
-			TEXT[k] = substitution(v)
+		if type(v) == "string" and string_find(v, "$(", 1, true) then
+			TEXT[k] = string_gsub(v, "$(%b())", subtext_static)
 		end
 	end
 end
@@ -48,38 +57,34 @@ function localization.convert(str, args)
 	if type(t) ~= "string" then
 		return tostring(t)
 	end
+	-- Fast path: plain localized strings allocate nothing.
+	if not string_find(t, "$", 1, true) then
+		return t
+	end
 	local function subargs(tag)
-		tag = tag:sub(2, -2)
-		local realtag, def = tag:match "(.-)|(.*)"
+		local inner = string_sub(tag, 2, -2)
+		local realtag, def = string_match(inner, "(.-)|(.*)")
 		if realtag then
-			tag = realtag
+			inner = realtag
 		end
 		local tbl = args
 		if type(tbl) ~= "table" then
-			return def or tag
+			return def or inner
 		end
-		for k in tag:gmatch "[^.]+" do
-			local key = tointeger(k) or k
-			local subtbl = tbl[key]
+		for k in string_gmatch(inner, "[^.]+") do
+			local key <const> = tointeger(k) or k
+			local subtbl <const> = tbl[key]
 			if subtbl == nil then
-				return def or tag
+				return def or inner
 			end
 			tbl = subtbl
 		end
 		return tostring(tbl)
 	end
-	local function replacement(text)
-		local s = text:gsub("$(%b{})", subargs)
-		local function subtext(tag)
-			local key = tag:sub(2, -2)
-			local val = TEXT[key]
-			return type(val) == "string" and val or key
-		end
-		return (s:gsub("$(%b())", subtext))
-	end
 	local depth = 0
 	repeat
-		local next_t = replacement(t)
+		local s <const> = string_gsub(t, "$(%b{})", subargs)
+		local next_t <const> = string_gsub(s, "$(%b())", subtext_runtime)
 		depth = depth + 1
 		if depth > 64 then
 			error("Too deep localization replacement: " .. t)
@@ -88,7 +93,7 @@ function localization.convert(str, args)
 			break
 		end
 		t = next_t
-	until not t:find "${[^}]*}"
+	until not string_find(t, "${", 1, true)
 	return t
 end
 

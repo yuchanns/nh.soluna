@@ -1,23 +1,34 @@
--- Ordered multi-stage loading progress tracker (modeled after geometry-wars-online).
-global pairs, ipairs, setmetatable
+-- Ordered multi-stage loading progress tracker.
+local pairs <const> = pairs
+local setmetatable <const> = setmetatable
+local table_create <const> = table.create
 
-local progress = {}
+global <const> none
+
+local progress <const> = {}
 progress.__index = progress
 
 function progress.new()
-	return setmetatable({}, progress)
+	return setmetatable(table_create(4, 0), progress)
 end
 
 function progress:update(id, fields)
 	local stage
-	for _, entry in ipairs(self) do
+	for i = 1, #self do
+		local entry <const> = self[i]
 		if entry.id == id then
 			stage = entry
 			break
 		end
 	end
 	if not stage then
-		stage = { id = id, done = 0, total = 0, current = "", label = "", ready = false }
+		stage = table_create(0, 7)
+		stage.id = id
+		stage.done = 0
+		stage.total = 0
+		stage.current = ""
+		stage.label = ""
+		stage.ready = false
 		self[#self + 1] = stage
 	end
 	for k, v in pairs(fields) do
@@ -27,7 +38,8 @@ function progress:update(id, fields)
 end
 
 function progress:get(id)
-	for _, entry in ipairs(self) do
+	for i = 1, #self do
+		local entry <const> = self[i]
 		if entry.id == id then
 			return entry
 		end
@@ -36,7 +48,8 @@ function progress:get(id)
 end
 
 function progress:current()
-	for _, entry in ipairs(self) do
+	for i = 1, #self do
+		local entry <const> = self[i]
 		if entry.error or not entry.ready then
 			return entry
 		end
@@ -45,12 +58,16 @@ function progress:current()
 end
 
 function progress:complete()
-	for _, entry in ipairs(self) do
-		if not entry.ready then
+	local n <const> = #self
+	if n == 0 then
+		return false
+	end
+	for i = 1, n do
+		if not self[i].ready then
 			return false
 		end
 	end
-	return #self > 0
+	return true
 end
 
 return progress
