@@ -12,6 +12,7 @@ export interface AssetManifest {
   extlua: NamedAssetEntry
   boot: AssetEntry[]
   nhdata: NamedAssetEntry[]
+  world: NamedAssetEntry[]
   font_cjk: NamedAssetEntry
 }
 

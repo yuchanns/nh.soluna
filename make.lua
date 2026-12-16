@@ -63,10 +63,11 @@ lm:conf {
 
 lm:import "clibs/soluna/make.lua"
 lm:import "clibs/nh/make.lua"
+lm:import "clibs/lit/make.lua"
 lm:import "clibs/nhbridge/make.lua"
 
 if lm.platform == "emcc" then
-	lm:default { "soluna", "extlua_nh" }
+	lm:default { "soluna", "extlua_lit", "extlua_nh" }
 else
-	lm:default { "soluna", "nh", "nh_data", "extlua_nh" }
+	lm:default { "soluna", "nh", "nh_data", "extlua_lit", "extlua_nh" }
 end

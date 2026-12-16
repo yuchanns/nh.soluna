@@ -3,6 +3,8 @@ dist/
 public/runtime/
 public/game/
 public/asset/nhdata/
+public/asset/world/
+public/asset/char/
 public/fonts/
 public/THIRD_PARTY_NOTICES.md
 src/asset-manifest.json

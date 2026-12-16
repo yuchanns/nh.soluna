@@ -20,6 +20,7 @@ local K_HOME       <const> = 268
 local K_END        <const> = 269
 local K_F2         <const> = 291
 local K_F3         <const> = 292
+local K_F4         <const> = 293
 local K_KP_1       <const> = 321
 local K_KP_2       <const> = 322
 local K_KP_3       <const> = 323
@@ -163,6 +164,7 @@ local input <const> = {
 	K_END       = K_END,
 	K_F2        = K_F2,
 	K_F3        = K_F3,
+	K_F4        = K_F4,
 }
 
 function input.new()

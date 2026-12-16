@@ -56,7 +56,6 @@ lm:dll "extlua_nh" {
 	},
 	includes = {
 		"3rd/soluna/3rd/lua",
-		"3rd/soluna/extlua",
 		"clibs/nhbridge",
 	},
 	macos = {

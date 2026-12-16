@@ -7,6 +7,7 @@ local package <const> = package
 package.path = "src/?.lua;src/?/init.lua;" .. package.path
 
 local math_max <const> = math.max
+local pcall <const> = pcall
 local print <const> = print
 local require <const> = require
 local string_byte <const> = string.byte
@@ -18,13 +19,15 @@ local table_create <const> = table.create
 local tostring <const> = tostring
 
 local soluna <const> = require "soluna"
+local soluna_app <const> = require "soluna.app"
 local ltask <const> = require "ltask"
 local lang <const> = require "core.language"
 local progress <const> = require "core.progress"
 local loader_mod <const> = require "core.loader"
 local input_mod <const> = require "nh.input"
 local palette <const> = require "nh.palette"
-local terminal_mod <const> = require "nh.terminal"
+local hud_mod <const> = require "ui.hud"
+local world_mod <const> = require "world.renderer"
 
 global <const> none
 
@@ -39,7 +42,8 @@ lang.init(settings.lang)
 local tracker <const> = progress.new()
 local loader <const> = loader_mod.new(tracker)
 local inp <const> = input_mod.new()
-local term <const> = terminal_mod.new(args.width, args.height)
+local hud <const> = hud_mod.new(args.width, args.height)
+local world <const> = world_mod.new(args.width, args.height)
 local nh = nil
 
 local LOGIC_STEP <const> = 0.5   -- 2 Hz real-time world cadence
@@ -62,6 +66,7 @@ local DEBUG_ACTIONS <const> = IS_DEBUG and {
 	{ ch = "f", key_label = "f -", label_key = "debug.wizdetect",    ctrl_byte = 5  }, -- ^E
 	{ ch = "g", key_label = "g -", label_key = "debug.wizmakemap",   ext_name = "wizmakemap" },
 	{ ch = "h", key_label = "h -", label_key = "debug.wizkill",      ext_name = "wizkill" },
+	{ ch = "t", key_label = "t -", label_key = "debug.cycle_tod",    cycle_tod = true },
 } or nil
 
 local state <const> = {
@@ -92,7 +97,30 @@ local state <const> = {
 	ext_filtered = {},
 	ext_selected = 1,
 	suppress_next_char = nil,
+	hover_tx = nil,
+	hover_ty = nil,
 }
+
+local function load_world_assets()
+	if world.ready or state.start_error then
+		return
+	end
+	local <const> ok, err = pcall(world.load_assets, world)
+	if not ok then
+		print("[nh.soluna] " .. tostring(err))
+		state.start_error = tostring(err)
+		tracker:update("world", {
+			label = lang.t("loading.failed"),
+			ready = false,
+			error = state.start_error,
+		})
+	end
+end
+
+-- On native platforms, load world PNG sprite sheets BEFORE NetHack thread calls chdir().
+if not loader.is_web and loader.world_ready then
+	load_world_assets()
+end
 
 local function current_prompt_kind()
 	local snap <const> = state.snap
@@ -197,6 +225,7 @@ local function refresh_snapshot(force)
 		state.last_gen = gen
 		state.snap = nh.snapshot()
 		sync_prompt_state(state.snap)
+		world:sync_world(state.snap)
 	end
 end
 
@@ -252,7 +281,14 @@ end
 
 local function run_debug_action(act)
 	state.debug_menu_open = false
-	if not act or current_prompt_kind() ~= "poskey" then
+	if not act then
+		return
+	end
+	if act.cycle_tod then
+		world:cycle_tod()
+		return
+	end
+	if current_prompt_kind() ~= "poskey" then
 		return
 	end
 	if act.ctrl_byte then
@@ -348,11 +384,13 @@ end
 local callback <const> = {}
 
 function callback.window_resize(w, h)
-	term:resize(w, h)
+	hud:resize(w, h)
+	world:resize(w, h)
 end
 
 function callback.mouse_move(x, y)
-	term:set_mouse(x, y)
+	hud:set_mouse(x, y)
+	state.hover_tx, state.hover_ty = world:screen_to_tile(x, y)
 end
 
 function callback.mouse_scroll(dy, dx)
@@ -366,7 +404,8 @@ function callback.mouse_scroll(dy, dx)
 end
 
 function callback.touch_begin(x, y)
-	term:set_mouse(x, y)
+	hud:set_mouse(x, y)
+	state.hover_tx, state.hover_ty = world:screen_to_tile(x, y)
 	callback.mouse_button(0, 1)
 end
 
@@ -374,13 +413,19 @@ function callback.mouse_button(btn, pressed)
 	if pressed ~= 1 or btn ~= 0 then
 		return
 	end
-	if not state.started or not state.snap then
+	if world.unsupported or not state.started or not state.snap then
 		return
 	end
 	local pkind <const> = current_prompt_kind()
 	local modal_open <const> = state.debug_menu_open or pkind == "menu" or pkind == "text" or pkind == "extcmd" or pkind == "exited"
-	local hit <const> = term:hit_test(term.hover_x, term.hover_y, modal_open)
+	local hit <const> = hud:hit_test(hud.hover_x, hud.hover_y, modal_open)
 	if not hit then
+		if not modal_open and pkind == "poskey" then
+			local tx <const>, ty <const> = world:screen_to_tile(hud.hover_x, hud.hover_y)
+			if tx and ty then
+				act_send_pos(tx, ty, 1)
+			end
+		end
 		return
 	end
 
@@ -396,11 +441,6 @@ function callback.mouse_button(btn, pressed)
 		elseif hit.id == "help" and pkind == "poskey" then
 			act_send_key(string_byte("?"))
 		end
-		return
-	end
-
-	if hit.kind == "map" and pkind == "poskey" then
-		act_send_pos(hit.x, hit.y, 1)
 		return
 	end
 
@@ -470,8 +510,12 @@ function callback.key(keycode, pressed)
 		toggle_debug_menu()
 		return
 	end
+	if keycode == input_mod.K_F4 then
+		world:cycle_tod()
+		return
+	end
 
-	if not state.started or not state.snap then
+	if world.unsupported or not state.started or not state.snap then
 		return
 	end
 
@@ -484,9 +528,9 @@ function callback.key(keycode, pressed)
 		elseif keycode == input_mod.K_DOWN then
 			scroll_modal(1)
 		elseif keycode == input_mod.K_PAGE_UP then
-			scroll_modal(-math_max(1, term.visible_modal_rows - 2))
+			scroll_modal(-math_max(1, hud.visible_modal_rows - 2))
 		elseif keycode == input_mod.K_PAGE_DOWN then
-			scroll_modal(math_max(1, term.visible_modal_rows - 2))
+			scroll_modal(math_max(1, hud.visible_modal_rows - 2))
 		end
 		return
 	end
@@ -496,7 +540,7 @@ function callback.key(keycode, pressed)
 
 	if pkind == "exited" then
 		if keycode == input_mod.K_ESCAPE and soluna.platform ~= "wasm" then
-			soluna.quit()
+			soluna_app.quit()
 		end
 		return
 	end
@@ -512,9 +556,9 @@ function callback.key(keycode, pressed)
 		elseif keycode == input_mod.K_DOWN then
 			scroll_modal(1)
 		elseif keycode == input_mod.K_PAGE_UP then
-			scroll_modal(-math_max(1, term.visible_modal_rows - 2))
+			scroll_modal(-math_max(1, hud.visible_modal_rows - 2))
 		elseif keycode == input_mod.K_PAGE_DOWN then
-			scroll_modal(math_max(1, term.visible_modal_rows - 2))
+			scroll_modal(math_max(1, hud.visible_modal_rows - 2))
 		end
 		return
 	end
@@ -551,9 +595,9 @@ function callback.key(keycode, pressed)
 			else
 				local items <const> = prompt.items
 				local total <const> = items and #items or 0
-				local max_scroll <const> = math_max(0, total - term.visible_modal_rows)
+				local max_scroll <const> = math_max(0, total - hud.visible_modal_rows)
 				if (state.modal_scroll or 0) < max_scroll then
-					scroll_modal(math_max(1, term.visible_modal_rows - 2))
+					scroll_modal(math_max(1, hud.visible_modal_rows - 2))
 				else
 					local sel <const> = first_selected_menu_item()
 					if sel then
@@ -568,9 +612,9 @@ function callback.key(keycode, pressed)
 		elseif keycode == input_mod.K_DOWN then
 			scroll_modal(1)
 		elseif keycode == input_mod.K_PAGE_UP then
-			scroll_modal(-math_max(1, term.visible_modal_rows - 2))
+			scroll_modal(-math_max(1, hud.visible_modal_rows - 2))
 		elseif keycode == input_mod.K_PAGE_DOWN then
-			scroll_modal(math_max(1, term.visible_modal_rows - 2))
+			scroll_modal(math_max(1, hud.visible_modal_rows - 2))
 		end
 		return
 	end
@@ -595,8 +639,8 @@ function callback.key(keycode, pressed)
 		elseif keycode == input_mod.K_DOWN then
 			if state.ext_selected < #state.ext_filtered then
 				state.ext_selected = state.ext_selected + 1
-				if state.ext_selected > state.modal_scroll + term.visible_modal_rows then
-					state.modal_scroll = state.ext_selected - term.visible_modal_rows
+				if state.ext_selected > state.modal_scroll + hud.visible_modal_rows then
+					state.modal_scroll = state.ext_selected - hud.visible_modal_rows
 				end
 			end
 		elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
@@ -685,7 +729,7 @@ function callback.char(codepoint)
 	end
 	state.suppress_next_char = nil
 
-	if not state.started or not state.snap then
+	if world.unsupported or not state.started or not state.snap then
 		return
 	end
 	if codepoint < 32 or codepoint > 126 then
@@ -788,6 +832,11 @@ function callback.frame()
 	end
 	state.clock = state.clock + dt
 
+	if world.unsupported then
+		hud:draw_unsupported(batch)
+		return
+	end
+
 	if not state.started then
 		if loader.is_web and not loader.core_requested then
 			if state.loading_frames >= 1 then
@@ -796,11 +845,14 @@ function callback.frame()
 				state.loading_frames = state.loading_frames + 1
 			end
 		end
-		if loader.extlua_ready and loader.nhdata_ready then
+		if not world.ready and loader.world_ready then
+			load_world_assets()
+		end
+		if loader.extlua_ready and loader.nhdata_ready and world.ready then
 			start_nethack()
 		end
 		if not state.started then
-			term:draw_loading(batch, tracker, state.start_error or loader.error)
+			hud:draw_loading(batch, tracker, state.start_error or loader.error)
 			return
 		end
 	end
@@ -827,7 +879,11 @@ function callback.frame()
 		end
 	end
 
-	term:draw(batch, state)
+	local modal_open <const> = state.debug_menu_open or pkind == "menu" or pkind == "text" or pkind == "extcmd" or pkind == "exited"
+	local htx <const> = (not modal_open and pkind == "poskey") and state.hover_tx or nil
+	local hty <const> = (not modal_open and pkind == "poskey") and state.hover_ty or nil
+	local world_drawn <const> = world:draw(batch, state.snap, dt, state.clock, htx, hty)
+	hud:draw(batch, state, world_drawn)
 end
 
 return callback

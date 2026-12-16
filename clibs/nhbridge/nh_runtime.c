@@ -126,6 +126,13 @@ static struct {
 	struct nhrt_cell cells[NHRT_ROWS][NHRT_COLS];
 	int32_t curs_x;
 	int32_t curs_y;
+	int32_t map_drawn;
+
+	/* Structured read-only world snapshot captured synchronously on worker thread */
+	struct nhrt_world world;
+	uint32_t last_terrain_hash;
+	int32_t last_dnum;
+	int32_t last_dlevel;
 
 	/* Status lines */
 	char status[NHRT_STATUS_ROWS][NHRT_LINE_BUF];
@@ -181,6 +188,7 @@ static char *dup_cstr(const char *s) {
 }
 
 static void clear_map_locked(void) {
+	G.map_drawn = 0;
 	for (int y = 0; y < NHRT_ROWS; y++) {
 		for (int x = 0; x < NHRT_COLS; x++) {
 			struct nhrt_cell *c = &G.cells[y][x];
@@ -191,6 +199,231 @@ static void clear_map_locked(void) {
 			c->utf8[0] = ' ';
 			c->utf8[1] = '\0';
 		}
+	}
+}
+
+static void classify_cell_terrain(const struct rm *loc, uint8_t *out_terrain, uint8_t *out_orient) {
+	uint8_t t = NHRT_TERRAIN_STONE;
+	uint8_t o = NHRT_ORIENT_NONE;
+	switch (loc->typ) {
+	case STONE:
+	case SCORR:
+		t = NHRT_TERRAIN_STONE;
+		break;
+	case VWALL:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_NS; break;
+	case HWALL:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_EW; break;
+	case TLCORNER:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_ES; break;
+	case TRCORNER:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_WS; break;
+	case BLCORNER:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_EN; break;
+	case BRCORNER:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_WN; break;
+	case CROSSWALL:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_NESW; break;
+	case TUWALL:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_NEW; break;
+	case TDWALL:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_SEW; break;
+	case TLWALL:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_NSW; break;
+	case TRWALL:
+		t = NHRT_TERRAIN_WALL; o = NHRT_ORIENT_NSE; break;
+	case DBWALL:
+	case SDOOR:
+		t = NHRT_TERRAIN_WALL;
+		o = loc->horizontal ? NHRT_ORIENT_EW : NHRT_ORIENT_NS;
+		break;
+	case ROOM:
+	case AIR:
+	case CLOUD:
+		t = loc->lit ? NHRT_TERRAIN_ROOM_LIT : NHRT_TERRAIN_ROOM_DARK;
+		break;
+	case CORR:
+		t = NHRT_TERRAIN_CORRIDOR;
+		break;
+	case DOOR:
+		o = loc->horizontal ? NHRT_ORIENT_EW : NHRT_ORIENT_NS;
+		if (loc->doormask & D_ISOPEN)
+			t = NHRT_TERRAIN_OPEN_DOOR;
+		else if (loc->doormask & (D_CLOSED | D_LOCKED))
+			t = NHRT_TERRAIN_CLOSED_DOOR;
+		else if (loc->doormask & D_BROKEN)
+			t = NHRT_TERRAIN_BROKEN_DOOR;
+		else
+			t = NHRT_TERRAIN_DOORWAY;
+		break;
+	case STAIRS:
+	case LADDER:
+		t = (loc->ladder & LA_DOWN) ? NHRT_TERRAIN_STAIRS_DOWN : NHRT_TERRAIN_STAIRS_UP;
+		break;
+	case FOUNTAIN:
+		t = NHRT_TERRAIN_FOUNTAIN; break;
+	case ALTAR:
+		t = NHRT_TERRAIN_ALTAR; break;
+	case SINK:
+		t = NHRT_TERRAIN_SINK; break;
+	case THRONE:
+		t = NHRT_TERRAIN_THRONE; break;
+	case POOL:
+	case MOAT:
+	case WATER:
+		t = NHRT_TERRAIN_POOL; break;
+	case LAVAPOOL:
+	case LAVAWALL:
+		t = NHRT_TERRAIN_LAVA; break;
+	case ICE:
+		t = NHRT_TERRAIN_ICE; break;
+	case GRAVE:
+		t = NHRT_TERRAIN_GRAVE; break;
+	case TREE:
+		t = NHRT_TERRAIN_TREE; break;
+	case IRONBARS:
+		t = NHRT_TERRAIN_IRONBARS; break;
+	case DRAWBRIDGE_UP:
+	case DRAWBRIDGE_DOWN:
+		t = NHRT_TERRAIN_DRAWBRIDGE; break;
+	default:
+		t = NHRT_TERRAIN_STONE;
+		break;
+	}
+	*out_terrain = t;
+	*out_orient = o;
+}
+
+/* Read-only world capture executed synchronously on the NetHack worker thread
+ * while holding G.mu (never mutates NetHack engine state). */
+static void capture_world_locked(void) {
+	struct nhrt_world *w = &G.world;
+	if (!G.map_drawn || u.uz.dlevel <= 0 || !isok(u.ux, u.uy)) {
+		w->ready = 0;
+		return;
+	}
+
+	w->ready = 1;
+	w->dnum = (int32_t)u.uz.dnum;
+	w->dlevel = (int32_t)u.uz.dlevel;
+	w->hero_x = (int32_t)u.ux;
+	w->hero_y = (int32_t)u.uy;
+	w->hp = (int32_t)u.uhp;
+	w->hpmax = (int32_t)u.uhpmax;
+	w->pw = (int32_t)u.uen;
+	w->pwmax = (int32_t)u.uenmax;
+	w->ac = (int32_t)u.uac;
+	w->xl = (int32_t)u.ulevel;
+	w->gold = (int32_t)money_cnt(gi.invent);
+	w->moves = (int32_t)svm.moves;
+	w->hungry = (int32_t)u.uhs;
+
+	uint32_t hflags = 0;
+	if (Blind) hflags |= NHRT_HFLAG_BLIND;
+	if (Confusion) hflags |= NHRT_HFLAG_CONFUSED;
+	if (Stunned) hflags |= NHRT_HFLAG_STUNNED;
+	if (Hallucination) hflags |= NHRT_HFLAG_HALLU;
+	if (wizard) hflags |= NHRT_HFLAG_WIZARD;
+	w->hero_flags = hflags;
+
+	uint32_t hash = 2166136261u;
+	uint32_t floor_sig = 0;
+	int32_t ent_n = 0;
+
+	for (int y = 0; y < NHRT_ROWS; y++) {
+		for (int x = 0; x < NHRT_COLS; x++) {
+			struct nhrt_world_cell *wc = &w->cells[y][x];
+			if (x == 0) {
+				wc->terrain = NHRT_TERRAIN_STONE;
+				wc->orient = NHRT_ORIENT_NONE;
+				wc->room = -1;
+				wc->vis = NHRT_VIS_UNEXPLORED;
+				wc->flags = 0;
+				continue;
+			}
+			const struct rm *loc = &levl[x][y];
+			uint8_t terrain = NHRT_TERRAIN_STONE;
+			uint8_t orient = NHRT_ORIENT_NONE;
+			classify_cell_terrain(loc, &terrain, &orient);
+			int room_idx = (int)loc->roomno - ROOMOFFSET;
+			if (room_idx < 0 || room_idx > 120) room_idx = -1;
+
+			const struct nhrt_cell *mc = &G.cells[y][x];
+			int has_glyph = (mc->glyph != NO_GLYPH && mc->ch != ' ' && mc->ch != 0);
+			uint8_t vis = NHRT_VIS_UNEXPLORED;
+			if (cansee(x, y)) {
+				vis = NHRT_VIS_VISIBLE;
+			} else if (loc->seenv != 0 || has_glyph) {
+				vis = NHRT_VIS_EXPLORED;
+			}
+
+			uint8_t cflags = 0;
+			if (loc->lit || templit(x, y)) cflags |= NHRT_WFLAG_LIT;
+			struct trap *tr = t_at(x, y);
+			if (tr && tr->tseen) cflags |= NHRT_WFLAG_TRAP;
+
+			if (x == u.ux && y == u.uy) {
+				cflags |= NHRT_WFLAG_HERO;
+			} else if (has_glyph && glyph_is_monster(mc->glyph)) {
+				int is_pet = glyph_is_pet(mc->glyph) != 0;
+				struct monst *mtmp = m_at(x, y);
+				if (mtmp && mtmp->mtame) is_pet = 1;
+				cflags |= is_pet ? NHRT_WFLAG_PET : NHRT_WFLAG_MON;
+				if (ent_n < NHRT_MAX_ENTITIES) {
+					struct nhrt_entity *e = &w->entities[ent_n++];
+					e->x = (int16_t)x;
+					e->y = (int16_t)y;
+					e->kind = is_pet ? NHRT_ENT_PET : NHRT_ENT_MONSTER;
+					e->ch = (uint8_t)(mc->ch & 0xff);
+					e->color = (uint8_t)(mc->color & 0xff);
+					e->flags = (uint8_t)((mtmp && mtmp->mpeaceful) ? 1 : 0);
+					e->glyph = mc->glyph;
+					copy_str(e->name, sizeof(e->name),
+						(mtmp && mtmp->data) ? mon_pmname(mtmp) : "");
+				}
+			} else if (vis >= NHRT_VIS_EXPLORED && has_glyph && glyph_is_object(mc->glyph)) {
+				cflags |= NHRT_WFLAG_OBJ;
+				if (ent_n < NHRT_MAX_ENTITIES) {
+					struct nhrt_entity *e = &w->entities[ent_n++];
+					e->x = (int16_t)x;
+					e->y = (int16_t)y;
+					e->kind = NHRT_ENT_ITEM;
+					e->ch = (uint8_t)(mc->ch & 0xff);
+					e->color = (uint8_t)(mc->color & 0xff);
+					e->flags = 0;
+					e->glyph = mc->glyph;
+					struct obj *otmp = svl.level.objects[x][y];
+					copy_str(e->name, sizeof(e->name),
+						(otmp && otmp->otyp < NUM_OBJECTS) ? OBJ_NAME(objects[otmp->otyp]) : "");
+				}
+			}
+
+			wc->terrain = terrain;
+			wc->orient = orient;
+			wc->room = (int8_t)room_idx;
+			wc->vis = vis;
+			wc->flags = cflags;
+
+			if (!floor_sig && terrain == NHRT_TERRAIN_ROOM_LIT) {
+				floor_sig = (uint32_t)(x * 31 + y * 97);
+			}
+			/* Hash static terrain layout so terrain_ver only bumps on real map/door/level changes */
+			uint32_t cell_sig = ((uint32_t)terrain)
+				| ((uint32_t)orient << 8)
+				| ((uint32_t)(uint8_t)(room_idx + 1) << 16)
+				| ((uint32_t)(cflags & NHRT_WFLAG_TRAP) << 24);
+			hash ^= cell_sig;
+			hash *= 16777619u;
+		}
+	}
+	w->entity_count = ent_n;
+
+	w->level_seed = (uint32_t)w->dnum * 1009u + (uint32_t)w->dlevel * 9176u + floor_sig + 2452u;
+	if (hash != G.last_terrain_hash || w->dnum != G.last_dnum || w->dlevel != G.last_dlevel) {
+		G.last_terrain_hash = hash;
+		G.last_dnum = w->dnum;
+		G.last_dlevel = w->dlevel;
+		w->terrain_ver++;
 	}
 }
 
@@ -300,6 +533,7 @@ static void push_message_locked(int32_t attr, const char *str) {
 }
 
 static void wait_for_reply_locked(int32_t kind) {
+	capture_world_locked();
 	G.prompt_kind = kind;
 	G.reply.ready = 0;
 	G.generation++;
@@ -620,6 +854,7 @@ static char nhw_message_menu(char let, int how, const char *mesg) {
 
 static void nhw_mark_synch(void) {
 	nh_mutex_lock(&G.mu);
+	capture_world_locked();
 	G.generation++;
 	nh_mutex_unlock(&G.mu);
 }
@@ -640,6 +875,7 @@ static void nhw_print_glyph(winid w, coordxy x, coordxy y,
 	(void)bg;
 	if ((w == G.win_map || w == WIN_MAP) && g && x >= 0 && x < NHRT_COLS && y >= 0 && y < NHRT_ROWS) {
 		nh_mutex_lock(&G.mu);
+		G.map_drawn = 1;
 		struct nhrt_cell *c = &G.cells[y][x];
 		c->glyph = g->glyph;
 		c->ch = g->ttychar;
@@ -1088,6 +1324,7 @@ NHRT_API void nhrt_get_snapshot(struct nhrt_snapshot *out) {
 	if (w) {
 		copy_str(out->modal_prompt, NHRT_LINE_BUF, w->prompt);
 	}
+	out->world = G.world;
 	nh_mutex_unlock(&G.mu);
 }
 

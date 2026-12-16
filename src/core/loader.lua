@@ -186,6 +186,7 @@ function Loader:request_core()
 	self.core_requested = true
 	print("[ASSET-NEED] extlua")
 	print("[ASSET-NEED] nhdata")
+	print("[ASSET-NEED] world")
 	if not self.cjk_ready and not self.cjk_requested then
 		if lang.current() == "schinese" then
 			self.cjk_requested = true
@@ -210,7 +211,7 @@ function Loader:refresh_labels()
 	local tr <const> = self.tracker
 	for i = 1, #tr do
 		local st <const> = tr[i]
-		if st.id == "extlua" or st.id == "nhdata" then
+		if st.id == "extlua" or st.id == "nhdata" or st.id == "world" then
 			st.label = stage_label(st.id, st.ready, st.error)
 		end
 	end
@@ -286,18 +287,21 @@ function Loader:_on_progress(info)
 		self.error = self.error or err
 	elseif id == "extlua" and info.ready then
 		self.extlua_ready = true
+	elseif id == "world" and info.ready then
+		self.world_ready = true
 	end
 end
 
 function loader.new(tracker)
 	local is_web <const> = (soluna.platform == "wasm")
 	local cjk_path <const> = lang.font_file("schinese")
-	local self <const> = setmetatable(table_create(0, 9), Loader)
+	local self <const> = setmetatable(table_create(0, 10), Loader)
 	self.is_web = is_web
 	self.tracker = tracker
 	self.play_dir = nil
 	self.extlua_ready = not is_web
 	self.nhdata_ready = false
+	self.world_ready = not is_web
 	self.core_requested = not is_web
 	self.cjk_requested = false
 	self.cjk_ready = lang.font_ready("schinese") or (cjk_path == nil)
@@ -312,6 +316,12 @@ function loader.new(tracker)
 		})
 		tracker:update("nhdata", {
 			label = lang.t("loading.nhdata"),
+			done = 0,
+			total = 0,
+			ready = false,
+		})
+		tracker:update("world", {
+			label = lang.t("loading.world"),
 			done = 0,
 			total = 0,
 			ready = false,

@@ -42,23 +42,28 @@ end
 ltask.fork(function()
 	local prev_extlua
 	local prev_nh
+	local prev_world
 	local prev_cjk
 	local extlua_done = false
 	local nh_done = false
+	local world_done = false
 	local cjk_done = not watch_cjk
 	local fields <const> = table_create(6, 0)
 
-	while not (extlua_done and nh_done and cjk_done) do
+	while not (extlua_done and nh_done and world_done and cjk_done) do
 		if not extlua_done then
 			prev_extlua, extlua_done = poll_channel("/progress_extlua", prev_extlua, fields)
 		end
 		if not nh_done then
 			prev_nh, nh_done = poll_channel("/progress_nhdata", prev_nh, fields)
 		end
+		if not world_done then
+			prev_world, world_done = poll_channel("/progress_world", prev_world, fields)
+		end
 		if not cjk_done then
 			prev_cjk, cjk_done = poll_channel("/progress_cjk", prev_cjk, fields)
 		end
-		if not (extlua_done and nh_done and cjk_done) then
+		if not (extlua_done and nh_done and world_done and cjk_done) then
 			ltask.sleep(10)
 		end
 	end

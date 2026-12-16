@@ -10,9 +10,15 @@ const repoRoot = path.resolve(websiteDir, '..')
 const runtimeOut = path.join(websiteDir, 'public/runtime')
 const gameOut = path.join(websiteDir, 'public/game')
 const nhdataOut = path.join(websiteDir, 'public/asset/nhdata')
+const worldOut = path.join(websiteDir, 'public/asset/world')
 const fontsOut = path.join(websiteDir, 'public/fonts')
 
 const NHDATA_FILES = ['nhdat', 'symbols', 'sysconf', 'license']
+const WORLD_FILES = [
+  ['tiles.png', 'asset/world/tiles.png'],
+  ['jianxiu.png', 'asset/char/jianxiu.png'],
+  ['jianxiu_n.png', 'asset/char/jianxiu_n.png'],
+]
 
 async function exists(target) {
   try {
@@ -48,6 +54,7 @@ await Promise.all([
   rm(runtimeOut, { recursive: true, force: true }),
   rm(gameOut, { recursive: true, force: true }),
   rm(nhdataOut, { recursive: true, force: true }),
+  rm(worldOut, { recursive: true, force: true }),
   rm(path.join(websiteDir, 'public/nhdata'), { recursive: true, force: true }),
   rm(fontsOut, { recursive: true, force: true }),
 ])
@@ -55,6 +62,7 @@ await Promise.all([
   mkdir(runtimeOut, { recursive: true }),
   mkdir(gameOut, { recursive: true }),
   mkdir(nhdataOut, { recursive: true }),
+  mkdir(worldOut, { recursive: true }),
   mkdir(fontsOut, { recursive: true }),
 ])
 
@@ -89,8 +97,23 @@ else if (!allowMissingWasm) {
   throw new Error(`Missing required WebAssembly runtime artifact: ${extluaSource}`)
 }
 
-// 2. Stage individual boot files (main.game, localization/*.dl, src/**/*.lua, boot mono font).
+// 2. Stage individual boot files (extlua_lit.wasm preload, main/debug.game, localization/*.dl, src/**/*.lua, boot mono font).
 const bootManifest = []
+
+const extluaLitSource = process.env.EXTLUA_LIT_WASM_PATH || path.join(repoRoot, 'bin/emcc/release/extlua_lit.wasm')
+if (await exists(extluaLitSource)) {
+  const litData = await readFile(extluaLitSource)
+  const litHashed = `extlua_lit.${hashPrefix(litData)}.wasm`
+  await writeFile(path.join(runtimeOut, litHashed), litData)
+  bootManifest.push({
+    memfs: '/runtime/extlua_lit.wasm',
+    url: `runtime/${litHashed}`,
+    size: litData.length,
+  })
+}
+else if (!allowMissingWasm) {
+  throw new Error(`Missing required WebAssembly runtime artifact: ${extluaLitSource}`)
+}
 
 async function stageBootFile(relPath, contentHashed = false) {
   const srcPath = path.join(repoRoot, relPath)
@@ -145,7 +168,24 @@ for (const name of NHDATA_FILES) {
   })
 }
 
-// 4. Stage deferred CJK font tier (streamed on demand or prefetched after nhdata).
+// 4. Stage world pixel-art & character sheets tier (zero .zip, streamed in parallel with nhdata).
+const worldManifest = []
+for (const [name, relPath] of WORLD_FILES) {
+  const srcPath = path.join(repoRoot, relPath)
+  const data = await readFile(srcPath)
+  const ext = path.extname(name)
+  const base = name.slice(0, -ext.length)
+  const hashed = `${base}.${hashPrefix(data)}${ext}`
+  await writeFile(path.join(worldOut, hashed), data)
+  worldManifest.push({
+    name,
+    memfs: `/${relPath}`,
+    url: `asset/world/${hashed}`,
+    size: data.length,
+  })
+}
+
+// 5. Stage deferred CJK font tier (streamed on demand or prefetched after nhdata + world).
 const cjkRel = 'asset/font/SourceHanSansSC-Regular.ttf'
 const cjkData = await readFile(path.join(repoRoot, cjkRel))
 const cjkHashed = `SourceHanSansSC-Regular.${hashPrefix(cjkData)}.ttf`
@@ -166,6 +206,7 @@ const manifest = {
   },
   boot: bootManifest,
   nhdata: nhdataManifest,
+  world: worldManifest,
   font_cjk: {
     name: 'SourceHanSansSC-Regular.ttf',
     memfs: `/${cjkRel}`,
@@ -181,9 +222,11 @@ await writeFile(
 
 const bootBytes = bootManifest.reduce((sum, f) => sum + f.size, 0)
 const nhBytes = nhdataManifest.reduce((sum, f) => sum + f.size, 0)
+const worldBytes = worldManifest.reduce((sum, f) => sum + f.size, 0)
 process.stdout.write(
   `Prepared nh.soluna web assets (zero .zip): ${bootManifest.length} boot files (${(bootBytes / 1024).toFixed(1)} KiB), `
   + `async extlua_nh.wasm (${(extluaSize / 1048576).toFixed(2)} MiB), `
   + `${nhdataManifest.length} nhdata files (${(nhBytes / 1024).toFixed(1)} KiB), `
+  + `${worldManifest.length} world PNGs (${(worldBytes / 1048576).toFixed(2)} MiB), `
   + `deferred CJK font (${(cjkData.length / 1048576).toFixed(2)} MiB).\n`,
 )

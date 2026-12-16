@@ -53,6 +53,7 @@ jobs:
           SITE_BASE: /${{ github.event.repository.name }}/
           SOLUNA_JS_PATH: ${{ steps.nhbridge.outputs.SOLUNA_JS_PATH }}
           SOLUNA_WASM_PATH: ${{ steps.nhbridge.outputs.SOLUNA_WASM_PATH }}
+          EXTLUA_LIT_WASM_PATH: ${{ steps.nhbridge.outputs.EXTLUA_LIT_WASM_PATH }}
           EXTLUA_NH_WASM_PATH: ${{ steps.nhbridge.outputs.EXTLUA_NH_WASM_PATH }}
           NHDATA_DIR: ${{ steps.nhbridge.outputs.NHDATA_DIR }}
 
