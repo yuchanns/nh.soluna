@@ -67,17 +67,11 @@ body,
 }
 
 .boot-card h1 {
-  margin: 0;
+  margin: 0 0 18px;
   font-size: 28px;
   font-weight: 700;
   color: var(--accent);
   letter-spacing: 0.04em;
-}
-
-.boot-sub {
-  margin: 8px 0 20px;
-  font-size: 13px;
-  color: var(--dim);
 }
 
 #boot-status {

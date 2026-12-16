@@ -34,19 +34,12 @@ function parseQueryArgs(): string[] {
 
 async function ensureCrossOriginIsolation(ui: BootUi): Promise<boolean> {
   if (window.crossOriginIsolated) {
-    window.sessionStorage.removeItem('nh_coi_reloaded')
     return true
   }
   if (!('serviceWorker' in navigator)) {
-    setBootProgress(
-      ui,
-      'Cross-origin isolation is required for WebAssembly threads, and Service Worker is unavailable in this browser context.',
-      0,
-      true,
-    )
+    setBootProgress(ui, 'Service worker unavailable for WebAssembly threads.', 0, true)
     return false
   }
-  setBootProgress(ui, 'Activating Cross-Origin Isolation for WebAssembly threads…', 0.04)
   try {
     const swUrl = resolveSiteUrl('coi-serviceworker.min.js')
     const reg = await navigator.serviceWorker.register(swUrl)
@@ -63,17 +56,6 @@ async function ensureCrossOriginIsolation(ui: BootUi): Promise<boolean> {
       })
     }
     if (!navigator.serviceWorker.controller || !window.crossOriginIsolated) {
-      if (window.sessionStorage.getItem('nh_coi_reloaded') === '1') {
-        setBootProgress(
-          ui,
-          'Cross-origin isolation did not activate after reload. Please reload or check browser privacy/service-worker settings.',
-          0,
-          true,
-        )
-        return false
-      }
-      window.sessionStorage.setItem('nh_coi_reloaded', '1')
-      setBootProgress(ui, 'Reloading to enable WebAssembly threads…', 0.06)
       window.location.reload()
       return false
     }
@@ -81,7 +63,7 @@ async function ensureCrossOriginIsolation(ui: BootUi): Promise<boolean> {
   }
   catch (error) {
     const msg = error instanceof Error ? error.message : String(error)
-    setBootProgress(ui, `Failed to register COI service worker: ${msg}`, 0, true)
+    setBootProgress(ui, `Service worker error: ${msg}`, 0, true)
     return false
   }
 }
@@ -95,17 +77,12 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
   }
 
   if (!('gpu' in navigator) || !navigator.gpu) {
-    setBootProgress(
-      ui,
-      'WebGPU is required to run Soluna in the browser. Please use a recent Chrome, Edge, Firefox, or Safari release.',
-      0,
-      true,
-    )
+    setBootProgress(ui, 'WebGPU is not supported in this browser.', 0, true)
     return
   }
 
   try {
-    setBootProgress(ui, 'Loading Soluna engine & boot scripts…', 0.05)
+    setBootProgress(ui, 'Loading…', 0.05)
 
     // Load Soluna ES module + minimal boot scripts + extlua_nh.wasm in parallel (zero .zip).
     const bootItems: AssetEntry[] = [...manifest.boot, manifest.extlua]
@@ -121,7 +98,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
           const frac = 0.08 + 0.84 * Math.min(1, loadedBootBytes / totalBootBytes)
           setBootProgress(
             ui,
-            `Fetching boot assets… ${Math.min(100, Math.round((loadedBootBytes / totalBootBytes) * 100))}%`,
+            `Loading… ${Math.min(100, Math.round((loadedBootBytes / totalBootBytes) * 100))}%`,
             frac,
           )
         })
@@ -129,7 +106,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
       })),
     ])
 
-    setBootProgress(ui, 'Starting Soluna WebGPU runtime…', 0.96)
+    setBootProgress(ui, 'Starting…', 0.96)
 
     const createApp = solunaImport.default
     let storage: SaveStorage | null = null
@@ -138,7 +115,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
 
     const handleLogLine = (raw: string): void => {
       const line = String(raw)
-      const needMatch = /^\[ASSET-NEED\]\s+(\S+)/.exec(line)
+      const needMatch = /\[ASSET-NEED\]\s+(\S+)/.exec(line)
       if (needMatch) {
         const tier = needMatch[1]
         if (streamer) {
@@ -149,7 +126,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
         }
         return
       }
-      const prefetchMatch = /^\[ASSET-PREFETCH\]\s+(\S+)/.exec(line)
+      const prefetchMatch = /\[ASSET-PREFETCH\]\s+(\S+)/.exec(line)
       if (prefetchMatch) {
         const tier = prefetchMatch[1]
         if (streamer) {

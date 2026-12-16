@@ -1010,10 +1010,18 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 		return -2;
 	}
 #else
-	if (pthread_create(&G.thread, NULL, nh_thread_entry, NULL) != 0) {
-		G.running = 0;
-		nh_mutex_unlock(&G.mu);
-		return -2;
+	{
+		pthread_attr_t attr;
+		pthread_attr_init(&attr);
+		pthread_attr_setstacksize(&attr, 2 * 1024 * 1024);
+		int perr = pthread_create(&G.thread, &attr, nh_thread_entry, NULL);
+		pthread_attr_destroy(&attr);
+		if (perr != 0) {
+			fprintf(stderr, "nhrt_start: pthread_create failed (err=%d)\n", perr);
+			G.running = 0;
+			nh_mutex_unlock(&G.mu);
+			return -2;
+		}
 	}
 	pthread_detach(G.thread);
 #endif

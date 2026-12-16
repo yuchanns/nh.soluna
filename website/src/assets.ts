@@ -141,7 +141,7 @@ export class AssetStreamer {
     const controller = new AbortController()
 
     try {
-      publish({ label: 'Downloading NetHack data...', done: 0, total }, true)
+      publish({ label: 'Loading data...', done: 0, total }, true)
 
       const hydrateTask = this.storage.hydrate()
 
@@ -151,7 +151,7 @@ export class AssetStreamer {
           (delta) => {
             done += delta
             publish({
-              label: 'Downloading NetHack data...',
+              label: 'Loading data...',
               current: entry.name ?? entry.memfs,
               done,
               total,
@@ -164,12 +164,12 @@ export class AssetStreamer {
 
       await hydrateTask
       atomicWriteMemfs(this.module, '/nhdata/.ready', 'ok\n')
-      publish({ label: 'NetHack data ready', done: total, total, state: 'ready' }, true)
+      publish({ label: 'Ready', done: total, total, state: 'ready' }, true)
     }
     catch (error) {
       controller.abort()
       const msg = error instanceof Error ? error.message : String(error)
-      publish({ label: 'Failed loading NetHack data', done, total, state: 'failed', error: msg }, true)
+      publish({ label: 'Failed to load', done, total, state: 'failed', error: msg }, true)
       console.error('[nh.soluna] Failed downloading nhdata tier:', error)
     }
   }

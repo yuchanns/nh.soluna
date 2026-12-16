@@ -170,19 +170,16 @@ function terminal.new(width, height)
 
 		batch:add(matquad.quad(w, h, UI.bg), 0, 0)
 
-		local card_w = clamp(math.floor(w * 0.56), 420, 680)
-		local card_h = 220
+		local card_w = clamp(math.floor(w * 0.50), 380, 560)
+		local card_h = 180
 		local cx = math.floor((w - card_w) * 0.5)
 		local cy = math.floor((h - card_h) * 0.5)
 
 		batch:add(matquad.quad(card_w, card_h, UI.panel), cx, cy)
 		draw_border(batch, cx, cy, card_w, card_h, UI.panel_border)
 
-		local title_blk = get_block(mono_font, 30, UI.accent, "CV")
+		local title_blk = get_block(mono_font, 28, UI.accent, "CV")
 		batch:add(title_blk(esc(lang.t("loading.title")), card_w, 42), cx, cy + 20)
-
-		local sub_blk = get_block(ui_font, 15, UI.text_dim, "CV")
-		batch:add(sub_blk(esc(lang.t("loading.subtitle")), card_w, 24), cx, cy + 64)
 
 		local stage = tracker and tracker:current() or nil
 		local label = err_msg or (stage and stage.error) or (stage and stage.label) or lang.t("loading.boot")
@@ -198,11 +195,11 @@ function terminal.new(width, height)
 
 		local is_err = (err_msg ~= nil) or (stage and stage.error ~= nil)
 		local stage_blk = get_block(ui_font, 15, is_err and UI.err_fg or UI.text, "CV")
-		batch:add(stage_blk(esc(label), card_w - 40, 26), cx + 20, cy + 106)
+		batch:add(stage_blk(esc(label), card_w - 40, 26), cx + 20, cy + 76)
 
 		-- Progress bar
 		local bar_x = cx + 40
-		local bar_y = cy + 142
+		local bar_y = cy + 112
 		local bar_w = card_w - 80
 		local bar_h = 12
 		batch:add(matquad.quad(bar_w, bar_h, UI.bar_bg), bar_x, bar_y)
@@ -214,11 +211,11 @@ function terminal.new(width, height)
 
 		if detail ~= "" then
 			local det_blk = get_block(mono_font, 13, UI.text_muted, "CV")
-			batch:add(det_blk(esc(detail), card_w - 40, 22), cx + 20, cy + 166)
+			batch:add(det_blk(esc(detail), card_w - 40, 22), cx + 20, cy + 136)
 		elseif stage and stage.total and stage.total > 0 then
 			local pct = math.floor(frac * 100 + 0.5)
 			local pct_blk = get_block(mono_font, 13, UI.text_dim, "CV")
-			batch:add(pct_blk(string.format("%d%%", pct), card_w - 40, 22), cx + 20, cy + 166)
+			batch:add(pct_blk(string.format("%d%%", pct), card_w - 40, 22), cx + 20, cy + 136)
 		end
 	end
 
