@@ -199,10 +199,8 @@ function lang.switch(name)
 	CURRENT = target
 	localization.load(DATA[target])
 	lang.refresh_fonts(target)
-	local settings <const> = soluna.settings()
-	local is_debug <const> = settings.debug == true or settings.debug == "true" or settings.debug == "1"
 	local title <const> = localization.convert "app.title"
-	soluna.set_window_title(is_debug and (title .. " [DEBUG]") or title)
+	soluna.set_window_title(soluna.settings().debug == true and (title .. " [DEBUG]") or title)
 end
 
 function lang.toggle()

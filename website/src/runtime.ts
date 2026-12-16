@@ -19,9 +19,19 @@ function setBootProgress(ui: BootUi, text: string, fraction: number, isError = f
 }
 
 function parseQueryArgs(): { entryGame: string, isDebug: boolean, extra: string[] } {
-  const params = new URLSearchParams(window.location.search)
+  const url = new URL(window.location.href)
+  const params = url.searchParams
   const debugParam = params.get('debug')
   const isDebug = debugParam === '1' || debugParam === 'true'
+  if (debugParam !== null) {
+    if (isDebug) {
+      params.set('debug', 'true')
+    }
+    else {
+      params.delete('debug')
+    }
+    window.history.replaceState(null, '', url)
+  }
   const entryGame = isDebug ? 'debug.game' : 'main.game'
   const extra: string[] = []
   const lang = params.get('lang')

@@ -48,9 +48,9 @@ local function path_exists(p)
 end
 
 local function read_all(p)
-	local f <close> = io_open(p, "rb")
+	local f <close>, err = io_open(p, "rb")
 	if not f then
-		return nil
+		return nil, err
 	end
 	return f:read "a"
 end
@@ -99,25 +99,19 @@ local function realpath_or(dir)
 	return dir
 end
 
-local function resolve_native_nhdata(args)
-	local dir <const> = (args and args.nhdata and args.nhdata ~= "") and args.nhdata or NHDATA_DIR
-	if path_exists(dir .. "/nhdat") and path_exists(dir .. "/sysconf") then
-		return realpath_or(dir)
-	end
-	return nil
-end
-
-local function resolve_playground_dir(args, debug_mode)
+local function resolve_playground_dir()
+	local settings <const> = soluna.settings()
+	local is_debug <const> = settings.debug == true
 	if soluna.platform == "wasm" then
-		return debug_mode and "/run_debug" or "/run"
+		return is_debug and "/run_debug" or "/run"
 	end
-	if args and args.nhdir and args.nhdir ~= "" then
-		ensure_dir(args.nhdir)
-		return realpath_or(args.nhdir)
+	if settings.nhdir and settings.nhdir ~= "" then
+		ensure_dir(settings.nhdir)
+		return realpath_or(settings.nhdir)
 	end
 	local home <const> = os_getenv("HOME") or os_getenv("USERPROFILE")
 	local base = (home and home ~= "") and (home .. "/.local/share/nh.soluna") or "bin/run"
-	if debug_mode then
+	if is_debug then
 		base = base .. "/debug"
 	end
 	ensure_dir(base)
@@ -136,19 +130,27 @@ local function patch_debug_sysconf(content)
 	return patched
 end
 
-local function stage_playground(src_dir, play_dir, debug_mode)
+local function stage_playground(src_dir, play_dir)
+	local is_debug <const> = soluna.settings().debug == true
+	local buffers <const> = table_create(#NHDATA_FILES, 0)
+	for i = 1, #NHDATA_FILES do
+		local name <const> = NHDATA_FILES[i]
+		local data, rerr = read_all(src_dir .. "/" .. name)
+		if not data or #data == 0 then
+			local msg <const> = "Missing " .. name .. " in " .. src_dir
+			print("[nh.soluna] " .. msg .. " (" .. realpath_or(src_dir) .. "/" .. name .. ": " .. tostring(rerr or "empty file") .. ")")
+			return false, msg
+		end
+		if is_debug and name == "sysconf" then
+			data = patch_debug_sysconf(data)
+		end
+		buffers[i] = data
+	end
 	ensure_dir(play_dir)
 	ensure_dir(play_dir .. "/save")
 	for i = 1, #NHDATA_FILES do
 		local name <const> = NHDATA_FILES[i]
-		local data = read_all(src_dir .. "/" .. name)
-		if not data or #data == 0 then
-			return false, "Missing NetHack data file: " .. src_dir .. "/" .. name
-		end
-		if debug_mode and name == "sysconf" then
-			data = patch_debug_sysconf(data)
-		end
-		local <const> ok, err = write_all(play_dir .. "/" .. name, data)
+		local <const> ok, err = write_all(play_dir .. "/" .. name, buffers[i])
 		if not ok then
 			return false, "Failed writing " .. play_dir .. "/" .. name .. ": " .. tostring(err)
 		end
@@ -175,13 +177,9 @@ function Loader:request_cjk()
 	end
 end
 
-function Loader:on_nhdata_ready()
-	if self.nhdata_ready or self.error then
-		return
-	end
-	self.nhdata_dir = WEB_NHDATA_DIR
-	self.play_dir = resolve_playground_dir(self.args, self.debug_mode)
-	local <const> ok, err = stage_playground(self.nhdata_dir, self.play_dir, self.debug_mode)
+function Loader:_stage(src_dir)
+	self.play_dir = resolve_playground_dir()
+	local <const> ok, err = stage_playground(src_dir, self.play_dir)
 	if not ok then
 		self.error = err
 		self.tracker:update("nhdata", {
@@ -200,16 +198,19 @@ function Loader:on_nhdata_ready()
 	end
 end
 
-function loader.new(args, tracker, debug_mode)
+function Loader:on_nhdata_ready()
+	if self.nhdata_ready or self.error then
+		return
+	end
+	self:_stage(WEB_NHDATA_DIR)
+end
+
+function loader.new(tracker)
 	local is_web <const> = (soluna.platform == "wasm")
-	local is_dbg <const> = debug_mode == true
 	local cjk_path <const> = lang.font_file("schinese")
-	local self <const> = setmetatable(table_create(0, 10), Loader)
+	local self <const> = setmetatable(table_create(0, 7), Loader)
 	self.is_web = is_web
-	self.debug_mode = is_dbg
-	self.args = args or {}
 	self.tracker = tracker
-	self.nhdata_dir = nil
 	self.play_dir = nil
 	self.nhdata_ready = false
 	self.cjk_requested = false
@@ -251,35 +252,9 @@ function loader.new(args, tracker, debug_mode)
 			end
 		end
 	else
-		local src <const> = resolve_native_nhdata(args)
-		if not src then
-			self.error = lang.t("error.nhdata_missing", { dir = NHDATA_DIR })
-			tracker:update("nhdata", {
-				label = lang.t("loading.nhdata"),
-				ready = false,
-				error = self.error,
-			})
-		else
-			self.nhdata_dir = src
-			self.play_dir = resolve_playground_dir(args, is_dbg)
-			local <const> ok, err = stage_playground(self.nhdata_dir, self.play_dir, is_dbg)
-			if not ok then
-				self.error = err
-				tracker:update("nhdata", {
-					label = lang.t("loading.nhdata"),
-					ready = false,
-					error = err,
-				})
-			else
-				self.nhdata_ready = true
-				tracker:update("nhdata", {
-					label = lang.t("loading.ready"),
-					done = 1,
-					total = 1,
-					ready = true,
-				})
-			end
-		end
+		local settings <const> = soluna.settings()
+		local src <const> = (settings.nhdata and settings.nhdata ~= "") and settings.nhdata or NHDATA_DIR
+		self:_stage(src)
 	end
 
 	return self

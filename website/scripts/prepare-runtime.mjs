@@ -47,7 +47,7 @@ function hashPrefix(buf) {
 await Promise.all([
   rm(runtimeOut, { recursive: true, force: true }),
   rm(gameOut, { recursive: true, force: true }),
-  rm(path.join(websiteDir, 'public/asset'), { recursive: true, force: true }),
+  rm(nhdataOut, { recursive: true, force: true }),
   rm(path.join(websiteDir, 'public/nhdata'), { recursive: true, force: true }),
   rm(fontsOut, { recursive: true, force: true }),
 ])

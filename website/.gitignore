@@ -2,7 +2,7 @@ node_modules/
 dist/
 public/runtime/
 public/game/
-public/asset/
+public/asset/nhdata/
 public/fonts/
 public/THIRD_PARTY_NOTICES.md
 src/asset-manifest.json

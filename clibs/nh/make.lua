@@ -161,6 +161,9 @@ if lm.platform ~= "emcc" then
 		script = "clibs/nh/build_data.lua",
 		outputs = {
 			"asset/nhdata/nhdat",
+			"asset/nhdata/symbols",
+			"asset/nhdata/sysconf",
+			"asset/nhdata/license",
 		},
 		args = {
 			tostring(nh_root),
