@@ -134,7 +134,7 @@ jobs:
           _, sol_exp = parse_wasm("website/dist/runtime/soluna.wasm")
           import re
           sol_js = open("website/dist/runtime/soluna.js", "r", encoding="utf-8", errors="replace").read()
-          m = re.search(r"var wasmImports\s*=\s*\{([^}]*)\}", sol_js)
+          m = re.search(r"wasmImports\s*=\s*\{([^}]*)\}", sol_js)
           js_imports = set(re.findall(r"([A-Za-z0-9_$]+)\s*:", m.group(1))) if m else set()
           resolved = sol_exp | js_imports
           assert "extlua_init" in ext_exp, "extlua_nh.wasm missing extlua_init export"
