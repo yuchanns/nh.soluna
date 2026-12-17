@@ -158,7 +158,7 @@ static int lsnapshot(lua_State *L) {
 	}
 
 	/* Prompt descriptor */
-	lua_createtable(L, 0, 12);
+	lua_createtable(L, 0, 13);
 	lua_pushstring(L, prompt_kind_name(snap->prompt_kind));
 	lua_setfield(L, -2, "kind");
 	lua_pushinteger(L, snap->prompt_win);
@@ -174,6 +174,9 @@ static int lsnapshot(lua_State *L) {
 	lua_pushboolean(L, snap->prompt_kind == NHRT_PROMPT_POSKEY
 		&& snap->prompt_input_state == NHRT_INPUT_GETPOS);
 	lua_setfield(L, -2, "targeting");
+	lua_pushboolean(L, snap->prompt_kind == NHRT_PROMPT_YN
+		&& snap->prompt_input_state == NHRT_INPUT_GETDIR);
+	lua_setfield(L, -2, "dir");
 	if (snap->prompt_erase_key != 0) {
 		lua_pushinteger(L, (lua_Integer)snap->prompt_erase_key);
 		lua_setfield(L, -2, "erase_key");

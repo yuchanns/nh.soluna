@@ -6,7 +6,6 @@ local require <const> = require
 local setmetatable <const> = setmetatable
 local string_byte <const> = string.byte
 local string_find <const> = string.find
-local string_lower <const> = string.lower
 local string_match <const> = string.match
 local string_sub <const> = string.sub
 local table_create <const> = table.create
@@ -72,46 +71,46 @@ function Prompt:_rebuild_inline_options(inp)
 	local out <const> = self.options
 	local k <const> = self.kind
 	local n = 0
-	self.is_dir = false
 	self.parsed_def = self.def
 
 	if k == "yn" then
-		local q <const> = self.query
-		local resp = self.resp
-		local def = self.def
-		if #resp == 0 and #q > 0 then
-			resp = string_match(q, "%[([A-Za-z0-9]+)%]%s*$")
-				or string_match(q, "%[([A-Za-z0-9]+)%]%s*%([A-Za-z0-9]%)")
-				or ""
-			if #def == 0 then
-				def = string_match(q, "%(([A-Za-z0-9])%)%s*$") or ""
-			end
-		end
-		self.parsed_def = def
-
-		if #resp > 0 then
-			local seen <const> = table_create(0, #resp)
-			for i = 1, #resp do
-				local b <const> = string_byte(resp, i)
-				if b >= 33 and b <= 126 and not seen[b] then
-					seen[b] = true
-					local ch <const> = string_sub(resp, i, i)
-					n = push_opt(out, n, ch, nil, "key", b, ch == def or (#def == 0 and i == 1), "char")
+		if self.is_dir then
+			n = push_dir_pad(out, n, inp)
+		else
+			local q <const> = self.query
+			local resp = self.resp
+			local def = self.def
+			if #resp == 0 and #q > 0 then
+				resp = string_match(q, "%[([A-Za-z0-9]+)%]%s*$")
+					or string_match(q, "%[([A-Za-z0-9]+)%]%s*%([A-Za-z0-9]%)")
+					or ""
+				if #def == 0 then
+					def = string_match(q, "%(([A-Za-z0-9])%)%s*$") or ""
 				end
 			end
-		elseif #q > 0 and string_find(string_lower(q), "direction", 1, true) then
-			self.is_dir = true
-			n = push_dir_pad(out, n, inp)
-		elseif #q > 0 and string_find(q, "?*", 1, true) then
-			n = push_opt(out, n, "?", nil, "key", string_byte("?"), true, "char")
-			n = push_opt(out, n, "*", nil, "key", string_byte("*"), false, "char")
-		elseif #q > 0 and string_find(q, "[*]", 1, true) then
-			n = push_opt(out, n, "*", nil, "key", string_byte("*"), true, "char")
-		else
-			if #def > 0 then
-				n = push_opt(out, n, def, nil, "key", string_byte(def, 1), true, "char")
+			self.parsed_def = def
+
+			if #resp > 0 then
+				local seen <const> = table_create(0, #resp)
+				for i = 1, #resp do
+					local b <const> = string_byte(resp, i)
+					if b >= 33 and b <= 126 and not seen[b] then
+						seen[b] = true
+						local ch <const> = string_sub(resp, i, i)
+						n = push_opt(out, n, ch, nil, "key", b, ch == def or (#def == 0 and i == 1), "char")
+					end
+				end
+			elseif #q > 0 and string_find(q, "?*", 1, true) then
+				n = push_opt(out, n, "?", nil, "key", string_byte("?"), true, "char")
+				n = push_opt(out, n, "*", nil, "key", string_byte("*"), false, "char")
+			elseif #q > 0 and string_find(q, "[*]", 1, true) then
+				n = push_opt(out, n, "*", nil, "key", string_byte("*"), true, "char")
+			else
+				if #def > 0 then
+					n = push_opt(out, n, def, nil, "key", string_byte(def, 1), true, "char")
+				end
+				n = push_opt(out, n, nil, "prompt.ok", "key", 13, #def == 0, "action")
 			end
-			n = push_opt(out, n, nil, "prompt.ok", "key", 13, #def == 0, "action")
 		end
 		n = push_opt(out, n, nil, "prompt.cancel", "key", 27, false, "cancel")
 	elseif k == "msgmenu" then
@@ -120,7 +119,6 @@ function Prompt:_rebuild_inline_options(inp)
 		n = push_opt(out, n, def, nil, "key", string_byte(def, 1), true, "char")
 		n = push_opt(out, n, nil, "prompt.cancel", "key", 27, false, "cancel")
 	elseif k == "key" then
-		self.is_dir = true
 		n = push_dir_pad(out, n, inp)
 		n = push_opt(out, n, nil, "prompt.continue", "key", 32, true, "wide")
 		n = push_opt(out, n, nil, "prompt.cancel", "key", 27, false, "cancel")
@@ -140,6 +138,7 @@ function Prompt:sync(snap, session, inp)
 	local pcmd <const> = (p and p.command) == true
 	local pprefix <const> = (p and p.prefix) == true
 	local ptarget <const> = (p and p.targeting) == true
+	local pdir <const> = (p and p.dir) == true
 	local perase <const> = p and p.erase_key or nil
 	local pquery <const> = (p and p.query) or ""
 	local presp <const> = (p and p.resp) or ""
@@ -151,7 +150,7 @@ function Prompt:sync(snap, session, inp)
 
 	if pkind == self.kind and pwin == self.win and phow == self.how
 		and pcmd == self.command and pprefix == self.prefix and ptarget == self.targeting
-		and perase == self.erase_key and dser == self._dir_serial
+		and pdir == self.is_dir and perase == self.erase_key and dser == self._dir_serial
 		and pquery == self.query and presp == self.resp and pdef == self.def then
 		return false
 	end
@@ -162,6 +161,7 @@ function Prompt:sync(snap, session, inp)
 	self.command = pcmd
 	self.prefix = pprefix
 	self.targeting = ptarget
+	self.is_dir = pdir
 	self.erase_key = perase
 	self._dir_serial = dser
 	if pkind == "poskey" then
@@ -223,7 +223,7 @@ function Prompt:on_key(keycode, session, inp, is_repeat)
 			return true, sup
 		end
 		if k == "yn" then
-			if self.is_dir or #self.resp == 0 then
+			if self.is_dir then
 				local dir_b <const> = inp:dir_byte(keycode)
 				if dir_b then
 					session:send_key(dir_b)
@@ -240,21 +240,15 @@ function Prompt:on_key(keycode, session, inp, is_repeat)
 				session:send_key(#def > 0 and string_byte(def, 1) or 32)
 				return true, 32
 			end
-		elseif k == "msgmenu" then
-			if keycode == input_mod.K_ESCAPE then
-				session:send_key(27)
-			elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
-				session:send_key(13)
-			elseif keycode == input_mod.K_SPACE then
-				session:send_key(32)
-				return true, 32
-			end
 		else
-			local dir_b <const> = inp:dir_byte(keycode)
-			if dir_b then
-				session:send_key(dir_b)
-				return true, inp:kp_char_byte(keycode)
-			elseif keycode == input_mod.K_ESCAPE then
+			if k == "key" then
+				local dir_b <const> = inp:dir_byte(keycode)
+				if dir_b then
+					session:send_key(dir_b)
+					return true, inp:kp_char_byte(keycode)
+				end
+			end
+			if keycode == input_mod.K_ESCAPE then
 				session:send_key(27)
 			elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
 				session:send_key(13)

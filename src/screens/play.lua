@@ -114,26 +114,29 @@ function PlayScreen:on_pointer_down(x, y)
 	end
 end
 
-function PlayScreen:on_key(keycode, down)
-	if self.inp:update_modifier(keycode, down) then
-		return
+function PlayScreen:track_key_down(keycode)
+	if self.inp:update_modifier(keycode, true) then
+		return false, true
 	end
-	if not down then
-		if keycode == self.inp.last_key then
-			self._suppress_char = nil
-		end
-		self.inp:key_up(keycode)
-		return
-	end
-
 	-- Any new non-modifier key-down invalidates an unconsumed paired-char suppression
 	-- (e.g. Web keypad keydown that emitted no paired on_char).
 	self._suppress_char = nil
+	-- Record physical press even while inactive (loading / unsupported viewport) so
+	-- global hotkeys (F2/F3/F4) and keys held across resize remain deduplicated.
+	return self.inp:key_down(keycode), false
+end
 
-	-- Record physical press before layer dispatch so an initial press landing during
-	-- transient 'none' is still recognized as an OS repeat after Pause or prompt changes.
-	local was_down <const> = self.inp:key_down(keycode)
+function PlayScreen:on_key_up(keycode)
+	if self.inp:update_modifier(keycode, false) then
+		return
+	end
+	if keycode == self.inp.last_key then
+		self._suppress_char = nil
+	end
+	self.inp:key_up(keycode)
+end
 
+function PlayScreen:on_key_down(keycode, was_down)
 	-- Pull an already-ready engine prompt when Lua is still holding a stale 'none' from
 	-- an earlier send_key before the next frame tick; skip on OS repeats to keep dedup intact.
 	if not was_down and self.prompt.kind == "none" then
@@ -179,16 +182,13 @@ function PlayScreen:on_key(keycode, down)
 		return
 	end
 	if self.prompt.kind == "poskey" then
-		local dir_b <const> = self.inp:dir_byte(keycode)
+		local dir_b <const>, dir_ext <const> = self.inp:dir_byte(keycode)
 		if dir_b then
 			-- Under number_pad, a physical walk key maps to '1'..'9', which get_count() would
 			-- append as a digit (e.g. n3 + Left -> Count: 34); route it through #move<dir> instead.
-			if self.prompt.erase_key and dir_b >= 48 and dir_b <= 57 then
-				local ext_cmd <const> = self.inp:dir_ext_cmd(keycode)
-				if ext_cmd then
-					self.session:request_count_move(ext_cmd)
-					return
-				end
+			if self.prompt.erase_key and dir_ext and dir_b >= 48 and dir_b <= 57 then
+				self.session:request_count_move(dir_ext)
+				return
 			end
 			send_poskey_move(self, keycode, dir_b, self.prompt.command and not self.session.paused)
 			return

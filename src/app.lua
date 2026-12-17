@@ -164,29 +164,38 @@ function app_mod.new(args)
 	end
 
 	function callback.key(keycode, pressed)
-		local down <const> = (pressed == 1)
-		if not down then
+		if pressed ~= 1 then
 			-- Always forward key-up and modifier release even when inactive / unsupported
 			-- so held directional repeat and Shift/Ctrl/Alt/Super state never get stuck.
-			play:on_key(keycode, false)
+			play:on_key_up(keycode)
+			return
+		end
+		local was_down <const>, is_mod <const> = play:track_key_down(keycode)
+		if is_mod then
 			return
 		end
 		if keycode == input_mod.K_F2 then
-			toggle_language()
+			if not was_down then
+				toggle_language()
+			end
 			return
 		end
 		if not play_active() then
 			return
 		end
 		if IS_DEBUG and keycode == input_mod.K_F3 then
-			play:toggle_debug()
+			if not was_down then
+				play:toggle_debug()
+			end
 			return
 		end
 		if keycode == input_mod.K_F4 then
-			play:cycle_tod()
+			if not was_down then
+				play:cycle_tod()
+			end
 			return
 		end
-		play:on_key(keycode, true)
+		play:on_key_down(keycode, was_down)
 	end
 
 	function callback.char(codepoint)

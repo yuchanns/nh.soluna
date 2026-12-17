@@ -186,21 +186,14 @@ end
 
 function Input:dir_byte(keycode)
 	if self.ctrl or self.alt or self.super then
-		return nil
+		return nil, nil
 	end
 	local slot <const> = KEY_DIR_SLOT[keycode]
 	if not slot then
-		return nil
+		return nil, nil
 	end
-	return self:dir_slot_byte(slot, self.shift)
-end
-
-function Input:dir_ext_cmd(keycode)
-	if self.shift or self.ctrl or self.alt or self.super then
-		return nil
-	end
-	local slot <const> = KEY_DIR_SLOT[keycode]
-	return slot and DIR_EXT_CMDS[slot] or nil
+	local shift <const> = self.shift
+	return self:dir_slot_byte(slot, shift), (not shift) and DIR_EXT_CMDS[slot] or nil
 end
 
 function Input:ctrl_byte(keycode)
