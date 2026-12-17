@@ -158,12 +158,8 @@ end
 
 function CreateScreen:on_lang_changed(ui_font, lang_busy)
 	S.begin_batch()
-	if self.roles then
-		local prev <const> = self.roles.name
+	if self.roles and not self._conflict_save() then
 		self.roles:sync_default_name_on_lang()
-		if self.roles.name ~= prev then
-			self:clear_conflict()
-		end
 	end
 	self._set_lang_id(lang.current())
 	self._set_font_ver(lang.font_version())
@@ -754,7 +750,8 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 			if show_flank_name and hs.u >= 20 and hs.u <= (vw - 20) and math_abs(hs.u - dais_u) <= 180 then
 				local fcode <const> = roles.roles[hs.role_idx].code
 				local fname <const> = lang.t(ROLE_NAME_KEY[fcode] or "cc.role.Wiz")
-				pui.outlined_text(batch, ctx, ui_font, 10, fname, hs.u - 46, hs.v + 4, 92, 14, pui.FLANK, pui.INK, ALIGN_CV)
+				local tx <const> = math_max(1, math_min(vw - 93, hs.u - 46))
+				pui.outlined_text(batch, ctx, ui_font, 10, fname, tx, hs.v + 4, 92, 14, pui.FLANK, pui.INK, ALIGN_CV)
 			end
 		end
 	end

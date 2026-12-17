@@ -65,6 +65,7 @@ lm:dll "extlua_nh" {
 	},
 	macos = {
 		links = { "m", "pthread" },
+		frameworks = { "CoreFoundation" },
 	},
 	linux = {
 		links = { "m", "pthread" },

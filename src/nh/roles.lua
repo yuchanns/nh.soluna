@@ -283,7 +283,7 @@ function Roles:roll_name()
 		pick = pool[(idx % n) + 1]
 	end
 	self.name = pick
-	self.name_touched = false
+	self.name_touched = true
 	return self.name
 end
 

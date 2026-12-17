@@ -9,7 +9,7 @@
 #if defined(_WIN32)
 #include <windows.h>
 #elif defined(__APPLE__)
-#include <dlfcn.h>
+#include <CoreFoundation/CoreFoundation.h>
 #endif
 
 #include "nh_runtime.h"
@@ -524,43 +524,42 @@ static int lsystem_locale(lua_State *L) {
 	lua_pushnil(L);
 	return 1;
 #elif defined(__APPLE__)
-	typedef const void *(*fn_copy_langs)(void);
-	typedef long (*fn_arr_count)(const void *);
-	typedef const void *(*fn_arr_get)(const void *, long);
-	typedef int (*fn_str_cstr)(const void *, char *, long, uint32_t);
-	typedef void (*fn_release)(const void *);
-	void *cf = dlopen("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", RTLD_LAZY | RTLD_LOCAL);
-	void *sym = cf ? cf : RTLD_DEFAULT;
-	fn_copy_langs copy_langs = (fn_copy_langs)dlsym(sym, "CFLocaleCopyPreferredLanguages");
-	fn_arr_count arr_count = (fn_arr_count)dlsym(sym, "CFArrayGetCount");
-	fn_arr_get arr_get = (fn_arr_get)dlsym(sym, "CFArrayGetValueAtIndex");
-	fn_str_cstr str_cstr = (fn_str_cstr)dlsym(sym, "CFStringGetCString");
-	fn_release cf_rel = (fn_release)dlsym(sym, "CFRelease");
-	if (copy_langs && arr_count && arr_get && str_cstr && cf_rel) {
-		const void *arr = copy_langs();
-		long cnt = arr ? arr_count(arr) : 0;
-		char out[256];
-		size_t pos = 0;
-		for (long i = 0; i < cnt && i < 8; i++) {
-			char item[64];
-			if (str_cstr(arr_get(arr, i), item, (long)sizeof(item), 0x08000100u)) {
-				size_t ilen = strlen(item);
-				if (pos + (pos ? 1 : 0) + ilen >= sizeof(out)) break;
-				if (pos > 0) out[pos++] = ',';
-				memcpy(out + pos, item, ilen);
-				pos += ilen;
+	CFArrayRef arr = CFLocaleCopyPreferredLanguages();
+	if (!arr) {
+		lua_pushnil(L);
+		return 1;
+	}
+	CFIndex cnt = CFArrayGetCount(arr);
+	luaL_Buffer b;
+	luaL_buffinit(L, &b);
+	int wrote = 0;
+	for (CFIndex i = 0; i < cnt; i++) {
+		CFStringRef s = (CFStringRef)CFArrayGetValueAtIndex(arr, i);
+		if (!s) continue;
+		const char *fast = CFStringGetCStringPtr(s, kCFStringEncodingUTF8);
+		if (fast && fast[0] != '\0') {
+			if (wrote) luaL_addchar(&b, ',');
+			luaL_addstring(&b, fast);
+			wrote = 1;
+		} else {
+			CFIndex len = CFStringGetLength(s);
+			if (len <= 0) continue;
+			CFIndex max_sz = CFStringGetMaximumSizeForEncoding(len, kCFStringEncodingUTF8) + 1;
+			char *buf = luaL_prepbuffsize(&b, (size_t)max_sz + (wrote ? 1 : 0));
+			char *dst = wrote ? (buf + 1) : buf;
+			if (CFStringGetCString(s, dst, max_sz, kCFStringEncodingUTF8) && dst[0] != '\0') {
+				if (wrote) buf[0] = ',';
+				luaL_addsize(&b, (size_t)(wrote ? 1 : 0) + strlen(dst));
+				wrote = 1;
 			}
 		}
-		if (arr) cf_rel(arr);
-		if (cf) dlclose(cf);
-		if (pos > 0) {
-			lua_pushlstring(L, out, pos);
-			return 1;
-		}
-	} else if (cf) {
-		dlclose(cf);
 	}
-	lua_pushnil(L);
+	CFRelease(arr);
+	luaL_pushresult(&b);
+	if (!wrote) {
+		lua_pop(L, 1);
+		lua_pushnil(L);
+	}
 	return 1;
 #else
 	lua_pushnil(L);

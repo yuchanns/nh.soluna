@@ -23,14 +23,14 @@ function detectBrowserLang(): 'english' | 'schinese' | 'japanese' {
     ? navigator.languages
     : (navigator.language ? [navigator.language] : [])
   for (const raw of langs) {
-    const tag = raw.trim().toLowerCase()
-    if (tag.startsWith('zh')) {
+    const sub = raw.trim().toLowerCase().split(/[-_]/, 1)[0]
+    if (sub === 'zh') {
       return 'schinese'
     }
-    if (tag.startsWith('ja')) {
+    if (sub === 'ja') {
       return 'japanese'
     }
-    if (tag.startsWith('en')) {
+    if (sub === 'en') {
       return 'english'
     }
   }

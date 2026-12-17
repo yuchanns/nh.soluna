@@ -4,7 +4,6 @@
 local error <const> = error
 local io_open <const> = io.open
 local os_getenv <const> = os.getenv
-local os_setlocale <const> = os.setlocale
 local pairs <const> = pairs
 local pcall <const> = pcall
 local print <const> = print
@@ -336,11 +335,12 @@ local function match_locale_tag(raw)
 	end
 	for part in raw:gmatch("[^:,;]+") do
 		local tag <const> = part:match("^%s*(.-)%s*$"):lower()
-		if tag:find("^zh") or tag:find("chinese", 1, true) then
+		local sub <const> = tag:match("^[a-z]+")
+		if sub == "zh" then
 			return "schinese"
-		elseif tag:find("^ja") or tag:find("japanese", 1, true) then
+		elseif sub == "ja" then
 			return "japanese"
-		elseif tag:find("^en") or tag:find("english", 1, true) then
+		elseif sub == "en" then
 			return "english"
 		end
 	end
@@ -351,7 +351,7 @@ function lang.resolve_locale(raw)
 	return match_locale_tag(raw) or "english"
 end
 
--- Detects native OS locale at startup without mutating process LC_NUMERIC.
+-- Detects native OS locale at startup from POSIX env vars.
 -- Returns (lang_name, resolved_from_env): when false on macOS/Windows (GUI launch with no
 -- POSIX locale env vars), app.lua queries ext.nh.system_locale() once before create_ready.
 local function detect_system_lang()
@@ -362,24 +362,13 @@ local function detect_system_lang()
 		local name <const> = LOCALE_ENV_VARS[i]
 		local val <const> = os_getenv(name)
 		if type(val) == "string" and val ~= "" then
-			if name == "LANG" and is_posix_c_locale(val) then
-				break
-			end
 			if is_posix_c_locale(val) then
+				if name == "LANG" then
+					break
+				end
 				return "english", true
 			end
 			return match_locale_tag(val) or "english", true
-		end
-	end
-	if soluna.platform == "windows" then
-		local prev <const> = os_setlocale(nil, "ctype")
-		local cur <const> = os_setlocale("", "ctype")
-		if prev then
-			os_setlocale(prev, "ctype")
-		end
-		local hit <const> = match_locale_tag(cur)
-		if hit then
-			return hit, true
 		end
 	end
 	return "english", false
@@ -420,10 +409,9 @@ function lang.init(initial_lang)
 
 	-- Prefer explicit config (settings.lang / Web ?lang= or browser detect), else OS locale.
 	-- Activate synchronously when local pack exists (native), or return pending for async Web load.
-	local explicit <const> = initial_lang or soluna.settings().lang
 	local requested, resolved
-	if explicit ~= nil and explicit ~= "" then
-		requested = (DATA.setting and DATA.setting[explicit]) and explicit or "english"
+	if initial_lang ~= nil and initial_lang ~= "" then
+		requested = (DATA.setting and DATA.setting[initial_lang]) and initial_lang or "english"
 		resolved = true
 	else
 		requested, resolved = detect_system_lang()
