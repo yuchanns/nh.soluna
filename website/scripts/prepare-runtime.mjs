@@ -31,6 +31,8 @@ const BOOT_DL_FILES = [
   'localization/english.dl',
   'asset/layout/loading.dl',
   'asset/layout/unsupported.dl',
+  'asset/layout/create_desktop.dl',
+  'asset/layout/create_mobile.dl',
 ]
 const LANGUAGE_PACKS = {
   schinese: [

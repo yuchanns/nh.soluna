@@ -1,0 +1,199 @@
+id : screen
+direction : column
+justify : space-between
+padding : "11 14 12 14"
+top_bar :
+	id : top_bar
+	direction : row
+	alignItems : center
+	height : 18
+	resume :
+		id : resume
+		width : 48
+		height : 18
+	spacer :
+		flex : 1
+	top_right :
+		direction : row
+		alignItems : center
+		gap : 4
+		random_btn :
+			id : random_btn
+			width : 50
+			height : 18
+		lang_btn :
+			id : lang_btn
+			width : 36
+			height : 18
+title_wrap :
+	id : title_wrap
+	position : absolute
+	top : 35
+	left : 8
+	right : 8
+	direction : column
+	alignItems : center
+	gap : 4
+	role_title :
+		id : role_title
+		width : 100%
+		height : 28
+	role_desc :
+		id : role_desc
+		width : 100%
+		height : 14
+bottom_section :
+	id : bottom_section
+	direction : column
+	alignItems : center
+	gap : 4
+	rosary_bar :
+		id : rosary_bar
+		width : 160
+		height : 10
+	deck :
+		id : deck
+		direction : row
+		alignItems : flex-start
+		width : 588
+		height : 66
+		padding : "8 14 7 14"
+		gap : 8
+		name_col :
+			id : name_col
+			direction : column
+			alignItems : center
+			width : 112
+			gap : 5
+			name_label :
+				id : name_label
+				width : 100%
+				height : 12
+			name_box :
+				id : name_box
+				direction : row
+				width : 100%
+				height : 24
+				name_input :
+					id : name_input
+					flex : 1
+					height : 24
+				name_dice :
+					id : name_dice
+					width : 18
+					height : 24
+		div1 :
+			id : div1
+			width : 1
+			height : 46
+			margin : "2 0 0 0"
+		race_col :
+			id : race_col
+			direction : column
+			alignItems : center
+			width : 78
+			gap : 5
+			race_label :
+				id : race_label
+				width : 100%
+				height : 12
+			race_box :
+				id : race_box
+				direction : row
+				width : 100%
+				height : 24
+				race_prev :
+					id : race_prev
+					flex : 1
+					height : 24
+				race_next :
+					id : race_next
+					flex : 1
+					height : 24
+			race_dots :
+				id : race_dots
+				width : 100%
+				height : 3
+		div2 :
+			id : div2
+			width : 1
+			height : 46
+			margin : "2 0 0 0"
+		gender_col :
+			id : gender_col
+			direction : column
+			alignItems : center
+			width : 58
+			gap : 5
+			gender_label :
+				id : gender_label
+				width : 100%
+				height : 12
+			gender_pair :
+				id : gender_pair
+				direction : row
+				justify : center
+				width : 100%
+				gap : 6
+				height : 24
+				gend_m :
+					id : gend_m
+					width : 23
+					height : 24
+				gend_f :
+					id : gend_f
+					width : 23
+					height : 24
+		div3 :
+			id : div3
+			width : 1
+			height : 46
+			margin : "2 0 0 0"
+		align_col :
+			id : align_col
+			direction : column
+			alignItems : center
+			width : 78
+			gap : 5
+			align_label :
+				id : align_label
+				width : 100%
+				height : 12
+			align_box :
+				id : align_box
+				direction : row
+				width : 100%
+				height : 24
+				align_prev :
+					id : align_prev
+					flex : 1
+					height : 24
+				align_next :
+					id : align_next
+					flex : 1
+					height : 24
+			align_dots :
+				id : align_dots
+				width : 100%
+				height : 3
+		div4 :
+			id : div4
+			width : 1
+			height : 46
+			margin : "2 0 0 0"
+		actions_col :
+			id : actions_col
+			flex : 1
+			direction : row
+			justify : center
+			alignItems : center
+			gap : 8
+			margin : "16 0 0 0"
+			tutorial_btn :
+				id : tutorial_btn
+				width : 70
+				height : 26
+			start_btn :
+				id : start_btn
+				width : 70
+				height : 26

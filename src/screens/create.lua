@@ -1,7 +1,7 @@
 -- Character Creation Screen (Stage 2):
 -- Renders the live lit.glsl Blender mountain-gate stage + naturally spaced 8-dir hero carousel
--- + locked Style C (Indigo-Gold Pixel Art) UI + Shape 1 pointed hexagonal plaques across
--- Desktop Landscape, Mobile Portrait, Mobile Landscape, and compact 320x240 viewports.
+-- + locked Style C (Indigo-Gold Pixel Art) UI laid out via Soluna Yoga (asset/layout/create_*.dl)
+-- across Desktop Landscape, Mobile Portrait, Mobile Landscape, and compact 320x240 viewports.
 local math_abs <const> = math.abs
 local math_exp <const> = math.exp
 local math_floor <const> = math.floor
@@ -13,6 +13,7 @@ local setmetatable <const> = setmetatable
 local table_create <const> = table.create
 
 local soluna_app <const> = require "soluna.app"
+local soluna_layout <const> = require "soluna.layout"
 local matquad <const> = require "soluna.material.quad"
 local lang <const> = require "core.language"
 local input_mod <const> = require "nh.input"
@@ -23,7 +24,6 @@ global <const> none
 
 local quad <const> = matquad.quad
 local ALIGN_CV <const> = draw_mod.ALIGN_CV
-local ALIGN_LV <const> = draw_mod.ALIGN_LV
 local pt_in <const> = draw_mod.pt_in
 
 local DUSK_START_HOUR <const> = 18.5
@@ -55,6 +55,11 @@ local ALIGN_KEY <const> = {
 
 local CreateScreen <const> = {}
 CreateScreen.__index = CreateScreen
+
+local function elem_rect(elem)
+	local x <const>, y <const>, w <const>, h <const> = elem:get()
+	return math_floor(x + 0.5), math_floor(y + 0.5), math_floor(w + 0.5), math_floor(h + 0.5)
+end
 
 local function hit_clear(self)
 	self._hit_n = 0
@@ -132,9 +137,11 @@ function CreateScreen:on_lang_changed()
 	if self.roles then
 		self.roles:sync_default_name_on_lang()
 	end
+	self._lay_vw = -1
 end
 
 function CreateScreen:on_resize()
+	self._lay_vw = -1
 	if self.editing_name then
 		set_ime_box(self, self._name_rect)
 	end
@@ -307,103 +314,224 @@ function CreateScreen:on_char(codepoint)
 	end
 end
 
-local function draw_top_seals(self, batch, ctx, ui_font, vw, lang_busy)
-	local top_y <const> = (vw < 540) and 14 or 11
-	local seal_h <const> = (vw < 540) and 20 or 18
+-- Recompute Yoga Flexbox DOM strictly when viewport, save state, language, or font changes.
+local function sync_layout(self, ctx, ui_font, vw, vh, lang_busy)
+	local is_desktop <const> = (vw >= 600)
+	local has_save <const> = (self.latest_save ~= nil)
+	local cur_lang <const> = lang.current()
+	local busy <const> = (lang_busy == true)
+	if self._lay_vw == vw and self._lay_vh == vh
+		and self._lay_save == has_save
+		and self._lay_lang == cur_lang
+		and self._lay_busy == busy
+		and self._lay_font == ui_font
+	then
+		return self._active_dom, is_desktop
+	end
+
+	self._lay_vw = vw
+	self._lay_vh = vh
+	self._lay_save = has_save
+	self._lay_lang = cur_lang
+	self._lay_busy = busy
+	self._lay_font = ui_font
+
+	local dom <const> = is_desktop and self._dom_desktop or self._dom_mobile
+	self._active_dom = dom
+
+	dom.screen.width = vw
+	dom.screen.height = vh
+
+	-- Dynamic top pill widths measured from localized labels
+	dom.resume.display = has_save and "flex" or "none"
+	if has_save then
+		dom.resume.width = math_max(42, ctx:measure_width(ui_font, 10, lang.t("cc.resume")) + 14)
+	end
+	dom.random_btn.width = math_max(46, ctx:measure_width(ui_font, 10, lang.t("cc.random")) + 22)
+	local lang_txt <const> = busy and "..." or lang.short_label()
+	dom.lang_btn.width = math_max(32, ctx:measure_width(ui_font, 10, lang_txt) + 12)
+
+	if is_desktop then
+		local compact_h <const> = (vh < 380)
+		local narrow_d <const> = (vw < 620)
+		if narrow_d then
+			dom.screen.padding = (vh >= 420) and "11 6 12 6" or "11 6 8 6"
+		else
+			dom.screen.padding = (vh >= 420) and "11 14 12 14" or "11 14 8 14"
+		end
+		dom.title_wrap.top = compact_h and 25 or 35
+		dom.title_wrap.gap = compact_h and 2 or 4
+		dom.role_title.height = compact_h and 22 or 28
+		dom.role_desc.display = "flex"
+	else
+		local ultra_short <const> = (vh < 320)
+		local short_m <const> = (vh < 500)
+		if ultra_short then
+			dom.screen.padding = "8 8 6 8"
+		elseif vh >= 700 then
+			dom.screen.padding = "14 14 40 14"
+		elseif vh >= 600 then
+			dom.screen.padding = "14 14 22 14"
+		else
+			dom.screen.padding = "10 10 8 10"
+		end
+		local top_h <const> = ultra_short and 18 or 20
+		dom.top_bar.height = top_h
+		dom.resume.height = top_h
+		dom.random_btn.height = top_h
+		dom.lang_btn.height = top_h
+
+		dom.title_wrap.top = ultra_short and 9 or ((vh >= 600) and 68 or 34)
+		dom.title_wrap.gap = short_m and 2 or 4
+		dom.role_title.height = ultra_short and 16 or (short_m and 22 or 28)
+		dom.role_desc.display = ultra_short and "none" or "flex"
+
+		dom.bottom_section.gap = ultra_short and 3 or 8
+		dom.deck.padding = ultra_short and "7 12 8 12" or "10 16 14 16"
+		dom.deck.gap = ultra_short and 6 or 10
+
+		local lgap <const> = ultra_short and 3 or 5
+		dom.row_name.gap = lgap
+		dom.race_col.gap = lgap
+		dom.gender_col.gap = lgap
+		dom.align_col.gap = lgap
+
+		local bh <const> = ultra_short and 20 or 24
+		dom.name_box.height = bh
+		dom.name_input.height = bh
+		dom.name_dice.height = bh
+		dom.race_box.height = bh
+		dom.race_prev.height = bh
+		dom.race_next.height = bh
+		dom.gender_pair.height = bh
+		dom.gend_m.height = bh
+		dom.gend_f.height = bh
+		dom.align_box.height = bh
+		dom.align_prev.height = bh
+		dom.align_next.height = bh
+
+		local gw <const> = ultra_short and 25 or 29
+		dom.gend_m.width = gw
+		dom.gend_f.width = gw
+
+		local vdh <const> = ultra_short and 38 or 46
+		dom.vdiv1.height = vdh
+		dom.vdiv2.height = vdh
+
+		dom.row_actions.padding = ultra_short and "1 0 0 0" or "3 0 0 0"
+		local btn_h <const> = ultra_short and 22 or 26
+		dom.tutorial_btn.height = btn_h
+		dom.start_btn.height = btn_h
+	end
+
+	soluna_layout.calc(dom)
+
+	local nx <const>, ny <const>, nw <const>, nh <const> = elem_rect(dom.name_box)
+	local nr <const> = self._name_rect
+	nr.x, nr.y, nr.w, nr.h = nx, ny, nw, nh
+	if self.editing_name then
+		set_ime_box(self, nr)
+	end
+
+	return dom, is_desktop
+end
+
+local function draw_top_seals(self, dom, batch, ctx, ui_font, lang_busy)
 	local mx <const>, my <const> = self.hover_x, self.hover_y
 
 	-- Top-left: 续途 (strictly shown ONLY when local save exists!)
 	if self.latest_save then
-		local resume_txt <const> = lang.t("cc.resume")
-		local rw <const> = math_max(42, ctx:measure_width(ui_font, 10, resume_txt) + 14)
-		local r <const> = hit_add(self, "resume", "resume", 14, top_y, rw, seal_h)
+		local rx <const>, ry <const>, rw <const>, rh <const> = elem_rect(dom.resume)
+		local r <const> = hit_add(self, "resume", "resume", rx, ry, rw, rh)
 		local hov <const> = pt_in(mx, my, r)
-		pui.indigo_panel(batch, r.x, r.y, r.w, r.h, false, hov)
-		pui.shadow_text(batch, ctx, ui_font, 10, resume_txt, r.x, r.y, r.w, r.h, hov and pui.GOLD_HI or pui.SUB, pui.INK, ALIGN_CV)
+		pui.indigo_panel(batch, rx, ry, rw, rh, false, hov)
+		pui.shadow_text(batch, ctx, ui_font, 10, lang.t("cc.resume"), rx, ry, rw, rh, hov and pui.GOLD_HI or pui.SUB, pui.INK, ALIGN_CV)
 	end
 
 	-- Top-right: 随机 + Language pill (EN / 中文 / 日本語)
-	local lang_txt <const> = lang_busy and "..." or lang.short_label()
-	local lw <const> = math_max(32, ctx:measure_width(ui_font, 10, lang_txt) + 12)
-	local lx <const> = vw - 14 - lw
-	local lr <const> = hit_add(self, "lang", "lang", lx, top_y, lw, seal_h)
-	local lhov <const> = pt_in(mx, my, lr)
-	pui.indigo_panel(batch, lr.x, lr.y, lr.w, lr.h, false, lhov)
-	pui.shadow_text(batch, ctx, ui_font, 10, lang_txt, lr.x, lr.y, lr.w, lr.h, lhov and pui.GOLD_HI or pui.TXT, pui.INK, ALIGN_CV)
-
-	local rand_txt <const> = lang.t("cc.random")
-	local rand_w <const> = math_max(46, ctx:measure_width(ui_font, 10, rand_txt) + 22)
-	local rx <const> = lx - 4 - rand_w
-	local rr <const> = hit_add(self, "random_all", "random_all", rx, top_y, rand_w, seal_h)
+	local bx <const>, by <const>, bw <const>, bh <const> = elem_rect(dom.random_btn)
+	local rr <const> = hit_add(self, "random_all", "random_all", bx, by, bw, bh)
 	local rhov <const> = pt_in(mx, my, rr)
-	pui.indigo_panel(batch, rr.x, rr.y, rr.w, rr.h, false, rhov)
-	pui.dice(batch, rr.x + 5, rr.y + (seal_h - 9) // 2, rhov)
-	pui.shadow_text(batch, ctx, ui_font, 10, rand_txt, rr.x + 15, rr.y, rr.w - 17, rr.h, pui.GOLD_HI, pui.INK, ALIGN_CV)
+	pui.indigo_panel(batch, bx, by, bw, bh, false, rhov)
+	pui.dice(batch, bx + 5, by + (bh - 9) // 2, rhov)
+	pui.shadow_text(batch, ctx, ui_font, 10, lang.t("cc.random"), bx + 15, by, bw - 17, bh, pui.GOLD_HI, pui.INK, ALIGN_CV)
+
+	local lang_txt <const> = lang_busy and "..." or lang.short_label()
+	local lx <const>, ly <const>, lw <const>, lh <const> = elem_rect(dom.lang_btn)
+	local lr <const> = hit_add(self, "lang", "lang", lx, ly, lw, lh)
+	local lhov <const> = pt_in(mx, my, lr)
+	pui.indigo_panel(batch, lx, ly, lw, lh, false, lhov)
+	pui.shadow_text(batch, ctx, ui_font, 10, lang_txt, lx, ly, lw, lh, lhov and pui.GOLD_HI or pui.TXT, pui.INK, ALIGN_CV)
 end
 
-local function draw_sky_title(batch, ctx, ui_font, vw, title_y, role_code, compact_h, hide_desc)
+local function draw_sky_title(dom, batch, ctx, ui_font, role_code, compact_h, hide_desc)
+	local tx <const>, ty <const>, tw_box <const>, th <const> = elem_rect(dom.role_title)
 	local role_name <const> = lang.t(ROLE_NAME_KEY[role_code] or "cc.role.Wiz")
 	local title_sz <const> = hide_desc and 14 or (compact_h and 18 or 24)
-	local tw <const> = ctx:measure_width(ui_font, title_sz, role_name)
-	local cx <const> = vw // 2
+	local text_w <const> = ctx:measure_width(ui_font, title_sz, role_name)
+	local cx <const> = tx + (tw_box // 2)
+	local cy <const> = ty + (th // 2)
 
-	pui.outlined_text(batch, ctx, ui_font, title_sz, role_name, 0, title_y - (title_sz // 2) - 1, vw, title_sz + 4, pui.GOLD_HI, pui.INK, ALIGN_CV)
+	pui.outlined_text(batch, ctx, ui_font, title_sz, role_name, tx, ty, tw_box, th, pui.GOLD_HI, pui.INK, ALIGN_CV)
 
-	local half_t <const> = (tw // 2) + (hide_desc and 8 or 12)
-	local line_len <const> = math_max(hide_desc and 10 or 18, math_min(64, cx - half_t - 16))
+	local half_t <const> = (text_w // 2) + (hide_desc and 8 or 12)
+	local line_len <const> = math_max(hide_desc and 10 or 18, math_min(64, (tw_box // 2) - half_t - 8))
 	if not hide_desc and line_len >= 16 then
 		for s = -1, 1, 2 do
 			local xi <const> = cx + s * half_t
 			local xo <const> = cx + s * (half_t + line_len)
 			local x0 <const> = (xi < xo) and xi or xo
 			local lw <const> = (xi < xo) and (xo - xi) or (xi - xo)
-			batch:add(quad(lw, 3, pui.INK), x0, title_y - 1)
-			batch:add(quad(lw, 1, pui.GOLD), x0, title_y)
-			batch:add(quad(5, 5, pui.INK), xi - 2, title_y - 2)
-			batch:add(quad(3, 3, pui.GOLD_HI), xi - 1, title_y - 1)
+			batch:add(quad(lw, 3, pui.INK), x0, cy - 1)
+			batch:add(quad(lw, 1, pui.GOLD), x0, cy)
+			batch:add(quad(5, 5, pui.INK), xi - 2, cy - 2)
+			batch:add(quad(3, 3, pui.GOLD_HI), xi - 1, cy - 1)
 		end
 	end
 
 	if not hide_desc then
+		local dx <const>, dy <const>, dw <const>, dh <const> = elem_rect(dom.role_desc)
 		local desc <const> = lang.t(ROLE_DESC_KEY[role_code] or "cc.desc.Wiz")
-		local desc_y <const> = title_y + (compact_h and 14 or 19)
-		pui.outlined_text(batch, ctx, ui_font, 10, desc, 8, desc_y, vw - 16, 14, pui.TXT, pui.INK, ALIGN_CV)
+		pui.outlined_text(batch, ctx, ui_font, 10, desc, dx, dy, dw, dh, pui.TXT, pui.INK, ALIGN_CV)
 	end
 end
 
-local function draw_cycle_box(self, batch, ctx, ui_font, x, y, w, h, label_txt, val_txt, count, active_pos, kind, label_gap)
+local function draw_cycle_field(self, batch, ctx, ui_font, label_el, box_el, prev_el, next_el, dots_el, label_txt, val_txt, count, active_pos, kind)
 	local mx <const>, my <const> = self.hover_x, self.hover_y
-	local cx <const> = x + (w // 2)
-	local cy <const> = y + (h // 2)
-	local lg <const> = label_gap or 17
-	pui.shadow_text(batch, ctx, ui_font, 10, label_txt, x - 6, y - lg, w + 12, 12, pui.SUB, pui.INK, ALIGN_CV)
+	local lx <const>, ly <const>, lw <const>, lh <const> = elem_rect(label_el)
+	pui.shadow_text(batch, ctx, ui_font, 10, label_txt, lx, ly, lw, lh, pui.SUB, pui.INK, ALIGN_CV)
 
+	local x <const>, y <const>, w <const>, h <const> = elem_rect(box_el)
+	local cy <const> = y + (h // 2)
 	local box_hov <const> = (count > 1) and (mx and my and mx >= x and mx < x + w and my >= y and my < y + h)
 	pui.trough(batch, x, y, w, h, false, box_hov)
 
 	if count > 1 then
-		local lr <const> = hit_add(self, kind, nil, x, y, w // 2, h, -1)
-		local rr <const> = hit_add(self, kind, nil, x + (w // 2), y, w - (w // 2), h, 1)
+		local px <const>, py <const>, pw <const>, ph <const> = elem_rect(prev_el)
+		local nx <const>, ny <const>, nw <const>, nh <const> = elem_rect(next_el)
+		local lr <const> = hit_add(self, kind, nil, px, py, pw, ph, -1)
+		local rr <const> = hit_add(self, kind, nil, nx, ny, nw, nh, 1)
 		local lhov <const> = pt_in(mx, my, lr)
 		local rhov <const> = pt_in(mx, my, rr)
 		pui.tri(batch, x + 7, cy, "left", lhov and pui.TXT or pui.GOLD_HI, pui.INK)
 		pui.tri(batch, x + w - 7, cy, "right", rhov and pui.TXT or pui.GOLD_HI, pui.INK)
 	end
 	pui.shadow_text(batch, ctx, ui_font, 12, val_txt, x + 12, y, w - 24, h, pui.TXT, pui.INK, ALIGN_CV)
-	pui.choice_dots(batch, cx, y + h + 4, count, active_pos)
+
+	local dx <const>, dy <const>, dw <const> = elem_rect(dots_el)
+	pui.choice_dots(batch, dx + (dw // 2), dy, count, active_pos)
 end
 
-local function draw_name_box(self, batch, ctx, ui_font, x, y, w, h, label_txt, clock, label_gap)
+local function draw_name_field(self, dom, batch, ctx, ui_font, clock)
 	local mx <const>, my <const> = self.hover_x, self.hover_y
-	local nr <const> = self._name_rect
-	nr.x, nr.y, nr.w, nr.h = x, y, w, h
+	local lx <const>, ly <const>, lw <const>, lh <const> = elem_rect(dom.name_label)
+	pui.shadow_text(batch, ctx, ui_font, 10, lang.t("cc.name"), lx, ly, lw, lh, pui.SUB, pui.INK, ALIGN_CV)
 
-	local lg <const> = label_gap or 17
-	pui.shadow_text(batch, ctx, ui_font, 10, label_txt, x, y - lg, w, 12, pui.SUB, pui.INK, ALIGN_CV)
-
-	local dice_w <const> = 18
-	local box_r <const> = hit_add(self, "name_box", "name_box", x, y, w - dice_w, h)
-	local dice_r <const> = hit_add(self, "name_dice", "name_dice", x + w - dice_w, y, dice_w, h)
+	local x <const>, y <const>, w <const>, h <const> = elem_rect(dom.name_box)
+	local ix <const>, iy <const>, iw <const>, ih <const> = elem_rect(dom.name_input)
+	local dx <const>, dy <const>, dw <const>, dh <const> = elem_rect(dom.name_dice)
+	local box_r <const> = hit_add(self, "name_box", "name_box", ix, iy, iw, ih)
+	local dice_r <const> = hit_add(self, "name_dice", "name_dice", dx, dy, dw, dh)
 	local box_hov <const> = pt_in(mx, my, box_r)
 	local dice_hov <const> = pt_in(mx, my, dice_r)
 
@@ -417,152 +545,102 @@ local function draw_name_box(self, batch, ctx, ui_font, x, y, w, h, label_txt, c
 	-- Show subtle blinking caret ONLY while actively editing
 	if self.editing_name and (math_floor(clock * 2.2) % 2 == 0) then
 		local caret_x <const> = x + (w // 2) + (text_w // 2) + 2
-		local max_cx <const> = x + w - dice_w - 2
+		local max_cx <const> = dx - 2
 		batch:add(quad(1, h - 10, pui.GOLD_HI), math_min(caret_x, max_cx), y + 5)
 	end
 
-	pui.dice(batch, x + w - 14, y + (h - 9) // 2, dice_hov)
+	pui.dice(batch, dx + (dw - 9) // 2, dy + (dh - 9) // 2, dice_hov)
 end
 
-local function draw_desktop_deck(self, batch, ctx, ui_font, vw, vh, clock)
+-- Unified deck renderer reading every widget rect directly from the active Yoga DOM.
+local function draw_deck(self, dom, is_desktop, batch, ctx, ui_font, clock)
 	local roles <const> = self.roles
 	local mx <const>, my <const> = self.hover_x, self.hover_y
-	local deck_w <const> = 588
-	local deck_h <const> = 66
-	local x0 <const> = (vw - deck_w) // 2
-	local y0 <const> = vh - deck_h - (vh >= 420 and 12 or 8)
 
-	pui.rosary(batch, vw // 2, y0 - 9, roles:role_count(), roles.role_idx, 10)
-	pui.indigo_panel(batch, x0, y0, deck_w, deck_h, true, false)
+	-- Mobile carousel arrows flanking rosary dots inside carousel_bar
+	if not is_desktop then
+		local alx <const>, aly <const>, alw <const>, alh <const> = elem_rect(dom.role_l)
+		local arx <const>, ary <const>, arw <const>, arh <const> = elem_rect(dom.role_r)
+		local al <const> = hit_add(self, "role_step", "role_l", alx, aly, alw, alh, -1)
+		local ar <const> = hit_add(self, "role_step", "role_r", arx, ary, arw, arh, 1)
+		local al_hov <const> = pt_in(mx, my, al)
+		local ar_hov <const> = pt_in(mx, my, ar)
+		pui.indigo_panel(batch, alx, aly, alw, alh, false, al_hov)
+		pui.tri(batch, alx + (alw // 2), aly + (alh // 2), "left", al_hov and pui.TXT or pui.GOLD_HI, pui.INK)
+		pui.indigo_panel(batch, arx, ary, arw, arh, false, ar_hov)
+		pui.tri(batch, arx + (arw // 2), ary + (arh // 2), "right", ar_hov and pui.TXT or pui.GOLD_HI, pui.INK)
+	end
 
-	local by0 <const> = y0 + 26
-	local bh <const> = 24
+	-- Rosary beads centered in Yoga's rosary_bar
+	local rx <const>, ry <const>, rw <const>, rh <const> = elem_rect(dom.rosary_bar)
+	local ros_cx <const> = rx + (rw // 2)
+	local ros_cy <const> = ry + (rh // 2)
+	local r_step <const> = (rw >= 200) and 11 or ((rw >= 150) and 10 or 9)
+	pui.rosary(batch, ros_cx, ros_cy, roles:role_count(), roles.role_idx, r_step)
 
-	-- Vertical dividers: Name | Race | Gender | Alignment | Actions
-	pui.divider_v(batch, x0 + 138, y0 + 10, y0 + deck_h - 10)
-	pui.divider_v(batch, x0 + 236, y0 + 10, y0 + deck_h - 10)
-	pui.divider_v(batch, x0 + 308, y0 + 10, y0 + deck_h - 10)
-	pui.divider_v(batch, x0 + 406, y0 + 10, y0 + deck_h - 10)
+	-- Style C Indigo-Gold outer panel
+	local dk_x <const>, dk_y <const>, dk_w <const>, dk_h <const> = elem_rect(dom.deck)
+	pui.indigo_panel(batch, dk_x, dk_y, dk_w, dk_h, true, false)
+
+	-- Decorative dividers positioned by Yoga
+	if is_desktop then
+		local x1 <const>, y1 <const>, _, h1 <const> = elem_rect(dom.div1)
+		local x2 <const>, y2 <const>, _, h2 <const> = elem_rect(dom.div2)
+		local x3 <const>, y3 <const>, _, h3 <const> = elem_rect(dom.div3)
+		local x4 <const>, y4 <const>, _, h4 <const> = elem_rect(dom.div4)
+		pui.divider_v(batch, x1, y1, y1 + h1)
+		pui.divider_v(batch, x2, y2, y2 + h2)
+		pui.divider_v(batch, x3, y3, y3 + h3)
+		pui.divider_v(batch, x4, y4, y4 + h4)
+	else
+		local hx1 <const>, hy1 <const>, hw1 <const> = elem_rect(dom.hdiv1)
+		local hx2 <const>, hy2 <const>, hw2 <const> = elem_rect(dom.hdiv2)
+		local vx1 <const>, vy1 <const>, _, vh1 <const> = elem_rect(dom.vdiv1)
+		local vx2 <const>, vy2 <const>, _, vh2 <const> = elem_rect(dom.vdiv2)
+		pui.divider_h(batch, hx1, hx1 + hw1, hy1)
+		pui.divider_h(batch, hx2, hx2 + hw2, hy2)
+		pui.divider_v(batch, vx1, vy1, vy1 + vh1)
+		pui.divider_v(batch, vx2, vy2, vy2 + vh2)
+	end
 
 	-- 1. 名姓
-	draw_name_box(self, batch, ctx, ui_font, x0 + 16, by0, 112, bh, lang.t("cc.name"), clock, 17)
+	draw_name_field(self, dom, batch, ctx, ui_font, clock)
 
 	-- 2. 种族
 	local race <const> = roles:current_race()
-	draw_cycle_box(self, batch, ctx, ui_font, x0 + 148, by0, 78, bh,
+	draw_cycle_field(self, batch, ctx, ui_font,
+		dom.race_label, dom.race_box, dom.race_prev, dom.race_next, dom.race_dots,
 		lang.t("cc.race"), lang.t(RACE_KEY[race.code] or "cc.race.Hum"),
-		roles.valid_race_n, roles.race_pos, "race_step", 17)
+		roles.valid_race_n, roles.race_pos, "race_step")
 
 	-- 3. 性别 (crisp hand-pixelled ♂ / ♀ seals)
-	pui.shadow_text(batch, ctx, ui_font, 10, lang.t("cc.gender"), x0 + 240, by0 - 17, 64, 12, pui.SUB, pui.INK, ALIGN_CV)
+	local glx <const>, gly <const>, glw <const>, glh <const> = elem_rect(dom.gender_label)
+	pui.shadow_text(batch, ctx, ui_font, 10, lang.t("cc.gender"), glx, gly, glw, glh, pui.SUB, pui.INK, ALIGN_CV)
 	local m_ok <const> = roles:is_gend_allowed(1)
 	local f_ok <const> = roles:is_gend_allowed(2)
-	local mr <const> = hit_add(self, "gend", "gend_m", x0 + 246, by0, 23, bh, 1)
-	local fr <const> = hit_add(self, "gend", "gend_f", x0 + 275, by0, 23, bh, 2)
-	pui.gender_seal(batch, mr.x, mr.y, mr.w, mr.h, false, roles.gend_idx == 1, m_ok, m_ok and pt_in(mx, my, mr))
-	pui.gender_seal(batch, fr.x, fr.y, fr.w, fr.h, true, roles.gend_idx == 2, f_ok, f_ok and pt_in(mx, my, fr))
+	local mrx <const>, mry <const>, mrw <const>, mrh <const> = elem_rect(dom.gend_m)
+	local frx <const>, fry <const>, frw <const>, frh <const> = elem_rect(dom.gend_f)
+	local mr <const> = hit_add(self, "gend", "gend_m", mrx, mry, mrw, mrh, 1)
+	local fr <const> = hit_add(self, "gend", "gend_f", frx, fry, frw, frh, 2)
+	pui.gender_seal(batch, mrx, mry, mrw, mrh, false, roles.gend_idx == 1, m_ok, m_ok and pt_in(mx, my, mr))
+	pui.gender_seal(batch, frx, fry, frw, frh, true, roles.gend_idx == 2, f_ok, f_ok and pt_in(mx, my, fr))
 
 	-- 4. 阵营
 	local align <const> = roles:current_align()
-	draw_cycle_box(self, batch, ctx, ui_font, x0 + 318, by0, 78, bh,
+	draw_cycle_field(self, batch, ctx, ui_font,
+		dom.align_label, dom.align_box, dom.align_prev, dom.align_next, dom.align_dots,
 		lang.t("cc.align"), lang.t(ALIGN_KEY[align.code] or "cc.align.Neu"),
-		roles.valid_align_n, roles.align_pos, "align_step", 17)
+		roles.valid_align_n, roles.align_pos, "align_step")
 
-	-- 5. Strictly equal-height Shape 1 hexagonal plaques: 入门 & 入世
-	local act_x <const> = x0 + 420
-	local btn_w <const> = 70
-	local btn_h <const> = 26
-	local btn_y <const> = by0 - 1
-	local tr <const> = hit_add(self, "tutorial", "tutorial", act_x, btn_y, btn_w, btn_h)
-	local sr <const> = hit_add(self, "start", "start", act_x + btn_w + 8, btn_y, btn_w, btn_h)
-	pui.hex_plaque(batch, ctx, ui_font, 12, tr.x, tr.y, tr.w, tr.h, lang.t("cc.tutorial"), false, pt_in(mx, my, tr))
-	pui.hex_plaque(batch, ctx, ui_font, 12, sr.x, sr.y, sr.w, sr.h, lang.t("cc.start"), true, pt_in(mx, my, sr))
-	return y0 - 9, 10
-end
+	-- 5. Equal-height Shape 1 pointed hexagonal plaques: 入门 & 入世
+	local tx <const>, ty <const>, tw <const>, th <const> = elem_rect(dom.tutorial_btn)
+	local sx <const>, sy <const>, sw <const>, sh <const> = elem_rect(dom.start_btn)
+	local tr <const> = hit_add(self, "tutorial", "tutorial", tx, ty, tw, th)
+	local sr <const> = hit_add(self, "start", "start", sx, sy, sw, sh)
+	pui.hex_plaque(batch, ctx, ui_font, 12, tx, ty, tw, th, lang.t("cc.tutorial"), false, pt_in(mx, my, tr))
+	pui.hex_plaque(batch, ctx, ui_font, 12, sx, sy, sw, sh, lang.t("cc.start"), true, pt_in(mx, my, sr))
 
-local function draw_mobile_deck(self, batch, ctx, ui_font, vw, vh, clock)
-	local roles <const> = self.roles
-	local mx <const>, my <const> = self.hover_x, self.hover_y
-	local ultra_short <const> = (vh < 320)
-	local deck_w <const> = math_min(350, vw - 16)
-	local deck_h <const> = ultra_short and 140 or 188
-	local x0 <const> = (vw - deck_w) // 2
-	local bot_pad <const> = (vh >= 700) and 40 or ((vh >= 600) and 22 or 6)
-	local y0 <const> = vh - deck_h - bot_pad
-	local lg <const> = ultra_short and 15 or 17
-
-	-- Carousel arrows flanking the rosary dots neatly above the card
-	local ros_y <const> = y0 - (ultra_short and 14 or 20)
-	local arrow_sz <const> = 22
-	local al <const> = hit_add(self, "role_step", "role_l", x0 + 7, ros_y - 11, arrow_sz, arrow_sz, -1)
-	local ar <const> = hit_add(self, "role_step", "role_r", x0 + deck_w - 7 - arrow_sz, ros_y - 11, arrow_sz, arrow_sz, 1)
-	local alh <const> = pt_in(mx, my, al)
-	local arh <const> = pt_in(mx, my, ar)
-	pui.indigo_panel(batch, al.x, al.y, al.w, al.h, false, alh)
-	pui.tri(batch, al.x + 11, al.y + 11, "left", alh and pui.TXT or pui.GOLD_HI, pui.INK)
-	pui.indigo_panel(batch, ar.x, ar.y, ar.w, ar.h, false, arh)
-	pui.tri(batch, ar.x + 11, ar.y + 11, "right", arh and pui.TXT or pui.GOLD_HI, pui.INK)
-	local r_step <const> = (deck_w >= 330) and 11 or 9
-	pui.rosary(batch, vw // 2, ros_y, roles:role_count(), roles.role_idx, r_step)
-
-	pui.indigo_panel(batch, x0, y0, deck_w, deck_h, true, false)
-
-	local inner_w <const> = deck_w - 32
-	local col_w <const> = inner_w // 3
-	local c1 <const> = x0 + 16 + col_w // 2
-	local c2 <const> = x0 + 16 + col_w + col_w // 2
-	local c3 <const> = x0 + 16 + col_w * 2 + col_w // 2
-	local box_w <const> = math_min(88, col_w - 10)
-	local bh <const> = ultra_short and 20 or 24
-
-	-- Row 1: 名姓 aligned flush with Row 2 outer edges
-	local nx0 <const> = c1 - box_w // 2
-	local nx1 <const> = c3 + box_w // 2
-	local r1_by0 <const> = y0 + (ultra_short and 20 or 27)
-	draw_name_box(self, batch, ctx, ui_font, nx0, r1_by0, nx1 - nx0, bh, lang.t("cc.name"), clock, lg)
-
-	local div1_y <const> = r1_by0 + bh + (ultra_short and 6 or 11)
-	pui.divider_h(batch, x0 + 16, x0 + deck_w - 16, div1_y)
-
-	-- Row 2: 种族 | 性别 | 阵营
-	local r2_by0 <const> = div1_y + (ultra_short and 19 or 26)
-	pui.divider_v(batch, x0 + 16 + col_w, div1_y + 8, r2_by0 + bh + 8)
-	pui.divider_v(batch, x0 + 16 + col_w * 2, div1_y + 8, r2_by0 + bh + 8)
-
-	local race <const> = roles:current_race()
-	draw_cycle_box(self, batch, ctx, ui_font, c1 - box_w // 2, r2_by0, box_w, bh,
-		lang.t("cc.race"), lang.t(RACE_KEY[race.code] or "cc.race.Hum"),
-		roles.valid_race_n, roles.race_pos, "race_step", lg)
-
-	pui.shadow_text(batch, ctx, ui_font, 10, lang.t("cc.gender"), c2 - col_w // 2, r2_by0 - lg, col_w, 12, pui.SUB, pui.INK, ALIGN_CV)
-	local gw <const> = math_min(29, (col_w - 14) // 2)
-	local m_ok <const> = roles:is_gend_allowed(1)
-	local f_ok <const> = roles:is_gend_allowed(2)
-	local mr <const> = hit_add(self, "gend", "gend_m", c2 - 3 - gw, r2_by0, gw, bh, 1)
-	local fr <const> = hit_add(self, "gend", "gend_f", c2 + 3, r2_by0, gw, bh, 2)
-	pui.gender_seal(batch, mr.x, mr.y, mr.w, mr.h, false, roles.gend_idx == 1, m_ok, m_ok and pt_in(mx, my, mr))
-	pui.gender_seal(batch, fr.x, fr.y, fr.w, fr.h, true, roles.gend_idx == 2, f_ok, f_ok and pt_in(mx, my, fr))
-
-	local align <const> = roles:current_align()
-	draw_cycle_box(self, batch, ctx, ui_font, c3 - box_w // 2, r2_by0, box_w, bh,
-		lang.t("cc.align"), lang.t(ALIGN_KEY[align.code] or "cc.align.Neu"),
-		roles.valid_align_n, roles.align_pos, "align_step", lg)
-
-	local div2_y <const> = r2_by0 + bh + (ultra_short and 10 or 16)
-	pui.divider_h(batch, x0 + 16, x0 + deck_w - 16, div2_y)
-
-	-- Row 3: Compact pointed hexagonal plaques (Shape 1, exact desktop height & refined proportions!)
-	local bw <const> = 82
-	local btn_h <const> = ultra_short and 22 or 26
-	local mid_gap <const> = 18
-	local bx_l <const> = (vw // 2) - (mid_gap // 2) - bw
-	local bx_r <const> = (vw // 2) + (mid_gap // 2)
-	local by_act <const> = div2_y + (ultra_short and 7 or 13)
-	local tr <const> = hit_add(self, "tutorial", "tutorial", bx_l, by_act, bw, btn_h)
-	local sr <const> = hit_add(self, "start", "start", bx_r, by_act, bw, btn_h)
-	pui.hex_plaque(batch, ctx, ui_font, 12, tr.x, tr.y, tr.w, tr.h, lang.t("cc.tutorial"), false, pt_in(mx, my, tr))
-	pui.hex_plaque(batch, ctx, ui_font, 12, sr.x, sr.y, sr.w, sr.h, lang.t("cc.start"), true, pt_in(mx, my, sr))
-	return ros_y, r_step
+	return ros_cx, ros_cy, r_step
 end
 
 function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
@@ -586,7 +664,7 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 	end
 
 	local vw <const>, vh <const> = world.vw, world.vh
-	local is_desktop <const> = (vw >= 600)
+	local dom <const>, is_desktop <const> = sync_layout(self, ctx, ui_font, vw, vh, lang_busy)
 	local compact_h <const> = (vh < 380)
 	local ultra_short <const> = (vh < 320)
 
@@ -617,11 +695,10 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 
 	local mx <const>, my <const> = self.hover_x, self.hover_y
 
-	-- Clickable hero hit zones + flanking names beneath boots
+	-- World-anchored hero hit zones + flanking names beneath boots + dais turn arrows
 	for i = 1, slot_n do
 		local hs <const> = self._hero_slots[i]
 		if hs.is_center then
-			-- Curved turn arrows around the carved circular stone dais
 			local rx <const> = is_desktop and 68 or 54
 			local ry <const> = is_desktop and 15 or 13
 			local tl <const> = hit_add(self, "turn", "turn_l", dais_u - rx - 10, dais_v - 4, 34, 24, -1)
@@ -635,7 +712,7 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 		end
 	end
 
-	-- Desktop flanking carousel arrows cleanly outside the 3 visible heroes
+	-- Desktop stage-flanking carousel arrows outside the 3 visible heroes
 	if is_desktop then
 		local arrow_dx <const> = math_min(236, math_max(185, (vw // 2) - 56))
 		local ay <const> = dais_v - 48
@@ -649,33 +726,19 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 		pui.tri(batch, ar.x + 11, ar.y + 11, "right", arh and pui.TXT or pui.GOLD_HI, pui.INK)
 	end
 
-	-- Floating Sky Title + Flavor line
-	local title_y
-	if is_desktop then
-		title_y = compact_h and 36 or 48
-	elseif ultra_short then
-		title_y = 22
-	else
-		title_y = (vh >= 600) and 82 or 44
-	end
-	draw_sky_title(batch, ctx, ui_font, vw, title_y, roles:current_role().code, compact_h or (vh < 500), ultra_short)
+	-- Yoga-laid-out Floating Sky Title + Flavor line
+	draw_sky_title(dom, batch, ctx, ui_font, roles:current_role().code, compact_h or (vh < 500), ultra_short)
 
-	-- Top seals: left 续途 (when save exists) & right 随机 + 语言
-	draw_top_seals(self, batch, ctx, ui_font, vw, lang_busy)
+	-- Yoga-laid-out Top seals: left 续途 (when save exists) & right 随机 + 语言
+	draw_top_seals(self, dom, batch, ctx, ui_font, lang_busy)
 
-	-- Bottom Style C deck (Desktop horizontal single-bar vs Mobile compact 3-row)
-	local ros_y, r_step
-	if is_desktop then
-		ros_y, r_step = draw_desktop_deck(self, batch, ctx, ui_font, vw, vh, clock)
-	else
-		ros_y, r_step = draw_mobile_deck(self, batch, ctx, ui_font, vw, vh, clock)
-	end
+	-- Yoga-laid-out Bottom Style C deck (Desktop horizontal single-bar vs Mobile 3-row)
+	local ros_cx <const>, ros_cy <const>, r_step <const> = draw_deck(self, dom, is_desktop, batch, ctx, ui_font, clock)
 
 	-- Make individual rosary beads clickable too (last added so they layer cleanly!)
-	local ros_cx <const> = vw // 2
 	local rx0 <const> = ros_cx - ((n - 1) * r_step) // 2
 	for i = 1, n do
-		hit_add(self, "role_pick", "bead", rx0 + (i - 1) * r_step - 4, ros_y - 5, 9, 11, i)
+		hit_add(self, "role_pick", "bead", rx0 + (i - 1) * r_step - 4, ros_cy - 5, 9, 11, i)
 	end
 
 	batch:layer()
@@ -684,7 +747,7 @@ end
 local create_mod <const> = {}
 
 function create_mod.new(opts)
-	local self <const> = setmetatable(table_create(0, 20), CreateScreen)
+	local self <const> = setmetatable(table_create(0, 28), CreateScreen)
 	self.world = opts.world
 	self.on_launch = opts.on_launch
 	self.on_resume = opts.on_resume
@@ -702,6 +765,15 @@ function create_mod.new(opts)
 	self._drag_x0 = nil
 	self._drag_moved = false
 	self._name_rect = { x = 0, y = 0, w = 0, h = 0 }
+	self._dom_desktop = soluna_layout.load("asset/layout/create_desktop.dl")
+	self._dom_mobile = soluna_layout.load("asset/layout/create_mobile.dl")
+	self._active_dom = nil
+	self._lay_vw = -1
+	self._lay_vh = -1
+	self._lay_save = nil
+	self._lay_lang = nil
+	self._lay_busy = nil
+	self._lay_font = nil
 	self._stage_params = table_create(0, 6)
 	self._hero_slots = table_create(16, 0)
 	self._hits = table_create(48, 0)
