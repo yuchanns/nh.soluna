@@ -12,7 +12,8 @@ export interface AssetManifest {
   extlua: NamedAssetEntry
   boot: AssetEntry[]
   nhdata: NamedAssetEntry[]
-  font_cjk: NamedAssetEntry
+  world: NamedAssetEntry[]
+  languages: Record<string, NamedAssetEntry[]>
 }
 
 export interface EmscriptenFS {

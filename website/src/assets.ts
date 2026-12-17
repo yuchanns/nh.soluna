@@ -1,4 +1,4 @@
-import type { AssetEntry, AssetManifest, SolunaModule } from './types'
+import type { AssetEntry, AssetManifest, NamedAssetEntry, SolunaModule } from './types'
 import { atomicWriteMemfs, type SaveStorage } from './storage'
 
 interface ProgressPayload {
@@ -83,9 +83,9 @@ export class AssetStreamer {
   private readonly storage: SaveStorage
   private extluaPromise: Promise<boolean> | null = null
   private nhdataPromise: Promise<boolean> | null = null
-  private cjkPromise: Promise<void> | null = null
-  private cjkPrefetchQueued = false
-  private cjkFinished = false
+  private worldPromise: Promise<boolean> | null = null
+  private readonly langPromises = new Map<string, Promise<boolean>>()
+  private readonly langReady = new Set<string>()
 
   constructor(module: SolunaModule, manifest: AssetManifest, storage: SaveStorage) {
     this.module = module
@@ -93,75 +93,84 @@ export class AssetStreamer {
     this.storage = storage
   }
 
-  request(tier: string, urgent: boolean): void {
+  request(tier: string): void {
     if (tier === 'extlua') {
       void this.ensureExtlua()
     }
     else if (tier === 'nhdata') {
       void this.ensureNhdata()
     }
-    else if (tier === 'font_cjk') {
-      if (urgent) {
-        void this.ensureCjkFont()
-      }
-      else {
-        this.queueCjkPrefetch()
-      }
+    else if (tier === 'world') {
+      void this.ensureWorld()
+    }
+    else if (tier.startsWith('lang_')) {
+      void this.ensureLanguage(tier.slice(5))
     }
   }
 
   ensureExtlua(): Promise<boolean> {
-    if (this.extluaPromise) {
-      return this.extluaPromise
+    if (!this.extluaPromise) {
+      this.extluaPromise = this.downloadExtlua()
     }
-    this.extluaPromise = this.downloadExtlua()
     return this.extluaPromise
   }
 
   ensureNhdata(): Promise<boolean> {
-    if (this.nhdataPromise) {
-      return this.nhdataPromise
+    if (!this.nhdataPromise) {
+      this.nhdataPromise = this.downloadFileTier(
+        'nhdata',
+        '/progress_nhdata',
+        this.manifest.nhdata,
+        () => this.storage.hydrate(),
+      )
     }
-    this.nhdataPromise = this.downloadNhdata()
     return this.nhdataPromise
   }
 
-  ensureCjkFont(): Promise<void> {
-    if (this.cjkPromise || this.cjkFinished) {
-      return this.cjkPromise ?? Promise.resolve()
+  ensureWorld(): Promise<boolean> {
+    if (!this.worldPromise) {
+      this.worldPromise = this.downloadFileTier(
+        'world',
+        '/progress_world',
+        this.manifest.world,
+      )
     }
-    this.cjkPromise = this.downloadCjkFont()
-    return this.cjkPromise
+    return this.worldPromise
   }
 
-  private queueCjkPrefetch(): void {
-    if (this.cjkPromise || this.cjkPrefetchQueued) {
-      return
+  invalidateLanguage(name: string): void {
+    this.langReady.delete(name)
+    this.langPromises.delete(name)
+  }
+
+  ensureLanguage(name: string): Promise<boolean> {
+    if (this.langReady.has(name)) {
+      return Promise.resolve(true)
     }
-    this.cjkPrefetchQueued = true
-    const afterCore = Promise.all([
-      this.extluaPromise ?? Promise.resolve(true),
-      this.nhdataPromise ?? Promise.resolve(true),
-    ])
-    void afterCore.then(([extluaOk, nhdataOk]) => {
-      if (this.cjkPromise) {
-        return
+    const existing = this.langPromises.get(name)
+    if (existing) {
+      return existing
+    }
+    const id = `lang_${name}`
+    const progressPath = `/progress_${id}`
+    const files = this.manifest.languages[name]
+    if (!files || files.length === 0) {
+      const publish = createProgressReporter(this.module, id, progressPath)
+      publish({ state: 'failed', error: `Unknown language pack: ${name}` }, true)
+      return Promise.resolve(false)
+    }
+    const task = this.downloadFileTier(id, progressPath, files).then((ok) => {
+      if (ok) {
+        this.langReady.add(name)
       }
-      if (!extluaOk || !nhdataOk) {
-        this.finishCjkSkipped()
-        return
+      else {
+        // Clear in-flight handle on failure so subsequent retries can re-fetch cleanly.
+        this.langPromises.delete(name)
       }
-      void this.ensureCjkFont()
+      return ok
     })
-  }
-
-  private finishCjkSkipped(): void {
-    if (this.cjkFinished) {
-      return
-    }
-    this.cjkFinished = true
-    const publish = createProgressReporter(this.module, 'font_cjk', '/progress_cjk')
-    publish({ state: 'failed', error: 'skipped' }, true)
+    this.langPromises.set(name, task)
+    return task
   }
 
   private prelinkExtlua(memfsPath: string): void {
@@ -203,12 +212,10 @@ export class AssetStreamer {
           total: Math.max(total, done),
         })
       })
-      if (bytes.length === 0) {
-        throw new Error(`Empty WebAssembly module: ${entry.url}`)
+      if (bytes.length === 0 || (entry.size > 0 && bytes.length !== entry.size)) {
+        throw new Error(`Incomplete WebAssembly module: ${entry.url} (${bytes.length}/${entry.size})`)
       }
       atomicWriteMemfs(this.module, entry.memfs, bytes)
-      // Perform initial dlopen + dlsym on the browser main thread before notifying Lua so
-      // Lua's package.loadlib + soluna.extlua.load runs without extra main-thread handoffs.
       this.prelinkExtlua(entry.memfs)
       publish({ current: entry.name, done: bytes.length, total: bytes.length, state: 'ready' }, true)
       return true
@@ -221,17 +228,23 @@ export class AssetStreamer {
     }
   }
 
-  private async downloadNhdata(): Promise<boolean> {
-    const files = this.manifest.nhdata
+  private async downloadFileTier(
+    id: string,
+    progressPath: string,
+    files: NamedAssetEntry[],
+    startExtra?: () => Promise<void>,
+  ): Promise<boolean> {
     const total = files.reduce((sum, item) => sum + item.size, 0)
     let done = 0
-    const publish = createProgressReporter(this.module, 'nhdata', '/progress_nhdata')
+    const publish = createProgressReporter(this.module, id, progressPath)
     const controller = new AbortController()
 
-    try {
-      publish({ done: 0, total }, true)
+    // Synchronously publish state=loading before the first await so retries immediately
+    // overwrite any previous failed marker before Lua spawns its resource_loader watcher.
+    publish({ done: 0, total, state: 'loading' }, true)
 
-      const hydrateTask = this.storage.hydrate()
+    try {
+      const extraTask = startExtra ? startExtra() : null
 
       await Promise.all(files.map(async (entry) => {
         const bytes = await fetchBytesWithProgress(
@@ -246,10 +259,15 @@ export class AssetStreamer {
           },
           controller.signal,
         )
+        if (bytes.length === 0 || (entry.size > 0 && bytes.length !== entry.size)) {
+          throw new Error(`Incomplete asset: ${entry.url} (${bytes.length}/${entry.size})`)
+        }
         atomicWriteMemfs(this.module, entry.memfs, bytes)
       }))
 
-      await hydrateTask
+      if (extraTask) {
+        await extraTask
+      }
       publish({ done: total, total, state: 'ready' }, true)
       return true
     }
@@ -257,25 +275,8 @@ export class AssetStreamer {
       controller.abort()
       const msg = error instanceof Error ? error.message : String(error)
       publish({ done, total, state: 'failed', error: msg }, true)
-      console.error('[nh.soluna] Failed downloading nhdata tier:', error)
+      console.error(`[nh.soluna] Failed downloading ${id} tier:`, error)
       return false
-    }
-  }
-
-  private async downloadCjkFont(): Promise<void> {
-    const entry = this.manifest.font_cjk
-    const publish = createProgressReporter(this.module, 'font_cjk', '/progress_cjk')
-    try {
-      const bytes = await fetchBytesWithProgress(entry, () => {})
-      atomicWriteMemfs(this.module, entry.memfs, bytes)
-      this.cjkFinished = true
-      publish({ current: entry.name, done: bytes.length, total: bytes.length, state: 'ready' }, true)
-    }
-    catch (error) {
-      const msg = error instanceof Error ? error.message : String(error)
-      this.cjkFinished = true
-      publish({ current: entry.name, state: 'failed', error: msg }, true)
-      console.warn('[nh.soluna] Deferred CJK font download failed:', error)
     }
   }
 }

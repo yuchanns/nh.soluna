@@ -17,7 +17,7 @@ end
 
 if compiler == "emcc" then
 	-- Host Lua is needed by 3rd/soluna/clibs/soluna/compile_lua.lua during emcc cross-compile.
-	run { luamake, "build", "-f", makefile, "-mode", mode, "lua" }
+	run { luamake, "build", "-f", makefile, "-builddir", "build/host", "-mode", mode, "lua" }
 	run { luamake, "build", "-f", makefile, "-mode", mode, "-compiler", "emcc", "soluna" }
 else
 	local cmd = { luamake, "build", "-f", makefile, "-mode", mode }

@@ -128,11 +128,11 @@ static void push_menu_item_cb(const struct nhrt_menu_item_view *item, void *ud) 
 }
 
 static int lsnapshot(lua_State *L) {
-	struct nhrt_snapshot *snap = (struct nhrt_snapshot *)malloc(sizeof(*snap));
-	if (!snap) return luaL_error(L, "out of memory");
+	struct nhrt_snapshot *snap = (struct nhrt_snapshot *)lua_touserdata(L, lua_upvalueindex(1));
+	if (!snap) return luaL_error(L, "snapshot buffer unavailable");
 	nhrt_get_snapshot(snap);
 
-	lua_createtable(L, 0, 16);
+	lua_createtable(L, 0, 17);
 
 	lua_pushinteger(L, (lua_Integer)snap->generation);
 	lua_setfield(L, -2, "generation");
@@ -148,15 +148,39 @@ static int lsnapshot(lua_State *L) {
 	lua_setfield(L, -2, "bell_count");
 	lua_pushstring(L, snap->exit_msg);
 	lua_setfield(L, -2, "exit_msg");
+	if (snap->dir_walk[0] != 0) {
+		lua_pushinteger(L, (lua_Integer)snap->dir_serial);
+		lua_setfield(L, -2, "dir_serial");
+		lua_pushlstring(L, (const char *)snap->dir_walk, NHRT_N_DIRS);
+		lua_setfield(L, -2, "dir_walk");
+		lua_pushlstring(L, (const char *)snap->dir_run, NHRT_N_DIRS);
+		lua_setfield(L, -2, "dir_run");
+	}
 
 	/* Prompt descriptor */
-	lua_createtable(L, 0, 8);
+	lua_createtable(L, 0, 13);
 	lua_pushstring(L, prompt_kind_name(snap->prompt_kind));
 	lua_setfield(L, -2, "kind");
 	lua_pushinteger(L, snap->prompt_win);
 	lua_setfield(L, -2, "win");
 	lua_pushinteger(L, snap->prompt_how);
 	lua_setfield(L, -2, "how");
+	lua_pushboolean(L, snap->prompt_kind == NHRT_PROMPT_POSKEY
+		&& snap->prompt_input_state == NHRT_INPUT_COMMAND);
+	lua_setfield(L, -2, "command");
+	lua_pushboolean(L, snap->prompt_kind == NHRT_PROMPT_POSKEY
+		&& snap->prompt_input_state == NHRT_INPUT_COMMAND_PREFIX);
+	lua_setfield(L, -2, "prefix");
+	lua_pushboolean(L, snap->prompt_kind == NHRT_PROMPT_POSKEY
+		&& snap->prompt_input_state == NHRT_INPUT_GETPOS);
+	lua_setfield(L, -2, "targeting");
+	lua_pushboolean(L, snap->prompt_kind == NHRT_PROMPT_YN
+		&& snap->prompt_input_state == NHRT_INPUT_GETDIR);
+	lua_setfield(L, -2, "dir");
+	if (snap->prompt_erase_key != 0) {
+		lua_pushinteger(L, (lua_Integer)snap->prompt_erase_key);
+		lua_setfield(L, -2, "erase_key");
+	}
 	lua_pushstring(L, snap->prompt_query);
 	lua_setfield(L, -2, "query");
 	lua_pushstring(L, snap->prompt_resp);
@@ -199,24 +223,77 @@ static int lsnapshot(lua_State *L) {
 	}
 	lua_setfield(L, -2, "messages");
 
-	/* Map rows: compact row tables of { chars, colors, flags, glyphs } */
-	lua_createtable(L, NHRT_ROWS, 0);
-	for (int y = 0; y < NHRT_ROWS; y++) {
-		lua_createtable(L, NHRT_COLS, 0);
-		for (int x = 0; x < NHRT_COLS; x++) {
-			const struct nhrt_cell *c = &snap->cells[y][x];
-			/* Pack cell as integer: ch (8b) | (color << 8) (8b) | (flags << 16) */
-			lua_Integer packed = ((lua_Integer)(unsigned char)(c->ch & 0xff))
-				| (((lua_Integer)(c->color & 0xff)) << 8)
-				| (((lua_Integer)(c->flags & 0xffff)) << 16);
-			lua_pushinteger(L, packed);
-			lua_rawseti(L, -2, x + 1);
-		}
-		lua_rawseti(L, -2, y + 1);
-	}
-	lua_setfield(L, -2, "map");
+	/* Structured read-only world snapshot (when level is active) */
+	if (snap->world.ready) {
+		const struct nhrt_world *w = &snap->world;
+		lua_createtable(L, 0, 10);
+		lua_pushboolean(L, 1);
+		lua_setfield(L, -2, "ready");
+		lua_pushinteger(L, (lua_Integer)w->terrain_ver);
+		lua_setfield(L, -2, "terrain_ver");
+		lua_pushinteger(L, (lua_Integer)w->vis_ver);
+		lua_setfield(L, -2, "vis_ver");
+		lua_pushinteger(L, (lua_Integer)w->level_seed);
+		lua_setfield(L, -2, "seed");
+		lua_pushinteger(L, (lua_Integer)w->dnum);
+		lua_setfield(L, -2, "dnum");
+		lua_pushinteger(L, (lua_Integer)w->dlevel);
+		lua_setfield(L, -2, "dlevel");
 
-	free(snap);
+		/* Hero state */
+		lua_createtable(L, 0, 12);
+		lua_pushinteger(L, w->hero_x); lua_setfield(L, -2, "x");
+		lua_pushinteger(L, w->hero_y); lua_setfield(L, -2, "y");
+		lua_pushinteger(L, w->hp); lua_setfield(L, -2, "hp");
+		lua_pushinteger(L, w->hpmax); lua_setfield(L, -2, "hpmax");
+		lua_pushinteger(L, w->pw); lua_setfield(L, -2, "pw");
+		lua_pushinteger(L, w->pwmax); lua_setfield(L, -2, "pwmax");
+		lua_pushinteger(L, w->ac); lua_setfield(L, -2, "ac");
+		lua_pushinteger(L, w->xl); lua_setfield(L, -2, "xl");
+		lua_pushinteger(L, w->gold); lua_setfield(L, -2, "gold");
+		lua_pushinteger(L, w->moves); lua_setfield(L, -2, "moves");
+		lua_pushinteger(L, w->hungry); lua_setfield(L, -2, "hungry");
+		lua_pushinteger(L, (lua_Integer)w->hero_flags); lua_setfield(L, -2, "flags");
+		lua_setfield(L, -2, "hero");
+
+		/* Flat 1680-int packed terrain & visibility arrays (1-indexed: y * 80 + x + 1) */
+		lua_createtable(L, NHRT_ROWS * NHRT_COLS, 0);
+		lua_createtable(L, NHRT_ROWS * NHRT_COLS, 0);
+		int idx = 1;
+		for (int y = 0; y < NHRT_ROWS; y++) {
+			for (int x = 0; x < NHRT_COLS; x++) {
+				const struct nhrt_world_cell *wc = &w->cells[y][x];
+				lua_Integer packed = ((lua_Integer)wc->terrain)
+					| (((lua_Integer)wc->orient) << 8)
+					| (((lua_Integer)(uint8_t)(wc->room + 1)) << 16)
+					| (((lua_Integer)wc->flags) << 24);
+				lua_pushinteger(L, packed);
+				lua_rawseti(L, -3, idx);
+				lua_pushinteger(L, (lua_Integer)wc->vis);
+				lua_rawseti(L, -2, idx);
+				idx++;
+			}
+		}
+		lua_setfield(L, -3, "vis");
+		lua_setfield(L, -2, "terrain");
+
+		/* Visible/remembered entities (monsters, pets, items) */
+		lua_createtable(L, w->entity_count, 0);
+		for (int i = 0; i < w->entity_count; i++) {
+			const struct nhrt_entity *e = &w->entities[i];
+			lua_createtable(L, 0, 5);
+			lua_pushinteger(L, e->x); lua_setfield(L, -2, "x");
+			lua_pushinteger(L, e->y); lua_setfield(L, -2, "y");
+			lua_pushinteger(L, e->kind); lua_setfield(L, -2, "kind");
+			lua_pushinteger(L, e->ch); lua_setfield(L, -2, "ch");
+			lua_pushinteger(L, e->color); lua_setfield(L, -2, "color");
+			lua_rawseti(L, -2, i + 1);
+		}
+		lua_setfield(L, -2, "entities");
+
+		lua_setfield(L, -2, "world");
+	}
+
 	return 1;
 }
 
@@ -329,7 +406,6 @@ static int luaopen_ext_nh(lua_State *L) {
 		{ "stop", lstop },
 		{ "ack_exit", lack_exit },
 		{ "generation", lgeneration },
-		{ "snapshot", lsnapshot },
 		{ "ext_cmds", lext_cmds },
 		{ "send_key", lsend_key },
 		{ "send_pos", lsend_pos },
@@ -339,6 +415,10 @@ static int luaopen_ext_nh(lua_State *L) {
 		{ NULL, NULL },
 	};
 	luaL_newlib(L, l);
+	void *snap_ud = lua_newuserdatauv(L, sizeof(struct nhrt_snapshot), 0);
+	memset(snap_ud, 0, sizeof(struct nhrt_snapshot));
+	lua_pushcclosure(L, lsnapshot, 1);
+	lua_setfield(L, -2, "snapshot");
 	lua_pushinteger(L, NHRT_COLS);
 	lua_setfield(L, -2, "COLS");
 	lua_pushinteger(L, NHRT_ROWS);

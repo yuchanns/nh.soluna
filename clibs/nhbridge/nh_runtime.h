@@ -16,6 +16,86 @@
 #define NHRT_MAX_MSG_LINES 32
 #define NHRT_MAX_HISTORY 256
 #define NHRT_LINE_BUF 256
+#define NHRT_MAX_ENTITIES (NHRT_ROWS * NHRT_COLS)
+#define NHRT_N_DIRS 8
+
+enum nhrt_terrain {
+	NHRT_TERRAIN_STONE = 0,
+	NHRT_TERRAIN_WALL = 1,
+	NHRT_TERRAIN_ROOM_LIT = 2,
+	NHRT_TERRAIN_ROOM_DARK = 3,
+	NHRT_TERRAIN_CORRIDOR = 4,
+	NHRT_TERRAIN_DOORWAY = 5,
+	NHRT_TERRAIN_OPEN_DOOR = 6,
+	NHRT_TERRAIN_CLOSED_DOOR = 7,
+	NHRT_TERRAIN_BROKEN_DOOR = 8,
+	NHRT_TERRAIN_STAIRS_UP = 9,
+	NHRT_TERRAIN_STAIRS_DOWN = 10,
+	NHRT_TERRAIN_FOUNTAIN = 11,
+	NHRT_TERRAIN_ALTAR = 12,
+	NHRT_TERRAIN_SINK = 13,
+	NHRT_TERRAIN_THRONE = 14,
+	NHRT_TERRAIN_POOL = 15,
+	NHRT_TERRAIN_LAVA = 16,
+	NHRT_TERRAIN_ICE = 17,
+	NHRT_TERRAIN_GRAVE = 18,
+	NHRT_TERRAIN_TREE = 19,
+	NHRT_TERRAIN_IRONBARS = 20,
+	NHRT_TERRAIN_DRAWBRIDGE = 21,
+};
+
+enum nhrt_orient {
+	NHRT_ORIENT_NONE = 0,
+	NHRT_ORIENT_NS = 1,
+	NHRT_ORIENT_EW = 2,
+	NHRT_ORIENT_ES = 3,
+	NHRT_ORIENT_WS = 4,
+	NHRT_ORIENT_EN = 5,
+	NHRT_ORIENT_WN = 6,
+	NHRT_ORIENT_NESW = 7,
+	NHRT_ORIENT_NEW = 8,
+	NHRT_ORIENT_SEW = 9,
+	NHRT_ORIENT_NSW = 10,
+	NHRT_ORIENT_NSE = 11,
+};
+
+enum nhrt_vis {
+	NHRT_VIS_UNEXPLORED = 0,
+	NHRT_VIS_EXPLORED = 1,
+	NHRT_VIS_VISIBLE = 2,
+};
+
+enum nhrt_wflag {
+	NHRT_WFLAG_LIT = 1u << 0,
+	NHRT_WFLAG_TRAP = 1u << 1,
+	NHRT_WFLAG_OBJ = 1u << 2,
+	NHRT_WFLAG_MON = 1u << 3,
+	NHRT_WFLAG_PET = 1u << 4,
+	NHRT_WFLAG_HERO = 1u << 5,
+};
+
+enum nhrt_entity_kind {
+	NHRT_ENT_MONSTER = 1,
+	NHRT_ENT_PET = 2,
+	NHRT_ENT_ITEM = 3,
+	NHRT_ENT_TRAP = 4,
+};
+
+enum nhrt_input_state {
+	NHRT_INPUT_OTHER = 0,
+	NHRT_INPUT_COMMAND = 1,
+	NHRT_INPUT_GETPOS = 2,
+	NHRT_INPUT_GETDIR = 3,
+	NHRT_INPUT_COMMAND_PREFIX = 4,
+};
+
+enum nhrt_hero_flag {
+	NHRT_HFLAG_BLIND = 1u << 0,
+	NHRT_HFLAG_CONFUSED = 1u << 1,
+	NHRT_HFLAG_STUNNED = 1u << 2,
+	NHRT_HFLAG_HALLU = 1u << 3,
+	NHRT_HFLAG_WIZARD = 1u << 4,
+};
 
 enum nhrt_prompt_kind {
 	NHRT_PROMPT_NONE = 0,
@@ -36,6 +116,47 @@ struct nhrt_cell {
 	int32_t color;
 	uint32_t flags;
 	char utf8[8];
+};
+
+struct nhrt_world_cell {
+	uint8_t terrain;
+	uint8_t orient;
+	int8_t room;
+	uint8_t vis;
+	uint8_t flags;
+};
+
+struct nhrt_entity {
+	int16_t x;
+	int16_t y;
+	uint8_t kind;
+	uint8_t ch;
+	uint8_t color;
+	uint8_t pad;
+};
+
+struct nhrt_world {
+	int32_t ready;
+	uint32_t terrain_ver;
+	uint32_t vis_ver;
+	uint32_t level_seed;
+	int32_t dnum;
+	int32_t dlevel;
+	int32_t hero_x;
+	int32_t hero_y;
+	int32_t hp;
+	int32_t hpmax;
+	int32_t pw;
+	int32_t pwmax;
+	int32_t ac;
+	int32_t xl;
+	int32_t gold;
+	int32_t moves;
+	int32_t hungry;
+	uint32_t hero_flags;
+	struct nhrt_world_cell cells[NHRT_ROWS][NHRT_COLS];
+	struct nhrt_entity entities[NHRT_MAX_ENTITIES];
+	int32_t entity_count;
 };
 
 struct nhrt_text_line {
@@ -74,12 +195,15 @@ struct nhrt_snapshot {
 	int32_t prompt_kind;
 	int32_t prompt_win;
 	int32_t prompt_how;
+	int32_t prompt_input_state;
+	uint8_t prompt_erase_key;
+	uint32_t dir_serial;
+	uint8_t dir_walk[NHRT_N_DIRS];
+	uint8_t dir_run[NHRT_N_DIRS];
 	char prompt_query[NHRT_LINE_BUF];
 	char prompt_resp[64];
 	char prompt_def;
 	char exit_msg[NHRT_LINE_BUF];
-
-	struct nhrt_cell cells[NHRT_ROWS][NHRT_COLS];
 
 	char status[NHRT_STATUS_ROWS][NHRT_LINE_BUF];
 	int32_t status_rows;
@@ -89,6 +213,9 @@ struct nhrt_snapshot {
 
 	/* Modal window text or menu views (valid while locked or copied out) */
 	char modal_prompt[NHRT_LINE_BUF];
+
+	/* Structured read-only world snapshot (terrain, 3-state visibility, entities, hero, inv) */
+	struct nhrt_world world;
 };
 
 /* Start NetHack in a dedicated thread.

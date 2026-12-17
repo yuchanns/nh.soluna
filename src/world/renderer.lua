@@ -1,0 +1,620 @@
+-- Multi-pass GPU lighting, bloom, and scenic Fog-of-War renderer for NetHack 5.0.
+-- Delegates scene generation, fog rastering, hero animation, TOD presets, sprite loading,
+-- and entity badges to dedicated world/* modules.
+local math_abs <const> = math.abs
+local math_exp <const> = math.exp
+local math_floor <const> = math.floor
+local math_max <const> = math.max
+local math_min <const> = math.min
+local math_sin <const> = math.sin
+local require <const> = require
+local setmetatable <const> = setmetatable
+local table_concat <const> = table.concat
+local table_create <const> = table.create
+
+local soluna <const> = require "soluna"
+local matquad <const> = require "soluna.material.quad"
+local matclip <const> = require "soluna.material.clip"
+local lit <const> = require "ext.material.lit"
+local coords <const> = require "world.coords"
+local sprites_mod <const> = require "world.sprites"
+local tod_mod <const> = require "world.tod"
+local scene_mod <const> = require "world.scene"
+local fog_mod <const> = require "world.fog"
+local hero_mod <const> = require "world.hero"
+local entities_mod <const> = require "world.entities"
+
+global <const> none
+
+local MAX_W <const> = 960
+local MAX_H <const> = 960
+local MAX_HW <const> = MAX_W // 2
+local MAX_HH <const> = MAX_H // 2
+local MAX_FW <const> = MAX_W // 4
+local MAX_FH <const> = MAX_H // 4
+
+local MIN_PLAY_W <const> = 320
+local MIN_PLAY_H <const> = 240
+local MAP_W <const> = coords.MAP_W
+local MAP_H <const> = coords.MAP_H
+local RISE <const> = coords.RISE
+local project <const> = coords.project
+local unproject <const> = coords.unproject
+
+local ANIM_N <const> = 36
+local ANIM_FPS <const> = 12
+
+-- Shader pass modes matching clibs/lit/lit.glsl
+local DHI <const> = 1
+local DLO <const> = 2
+local ALB <const> = 3
+local NRM <const> = 4
+local EMI <const> = 5
+local DROP <const> = 6
+local LAMP <const> = 8
+local LIT <const> = 9
+local BRIGHT <const> = 10
+local BLUR_H <const> = 11
+local BLUR_V <const> = 12
+local GRADE <const> = 13
+local FOG_BLUR_H <const> = 16
+local FOG_BLUR_V <const> = 17
+
+local F_CHAR <const> = 4
+local PUT <const> = 0
+local MAX <const> = 1
+local ADD <const> = 2
+local PASS_MODES <const> = { DHI, DLO, ALB, NRM, EMI }
+
+local Renderer <const> = {}
+Renderer.__index = Renderer
+
+function Renderer:_new_target(w, h)
+	local pass, sprite = soluna.target(w, h)
+	return { pass = pass, sprite = sprite }
+end
+
+function Renderer:_texs(list)
+	local dummy <const> = self._dummy
+	local t <const> = table_create(7, 0)
+	for i = 1, 7 do
+		t[i] = lit.tex((list[i] or dummy).sprite)
+	end
+	return table_concat(t)
+end
+
+function Renderer:_add_param(batch, slot, k, a, b, c, d)
+	local spr <const> = self._dummy.sprite
+	batch:add(lit.param(slot, k * 2, a, b, spr))
+	batch:add(lit.param(slot, k * 2 + 1, c, d, spr))
+end
+
+function Renderer:load_assets()
+	if self.ready then
+		return true
+	end
+	local pack <const> = sprites_mod.load()
+	self._atlas = pack.atlas
+	self._tile_spr = pack.tile_spr
+	self._sheets = pack.sheets
+	self._tod_data = tod_mod.load()
+
+	if not self._dummy then
+		self._dummy = self:_new_target(4, 4)
+		self._dhi = self:_new_target(MAX_W, MAX_H)
+		self._dlo = self:_new_target(MAX_W, MAX_H)
+		self._alb = self:_new_target(MAX_W, MAX_H)
+		self._nrm = self:_new_target(MAX_W, MAX_H)
+		self._emi = self:_new_target(MAX_W, MAX_H)
+		self._drop = self:_new_target(MAX_W, MAX_H)
+		self._lamp = self:_new_target(MAX_W, MAX_H)
+		self._lit_buf = self:_new_target(MAX_W, MAX_H)
+		self._bloom_a = self:_new_target(MAX_HW, MAX_HH)
+		self._bloom_b = self:_new_target(MAX_HW, MAX_HH)
+		self._fog_a = self:_new_target(MAX_FW, MAX_FH)
+		self._fog_b = self:_new_target(MAX_FW, MAX_FH)
+		self._final = self:_new_target(MAX_W, MAX_H)
+
+		self._gtargets = { self._dhi, self._dlo, self._alb, self._nrm, self._emi }
+		self._tex_none = self:_texs {}
+		self._tex_d1 = self:_texs { self._dhi }
+		self._tex_d2 = self:_texs { self._dhi, self._dlo }
+		self._gtex = { self._tex_none, self._tex_d1, self._tex_d2, self._tex_d2, self._tex_d2 }
+		self._tex_drop = self:_texs { self._dhi, self._dlo, self._alb, self._emi }
+		self._tex_lamp = self:_texs { self._dhi, self._dlo, self._alb, self._nrm, self._emi }
+		self._tex_lit = self:_texs { self._dhi, self._dlo, self._alb, self._nrm, self._drop, self._emi, self._lamp }
+		self._tex_bright = self:_texs { self._lit_buf, self._emi, self._alb }
+		self._tex_blur_h = self:_texs { self._bloom_a }
+		self._tex_blur_v = self:_texs { self._bloom_b }
+		self._tex_fog_h = self:_texs { self._fog_a }
+		self._tex_fog_v = self:_texs { self._fog_b }
+		self._tex_grade = self:_texs { self._lit_buf, self._bloom_a, self._fog_a }
+	end
+
+	self.ready = true
+	return true
+end
+
+function Renderer:resize(win_w, win_h)
+	win_w = win_w or self.win_w
+	win_h = win_h or self.win_h
+	self.win_w = win_w
+	self.win_h = win_h
+
+	if win_w < MIN_PLAY_W or win_h < MIN_PLAY_H then
+		self.unsupported = true
+		return
+	end
+	self.unsupported = false
+
+	local min_s <const> = math_max(1, math_floor((math_max(win_w, win_h) + MAX_W - 1) / MAX_W))
+	local s = min_s
+	while (win_w // (s + 1)) >= 480 and (win_h // (s + 1)) >= 320 do
+		s = s + 1
+	end
+	local vw <const> = math_max(64, math_min(MAX_W, (win_w // s) & ~3))
+	local vh <const> = math_max(64, math_min(MAX_H, (win_h // s) & ~3))
+
+	local changed <const> = (vw ~= self.vw or vh ~= self.vh or s ~= self.scale)
+	self.scale = s
+	self.vw = vw
+	self.vh = vh
+	self.hw = vw // 2
+	self.hh = vh // 2
+	self.fw = vw // 4
+	self.fh = vh // 4
+	self.sx = (win_w - vw * s) // 2
+	self.sy = (win_h - vh * s) // 2
+	if changed then
+		self._cull_parts = nil
+		self._frame_index = -1
+	end
+end
+
+function Renderer:cycle_tod()
+	if not self._tod_data then
+		return self.hour
+	end
+	self.hour = tod_mod.cycle(self._tod_data, self.hour)
+	return self.hour
+end
+
+function Renderer:screen_to_tile(mx, my)
+	if not self.ready or self.unsupported or not self._scene then
+		return nil, nil
+	end
+	local sx <const>, sy <const>, scale <const> = self.sx, self.sy, self.scale
+	local pw <const>, ph <const> = self.vw * scale, self.vh * scale
+	if mx < sx or mx >= sx + pw or my < sy or my >= sy + ph then
+		return nil, nil
+	end
+	local u <const> = (mx - sx) / scale + self.cam_x
+	local v <const> = (my - sy) / scale + self.cam_y
+	local fx <const>, fy <const> = unproject(u, v)
+	local tx <const>, ty <const> = math_floor(fx + 0.5), math_floor(fy + 0.5)
+	if tx >= 0 and tx < MAP_W and ty >= 0 and ty < MAP_H then
+		return tx, ty
+	end
+	return nil, nil
+end
+
+function Renderer:_copy_terrain(src)
+	local dst <const> = self._prev_terrain
+	for i = 1, MAP_W * MAP_H do
+		dst[i] = src[i] or 0
+	end
+end
+
+function Renderer:sync_world(snap)
+	if not self.ready or not snap or not snap.world or not snap.world.ready then
+		return
+	end
+	local world <const> = snap.world
+	local level_changed <const> = (world.dnum ~= self._dnum or world.dlevel ~= self._dlevel)
+	local terrain_changed <const> = level_changed or (world.terrain_ver ~= self._terrain_ver) or (self._scene == nil)
+
+	if terrain_changed then
+		local patched = false
+		if not level_changed and self._scene then
+			patched = scene_mod.try_update_doors(self._scene, self._atlas, world, self._prev_terrain)
+		end
+		if not patched then
+			self._scene = scene_mod.build(self._atlas, world)
+		end
+		self._dnum = world.dnum
+		self._dlevel = world.dlevel
+		self._terrain_ver = world.terrain_ver
+		self:_copy_terrain(world.terrain)
+		self._cull_parts = nil
+		self._frame_index = -1
+	end
+
+	if self._hero:sync(world.hero, level_changed) then
+		self._snap_cam = true
+	end
+
+	local vis_ver <const> = world.vis_ver or 0
+	if terrain_changed or vis_ver ~= self._fog.vis_ver then
+		self._fog.vis_ver = vis_ver
+		self._fog:rebuild(world, self._dummy.sprite)
+	end
+end
+
+function Renderer:_item_strings(it, fid)
+	local cache = it.cache
+	if cache then
+		local c <const> = cache[fid]
+		if c then
+			return c
+		end
+	else
+		cache = {}
+		it.cache = cache
+	end
+	local spr <const> = self._tile_spr[fid]
+	local fl <const> = it.flags
+	local bx <const>, by <const>, z <const> = it.bx, it.by, it.z
+	local push <const> = lit.push
+	local c <const> = {
+		push(MAX, DHI, fl, spr, bx, by, z),
+		push(MAX, DLO, fl, spr, bx, by, z),
+		push(PUT, ALB, fl, spr, bx, by, z),
+		push(PUT, NRM, fl, spr, bx, by, z),
+		push(PUT, EMI, fl, spr, bx, by, z),
+	}
+	cache[fid] = c
+	return c
+end
+
+function Renderer:_stale()
+	return not self._cull_parts
+		or math_abs(self.cam_x - self._cull_x) > 96
+		or math_abs(self.cam_y - self._cull_y) > 96
+end
+
+local function flush_run(parts, run, run_n)
+	if run_n == 0 then
+		return 0
+	end
+	local c <const> = table_create(5, 0)
+	for k = 1, 5 do
+		local r <const> = run[k]
+		c[k] = table_concat(r, "", 1, run_n)
+		for j = 1, run_n do
+			r[j] = nil
+		end
+	end
+	parts[#parts + 1] = c
+	return 0
+end
+
+function Renderer:_rebuild_cull(index)
+	local cx <const>, cy <const> = self.cam_x, self.cam_y
+	local vw <const>, vh <const> = self.vw, self.vh
+	if self:_stale() then
+		local gm <const> = 144
+		local parts <const> = {}
+		local run <const> = self._cull_run
+		local run_n = 0
+		local items <const> = self._scene.items
+		for i = 1, #items do
+			local it <const> = items[i]
+			local bx <const>, by <const> = it.bx, it.by
+			if bx < cx + vw + gm and bx + it.w > cx - gm and by < cy + vh + gm and by + it.h > cy - gm then
+				if #it.fids > 1 then
+					run_n = flush_run(parts, run, run_n)
+					parts[#parts + 1] = it
+				else
+					local c <const> = self:_item_strings(it, it.fids[1])
+					run_n = run_n + 1
+					for k = 1, 5 do
+						run[k][run_n] = c[k]
+					end
+				end
+			end
+		end
+		flush_run(parts, run, run_n)
+		self._cull_x = cx
+		self._cull_y = cy
+		self._cull_parts = parts
+		self._cull_ticks = {}
+	end
+
+	local cached = self._cull_ticks[index]
+	local strs <const> = self._strs
+	if cached then
+		for k = 1, 5 do strs[k] = cached[k] end
+		return
+	end
+	local parts <const> = self._cull_parts
+	local pn <const> = #parts
+	local out <const> = self._cull_out
+	for i = 1, pn do
+		local p <const> = parts[i]
+		local c = p.fids and self:_item_strings(p, p.fids[(index + p.tick) % #p.fids + 1]) or p
+		for k = 1, 5 do out[k][i] = c[k] end
+	end
+	cached = table_create(5, 0)
+	local prev_n <const> = self._cull_out_n
+	for k = 1, 5 do
+		local ok <const> = out[k]
+		local s <const> = pn > 0 and table_concat(ok, "", 1, pn) or ""
+		for i = pn + 1, prev_n do
+			ok[i] = nil
+		end
+		cached[k] = s
+		strs[k] = s
+	end
+	self._cull_out_n = pn
+	self._cull_ticks[index] = cached
+end
+
+function Renderer:_add_drop_shadows(batch, tt, char_fu, char_fv, char_gz)
+	local vw <const>, vh <const> = self.vw, self.vh
+	local sun <const> = tt.sun
+	local dx_dz <const> = sun[1] / sun[3]
+	local dy_dz <const> = sun[2] / sun[3]
+	local ray_du <const> = 35.5 * (dx_dz - dy_dz)
+	local ray_dv <const> = 17.75 * (dx_dz + dy_dz) - RISE
+	local spr <const> = self._dummy.sprite
+	self:_add_param(batch, PUT, 5, ray_du, ray_dv, 2.25, 0)
+	self:_add_param(batch, PUT, 6, 0, 0, 0, 2)
+	batch:add(lit.push(PUT, DROP, 0, spr, 0, 0, 0, vw, vh))
+
+	if not char_fu then return end
+	local dir <const> = self._hero.dir
+	local dy_foot <const> = (dir == 1 or dir == 2 or dir == 8) and 0 or -2
+	local u <const>, v <const>, rx <const>, ry <const> = char_fu + 0.5, char_fv - 1 + dy_foot, 8.0, 3.2
+	local x0 <const> = math_max(0, math_floor(u - rx - 2))
+	local y0 <const> = math_max(0, math_floor(v - ry - 2))
+	local x1 <const> = math_min(vw, math_floor(u + rx + 3))
+	local y1 <const> = math_min(vh, math_floor(v + ry + 3))
+	if x1 <= x0 or y1 <= y0 then return end
+	self:_add_param(batch, MAX, 5, u, v, rx, ry)
+	self:_add_param(batch, MAX, 6, char_gz or 0.0, 0.14, 0.62, 0)
+	batch:add(lit.push(MAX, DROP, 0, spr, x0, y0, 0, x1 - x0, y1 - y0))
+end
+
+function Renderer:_add_lamp_pools(batch, tt, clock)
+	local vw <const>, vh <const> = self.vw, self.vh
+	local cx <const>, cy <const> = self.cam_x, self.cam_y
+	local spr <const> = self._dummy.sprite
+	local pools <const> = self._scene.pools
+	local lamp_g <const>, win_g <const> = tt.lamp_g, tt.win_g
+	local pushed_header = false
+
+	for i = 1, #pools do
+		local p <const> = pools[i]
+		local g <const> = (p.kind == 3) and win_g or lamp_g
+		local flk = 1.0
+		if p.kind == 2 then
+			flk = 1.0 + 0.06 * math_sin(clock * 14 + p.tick) + 0.04 * math_sin(clock * 27)
+		elseif p.kind == 1 then
+			flk = 1.0 + 0.025 * math_sin(clock * 6 + p.tick)
+		end
+		local inten <const> = p.inten * g * flk
+		if inten > 0.005 then
+			local u <const>, v <const> = p.u - cx, p.v - cy
+			local rx <const>, ry <const> = p.rx, p.ry
+			local x0 <const> = math_max(0, math_floor(u - rx - 1))
+			local y0 <const> = math_max(0, math_floor(v - ry - 1))
+			local x1 <const> = math_min(vw, math_floor(u + rx + 2))
+			local y1 <const> = math_min(vh, math_floor(v + ry + 2))
+			if x1 > x0 and y1 > y0 then
+				if not pushed_header then
+					self:_add_param(batch, ADD, 4, vw, vh, 0, 0)
+					pushed_header = true
+				end
+				local col <const> = p.col
+				self:_add_param(batch, ADD, 5, u, v, rx, ry)
+				self:_add_param(batch, ADD, 6, col[1], col[2], col[3], inten)
+				self:_add_param(batch, ADD, 7, p.z, p.eu - cx, p.ev - cy, p.ez)
+				batch:add(lit.push(ADD, LAMP, 0, spr, x0, y0, 0, x1 - x0, y1 - y0))
+			end
+		end
+	end
+end
+
+function Renderer:draw(batch, snap, dt, clock, hover_mx, hover_my)
+	if not self.ready or self.unsupported or not self._scene or not snap or not snap.world or not snap.world.ready then
+		return false
+	end
+
+	local hero <const> = self._hero
+	hero:update(dt)
+
+	local vw <const>, vh <const> = self.vw, self.vh
+	local sc <const> = self._scene
+	local targeting <const> = snap.prompt and snap.prompt.targeting == true
+	local curs_tx, curs_ty
+	if targeting then
+		local cx_raw <const>, cy_raw <const> = snap.curs_x, snap.curs_y
+		if cx_raw and cy_raw and cx_raw >= 0 and cx_raw < MAP_W and cy_raw >= 0 and cy_raw < MAP_H then
+			curs_tx, curs_ty = cx_raw, cy_raw
+		end
+	end
+	local hu <const>, hv <const> = project(curs_tx or hero.x, curs_ty or hero.y, 0)
+	local max_cx <const> = math_max(sc.x0, sc.x1 - vw)
+	local max_cy <const> = math_max(sc.y0, sc.y1 - vh)
+	local cam_tx <const> = math_max(sc.x0, math_min(max_cx, hu - vw * 0.5))
+	local cam_ty <const> = math_max(sc.y0, math_min(max_cy, hv - vh * 0.5 - 12))
+	if self._snap_cam then
+		self._cam_fx = cam_tx
+		self._cam_fy = cam_ty
+		self._snap_cam = false
+	else
+		local k <const> = 1 - math_exp(-dt * 8.0)
+		self._cam_fx = self._cam_fx + (cam_tx - self._cam_fx) * k
+		self._cam_fy = self._cam_fy + (cam_ty - self._cam_fy) * k
+	end
+	self.cam_x = math_floor(self._cam_fx + 0.5)
+	self.cam_y = math_floor(self._cam_fy + 0.5)
+
+	local index <const> = math_floor(clock * ANIM_FPS) % ANIM_N
+	if index ~= self._frame_index or self:_stale() then
+		self._frame_index = index
+		self:_rebuild_cull(index)
+	end
+
+	local tt <const> = self._tod
+	if self._tod_hour ~= self.hour then
+		tod_mod.eval(self._tod_data, self.hour, tt)
+		self._tod_hour = self.hour
+	end
+	local char_n <const>, char_fu <const>, char_fv <const>, char_gz <const> =
+		hero:collect_layers(self._sheets, sc.cells, self.cam_x, self.cam_y)
+	local ox <const>, oy <const> = -self.cam_x, -self.cam_y
+	local spr <const> = self._dummy.sprite
+	local push <const> = lit.push
+
+	-- 1. G-buffer passes (DHI, DLO, ALB, NRM, EMI)
+	local gtargets <const> = self._gtargets
+	local gtex <const> = self._gtex
+	local strs <const> = self._strs
+	local clist <const> = hero.layers
+	for k = 1, 5 do
+		local mode <const> = PASS_MODES[k]
+		local slot <const> = k <= 2 and MAX or PUT
+		local pslot <const> = (mode == NRM) and 2 or 1
+		batch:pass(gtargets[k].pass)
+		batch:add(gtex[k])
+		batch:add(strs[k], ox, oy)
+		for i = 1, char_n do
+			batch:add(push(slot, mode, F_CHAR, clist[i][pslot], char_fu, char_fv, char_gz))
+		end
+	end
+
+	-- 2. Height-proportional 2D cast shadows + Contact AO + hero foot shadow
+	batch:pass(self._drop.pass)
+	batch:add(self._tex_drop)
+	self:_add_drop_shadows(batch, tt, char_fu, char_fv, char_gz)
+
+	-- 3. Multi-light warm pools with per-light 3D shadow raymarching
+	batch:pass(self._lamp.pass)
+	batch:add(self._tex_lamp)
+	self:_add_lamp_pools(batch, tt, clock)
+
+	-- 4. LIT pass: 4-step hue-shifted material ramps + shadows + warm pools
+	local ao_str <const> = 0.45 + 0.35 * tt.bg_lum
+	batch:pass(self._lit_buf.pass)
+	batch:add(self._tex_lit)
+	self:_add_param(batch, PUT, 0, self.cam_x, self.cam_y, tt.sh_str, ao_str)
+	self:_add_param(batch, PUT, 1, tt.sun[1], tt.sun[2], tt.sun[3], tt.emi)
+	self:_add_param(batch, PUT, 2, tt.lit[1], tt.lit[2], tt.lit[3], tt.bg_lum)
+	self:_add_param(batch, PUT, 3, tt.shade[1], tt.shade[2], tt.shade[3], 0)
+	self:_add_param(batch, PUT, 4, tt.sh_tint[1], tt.sh_tint[2], tt.sh_tint[3], 0)
+	batch:add(push(PUT, LIT, 0, spr, 0, 0, 0, vw, vh))
+
+	-- 5. Half-res emissive & water glint bloom
+	local hw <const>, hh <const> = self.hw, self.hh
+	batch:pass(self._bloom_a.pass)
+	batch:add(self._tex_bright)
+	batch:add(push(PUT, BRIGHT, 0, spr, 0, 0, 0, hw, hh))
+
+	batch:pass(self._bloom_b.pass)
+	batch:add(self._tex_blur_h)
+	batch:add(push(PUT, BLUR_H, 0, spr, 0, 0, 0, hw, hh))
+
+	batch:pass(self._bloom_a.pass)
+	batch:add(self._tex_blur_v)
+	batch:add(push(PUT, BLUR_V, 0, spr, 0, 0, 0, hw, hh))
+
+	-- 6. Quarter-res scenic 3-state Fog-of-War raster + anisotropic world-space blur
+	local fw <const>, fh <const> = self.fw, self.fh
+	batch:pass(self._fog_a.pass)
+	batch:add(self._tex_none)
+	if self._fog.str ~= "" then
+		batch:add(self._fog.str, ox * 0.25, oy * 0.25)
+	end
+
+	batch:pass(self._fog_b.pass)
+	batch:add(self._tex_fog_h)
+	batch:add(push(PUT, FOG_BLUR_H, 0, spr, 0, 0, 0, fw, fh))
+
+	batch:pass(self._fog_a.pass)
+	batch:add(self._tex_fog_v)
+	batch:add(push(PUT, FOG_BLUR_V, 0, spr, 0, 0, 0, fw, fh))
+
+	-- 7. Final grade + bloom + TOD scenic Fog-of-War + Bayer dither
+	batch:pass(self._final.pass)
+	batch:add(self._tex_grade)
+	self:_add_param(batch, PUT, 0, tt.bloom, tt.expo, tt.sat, tt.vig)
+	self:_add_param(batch, PUT, 1, tt.gain[1], tt.gain[2], tt.gain[3], 1.0)
+	self:_add_param(batch, PUT, 2, tt.lift[1], tt.lift[2], tt.lift[3], tt.fog_day)
+	self:_add_param(batch, PUT, 3, self.cam_x, self.cam_y, clock, tt.fog_dusk)
+	batch:add(push(PUT, GRADE, 0, spr, 0, 0, 0, vw, vh))
+
+	-- 8. Blit active integer-scaled viewport into Swapchain Pass 1 + entity overlay
+	batch:pass(1)
+	batch:add(matquad.quad(self.win_w, self.win_h, 0xff111a27), 0, 0)
+	batch:layer(self.scale, self.sx, self.sy)
+	batch:add(matclip.rect(vw, vh))
+	batch:add(self._final.sprite)
+	batch:add(matclip.rect())
+	batch:layer()
+
+	-- Recompute hovered tile AFTER camera update so highlight tracks pan & resize live
+	local hover_tx, hover_ty
+	if hover_mx and hover_my then
+		hover_tx, hover_ty = self:screen_to_tile(hover_mx, hover_my)
+	end
+	batch:add(matclip.rect(vw * self.scale, vh * self.scale), self.sx, self.sy)
+	self._entities:draw(batch, snap.world, self, hover_tx, hover_ty, curs_tx, curs_ty)
+	batch:add(matclip.rect())
+	return true
+end
+
+local renderer_mod <const> = {}
+
+function renderer_mod.new(win_w, win_h)
+	local self <const> = setmetatable(table_create(0, 32), Renderer)
+	self.ready = false
+	self.unsupported = false
+	self.win_w = win_w or 1280
+	self.win_h = win_h or 720
+	self.scale = 2
+	self.vw = 640
+	self.vh = 360
+	self.hw = 320
+	self.hh = 180
+	self.fw = 160
+	self.fh = 90
+	self.sx = 0
+	self.sy = 0
+	self.cam_x = 0
+	self.cam_y = 0
+	self.hour = 15.0
+
+	self._atlas = nil
+	self._tile_spr = nil
+	self._sheets = nil
+	self._tod_data = nil
+	self._tod = tod_mod.new_state()
+	self._tod_hour = nil
+	self._dummy = nil
+	self._scene = nil
+	self._dnum = nil
+	self._dlevel = nil
+	self._terrain_ver = nil
+	self._prev_terrain = table_create(MAP_W * MAP_H, 0)
+	self._fog = fog_mod.new()
+	self._hero = hero_mod.new()
+	self._entities = entities_mod.new()
+	self._strs = table_create(5, 0)
+	self._cull_run = { table_create(256, 0), table_create(256, 0), table_create(256, 0), table_create(256, 0), table_create(256, 0) }
+	self._cull_out = { table_create(64, 0), table_create(64, 0), table_create(64, 0), table_create(64, 0), table_create(64, 0) }
+	self._cull_out_n = 0
+	self._cull_parts = nil
+	self._cull_ticks = nil
+	self._cull_x = 1e9
+	self._cull_y = 1e9
+	self._frame_index = -1
+	self._cam_fx = 0
+	self._cam_fy = 0
+	self._snap_cam = true
+
+	self:resize(self.win_w, self.win_h)
+	return self
+end
+
+return renderer_mod

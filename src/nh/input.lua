@@ -1,4 +1,5 @@
 -- Keyboard and directional-repeat translator from Sokol keycodes/chars to NetHack keys.
+local pairs <const> = pairs
 local setmetatable <const> = setmetatable
 local string_byte <const> = string.byte
 local table_create <const> = table.create
@@ -20,6 +21,7 @@ local K_HOME       <const> = 268
 local K_END        <const> = 269
 local K_F2         <const> = 291
 local K_F3         <const> = 292
+local K_F4         <const> = 293
 local K_KP_1       <const> = 321
 local K_KP_2       <const> = 322
 local K_KP_3       <const> = 323
@@ -39,33 +41,40 @@ local K_RCTRL      <const> = 345
 local K_RALT       <const> = 346
 local K_RSUPER     <const> = 347
 
--- Directional NetHack vi-keys mapped from arrow keys and numpad.
-local DIR_KEY_BYTE <const> = {
-	[K_LEFT]      = string_byte("h"),
-	[K_DOWN]      = string_byte("j"),
-	[K_UP]        = string_byte("k"),
-	[K_RIGHT]     = string_byte("l"),
-	[K_HOME]      = string_byte("y"),
-	[K_PAGE_UP]   = string_byte("u"),
-	[K_END]       = string_byte("b"),
-	[K_PAGE_DOWN] = string_byte("n"),
-	[K_KP_1]      = string_byte("b"),
-	[K_KP_2]      = string_byte("j"),
-	[K_KP_3]      = string_byte("n"),
-	[K_KP_4]      = string_byte("h"),
-	[K_KP_5]      = string_byte("."),
-	[K_KP_6]      = string_byte("l"),
-	[K_KP_7]      = string_byte("y"),
-	[K_KP_8]      = string_byte("k"),
-	[K_KP_9]      = string_byte("u"),
+-- Physical direction keys mapped to NetHack movementdir slots (1=W, 2=NW, 3=N, 4=NE, 5=E, 6=SE, 7=S, 8=SW; 0=wait '.').
+local KEY_DIR_SLOT <const> = {
+	[K_LEFT]      = 1,
+	[K_HOME]      = 2,
+	[K_UP]        = 3,
+	[K_PAGE_UP]   = 4,
+	[K_RIGHT]     = 5,
+	[K_PAGE_DOWN] = 6,
+	[K_DOWN]      = 7,
+	[K_END]       = 8,
+	[K_KP_4]      = 1,
+	[K_KP_7]      = 2,
+	[K_KP_8]      = 3,
+	[K_KP_9]      = 4,
+	[K_KP_6]      = 5,
+	[K_KP_3]      = 6,
+	[K_KP_2]      = 7,
+	[K_KP_1]      = 8,
+	[K_KP_5]      = 0,
 }
 
--- Direct movement keys eligible for smooth held-key repeat during poskey play.
-local REPEATABLE_CHAR <const> = {
-	[string_byte("h")] = true, [string_byte("j")] = true,
-	[string_byte("k")] = true, [string_byte("l")] = true,
-	[string_byte("y")] = true, [string_byte("u")] = true,
-	[string_byte("b")] = true, [string_byte("n")] = true,
+local DEFAULT_DIR_WALK <const> = "hykulnjb"
+local DEFAULT_DIR_RUN  <const> = "HYKULNJB"
+
+-- Built-in NetHack movement extended commands indexed by movementdir slot (1..8).
+local DIR_EXT_CMDS <const> = {
+	"movewest",
+	"movenorthwest",
+	"movenorth",
+	"movenortheast",
+	"moveeast",
+	"movesoutheast",
+	"movesouth",
+	"movesouthwest",
 }
 
 local Input <const> = {}
@@ -95,16 +104,96 @@ function Input:clear_hold()
 	self.held_repeated = false
 end
 
+function Input:key_down(keycode)
+	local was_down <const> = self._down[keycode] == true
+	self._down[keycode] = true
+	self.last_key = keycode
+	self.last_repeat = was_down
+	return was_down
+end
+
+function Input:key_up(keycode)
+	self._down[keycode] = nil
+	if self.held_keycode == keycode then
+		self:clear_hold()
+	end
+	if self.last_key == keycode then
+		self.last_key = nil
+		self.last_repeat = false
+	end
+end
+
+function Input:reset()
+	self:clear_hold()
+	self.shift = false
+	self.ctrl = false
+	self.alt = false
+	self.super = false
+	self.last_key = nil
+	self.last_repeat = false
+	local down <const> = self._down
+	for k in pairs(down) do
+		down[k] = nil
+	end
+end
+
+function Input:kp_char_byte(keycode)
+	if keycode >= K_KP_1 and keycode <= K_KP_9 then
+		return keycode - 272 -- '1' (49) .. '9' (57)
+	end
+	return nil
+end
+
+function Input:sync_dirs(serial, walk_s, run_s)
+	if serial == self._dir_serial then
+		return
+	end
+	self._dir_serial = serial
+	local walk <const> = self._dir_walk
+	local run <const> = self._dir_run
+	local chars <const> = self._dir_chars
+	for k in pairs(chars) do
+		chars[k] = nil
+	end
+	chars[46] = true -- '.' wait
+	for d = 1, 8 do
+		local wb <const> = string_byte(walk_s, d)
+		local rb <const> = string_byte(run_s, d)
+		walk[d] = wb
+		run[d] = rb
+		if wb >= 33 and wb <= 126 then
+			chars[wb] = true
+		end
+		if rb >= 33 and rb <= 126 then
+			chars[rb] = true
+		end
+	end
+end
+
+function Input:is_dir_char(codepoint)
+	return self._dir_chars[codepoint] == true
+end
+
+function Input:dir_slot_byte(slot, shift)
+	if slot == 0 then
+		return 46 -- '.'
+	end
+	if shift then
+		return self._dir_run[slot]
+	end
+	return self._dir_walk[slot]
+end
+
 function Input:dir_byte(keycode)
-	local b <const> = DIR_KEY_BYTE[keycode]
-	if not b then
-		return nil
+	if self.ctrl or self.alt or self.super then
+		return nil, nil
 	end
-	-- Shift + direction = run (uppercase vi-key), except '.'
-	if self.shift and b >= 97 and b <= 122 then
-		return b - 32
+	local slot <const> = KEY_DIR_SLOT[keycode]
+	if not slot then
+		return nil, nil
 	end
-	return b
+	local shift <const> = self.shift
+	return self:dir_slot_byte(slot, shift), (not shift) and DIR_EXT_CMDS[slot] or nil
 end
 
 function Input:ctrl_byte(keycode)
@@ -118,18 +207,10 @@ function Input:ctrl_byte(keycode)
 end
 
 function Input:start_hold(keycode, nh_byte)
-	if DIR_KEY_BYTE[keycode] or REPEATABLE_CHAR[nh_byte] then
-		self.held_keycode = keycode
-		self.held_byte = nh_byte
-		self.held_timer = 0
-		self.held_repeated = false
-	end
-end
-
-function Input:stop_hold(keycode)
-	if self.held_keycode == keycode then
-		self:clear_hold()
-	end
+	self.held_keycode = keycode
+	self.held_byte = nh_byte
+	self.held_timer = 0
+	self.held_repeated = false
 end
 
 function Input:step_hold(dt, delay, interval)
@@ -163,10 +244,11 @@ local input <const> = {
 	K_END       = K_END,
 	K_F2        = K_F2,
 	K_F3        = K_F3,
+	K_F4        = K_F4,
 }
 
 function input.new()
-	local self <const> = setmetatable(table_create(0, 8), Input)
+	local self <const> = setmetatable(table_create(0, 15), Input)
 	self.shift = false
 	self.ctrl = false
 	self.alt = false
@@ -175,6 +257,14 @@ function input.new()
 	self.held_byte = nil
 	self.held_timer = 0
 	self.held_repeated = false
+	self.last_key = nil
+	self.last_repeat = false
+	self._down = table_create(0, 8)
+	self._dir_serial = -2
+	self._dir_walk = table_create(8, 0)
+	self._dir_run = table_create(8, 0)
+	self._dir_chars = table_create(0, 20)
+	self:sync_dirs(-1, DEFAULT_DIR_WALK, DEFAULT_DIR_RUN)
 	return self
 end
 

@@ -99,7 +99,8 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
   try {
     setBootProgress(ui, 'Loading…', 0.05)
 
-    // Load Soluna ES module + minimal boot scripts only (extlua_nh.wasm streams asynchronously after frame 1).
+    // Load Soluna ES module + minimal English boot scripts only (extlua_nh, nhdata, world,
+    // and non-English language packs stream asynchronously after frame 1).
     const bootItems: AssetEntry[] = manifest.boot
     const totalBootBytes = Math.max(1, bootItems.reduce((sum, item) => sum + item.size, 0))
     let loadedBootBytes = 0
@@ -126,7 +127,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
     const createApp = solunaImport.default
     let storage: SaveStorage | null = null
     let streamer: AssetStreamer | null = null
-    const pendingSignals: Array<{ kind: 'need' | 'prefetch', tier: string }> = []
+    const pendingTiers: string[] = []
 
     const handleLogLine = (raw: string): void => {
       const line = String(raw)
@@ -134,22 +135,16 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
       if (needMatch) {
         const tier = needMatch[1]
         if (streamer) {
-          streamer.request(tier, true)
+          streamer.request(tier)
         }
         else {
-          pendingSignals.push({ kind: 'need', tier })
+          pendingTiers.push(tier)
         }
         return
       }
-      const prefetchMatch = /\[ASSET-PREFETCH\]\s+(\S+)/.exec(line)
-      if (prefetchMatch) {
-        const tier = prefetchMatch[1]
-        if (streamer) {
-          streamer.request(tier, false)
-        }
-        else {
-          pendingSignals.push({ kind: 'prefetch', tier })
-        }
+      const invMatch = /\[ASSET-INVALIDATE\]\s+lang_(\S+)/.exec(line)
+      if (invMatch) {
+        streamer?.invalidateLanguage(invMatch[1])
         return
       }
       if (line.includes('[NH-EXIT]')) {
@@ -192,10 +187,8 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
     ui.overlay.hidden = true
     ui.canvas.focus()
 
-    // Drain any asset signals emitted during startup; core async tiers are triggered by Lua
-    // after the first in-game loading frame is submitted.
-    for (const sig of pendingSignals.splice(0)) {
-      streamer.request(sig.tier, sig.kind === 'need')
+    for (const tier of pendingTiers.splice(0)) {
+      streamer.request(tier)
     }
 
     // Persist IDBFS /run/save on navigation, tab hide, and periodic checkpoints.

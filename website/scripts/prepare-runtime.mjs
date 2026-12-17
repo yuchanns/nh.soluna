@@ -10,9 +10,31 @@ const repoRoot = path.resolve(websiteDir, '..')
 const runtimeOut = path.join(websiteDir, 'public/runtime')
 const gameOut = path.join(websiteDir, 'public/game')
 const nhdataOut = path.join(websiteDir, 'public/asset/nhdata')
+const worldOut = path.join(websiteDir, 'public/asset/world')
+const langOut = path.join(websiteDir, 'public/asset/lang')
 const fontsOut = path.join(websiteDir, 'public/fonts')
 
 const NHDATA_FILES = ['nhdat', 'symbols', 'sysconf', 'license']
+const WORLD_FILES = [
+  ['atlas.dl', 'asset/world/atlas.dl'],
+  ['tod.dl', 'asset/world/tod.dl'],
+  ['jianxiu.dl', 'asset/char/jianxiu.dl'],
+  ['tiles.png', 'asset/world/tiles.png'],
+  ['jianxiu.png', 'asset/char/jianxiu.png'],
+  ['jianxiu_n.png', 'asset/char/jianxiu_n.png'],
+]
+const BOOT_DL_FILES = [
+  'localization/setting.dl',
+  'localization/english.dl',
+  'asset/layout/loading.dl',
+  'asset/layout/unsupported.dl',
+]
+const LANGUAGE_PACKS = {
+  schinese: [
+    ['schinese.dl', 'localization/schinese.dl'],
+    ['SourceHanSansSC-Regular.ttf', 'asset/font/SourceHanSansSC-Regular.ttf'],
+  ],
+}
 
 async function exists(target) {
   try {
@@ -44,10 +66,31 @@ function hashPrefix(buf) {
   return createHash('sha256').update(buf).digest('hex').slice(0, 12)
 }
 
+async function stageHashedList(outDir, urlPrefix, list) {
+  const manifest = []
+  for (const [name, relPath] of list) {
+    const srcPath = path.join(repoRoot, relPath)
+    const data = await readFile(srcPath)
+    const ext = path.extname(name)
+    const base = ext ? name.slice(0, -ext.length) : name
+    const hashed = `${base}.${hashPrefix(data)}${ext}`
+    await writeFile(path.join(outDir, hashed), data)
+    manifest.push({
+      name,
+      memfs: `/${relPath}`,
+      url: `${urlPrefix}/${hashed}`,
+      size: data.length,
+    })
+  }
+  return manifest
+}
+
 await Promise.all([
   rm(runtimeOut, { recursive: true, force: true }),
   rm(gameOut, { recursive: true, force: true }),
   rm(nhdataOut, { recursive: true, force: true }),
+  rm(worldOut, { recursive: true, force: true }),
+  rm(langOut, { recursive: true, force: true }),
   rm(path.join(websiteDir, 'public/nhdata'), { recursive: true, force: true }),
   rm(fontsOut, { recursive: true, force: true }),
 ])
@@ -55,6 +98,8 @@ await Promise.all([
   mkdir(runtimeOut, { recursive: true }),
   mkdir(gameOut, { recursive: true }),
   mkdir(nhdataOut, { recursive: true }),
+  mkdir(worldOut, { recursive: true }),
+  mkdir(langOut, { recursive: true }),
   mkdir(fontsOut, { recursive: true }),
 ])
 
@@ -89,8 +134,23 @@ else if (!allowMissingWasm) {
   throw new Error(`Missing required WebAssembly runtime artifact: ${extluaSource}`)
 }
 
-// 2. Stage individual boot files (main.game, localization/*.dl, src/**/*.lua, boot mono font).
+// 2. Stage minimal English boot files only (extlua_lit.wasm, game entries, English/layout .dl, src/**/*.lua, boot mono font).
 const bootManifest = []
+
+const extluaLitSource = process.env.EXTLUA_LIT_WASM_PATH || path.join(repoRoot, 'bin/emcc/release/extlua_lit.wasm')
+if (await exists(extluaLitSource)) {
+  const litData = await readFile(extluaLitSource)
+  const litHashed = `extlua_lit.${hashPrefix(litData)}.wasm`
+  await writeFile(path.join(runtimeOut, litHashed), litData)
+  bootManifest.push({
+    memfs: '/runtime/extlua_lit.wasm',
+    url: `runtime/${litHashed}`,
+    size: litData.length,
+  })
+}
+else if (!allowMissingWasm) {
+  throw new Error(`Missing required WebAssembly runtime artifact: ${extluaLitSource}`)
+}
 
 async function stageBootFile(relPath, contentHashed = false) {
   const srcPath = path.join(repoRoot, relPath)
@@ -112,18 +172,18 @@ async function stageBootFile(relPath, contentHashed = false) {
 
 await stageBootFile('main.game')
 await stageBootFile('debug.game')
+for (const rel of BOOT_DL_FILES) {
+  await stageBootFile(rel)
+}
 
-for (const dirName of ['localization', 'src']) {
-  const files = await collectFiles(path.join(repoRoot, dirName))
-  for (const absPath of files) {
-    const rel = path.relative(repoRoot, absPath).split(path.sep).join('/')
-    if (rel.endsWith('.lua') || rel.endsWith('.dl')) {
-      await stageBootFile(rel)
-    }
+const srcFiles = await collectFiles(path.join(repoRoot, 'src'))
+for (const absPath of srcFiles) {
+  const rel = path.relative(repoRoot, absPath).split(path.sep).join('/')
+  if (rel.endsWith('.lua')) {
+    await stageBootFile(rel)
   }
 }
 
-// Boot monospace font (JetBrains Mono) ensures immediate crisp UI & loading screen rendering.
 await stageBootFile('asset/font/JetBrainsMono-Regular.ttf', true)
 
 // 3. Stage in-game NetHack data tier (streamed after Soluna canvas enters frame 1).
@@ -145,11 +205,14 @@ for (const name of NHDATA_FILES) {
   })
 }
 
-// 4. Stage deferred CJK font tier (streamed on demand or prefetched after nhdata).
-const cjkRel = 'asset/font/SourceHanSansSC-Regular.ttf'
-const cjkData = await readFile(path.join(repoRoot, cjkRel))
-const cjkHashed = `SourceHanSansSC-Regular.${hashPrefix(cjkData)}.ttf`
-await writeFile(path.join(fontsOut, cjkHashed), cjkData)
+// 4. Stage world .dl manifests + pixel-art/character PNGs (streamed after frame 1 alongside nhdata).
+const worldManifest = await stageHashedList(worldOut, 'asset/world', WORLD_FILES)
+
+// 5. Stage strictly on-demand language packs (catalog .dl + font; never prefetched on English boot).
+const languagesManifest = {}
+for (const [langName, entries] of Object.entries(LANGUAGE_PACKS)) {
+  languagesManifest[langName] = await stageHashedList(langOut, 'asset/lang', entries)
+}
 
 // Ship third-party notices and OFL-1.1 license text alongside redistributed Web fonts.
 await Promise.all([
@@ -166,12 +229,8 @@ const manifest = {
   },
   boot: bootManifest,
   nhdata: nhdataManifest,
-  font_cjk: {
-    name: 'SourceHanSansSC-Regular.ttf',
-    memfs: `/${cjkRel}`,
-    url: `fonts/${cjkHashed}`,
-    size: cjkData.length,
-  },
+  world: worldManifest,
+  languages: languagesManifest,
 }
 
 await writeFile(
@@ -181,9 +240,12 @@ await writeFile(
 
 const bootBytes = bootManifest.reduce((sum, f) => sum + f.size, 0)
 const nhBytes = nhdataManifest.reduce((sum, f) => sum + f.size, 0)
+const worldBytes = worldManifest.reduce((sum, f) => sum + f.size, 0)
+const zhBytes = languagesManifest.schinese.reduce((sum, f) => sum + f.size, 0)
 process.stdout.write(
   `Prepared nh.soluna web assets (zero .zip): ${bootManifest.length} boot files (${(bootBytes / 1024).toFixed(1)} KiB), `
   + `async extlua_nh.wasm (${(extluaSize / 1048576).toFixed(2)} MiB), `
   + `${nhdataManifest.length} nhdata files (${(nhBytes / 1024).toFixed(1)} KiB), `
-  + `deferred CJK font (${(cjkData.length / 1048576).toFixed(2)} MiB).\n`,
+  + `${worldManifest.length} world files (${(worldBytes / 1048576).toFixed(2)} MiB), `
+  + `on-demand schinese pack (${(zhBytes / 1048576).toFixed(2)} MiB).\n`,
 )

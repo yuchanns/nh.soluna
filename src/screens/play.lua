@@ -1,0 +1,314 @@
+-- Play screen: composes sibling world, persistent HUD, and modal dialog host,
+-- routing input strictly by layer without interpreting dialog-specific options.
+local require <const> = require
+local setmetatable <const> = setmetatable
+local string_byte <const> = string.byte
+local string_char <const> = string.char
+local table_create <const> = table.create
+
+local input_mod <const> = require "nh.input"
+local prompt_mod <const> = require "nh.prompt"
+local hud_mod <const> = require "ui.hud"
+local dialogs_mod <const> = require "ui.dialogs.host"
+
+global <const> none
+
+local PlayScreen <const> = {}
+PlayScreen.__index = PlayScreen
+
+local function send_poskey_move(self, keycode, byte_val, arm)
+	-- Arm hold before send_key (which synchronously refreshes to transient 'none');
+	-- Prompt:sync clears it immediately if NetHack enters targeting/prompt/modal.
+	if arm then
+		self.inp:start_hold(keycode, byte_val)
+	end
+	if not self.session:send_key(byte_val) and arm then
+		self.inp:clear_hold()
+	end
+end
+
+function PlayScreen:sync_snapshot(snap)
+	if snap and snap.dir_serial then
+		self.inp:sync_dirs(snap.dir_serial, snap.dir_walk, snap.dir_run)
+	end
+	local changed <const> = self.prompt:sync(snap, self.session, self.inp)
+	self.dialogs:sync(self.prompt, self.session, self.ui_layout, self.draw_ctx, changed)
+	self.world:sync_world(snap)
+end
+
+function PlayScreen:toggle_debug()
+	self.dialogs:toggle_debug(self.prompt, self.session, self.inp, self.ui_layout, self.draw_ctx)
+end
+
+function PlayScreen:cycle_tod()
+	self.world:cycle_tod()
+end
+
+function PlayScreen:on_resize()
+	self.dialogs:on_resize(self.ui_layout, self.draw_ctx, self.prompt, self.session)
+end
+
+function PlayScreen:on_mouse_move(x, y)
+	self.hud:set_mouse(x, y)
+end
+
+function PlayScreen:on_mouse_scroll(dy)
+	if not self.dialogs:is_open(self.prompt) then
+		return
+	end
+	local step <const> = dy > 0 and -3 or (dy < 0 and 3 or 0)
+	if step ~= 0 then
+		self.dialogs:on_scroll(step, self.ui_layout, self.draw_ctx, self.prompt, self.session)
+	end
+end
+
+function PlayScreen:_handle_hud_button(id)
+	if id == "lang" then
+		self.on_toggle_lang()
+	elseif id == "debug" then
+		self:toggle_debug()
+	elseif id == "pause" then
+		self.session:toggle_pause(self.inp)
+	elseif id == "save" and self.prompt.command then
+		self.session:send_key(string_byte("S"))
+	elseif id == "help" and (self.prompt.command or self.prompt.targeting) then
+		self.session:send_key(string_byte("?"))
+	end
+end
+
+function PlayScreen:on_pointer_down(x, y)
+	if x and y then
+		self.hud:set_mouse(x, y)
+	end
+	local mx <const>, my <const> = self.hud.hover_x, self.hud.hover_y
+
+	-- Layer 1: Modal dialog host
+	if self.dialogs:is_open(self.prompt) then
+		if self.dialogs:handle_click(mx, my, self.ui_layout, self.draw_ctx, self.prompt, self.session, self._cycle_tod) then
+			return
+		end
+		local bhit <const> = self.hud:hit_test_overlay_buttons(mx, my)
+		if bhit and bhit.kind == "button" then
+			self:_handle_hud_button(bhit.id)
+		end
+		return
+	end
+
+	-- Layer 2: Persistent HUD & inline prompt bar
+	local hit <const> = self.hud:hit_test(self.ui_layout, mx, my)
+	if hit then
+		if hit.kind == "button" then
+			self:_handle_hud_button(hit.id)
+		elseif hit.kind == "prompt_btn" then
+			self.prompt:on_button(hit.action, hit.byte, self.session)
+		end
+		return
+	end
+
+	-- Layer 3: World map click
+	if self.prompt.kind == "poskey" then
+		local tx <const>, ty <const> = self.world:screen_to_tile(mx, my)
+		if tx and ty then
+			self.session:send_pos(tx, ty, 1)
+		end
+	end
+end
+
+function PlayScreen:track_key_down(keycode)
+	if self.inp:update_modifier(keycode, true) then
+		return false, true
+	end
+	-- Any new non-modifier key-down invalidates an unconsumed paired-char suppression
+	-- (e.g. Web keypad keydown that emitted no paired on_char).
+	self._suppress_char = nil
+	-- Record physical press even while inactive (loading / unsupported viewport) so
+	-- global hotkeys (F2/F3/F4) and keys held across resize remain deduplicated.
+	return self.inp:key_down(keycode), false
+end
+
+function PlayScreen:on_key_up(keycode)
+	if self.inp:update_modifier(keycode, false) then
+		return
+	end
+	if keycode == self.inp.last_key then
+		self._suppress_char = nil
+	end
+	self.inp:key_up(keycode)
+end
+
+function PlayScreen:on_key_down(keycode, was_down)
+	-- Pull an already-ready engine prompt when Lua is still holding a stale 'none' from
+	-- an earlier send_key before the next frame tick; skip on OS repeats to keep dedup intact.
+	if not was_down and self.prompt.kind == "none" then
+		self.session:refresh(false)
+	end
+
+	-- Layer 1: Active modal dialog (preserves native OS repeat for scrolling/editing only)
+	local m_handled <const>, m_sup <const> = self.dialogs:on_key(keycode, self.ui_layout, self.draw_ctx, self.prompt, self.session, self.on_quit, was_down)
+	if m_handled then
+		self._suppress_char = m_sup
+		return
+	end
+
+	-- Layer 2: Inline prompt (preserves native OS repeat for line editing only)
+	local p_handled <const>, p_sup <const> = self.prompt:on_key(keycode, self.session, self.inp, was_down)
+	if p_handled then
+		self._suppress_char = p_sup
+		return
+	end
+
+	local pkind <const> = self.prompt.kind
+	local dir_poskey <const> = (pkind == "poskey")
+		and (self.prompt.command or self.prompt.prefix or self.prompt.targeting)
+
+	-- Suppress paired Num Lock digit char ('1'..'9') on taken-over keypad directions across
+	-- command/prefix/targeting and transient 'none' (let item-count poskey receive digits).
+	if dir_poskey or pkind == "none" then
+		local kp_ch <const> = self.inp:kp_char_byte(keycode)
+		if kp_ch then
+			self._suppress_char = kp_ch
+		end
+	end
+
+	-- Ignore OS auto-repeat for exploration/targeting keys already physically held.
+	if was_down then
+		if keycode == input_mod.K_SPACE then
+			self._suppress_char = 32
+		end
+		return
+	end
+
+	-- Layer 3: World exploration & getpos targeting keys
+	-- Allow Space pause/resume during exploration ('command', 'prefix', or non-targeting
+	-- transient 'none'); during getpos targeting, pass Space through to NetHack.
+	if keycode == input_mod.K_SPACE
+		and (self.prompt.command or self.prompt.prefix or (pkind == "none" and not self.prompt.was_targeting)) then
+		self._suppress_char = 32
+		self.session:toggle_pause(self.inp)
+		return
+	end
+	if pkind == "poskey" then
+		if dir_poskey then
+			local dir_b <const>, dir_ext <const> = self.inp:dir_byte(keycode)
+			if dir_b then
+				-- Under number_pad, a physical walk key maps to '1'..'9', which get_count() would
+				-- append as a digit (e.g. n3 + Left -> Count: 34); route it through #move<dir> instead.
+				if self.prompt.erase_key and dir_ext and dir_b >= 48 and dir_b <= 57 then
+					self.session:request_count_move(dir_ext)
+					return
+				end
+				send_poskey_move(self, keycode, dir_b, self.prompt.command and not self.session.paused)
+				return
+			end
+		end
+		local ctrl_b <const> = self.inp:ctrl_byte(keycode)
+		if ctrl_b then
+			-- Suppress paired ASCII letter char emitted by X11 for Ctrl+A..Z before refresh/prompt dispatch.
+			self._suppress_char = keycode
+			self.session:send_key(ctrl_b)
+			return
+		end
+		if keycode == input_mod.K_ESCAPE then
+			self.session:send_key(27)
+		elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
+			self.session:send_key(13)
+		elseif keycode == input_mod.K_TAB then
+			self.session:send_key(9)
+		elseif keycode == input_mod.K_BACKSPACE and self.prompt.erase_key then
+			self.session:send_key(self.prompt.erase_key)
+		elseif keycode == input_mod.K_SPACE and self.prompt.targeting then
+			self._suppress_char = 32
+			self.session:send_key(32)
+		end
+	end
+end
+
+function PlayScreen:on_char(codepoint)
+	local sup <const> = self._suppress_char
+	self._suppress_char = nil
+	if sup and (codepoint == sup or (sup >= 65 and sup <= 90 and codepoint == sup + 32)) then
+		return
+	end
+
+	if codepoint < 32 or codepoint > 126 then
+		return
+	end
+	local is_repeat <const> = self.inp.last_repeat
+	if not is_repeat and self.prompt.kind == "none" then
+		self.session:refresh(false)
+	end
+	local ch <const> = string_char(codepoint)
+
+	-- Layer 1: Active modal dialog (preserves native OS repeat for filtering/scrolling only)
+	if self.dialogs:on_char(codepoint, ch, self.ui_layout, self.draw_ctx, self.prompt, self.session, self._cycle_tod, is_repeat) then
+		return
+	end
+	-- Layer 2: Inline prompt (preserves native OS repeat for line editing only)
+	if self.prompt:on_char(codepoint, ch, self.session, is_repeat) then
+		return
+	end
+	-- Layer 3: World exploration & targeting character commands
+	if self.prompt.kind == "poskey" and not (self.inp.ctrl or self.inp.super) then
+		if is_repeat then
+			return
+		end
+		local arm <const> = self.prompt.command and not self.session.paused
+			and self.inp.last_key ~= nil and self.inp:is_dir_char(codepoint)
+		send_poskey_move(self, self.inp.last_key, codepoint, arm)
+	end
+end
+
+function PlayScreen:clear_hits()
+	self.hud:clear_hits()
+	self.dialogs:clear_hits()
+end
+
+function PlayScreen:deactivate()
+	self.inp:clear_hold()
+	self._suppress_char = nil
+	self:clear_hits()
+end
+
+function PlayScreen:on_focus_lost()
+	self.inp:reset()
+	self._suppress_char = nil
+end
+
+function PlayScreen:draw(batch, draw_ctx, dt, clock, lang_busy, mono_font, ui_font)
+	local modal_kind <const> = self.dialogs:active_kind(self.prompt)
+	local modal_open <const> = modal_kind ~= nil
+	self.session:step_realtime(dt, self.inp, modal_open)
+
+	local show_hover <const> = not modal_open and self.prompt.kind == "poskey"
+		and not self.hud:is_over_chrome(self.ui_layout, self.hud.hover_x, self.hud.hover_y)
+	local hmx <const> = show_hover and self.hud.hover_x or nil
+	local hmy <const> = show_hover and self.hud.hover_y or nil
+
+	local world_drawn <const> = self.world:draw(batch, self.session.snap, dt, clock, hmx, hmy)
+	local hint_key <const> = self.dialogs:active_hint_key(self.prompt) or self.prompt:hint_key(self.session.paused)
+	self.hud:draw(batch, draw_ctx, self.ui_layout, self.session.snap, self.session, self.prompt, modal_kind, hint_key, clock, lang_busy, world_drawn, mono_font, ui_font)
+	self.dialogs:draw(batch, draw_ctx, self.ui_layout, self.hud.hover_x, self.hud.hover_y, self.prompt, self.session, clock, mono_font, ui_font)
+end
+
+local play_mod <const> = {}
+
+function play_mod.new(opts)
+	local self <const> = setmetatable(table_create(0, 13), PlayScreen)
+	self.world = opts.world
+	self.session = opts.session
+	self.ui_layout = opts.ui_layout
+	self.draw_ctx = opts.draw_ctx
+	self.on_toggle_lang = opts.on_toggle_lang
+	self.on_quit = opts.on_quit
+	self.inp = input_mod.new()
+	self.prompt = prompt_mod.new()
+	self.hud = hud_mod.new()
+	self.dialogs = dialogs_mod.new()
+	self._suppress_char = nil
+	self._cycle_tod = function()
+		self.world:cycle_tod()
+	end
+	return self
+end
+
+return play_mod

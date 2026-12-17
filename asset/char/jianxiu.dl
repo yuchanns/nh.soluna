@@ -1,0 +1,164 @@
+cell : 64
+cols : 32
+foot_x : 32
+foot_y : 62
+groups :
+	---
+	layer : base
+	action : idle
+	dirs : { 1 2 3 4 5 6 7 8 }
+	frames : 4
+	---
+	layer : back
+	part : 1
+	action : idle
+	dirs : { 1 2 3 7 8 }
+	frames : 4
+	---
+	layer : back
+	part : 2
+	action : idle
+	dirs : { 1 2 3 7 8 }
+	frames : 4
+	---
+	layer : back
+	part : 3
+	action : idle
+	dirs : { 1 2 3 7 8 }
+	frames : 4
+	---
+	layer : back
+	part : 4
+	action : idle
+	dirs : { 1 2 3 7 8 }
+	frames : 4
+	---
+	layer : front
+	part : 1
+	action : idle
+	dirs : { 1 2 3 4 5 6 7 8 }
+	frames : 4
+	---
+	layer : front
+	part : 2
+	action : idle
+	dirs : { 4 5 6 }
+	frames : 4
+	---
+	layer : front
+	part : 3
+	action : idle
+	dirs : { 4 5 6 }
+	frames : 4
+	---
+	layer : front
+	part : 4
+	action : idle
+	dirs : { 4 5 6 }
+	frames : 4
+	---
+	layer : base
+	action : walk
+	dirs : { 1 2 3 4 5 6 7 8 }
+	frames : 8
+	---
+	layer : back
+	part : 1
+	action : walk
+	dirs : { 1 2 3 7 8 }
+	frames : 8
+	---
+	layer : back
+	part : 2
+	action : walk
+	dirs : { 1 2 3 7 8 }
+	frames : 8
+	---
+	layer : back
+	part : 3
+	action : walk
+	dirs : { 1 2 3 7 8 }
+	frames : 8
+	---
+	layer : back
+	part : 4
+	action : walk
+	dirs : { 1 2 3 7 8 }
+	frames : 8
+	---
+	layer : front
+	part : 1
+	action : walk
+	dirs : { 1 2 3 4 5 6 7 8 }
+	frames : 8
+	---
+	layer : front
+	part : 2
+	action : walk
+	dirs : { 4 5 6 }
+	frames : 8
+	---
+	layer : front
+	part : 3
+	action : walk
+	dirs : { 4 5 6 }
+	frames : 8
+	---
+	layer : front
+	part : 4
+	action : walk
+	dirs : { 4 5 6 }
+	frames : 8
+	---
+	layer : base
+	action : run
+	dirs : { 1 2 3 4 5 6 7 8 }
+	frames : 8
+	---
+	layer : back
+	part : 1
+	action : run
+	dirs : { 1 2 3 7 8 }
+	frames : 8
+	---
+	layer : back
+	part : 2
+	action : run
+	dirs : { 1 2 3 7 8 }
+	frames : 8
+	---
+	layer : back
+	part : 3
+	action : run
+	dirs : { 1 2 3 7 8 }
+	frames : 8
+	---
+	layer : back
+	part : 4
+	action : run
+	dirs : { 1 2 3 7 8 }
+	frames : 8
+	---
+	layer : front
+	part : 1
+	action : run
+	dirs : { 1 2 3 4 5 6 7 8 }
+	frames : 8
+	---
+	layer : front
+	part : 2
+	action : run
+	dirs : { 4 5 6 }
+	frames : 8
+	---
+	layer : front
+	part : 3
+	action : run
+	dirs : { 4 5 6 }
+	frames : 8
+	---
+	layer : front
+	part : 4
+	action : run
+	dirs : { 4 5 6 }
+	frames : 8

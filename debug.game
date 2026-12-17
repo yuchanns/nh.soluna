@@ -1,10 +1,23 @@
 entry : src/main.lua
 service_path : "src/service/?.lua;/src/service/?.lua"
 extlua_entry : extlua_init
+extlua_preload : extlua_lit
+extlua_material : { lit_put lit_max lit_add lit_tex }
+extlua_material_path : "src/extlua/material/?.lua;/src/extlua/material/?.lua"
 width : 1280
 height : 720
 high_dpi : true
 window_title : "nh.soluna [DEBUG]"
-batch_size : 16384
-sprite_max : 4096
+background : 0xff111a27
+texture_size : 4096
+sprite_max : 8192
+draw_instance : 32768
+batch_size : 65536
+transient_buffer : 0x2000000
+sprite_sampler :
+	max_anisotropy : 0
+	min_filter : nearest
+	mag_filter : nearest
+	wrap_u : edge
+	wrap_v : edge
 debug : true

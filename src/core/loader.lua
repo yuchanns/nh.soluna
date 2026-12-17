@@ -1,6 +1,7 @@
--- Staged resource loader for native and Web builds.
+-- Staged resource loader for native and Web builds (zero language prefetch, retryable on-demand packs).
 local io_open <const> = io.open
 local os_getenv <const> = os.getenv
+local os_remove <const> = os.remove
 local package <const> = package
 local pcall <const> = pcall
 local print <const> = print
@@ -62,11 +63,11 @@ local function write_all(p, data)
 	if not f then
 		return nil, err
 	end
-	local <const> ok, werr = f:write(data)
+	local ok <const>, werr <const> = f:write(data)
 	if not ok then
 		return nil, werr
 	end
-	local <const> cok, cerr = f:close()
+	local cok <const>, cerr <const> = f:close()
 	if not cok then
 		return nil, cerr
 	end
@@ -152,7 +153,7 @@ local function stage_playground(src_dir, play_dir)
 	ensure_dir(play_dir .. "/save")
 	for i = 1, #NHDATA_FILES do
 		local name <const> = NHDATA_FILES[i]
-		local <const> ok, err = write_all(play_dir .. "/" .. name, buffers[i])
+		local ok <const>, err <const> = write_all(play_dir .. "/" .. name, buffers[i])
 		if not ok then
 			return false, "Failed writing " .. play_dir .. "/" .. name .. ": " .. tostring(err)
 		end
@@ -160,7 +161,7 @@ local function stage_playground(src_dir, play_dir)
 	for i = 1, #EMPTY_RUNTIME_FILES do
 		local target <const> = play_dir .. "/" .. EMPTY_RUNTIME_FILES[i]
 		if not path_exists(target) then
-			local <const> ok, err = write_all(target, "")
+			local ok <const>, err <const> = write_all(target, "")
 			if not ok then
 				return false, "Failed creating " .. target .. ": " .. tostring(err)
 			end
@@ -170,12 +171,8 @@ local function stage_playground(src_dir, play_dir)
 end
 
 local function stage_label(id, ready, err)
-	if err then
-		return lang.t("loading.failed")
-	end
-	if ready then
-		return lang.t("loading.ready")
-	end
+	if err then return lang.t("loading.failed") end
+	if ready then return lang.t("loading.ready") end
 	return lang.t("loading." .. id)
 end
 
@@ -186,31 +183,40 @@ function Loader:request_core()
 	self.core_requested = true
 	print("[ASSET-NEED] extlua")
 	print("[ASSET-NEED] nhdata")
-	if not self.cjk_ready and not self.cjk_requested then
-		if lang.current() == "schinese" then
-			self.cjk_requested = true
-			print("[ASSET-NEED] font_cjk")
-		else
-			print("[ASSET-PREFETCH] font_cjk")
-		end
-	end
+	print("[ASSET-NEED] world")
 end
 
-function Loader:request_cjk()
-	if self.cjk_ready or not self.is_web then
-		return
+-- Request an on-demand language pack (catalog .dl + bundled font). Never prefetched.
+-- Returns true if already ready immediately, false if async download started.
+function Loader:request_lang(name)
+	if lang.is_ready(name) then
+		return true
 	end
-	if not self.cjk_requested then
-		self.cjk_requested = true
-		print("[ASSET-NEED] font_cjk")
+	if not self.is_web then
+		return lang.load_pack(name)
 	end
+	if self.lang_loading[name] then
+		return false
+	end
+	self.lang_loading[name] = true
+	-- Remove any stale terminal progress file from a prior failed attempt BEFORE
+	-- emitting [ASSET-NEED] so the fresh resource_loader cannot read an old failure
+	-- while Emscripten's print() message is still in flight to the JS main thread.
+	os_remove("/progress_lang_" .. name)
+	print("[ASSET-NEED] lang_" .. name)
+	ltask.spawn("resource_loader", ltask.self(), "lang_" .. name)
+	return false
+end
+
+function Loader:is_lang_loading(name)
+	return self.lang_loading[name] == true
 end
 
 function Loader:refresh_labels()
 	local tr <const> = self.tracker
 	for i = 1, #tr do
 		local st <const> = tr[i]
-		if st.id == "extlua" or st.id == "nhdata" then
+		if st.id == "extlua" or st.id == "nhdata" or st.id == "world" then
 			st.label = stage_label(st.id, st.ready, st.error)
 		end
 	end
@@ -218,7 +224,7 @@ end
 
 function Loader:_stage(src_dir)
 	self.play_dir = resolve_playground_dir()
-	local <const> ok, err = stage_playground(src_dir, self.play_dir)
+	local ok <const>, err <const> = stage_playground(src_dir, self.play_dir)
 	if not ok then
 		self.error = err
 		self.tracker:update("nhdata", {
@@ -239,15 +245,15 @@ end
 
 function Loader:load_nh()
 	local entry <const> = soluna.settings().extlua_entry
-	local <const> lib_path, search_err = package.searchpath("extlua_nh", package.cpath)
+	local lib_path <const>, search_err <const> = package.searchpath("extlua_nh", package.cpath)
 	if not lib_path then
 		return nil, search_err
 	end
-	local <const> init_fn, lerr = package.loadlib(lib_path, entry)
+	local init_fn <const>, lerr <const> = package.loadlib(lib_path, entry)
 	if not init_fn then
 		return nil, lerr
 	end
-	local <const> ok, libs = pcall(extlua.load, init_fn)
+	local ok <const>, libs <const> = pcall(extlua.load, init_fn)
 	if not ok then
 		return nil, libs
 	end
@@ -260,10 +266,23 @@ end
 
 function Loader:_on_progress(info)
 	local id <const> = info.id
-	if id == "font_cjk" then
-		if info.ready and lang.refresh_fonts("schinese") then
-			self.cjk_ready = true
-			self:refresh_labels()
+	if string_sub(id, 1, 5) == "lang_" then
+		local name <const> = string_sub(id, 6)
+		if info.ready then
+			self.lang_loading[name] = false
+			local ok <const> = lang.load_pack(name)
+			if not ok then
+				os_remove("/progress_lang_" .. name)
+				print("[ASSET-INVALIDATE] lang_" .. name)
+			end
+			if self._on_lang_result then
+				self._on_lang_result(name, ok)
+			end
+		elseif info.error then
+			self.lang_loading[name] = false
+			if self._on_lang_result then
+				self._on_lang_result(name, false, info.error)
+			end
 		end
 		return
 	end
@@ -286,42 +305,35 @@ function Loader:_on_progress(info)
 		self.error = self.error or err
 	elseif id == "extlua" and info.ready then
 		self.extlua_ready = true
+	elseif id == "world" and info.ready then
+		self.world_ready = true
 	end
 end
 
-function loader.new(tracker)
+function loader.new(tracker, on_lang_result)
 	local is_web <const> = (soluna.platform == "wasm")
-	local cjk_path <const> = lang.font_file("schinese")
-	local self <const> = setmetatable(table_create(0, 9), Loader)
+	local self <const> = setmetatable(table_create(0, 11), Loader)
 	self.is_web = is_web
 	self.tracker = tracker
 	self.play_dir = nil
 	self.extlua_ready = not is_web
 	self.nhdata_ready = false
+	self.world_ready = not is_web
 	self.core_requested = not is_web
-	self.cjk_requested = false
-	self.cjk_ready = lang.font_ready("schinese") or (cjk_path == nil)
+	self.lang_loading = table_create(0, 4)
 	self.error = nil
+	self._on_lang_result = on_lang_result
 
 	if is_web then
-		tracker:update("extlua", {
-			label = lang.t("loading.extlua"),
-			done = 0,
-			total = 0,
-			ready = false,
-		})
-		tracker:update("nhdata", {
-			label = lang.t("loading.nhdata"),
-			done = 0,
-			total = 0,
-			ready = false,
-		})
+		tracker:update("extlua", { label = lang.t("loading.extlua"), done = 0, total = 0, ready = false })
+		tracker:update("nhdata", { label = lang.t("loading.nhdata"), done = 0, total = 0, ready = false })
+		tracker:update("world",  { label = lang.t("loading.world"),  done = 0, total = 0, ready = false })
 		ltask.dispatch {
 			_resource_progress = function(info)
 				self:_on_progress(info)
 			end,
 		}
-		ltask.spawn("resource_loader", ltask.self(), not self.cjk_ready)
+		ltask.spawn("resource_loader", ltask.self(), "core")
 	else
 		local settings <const> = soluna.settings()
 		local src <const> = (settings.nhdata and settings.nhdata ~= "") and settings.nhdata or NHDATA_DIR
