@@ -679,14 +679,23 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 	-- Advance gentle live 24h TOD while lingering on the screen
 	self.stage_hour = (self.stage_hour + dt * STAGE_TOD_SPEED) % 24.0
 
-	-- Smooth circular carousel interpolation toward selected role_idx
+	-- Critically-damped spring for smooth horizontal carousel glide (chains rapid steps cleanly).
 	local n <const> = roles:role_count()
 	local diff <const> = ((roles.role_idx - self.scroll_pos + n * 0.5) % n) - n * 0.5
-	if math_abs(diff) < 0.004 then
+	local vel <const> = self.scroll_vel
+	if math_abs(diff) < 0.002 and math_abs(vel) < 0.01 then
 		self.scroll_pos = roles.role_idx
+		self.scroll_vel = 0.0
 	else
-		local k <const> = 1.0 - math_exp(-dt * 12.0)
-		self.scroll_pos = ((self.scroll_pos + diff * k - 1.0) % n) + 1.0
+		local adt <const> = math_min(dt, 1.0 / 30.0)
+		local omega <const> = 16.0
+		local exp_f <const> = math_exp(-omega * adt)
+		local x0 <const> = -diff
+		local c2 <const> = vel + omega * x0
+		local x1 <const> = (x0 + c2 * adt) * exp_f
+		local v1 <const> = (vel - omega * c2 * adt) * exp_f
+		self.scroll_pos = ((roles.role_idx + x1 - 1.0) % n) + 1.0
+		self.scroll_vel = v1
 	end
 
 	-- Push async font/loading inputs into signals; viewport dims sync via constructor & on_resize().
@@ -723,23 +732,22 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 
 	local mx <const>, my <const> = self.hover_x, self.hover_y
 
-	-- World-anchored hero hit zones + flanking names beneath boots + dais turn arrows
+	-- World-anchored hero hit zones + flanking names beneath boots + steady dais turn arrows
 	local show_flank_name <const> = self._stage_show_flank_name
 	local hit_hw <const> = use_2x and 30 or 18
 	local hit_h <const> = use_2x and 110 or 56
+	if self._stage_show_turn_arrows then
+		local rx <const> = use_2x and (is_desktop and 68 or 54) or 34
+		local ry <const> = use_2x and (is_desktop and 15 or 13) or 8
+		local tl <const> = hit_add(self, "turn", dais_u - rx - 10, dais_v - 4, 34, 24, -1)
+		local tr <const> = hit_add(self, "turn", dais_u + rx - 24, dais_v - 4, 34, 24, 1)
+		pui.curved_turn_arrows(batch, dais_u, dais_v + 2, rx, ry, pt_in(mx, my, tl), pt_in(mx, my, tr))
+	end
 	for i = 1, slot_n do
 		local hs <const> = self._hero_slots[i]
-		if hs.is_center then
-			if self._stage_show_turn_arrows then
-				local rx <const> = use_2x and (is_desktop and 68 or 54) or 34
-				local ry <const> = use_2x and (is_desktop and 15 or 13) or 8
-				local tl <const> = hit_add(self, "turn", dais_u - rx - 10, dais_v - 4, 34, 24, -1)
-				local tr <const> = hit_add(self, "turn", dais_u + rx - 24, dais_v - 4, 34, 24, 1)
-				pui.curved_turn_arrows(batch, dais_u, dais_v + 2, rx, ry, pt_in(mx, my, tl), pt_in(mx, my, tr))
-			end
-		else
+		if not hs.is_center and hs.u >= hit_hw and hs.u <= (vw - hit_hw) then
 			hit_add(self, "role_pick", hs.u - hit_hw, hs.v - hit_h, hit_hw * 2, hit_h + 8, hs.role_idx)
-			if show_flank_name then
+			if show_flank_name and hs.u >= 44 and hs.u <= (vw - 44) and math_abs(hs.u - dais_u) <= 180 then
 				local fcode <const> = roles.roles[hs.role_idx].code
 				local fname <const> = lang.t(ROLE_NAME_KEY[fcode] or "cc.role.Wiz")
 				pui.outlined_text(batch, ctx, ui_font, 10, fname, hs.u - 46, hs.v + 4, 92, 14, pui.FLANK, pui.INK, ALIGN_CV)
@@ -1322,6 +1330,7 @@ function create_mod.new(opts)
 	self.stage_hour = DUSK_START_HOUR
 	self._tod_preset_idx = nil
 	self.scroll_pos = 13.0
+	self.scroll_vel = 0.0
 	self.center_dir = 1
 	self.hover_x = -1
 	self.hover_y = -1
@@ -1353,6 +1362,7 @@ end
 function CreateScreen:init_roles(roles_obj, latest_save)
 	self.roles = roles_obj
 	self.scroll_pos = roles_obj.role_idx
+	self.scroll_vel = 0.0
 	self:clear_conflict()
 	self:sync_latest_save(latest_save)
 end

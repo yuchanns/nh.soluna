@@ -122,7 +122,9 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	-- so flanking roles stay visible on compact 320x240 viewports instead of being culled whole.
 	local half_vis <const> = use_scale2 and 24 or 14
 	local show_flanks <const> = (params.show_flanks ~= false)
-	local max_terrace_wx <const> = 2.15 -- stay strictly on the open central stone terrace (clear of pavilion & bamboo)
+	-- Wide enough (< 2 * role_stride = 3.44) that idle stays strictly 3 heroes, while during
+	-- horizontal scrolling outgoing/incoming flanks glide smoothly into/out of the side wings.
+	local max_terrace_wx <const> = 3.40
 
 	-- Collect naturally visible heroes at uniform world spacing (ROLE_STRIDE = 1.72)
 	local slot_n = 0
@@ -131,9 +133,10 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 		local wx <const> = raw_rel * role_stride
 		local u <const> = ox + def.origin_u + wx * scale_px
 		local arel <const> = math_abs(raw_rel)
-		local is_center <const> = arel < 0.35
-		if (show_flanks or is_center) and math_abs(wx) <= max_terrace_wx and u >= half_vis and u <= (vw - half_vis) then
-			local tc <const> = math_min(1.0, arel)
+		local is_center <const> = (raw_rel > -0.5 and raw_rel <= 0.5)
+		if (show_flanks or is_center) and math_abs(wx) <= max_terrace_wx and u >= -half_vis and u <= (vw + half_vis) then
+			local u_arc <const> = math_min(1.0, arel)
+			local tc <const> = u_arc * u_arc * (3.0 - 2.0 * u_arc)
 			local wy <const> = hero_y + (flank_y - hero_y) * tc
 			local wz <const> = hero_z + (flank_z - hero_z) * tc
 			local v <const> = oy + def.origin_v - (wz * cos_p + wy * sin_p) * scale_px

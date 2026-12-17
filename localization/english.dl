@@ -76,7 +76,7 @@ english :
 	cc.align : "Align"
 	cc.tutorial : "Guide"
 	cc.start : "Begin"
-	cc.default_name : "XiaoXiami"
+	cc.default_name : "Smallfry"
 	cc.save_conflict : "Save exists: ${name}"
 	cc.save_conflict_debug : "Debug save exists: wizard"
 	cc.save_changed : "Save changed: ${name} — confirm again"
