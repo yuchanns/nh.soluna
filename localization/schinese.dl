@@ -76,7 +76,7 @@ schinese :
 	cc.align : "阵营"
 	cc.tutorial : "入门"
 	cc.start : "入世"
-	cc.default_name : "韩立"
+	cc.default_name : "小虾米"
 	cc.save_conflict : "已有「${name}」存档"
 	cc.save_conflict_debug : "已有调试存档：wizard"
 	cc.conflict_resume : "续读"

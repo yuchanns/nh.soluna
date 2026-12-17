@@ -187,6 +187,7 @@ struct nhrt_ext_cmd {
 struct nhrt_snapshot {
 	uint64_t generation;
 	int32_t running;
+	int32_t in_game;
 	int32_t exited;
 	int32_t curs_x;
 	int32_t curs_y;
@@ -220,8 +221,10 @@ struct nhrt_snapshot {
 
 /* Start NetHack in a dedicated thread.
  * playground_dir: directory containing nhdat, symbols, sysconf (and save/).
- * argv: optional extra NetHack CLI args (e.g. "-u", "player", "-@", etc.). */
-NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv, const char *options);
+ * argv: optional extra NetHack CLI args (e.g. "-u", "player", "-@", etc.).
+ * overwrite_save: optional existing save leaf filename to park as .nhbak until
+ *                 the new game enters moveloop (restored automatically on early exit). */
+NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv, const char *options, const char *overwrite_save);
 
 /* Request clean shutdown / unblock any waiting input callback. */
 NHRT_API void nhrt_stop(void);
@@ -310,9 +313,6 @@ struct nhrt_save_probe {
 
 NHRT_API void nhrt_get_creation_info(struct nhrt_creation_info *out);
 NHRT_API void nhrt_probe_saves(const char *playground_dir, const char *match_player, struct nhrt_save_probe *out);
-NHRT_API int nhrt_backup_save(const char *playground_dir, const char *filename, char *bak_out, size_t bak_cap);
-NHRT_API int nhrt_restore_save(const char *playground_dir, const char *bak_name, const char *orig_name);
-NHRT_API int nhrt_remove_backup(const char *playground_dir, const char *bak_name);
 
 /* Reply functions matching active prompt kinds. */
 NHRT_API int nhrt_send_key(int32_t key);

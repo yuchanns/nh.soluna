@@ -7,6 +7,7 @@
 #include "func_tab.h"
 #include "nh_runtime.h"
 
+#include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -112,11 +113,20 @@ static struct {
 
 	int started;
 	int running;
+	volatile int in_game;
 	int stopping;
 	int exited;
 	int exit_acked;
 	uint64_t generation;
 	int32_t bell_count;
+
+	/* Transactional overwrite backup: parked before worker launch, deleted only
+	 * after nhw_get_nh_event() confirms gameplay entry, restored on early exit. */
+	volatile int pending_bak_active;
+	int atexit_registered;
+	char pending_bak_dir[1024];
+	char pending_bak_name[160];
+	char pending_orig_name[160];
 
 	/* Standard window ids */
 	winid win_message;
@@ -191,21 +201,28 @@ static size_t utf8_valid_len(const unsigned char *p) {
 	unsigned char b0 = p[0];
 	if (b0 < 0x80) return 1;
 	if (b0 >= 0xC2 && b0 <= 0xDF) {
-		if ((p[1] & 0xC0) == 0x80) return 2;
-		return 0;
+		unsigned char b1 = p[1];
+		if ((b1 & 0xC0) != 0x80) return 0;
+		return 2;
 	}
 	if (b0 >= 0xE0 && b0 <= 0xEF) {
-		unsigned char b1 = p[1], b2 = p[2];
-		if ((b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80) return 0;
+		unsigned char b1 = p[1];
+		if ((b1 & 0xC0) != 0x80) return 0;
 		if (b0 == 0xE0 && b1 < 0xA0) return 0; /* overlong */
 		if (b0 == 0xED && b1 >= 0xA0) return 0; /* UTF-16 surrogate */
+		unsigned char b2 = p[2];
+		if ((b2 & 0xC0) != 0x80) return 0;
 		return 3;
 	}
 	if (b0 >= 0xF0 && b0 <= 0xF4) {
-		unsigned char b1 = p[1], b2 = p[2], b3 = p[3];
-		if ((b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80 || (b3 & 0xC0) != 0x80) return 0;
+		unsigned char b1 = p[1];
+		if ((b1 & 0xC0) != 0x80) return 0;
 		if (b0 == 0xF0 && b1 < 0x90) return 0; /* overlong */
 		if (b0 == 0xF4 && b1 > 0x8F) return 0; /* > U+10FFFF */
+		unsigned char b2 = p[2];
+		if ((b2 & 0xC0) != 0x80) return 0;
+		unsigned char b3 = p[3];
+		if ((b3 & 0xC0) != 0x80) return 0;
 		return 4;
 	}
 	return 0;
@@ -859,17 +876,48 @@ static void nhw_askname(void) {
 	}
 }
 
+static int valid_save_leaf(const char *name);
+static int is_temp_or_error_save(const char *name);
+static int build_save_path(char *dst, size_t cap, const char *playground_dir, const char *leaf);
+static int save_file_exists(const char *path);
+static int commit_pending_backup_locked(void);
+static int restore_pending_backup_locked(void);
+static void nhrt_atexit_restore_backup(void);
+
 static void nhw_get_nh_event(void) {
 	G.turn_cmd_read = 0;
 	G.count_active = 0;
 	G.count_val = 0;
+	if (!G.in_game) {
+		int committed = 0;
+		nh_mutex_lock(&G.mu);
+		if (!G.in_game) {
+			G.in_game = 1;
+			if (G.pending_bak_active) {
+				if (commit_pending_backup_locked() == 0) {
+					committed = 1;
+				}
+			}
+			G.generation++;
+			nh_cond_broadcast(&G.cv);
+		}
+		nh_mutex_unlock(&G.mu);
+#ifdef __EMSCRIPTEN__
+		if (committed) {
+			fprintf(stdout, "[NH-FLUSH]\n");
+			fflush(stdout);
+		}
+#else
+		(void)committed;
+#endif
+	}
 }
 
 static void nhw_exit_nhwindows(const char *str) {
-	/* Notify Web shell (if any) to flush IDBFS saves immediately. */
-	fprintf(stdout, "[NH-EXIT]\n");
-	fflush(stdout);
 	nh_mutex_lock(&G.mu);
+	if (G.pending_bak_active && !G.in_game) {
+		(void)restore_pending_backup_locked();
+	}
 	G.exited = 1;
 	G.running = 0;
 	copy_str(G.exit_msg, NHRT_LINE_BUF, str ? str : "Game ended.");
@@ -877,6 +925,9 @@ static void nhw_exit_nhwindows(const char *str) {
 	G.generation++;
 	nh_cond_broadcast(&G.cv);
 	nh_mutex_unlock(&G.mu);
+	/* Notify Web shell (if any) to flush IDBFS saves AFTER any rollback completes. */
+	fprintf(stdout, "[NH-EXIT]\n");
+	fflush(stdout);
 	/* Terminate only the NetHack worker thread; returning would invoke exit() and kill Soluna/WASM. */
 #ifdef _WIN32
 	ExitThread(0);
@@ -1504,6 +1555,9 @@ static DWORD WINAPI nh_thread_entry(LPVOID unused) {
 	if (G.playground_dir[0]) (void)_chdir(G.playground_dir);
 	nhmain(G.argc, G.argv);
 	nh_mutex_lock(&G.mu);
+	if (G.pending_bak_active && !G.in_game) {
+		(void)restore_pending_backup_locked();
+	}
 	G.running = 0;
 	G.exited = 1;
 	G.prompt_kind = NHRT_PROMPT_EXITED;
@@ -1518,6 +1572,9 @@ static void *nh_thread_entry(void *unused) {
 	if (G.playground_dir[0]) (void)chdir(G.playground_dir);
 	nhmain(G.argc, G.argv);
 	nh_mutex_lock(&G.mu);
+	if (G.pending_bak_active && !G.in_game) {
+		(void)restore_pending_backup_locked();
+	}
 	G.running = 0;
 	G.exited = 1;
 	G.prompt_kind = NHRT_PROMPT_EXITED;
@@ -1528,7 +1585,17 @@ static void *nh_thread_entry(void *unused) {
 }
 #endif
 
-NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv, const char *options) {
+static void free_start_argv_locked(void) {
+	if (!G.argv) return;
+	for (int i = 0; i < G.argc; i++) {
+		free(G.argv[i]);
+	}
+	free(G.argv);
+	G.argv = NULL;
+	G.argc = 0;
+}
+
+NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv, const char *options, const char *overwrite_save) {
 	if (!G.initialized) {
 		nh_mutex_init(&G.mu);
 		nh_cond_init(&G.cv);
@@ -1539,6 +1606,47 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 		nh_mutex_unlock(&G.mu);
 		return -1;
 	}
+
+	const char *pdir = (playground_dir && playground_dir[0]) ? playground_dir : ".";
+	G.pending_bak_active = 0;
+	G.pending_bak_dir[0] = '\0';
+	G.pending_bak_name[0] = '\0';
+	G.pending_orig_name[0] = '\0';
+	if (overwrite_save && overwrite_save[0]) {
+		if (!valid_save_leaf(overwrite_save) || is_temp_or_error_save(overwrite_save)) {
+			nh_mutex_unlock(&G.mu);
+			return -3;
+		}
+		char bak_leaf[160];
+		int blen = snprintf(bak_leaf, sizeof(bak_leaf), "%s.nhbak", overwrite_save);
+		if (blen <= 0 || (size_t)blen >= sizeof(bak_leaf)) {
+			nh_mutex_unlock(&G.mu);
+			return -3;
+		}
+		char src[1536], dst[1536];
+		if (build_save_path(src, sizeof(src), pdir, overwrite_save) != 0
+			|| build_save_path(dst, sizeof(dst), pdir, bak_leaf) != 0) {
+			nh_mutex_unlock(&G.mu);
+			return -3;
+		}
+#ifdef _WIN32
+		if (save_file_exists(dst)) (void)_unlink(dst);
+#endif
+		if (rename(src, dst) != 0) {
+			nh_mutex_unlock(&G.mu);
+			return -3;
+		}
+		copy_str(G.pending_bak_dir, sizeof(G.pending_bak_dir), pdir);
+		copy_str(G.pending_bak_name, sizeof(G.pending_bak_name), bak_leaf);
+		copy_str(G.pending_orig_name, sizeof(G.pending_orig_name), overwrite_save);
+		G.pending_bak_active = 1;
+		if (!G.atexit_registered) {
+			if (atexit(nhrt_atexit_restore_backup) == 0) {
+				G.atexit_registered = 1;
+			}
+		}
+	}
+
 	clear_map_locked();
 	memset(G.door_mem, 0, sizeof(G.door_mem));
 	G.door_dnum = -1;
@@ -1558,11 +1666,12 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 	memset(G.dir_run, 0, sizeof(G.dir_run));
 	G.started = 1;
 	G.running = 1;
+	G.in_game = 0;
 	G.stopping = 0;
 	G.exited = 0;
 	G.exit_acked = 0;
 	G.generation = 1;
-	copy_str(G.playground_dir, sizeof(G.playground_dir), playground_dir ? playground_dir : ".");
+	copy_str(G.playground_dir, sizeof(G.playground_dir), pdir);
 	copy_str(G.options, sizeof(G.options), options ? options : "");
 
 	int total_args = 1 + (argc > 0 ? argc : 0);
@@ -1584,6 +1693,9 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 #ifdef _WIN32
 	G.thread = CreateThread(NULL, 0, nh_thread_entry, NULL, 0, NULL);
 	if (!G.thread) {
+		if (G.pending_bak_active) (void)restore_pending_backup_locked();
+		free_start_argv_locked();
+		G.started = 0;
 		G.running = 0;
 		nh_mutex_unlock(&G.mu);
 		return -2;
@@ -1597,6 +1709,9 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 		pthread_attr_destroy(&attr);
 		if (perr != 0) {
 			fprintf(stderr, "nhrt_start: pthread_create failed (err=%d)\n", perr);
+			if (G.pending_bak_active) (void)restore_pending_backup_locked();
+			free_start_argv_locked();
+			G.started = 0;
 			G.running = 0;
 			nh_mutex_unlock(&G.mu);
 			return -2;
@@ -1644,6 +1759,7 @@ NHRT_API void nhrt_get_snapshot(struct nhrt_snapshot *out) {
 	nh_mutex_lock(&G.mu);
 	out->generation = G.generation;
 	out->running = G.running;
+	out->in_game = G.in_game;
 	out->exited = G.exited;
 	out->curs_x = G.curs_x;
 	out->curs_y = G.curs_y;
@@ -1790,7 +1906,180 @@ static int valid_save_leaf(const char *name) {
 	return 1;
 }
 
-static void strip_save_ext(char *buf) {
+static int is_temp_or_error_save(const char *name) {
+	size_t len = strlen(name);
+	if (len > 4 && strcmp(name + len - 4, ".tmp") == 0) return 1;
+	if (len > 2 && strcmp(name + len - 2, ".e") == 0) return 1;
+	if (len > 6 && strcmp(name + len - 6, ".nhbak") == 0) return 1;
+	return 0;
+}
+
+static int save_entry_newer(const struct nhrt_save_entry *a, const struct nhrt_save_entry *b) {
+	if (a->mtime != b->mtime) return a->mtime > b->mtime;
+	if (a->mtime_ns != b->mtime_ns) return a->mtime_ns > b->mtime_ns;
+	return strcmp(a->filename, b->filename) > 0;
+}
+
+static int build_save_dir(char *dst, size_t cap, const char *playground_dir) {
+#ifdef _WIN32
+	int n = snprintf(dst, cap, "%s", playground_dir);
+#else
+	int n = snprintf(dst, cap, "%s/save", playground_dir);
+#endif
+	return (n > 0 && (size_t)n < cap) ? 0 : -1;
+}
+
+static int build_save_path(char *dst, size_t cap, const char *playground_dir, const char *leaf) {
+#ifdef _WIN32
+	int n = snprintf(dst, cap, "%s/%s", playground_dir, leaf);
+#else
+	int n = snprintf(dst, cap, "%s/save/%s", playground_dir, leaf);
+#endif
+	return (n > 0 && (size_t)n < cap) ? 0 : -1;
+}
+
+static int save_file_exists(const char *path) {
+	struct stat st;
+	return stat(path, &st) == 0;
+}
+
+static int commit_pending_backup_locked(void) {
+	if (!G.pending_bak_active) return 0;
+	char full[1536];
+	int ok = 0;
+	if (build_save_path(full, sizeof(full), G.pending_bak_dir, G.pending_bak_name) == 0) {
+#ifdef _WIN32
+		if (_unlink(full) == 0 || errno == ENOENT) ok = 1;
+#else
+		if (unlink(full) == 0 || errno == ENOENT) ok = 1;
+#endif
+	}
+	/* Once the new game has entered moveloop, never restore the old backup on exit. */
+	G.pending_bak_active = 0;
+	G.pending_bak_dir[0] = '\0';
+	G.pending_bak_name[0] = '\0';
+	G.pending_orig_name[0] = '\0';
+	return ok ? 0 : -1;
+}
+
+static int restore_pending_backup_locked(void) {
+	if (!G.pending_bak_active) return 0;
+	char src[1536], dst[1536];
+	if (build_save_path(src, sizeof(src), G.pending_bak_dir, G.pending_bak_name) != 0
+		|| build_save_path(dst, sizeof(dst), G.pending_bak_dir, G.pending_orig_name) != 0) {
+		return -1;
+	}
+	if (save_file_exists(dst)) {
+		return -1;
+	}
+	if (rename(src, dst) != 0) {
+		return -1;
+	}
+	G.pending_bak_active = 0;
+	G.pending_bak_dir[0] = '\0';
+	G.pending_bak_name[0] = '\0';
+	G.pending_orig_name[0] = '\0';
+	return 0;
+}
+
+static void nhrt_atexit_restore_backup(void) {
+	if (!G.pending_bak_active || G.in_game) return;
+	char src[1536], dst[1536];
+	if (build_save_path(src, sizeof(src), G.pending_bak_dir, G.pending_bak_name) != 0
+		|| build_save_path(dst, sizeof(dst), G.pending_bak_dir, G.pending_orig_name) != 0) {
+		return;
+	}
+	if (!save_file_exists(dst) && save_file_exists(src)) {
+		if (rename(src, dst) == 0) {
+			G.pending_bak_active = 0;
+		}
+	}
+}
+
+#ifdef _WIN32
+static const char WIN_SAVE_OKCHARS[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-.";
+
+static int ascii_tolower(unsigned char c) {
+	return (c >= 'A' && c <= 'Z') ? (int)(c + ('a' - 'A')) : (int)c;
+}
+
+static int str_eq_win(const char *a, const char *b) {
+	while (*a && *b) {
+		if (ascii_tolower((unsigned char)*a) != ascii_tolower((unsigned char)*b))
+			return 0;
+		a++;
+		b++;
+	}
+	return *a == *b;
+}
+
+static int strip_win_suffix(char *buf, const char *ext) {
+	size_t len = strlen(buf);
+	size_t el = strlen(ext);
+	if (el == 0 || len <= el) return 0;
+	if (str_eq_win(buf + len - el, ext)) {
+		buf[len - el] = '\0';
+		return 1;
+	}
+	return 0;
+}
+
+/* Strips optional compression suffix and required NetHack Win32 save suffix
+ * (SAVE_EXTENSION ".NetHack-saved-game" per fnamesiz.h, plus legacy .sav/.nh).
+ * Returns 1 only when a recognized save suffix matched and the stem is non-empty
+ * and not an error save (.e). */
+static int strip_win_save_ext(char *buf) {
+	static const char *const comp_exts[] = { ".gz", ".Z", ".bz2" };
+	for (size_t i = 0; i < sizeof(comp_exts) / sizeof(comp_exts[0]); i++) {
+		if (strip_win_suffix(buf, comp_exts[i])) break;
+	}
+	int matched = 0;
+#ifdef SAVE_EXTENSION
+	if (SAVE_EXTENSION[0] != '\0' && strip_win_suffix(buf, SAVE_EXTENSION)) {
+		matched = 1;
+	}
+#endif
+	if (!matched && strip_win_suffix(buf, ".NetHack-saved-game")) matched = 1;
+	if (!matched && strip_win_suffix(buf, ".sav")) matched = 1;
+	if (!matched && strip_win_suffix(buf, ".nh")) matched = 1;
+	if (!matched || !buf[0] || is_temp_or_error_save(buf)) return 0;
+	return 1;
+}
+
+static void recover_orphan_backups(const char *save_dir) {
+	char pattern[1200];
+	int pat_len = snprintf(pattern, sizeof(pattern), "%s/*", save_dir);
+	if (pat_len <= 0 || (size_t)pat_len >= sizeof(pattern)) return;
+	WIN32_FIND_DATAA fd;
+	HANDLE h = FindFirstFileA(pattern, &fd);
+	if (h == INVALID_HANDLE_VALUE) return;
+	do {
+		if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+		const char *name = fd.cFileName;
+		size_t nlen = strlen(name);
+		if (!valid_save_leaf(name) || nlen <= 6 || !str_eq_win(name + nlen - 6, ".nhbak")) continue;
+		int64_t sz = ((int64_t)fd.nFileSizeHigh << 32) | (int64_t)fd.nFileSizeLow;
+		if (sz <= 0) continue;
+		char orig[128];
+		size_t olen = nlen - 6;
+		if (olen == 0 || olen >= sizeof(orig)) continue;
+		memcpy(orig, name, olen);
+		orig[olen] = '\0';
+		char stem_chk[128];
+		copy_str(stem_chk, sizeof(stem_chk), orig);
+		if (!valid_save_leaf(orig) || !strip_win_save_ext(stem_chk)) continue;
+		char src[1536], dst[1536];
+		int slen = snprintf(src, sizeof(src), "%s/%s", save_dir, name);
+		int dlen = snprintf(dst, sizeof(dst), "%s/%s", save_dir, orig);
+		if (slen <= 0 || (size_t)slen >= sizeof(src) || dlen <= 0 || (size_t)dlen >= sizeof(dst)) continue;
+		if (!save_file_exists(dst)) {
+			(void)rename(src, dst);
+		}
+	} while (FindNextFileA(h, &fd));
+	FindClose(h);
+}
+#else
+static void strip_unix_save_ext(char *buf) {
 	static const char *const exts[] = { ".gz", ".Z", ".bz2", ".sav", ".nh" };
 	size_t len = strlen(buf);
 	for (size_t i = 0; i < sizeof(exts) / sizeof(exts[0]); i++) {
@@ -1800,14 +2089,6 @@ static void strip_save_ext(char *buf) {
 			return;
 		}
 	}
-}
-
-static int is_temp_or_error_save(const char *name) {
-	size_t len = strlen(name);
-	if (len > 4 && strcmp(name + len - 4, ".tmp") == 0) return 1;
-	if (len > 2 && strcmp(name + len - 2, ".e") == 0) return 1;
-	if (len > 6 && strcmp(name + len - 6, ".nhbak") == 0) return 1;
-	return 0;
 }
 
 static void regularize_player_name(const char *src, char *dst, size_t cap) {
@@ -1825,39 +2106,36 @@ static void regularize_player_name(const char *src, char *dst, size_t cap) {
 	dst[out] = '\0';
 }
 
-static int save_entry_newer(const struct nhrt_save_entry *a, const struct nhrt_save_entry *b) {
-	if (a->mtime != b->mtime) return a->mtime > b->mtime;
-	if (a->mtime_ns != b->mtime_ns) return a->mtime_ns > b->mtime_ns;
-	return strcmp(a->filename, b->filename) > 0;
-}
-
-static int build_save_path(char *dst, size_t cap, const char *playground_dir, const char *leaf) {
-	int n = snprintf(dst, cap, "%s/save/%s", playground_dir, leaf);
-	return (n > 0 && (size_t)n < cap) ? 0 : -1;
-}
-
-#ifdef _WIN32
-static int hex_val(char c) {
-	if (c >= '0' && c <= '9') return c - '0';
-	if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-	if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-	return -1;
-}
-
-static void decode_win_save_player(const char *src, char *dst, size_t cap) {
-	size_t out = 0;
-	for (const char *p = src; *p && out + 1 < cap; ) {
-		if (p[0] == '%' && p[1] && p[2]) {
-			int hi = hex_val(p[1]), lo = hex_val(p[2]);
-			if (hi >= 0 && lo >= 0) {
-				dst[out++] = (char)((hi << 4) | lo);
-				p += 3;
-				continue;
+static int recover_orphan_backups(const char *save_dir, const char *uid_prefix, size_t uid_len) {
+	DIR *dir = opendir(save_dir);
+	if (!dir) return 0;
+	int recovered = 0;
+	struct dirent *de;
+	while ((de = readdir(dir)) != NULL) {
+		const char *name = de->d_name;
+		size_t nlen = strlen(name);
+		if (!valid_save_leaf(name) || nlen <= 6 || strcmp(name + nlen - 6, ".nhbak") != 0) continue;
+		char orig[128];
+		size_t olen = nlen - 6;
+		if (olen == 0 || olen >= sizeof(orig)) continue;
+		memcpy(orig, name, olen);
+		orig[olen] = '\0';
+		if (!valid_save_leaf(orig) || is_temp_or_error_save(orig)) continue;
+		if (strncmp(orig, uid_prefix, uid_len) != 0 || orig[uid_len] == '\0') continue;
+		char src[1536], dst[1536];
+		int slen = snprintf(src, sizeof(src), "%s/%s", save_dir, name);
+		int dlen = snprintf(dst, sizeof(dst), "%s/%s", save_dir, orig);
+		if (slen <= 0 || (size_t)slen >= sizeof(src) || dlen <= 0 || (size_t)dlen >= sizeof(dst)) continue;
+		struct stat st;
+		if (stat(src, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0) continue;
+		if (!save_file_exists(dst)) {
+			if (rename(src, dst) == 0) {
+				recovered = 1;
 			}
 		}
-		dst[out++] = *p++;
 	}
-	dst[out] = '\0';
+	closedir(dir);
+	return recovered;
 }
 #endif
 
@@ -1867,18 +2145,28 @@ NHRT_API void nhrt_probe_saves(const char *playground_dir, const char *match_pla
 	if (!playground_dir || !playground_dir[0]) return;
 
 	char save_dir[1152];
-	int sd_len = snprintf(save_dir, sizeof(save_dir), "%s/save", playground_dir);
-	if (sd_len <= 0 || (size_t)sd_len >= sizeof(save_dir)) return;
+	if (build_save_dir(save_dir, sizeof(save_dir), playground_dir) != 0) return;
 
-	char reg_match[64];
-	int check_match = (match_player && match_player[0] != '\0');
-	if (check_match) {
-		regularize_player_name(match_player, reg_match, sizeof(reg_match));
-	} else {
-		reg_match[0] = '\0';
+	int can_recover = 1;
+	if (G.initialized) {
+		nh_mutex_lock(&G.mu);
+		can_recover = (!G.started && !G.pending_bak_active);
+		nh_mutex_unlock(&G.mu);
 	}
 
+	int check_match = (match_player && match_player[0] != '\0');
+
 #ifdef _WIN32
+	if (can_recover) {
+		recover_orphan_backups(save_dir);
+	}
+	char enc_match[256];
+	enc_match[0] = '\0';
+	if (check_match) {
+		char match_copy[64];
+		copy_str(match_copy, sizeof(match_copy), match_player);
+		(void)fname_encode(WIN_SAVE_OKCHARS, '%', match_copy, enc_match, (int)sizeof(enc_match));
+	}
 	char pattern[1200];
 	int pat_len = snprintf(pattern, sizeof(pattern), "%s/*", save_dir);
 	if (pat_len <= 0 || (size_t)pat_len >= sizeof(pattern)) return;
@@ -1893,12 +2181,12 @@ NHRT_API void nhrt_probe_saves(const char *playground_dir, const char *match_pla
 		if (sz <= 0) continue;
 		char stem[128];
 		copy_str(stem, sizeof(stem), name);
-		strip_save_ext(stem);
-		if (!stem[0]) continue;
+		if (!strip_win_save_ext(stem)) continue;
 		struct nhrt_save_entry e;
 		memset(&e, 0, sizeof(e));
 		copy_str(e.filename, sizeof(e.filename), name);
-		decode_win_save_player(stem, e.player, sizeof(e.player));
+		(void)fname_decode('%', stem, e.player, (int)sizeof(e.player));
+		if (!e.player[0]) continue;
 		ULARGE_INTEGER ull;
 		ull.LowPart = fd.ftLastWriteTime.dwLowDateTime;
 		ull.HighPart = fd.ftLastWriteTime.dwHighDateTime;
@@ -1909,24 +2197,39 @@ NHRT_API void nhrt_probe_saves(const char *playground_dir, const char *match_pla
 			out->latest = e;
 			out->has_latest = 1;
 		}
-		if (check_match) {
-			char reg_entry[64];
-			regularize_player_name(e.player, reg_entry, sizeof(reg_entry));
-			if (strcmp(e.player, match_player) == 0 || strcmp(reg_entry, reg_match) == 0) {
-				if (!out->has_conflict || save_entry_newer(&e, &out->conflict)) {
-					out->conflict = e;
-					out->has_conflict = 1;
-				}
+		if (check_match && str_eq_win(stem, enc_match)) {
+			if (!out->has_conflict || save_entry_newer(&e, &out->conflict)) {
+				out->conflict = e;
+				out->has_conflict = 1;
 			}
 		}
 	} while (FindNextFileA(h, &fd));
 	FindClose(h);
 #else
-	DIR *dir = opendir(save_dir);
-	if (!dir) return;
 	char uid_prefix[32];
 	snprintf(uid_prefix, sizeof(uid_prefix), "%d", (int)getuid());
 	size_t uid_len = strlen(uid_prefix);
+	if (can_recover) {
+		int recovered = recover_orphan_backups(save_dir, uid_prefix, uid_len);
+#ifdef __EMSCRIPTEN__
+		if (recovered) {
+			fprintf(stdout, "[NH-FLUSH]\n");
+			fflush(stdout);
+		}
+#else
+		(void)recovered;
+#endif
+	}
+
+	char reg_match[64];
+	if (check_match) {
+		regularize_player_name(match_player, reg_match, sizeof(reg_match));
+	} else {
+		reg_match[0] = '\0';
+	}
+
+	DIR *dir = opendir(save_dir);
+	if (!dir) return;
 	struct dirent *de;
 	while ((de = readdir(dir)) != NULL) {
 		const char *name = de->d_name;
@@ -1939,7 +2242,7 @@ NHRT_API void nhrt_probe_saves(const char *playground_dir, const char *match_pla
 		if (stat(full, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0) continue;
 		char stem[128];
 		copy_str(stem, sizeof(stem), name + uid_len);
-		strip_save_ext(stem);
+		strip_unix_save_ext(stem);
 		if (!stem[0]) continue;
 		struct nhrt_save_entry e;
 		memset(&e, 0, sizeof(e));
@@ -1966,42 +2269,6 @@ NHRT_API void nhrt_probe_saves(const char *playground_dir, const char *match_pla
 		}
 	}
 	closedir(dir);
-#endif
-}
-
-NHRT_API int nhrt_backup_save(const char *playground_dir, const char *filename, char *bak_out, size_t bak_cap) {
-	if (!playground_dir || !playground_dir[0] || !valid_save_leaf(filename) || !bak_out || bak_cap == 0) return -1;
-	char bak_leaf[160];
-	int blen = snprintf(bak_leaf, sizeof(bak_leaf), "%s.nhbak", filename);
-	if (blen <= 0 || (size_t)blen >= sizeof(bak_leaf) || (size_t)blen >= bak_cap) return -1;
-	char src[1536], dst[1536];
-	if (build_save_path(src, sizeof(src), playground_dir, filename) != 0) return -1;
-	if (build_save_path(dst, sizeof(dst), playground_dir, bak_leaf) != 0) return -1;
-	if (rename(src, dst) != 0) return -1;
-	copy_str(bak_out, bak_cap, bak_leaf);
-	return 0;
-}
-
-NHRT_API int nhrt_restore_save(const char *playground_dir, const char *bak_name, const char *orig_name) {
-	if (!playground_dir || !playground_dir[0] || !valid_save_leaf(bak_name) || !valid_save_leaf(orig_name)) return -1;
-	size_t blen = strlen(bak_name);
-	if (blen <= 6 || strcmp(bak_name + blen - 6, ".nhbak") != 0) return -1;
-	char src[1536], dst[1536];
-	if (build_save_path(src, sizeof(src), playground_dir, bak_name) != 0) return -1;
-	if (build_save_path(dst, sizeof(dst), playground_dir, orig_name) != 0) return -1;
-	return rename(src, dst) == 0 ? 0 : -1;
-}
-
-NHRT_API int nhrt_remove_backup(const char *playground_dir, const char *bak_name) {
-	if (!playground_dir || !playground_dir[0] || !valid_save_leaf(bak_name)) return -1;
-	size_t blen = strlen(bak_name);
-	if (blen <= 6 || strcmp(bak_name + blen - 6, ".nhbak") != 0) return -1;
-	char full[1536];
-	if (build_save_path(full, sizeof(full), playground_dir, bak_name) != 0) return -1;
-#ifdef _WIN32
-	return _unlink(full) == 0 ? 0 : -1;
-#else
-	return unlink(full) == 0 ? 0 : -1;
 #endif
 }
 

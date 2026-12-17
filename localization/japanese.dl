@@ -76,7 +76,7 @@ japanese :
 	cc.align : "陣営"
 	cc.tutorial : "入門"
 	cc.start : "入世"
-	cc.default_name : "韓立"
+	cc.default_name : "小エビ"
 	cc.save_conflict : "「${name}」の記録あり"
 	cc.save_conflict_debug : "検証記録あり：wizard"
 	cc.conflict_resume : "続行"

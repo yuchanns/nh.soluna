@@ -6,7 +6,6 @@ local setmetatable <const> = setmetatable
 local table_create <const> = table.create
 local tostring <const> = tostring
 
-local soluna <const> = require "soluna"
 local lang <const> = require "core.language"
 
 global <const> none
@@ -58,7 +57,7 @@ function Session:probe_saves(play_dir, match_player)
 	return self._nh.probe_saves(play_dir, match_player)
 end
 
-function Session:_launch(loader, tracker, nh_args, options)
+function Session:_launch(loader, tracker, nh_args, options, overwrite_save)
 	if self.started or self.start_error then
 		return false
 	end
@@ -75,6 +74,7 @@ function Session:_launch(loader, tracker, nh_args, options)
 		dir = loader.play_dir,
 		args = nh_args,
 		options = options,
+		overwrite_save = overwrite_save,
 	})
 	if not ok then
 		self.start_error = lang.t("error.start_failed", { code = rc })
@@ -86,6 +86,8 @@ function Session:_launch(loader, tracker, nh_args, options)
 		return false
 	end
 	self.started = true
+	self.in_game = false
+	self._pending_overwrite = overwrite_save
 	tracker:update("nhdata", {
 		label = lang.t("loading.ready"),
 		done = 1,
@@ -102,15 +104,12 @@ function Session:start_new(loader, tracker, cfg)
 	end
 	local target_player <const> = self.debug and "wizard" or (cfg.player or self.player_name)
 	local latest <const>, conflict <const> = self._nh.probe_saves(loader.play_dir, target_player)
-	local bak_name = nil
+	local overwrite_save = nil
 	if conflict then
 		if not (self.debug and cfg.confirm_overwrite) then
 			return false, conflict, latest
 		end
-		bak_name = self._nh.backup_save(loader.play_dir, conflict.filename)
-		if not bak_name then
-			return false, conflict, latest
-		end
+		overwrite_save = conflict.filename
 	end
 
 	local nh_args <const> = self.debug and { "-D", "-u", "wizard" } or { "-u", target_player }
@@ -123,17 +122,7 @@ function Session:start_new(loader, tracker, cfg)
 		.. ",align:" .. cfg.align_nh
 		.. ",name:" .. target_player
 	self.player_name = target_player
-	local ok <const> = self:_launch(loader, tracker, nh_args, opts)
-	if bak_name then
-		if ok then
-			self._nh.remove_backup(loader.play_dir, bak_name)
-			if soluna.platform == "wasm" then
-				print("[NH-FLUSH]")
-			end
-		else
-			self._nh.restore_save(loader.play_dir, bak_name, conflict.filename)
-		end
-	end
+	local ok <const> = self:_launch(loader, tracker, nh_args, opts, overwrite_save)
 	return ok, nil, latest
 end
 
@@ -158,6 +147,14 @@ function Session:refresh(force)
 	end
 	self.last_gen = gen
 	self.snap = self._nh.snapshot()
+	if self.snap then
+		if self.snap.in_game then
+			self.in_game = true
+			self._pending_overwrite = nil
+		elseif self.snap.exited then
+			self._pending_overwrite = nil
+		end
+	end
 
 	-- Auto-fulfill protocol-initiated extended commands (e.g. #wizmakemap, #wizkill)
 	-- directly in the nh layer without leaking pending state into UI dialogs.
@@ -315,16 +312,18 @@ end
 local session_mod <const> = {}
 
 function session_mod.new(is_debug, player_name, on_snapshot)
-	local self <const> = setmetatable(table_create(0, 12), Session)
+	local self <const> = setmetatable(table_create(0, 14), Session)
 	local name <const> = is_debug and "wizard" or tostring(player_name or "Player")
 	self.debug = is_debug == true
 	self.player_name = name
 	self.started = false
+	self.in_game = false
 	self.start_error = nil
 	self.snap = nil
 	self.last_gen = -1
 	self.paused = false
 	self.idle_acc = 0
+	self._pending_overwrite = nil
 	self._pending_ext_cmd = nil
 	self._nh = nil
 	self._creation_info = nil

@@ -39,6 +39,8 @@ static int lstart(lua_State *L) {
 	const char *dir = luaL_optstring(L, -1, ".");
 	lua_getfield(L, 1, "options");
 	const char *opts = luaL_optstring(L, -1, "");
+	lua_getfield(L, 1, "overwrite_save");
+	const char *overwrite_save = luaL_optstring(L, -1, NULL);
 
 	const char *args_buf[32];
 	int argc = 0;
@@ -54,8 +56,8 @@ static int lstart(lua_State *L) {
 			lua_pop(L, 1);
 		}
 	}
-	int rc = nhrt_start(dir, argc, args_buf, opts);
-	lua_pop(L, 3);
+	int rc = nhrt_start(dir, argc, args_buf, opts, overwrite_save);
+	lua_pop(L, 4);
 	lua_pushboolean(L, rc == 0);
 	lua_pushinteger(L, rc);
 	return 2;
@@ -132,12 +134,14 @@ static int lsnapshot(lua_State *L) {
 	if (!snap) return luaL_error(L, "snapshot buffer unavailable");
 	nhrt_get_snapshot(snap);
 
-	lua_createtable(L, 0, 17);
+	lua_createtable(L, 0, 18);
 
 	lua_pushinteger(L, (lua_Integer)snap->generation);
 	lua_setfield(L, -2, "generation");
 	lua_pushboolean(L, snap->running != 0);
 	lua_setfield(L, -2, "running");
+	lua_pushboolean(L, snap->in_game != 0);
+	lua_setfield(L, -2, "in_game");
 	lua_pushboolean(L, snap->exited != 0);
 	lua_setfield(L, -2, "exited");
 	lua_pushinteger(L, snap->curs_x);
@@ -415,33 +419,6 @@ static int lprobe_saves(lua_State *L) {
 	return 2;
 }
 
-static int lbackup_save(lua_State *L) {
-	const char *dir = luaL_checkstring(L, 1);
-	const char *filename = luaL_checkstring(L, 2);
-	char bak[160];
-	if (nhrt_backup_save(dir, filename, bak, sizeof(bak)) == 0) {
-		lua_pushstring(L, bak);
-	} else {
-		lua_pushnil(L);
-	}
-	return 1;
-}
-
-static int lrestore_save(lua_State *L) {
-	const char *dir = luaL_checkstring(L, 1);
-	const char *bak_name = luaL_checkstring(L, 2);
-	const char *orig_name = luaL_checkstring(L, 3);
-	lua_pushboolean(L, nhrt_restore_save(dir, bak_name, orig_name) == 0);
-	return 1;
-}
-
-static int lremove_backup(lua_State *L) {
-	const char *dir = luaL_checkstring(L, 1);
-	const char *bak_name = luaL_checkstring(L, 2);
-	lua_pushboolean(L, nhrt_remove_backup(dir, bak_name) == 0);
-	return 1;
-}
-
 static int lsend_key(lua_State *L) {
 	int32_t key = (int32_t)luaL_checkinteger(L, 1);
 	lua_pushboolean(L, nhrt_send_key(key) > 0);
@@ -527,9 +504,6 @@ static int luaopen_ext_nh(lua_State *L) {
 		{ "ext_cmds", lext_cmds },
 		{ "creation_info", lcreation_info },
 		{ "probe_saves", lprobe_saves },
-		{ "backup_save", lbackup_save },
-		{ "restore_save", lrestore_save },
-		{ "remove_backup", lremove_backup },
 		{ "send_key", lsend_key },
 		{ "send_pos", lsend_pos },
 		{ "send_line", lsend_line },

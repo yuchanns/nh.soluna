@@ -129,6 +129,7 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	-- Natural visibility threshold matching actual rendered hero half-width (~24 px at 2x, ~14 px at 1x)
 	-- so flanking roles stay visible on compact 320x240 viewports instead of being culled whole.
 	local half_vis <const> = use_scale2 and 24 or 14
+	local show_flanks <const> = (params.show_flanks ~= false)
 	local max_terrace_wx <const> = 2.15 -- stay strictly on the open central stone terrace (clear of pavilion & bamboo)
 
 	-- Collect naturally visible heroes at uniform world spacing (ROLE_STRIDE = 1.72)
@@ -137,15 +138,15 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 		local raw_rel <const> = ((i - scroll_pos + total_roles * 0.5) % total_roles) - total_roles * 0.5
 		local wx <const> = raw_rel * role_stride
 		local u <const> = ox + def.origin_u + wx * scale_px
-		if math_abs(wx) <= max_terrace_wx and u >= half_vis and u <= (vw - half_vis) then
-			local arel <const> = math_abs(raw_rel)
+		local arel <const> = math_abs(raw_rel)
+		local is_center <const> = arel < 0.35
+		if (show_flanks or is_center) and math_abs(wx) <= max_terrace_wx and u >= half_vis and u <= (vw - half_vis) then
 			local tc <const> = math_min(1.0, arel)
 			local wy <const> = hero_y + (flank_y - hero_y) * tc
 			local wz <const> = hero_z + (flank_z - hero_z) * tc
 			local v <const> = oy + def.origin_v - (wz * cos_p + wy * sin_p) * scale_px
 			local d_cam <const> = d_start + wy * cos_p - wz * sin_p
 			local z_occ <const> = (occ_ref - d_cam) * occ_scale
-			local is_center <const> = arel < 0.35
 			local dir <const> = is_center and center_dir or (raw_rel < 0 and 2 or 8)
 
 			slot_n = slot_n + 1

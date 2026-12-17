@@ -67,7 +67,7 @@ local function rect_outline(batch, x, y, w, h, col)
 	batch:add(quad(1, h, col), x + w - 1, y)
 end
 
--- Crisp 7x7 pixel cloud-scroll gold corner ornament (云纹金角) matching Style C.
+-- Crisp 7x7 pixel cloud-scroll gold corner ornament (云纹金角).
 local CLOUD_PTS <const> = {
 	0, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0,
 	0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6,

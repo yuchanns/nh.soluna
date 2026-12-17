@@ -1,7 +1,7 @@
 -- Character Creation Screen (Stage 2):
 -- Renders the live lit.glsl Blender mountain-gate stage + naturally spaced 8-dir hero carousel
--- + indigo-gold pixel-art UI laid out via Soluna Yoga (asset/layout/create_*.dl) and driven
--- by fine-grained reactive signals (ui.signal) with cached Yoga integer rectangles.
+-- + indigo-gold pixel-art UI built as a pure Lua declarative reactive Yoga component tree
+-- (ui.view + ui.signal) with cached integer rectangles.
 local math_abs <const> = math.abs
 local math_exp <const> = math.exp
 local math_floor <const> = math.floor
@@ -15,7 +15,6 @@ local type <const> = type
 local utf8_codepoint <const> = utf8.codepoint
 
 local soluna_app <const> = require "soluna.app"
-local soluna_layout <const> = require "soluna.layout"
 local matclip <const> = require "soluna.material.clip"
 local matquad <const> = require "soluna.material.quad"
 local lang <const> = require "core.language"
@@ -23,8 +22,14 @@ local input_mod <const> = require "nh.input"
 local draw_mod <const> = require "ui.draw"
 local pui <const> = require "ui.pixel_ui"
 local S <const> = require "ui.signal"
+local V <const> = require "ui.view"
 
 global <const> none
+
+local Box <const> = V.Box
+local Column <const> = V.Column
+local Row <const> = V.Row
+local Show <const> = V.Show
 
 local quad <const> = matquad.quad
 local ALIGN_CV <const> = draw_mod.ALIGN_CV
@@ -59,30 +64,8 @@ local ALIGN_KEY <const> = {
 	Law = "cc.align.Law", Neu = "cc.align.Neu", Cha = "cc.align.Cha",
 }
 
-local SHARED_RECT_IDS <const> = {
-	"resume", "random_btn", "lang_btn",
-	"role_title", "role_desc", "bottom_section",
-	"conflict_bar", "conflict_msg", "conflict_resume", "conflict_alt",
-	"rosary_bar", "deck",
-	"name_label", "name_box", "name_input", "name_dice",
-	"race_label", "race_box", "race_prev", "race_next", "race_dots",
-	"gender_label", "gend_m", "gend_f",
-	"align_label", "align_box", "align_prev", "align_next", "align_dots",
-	"tutorial_btn", "start_btn",
-}
-local DESKTOP_RECT_IDS <const> = { "div1", "div2", "div3", "div4" }
-local MOBILE_RECT_IDS <const> = { "role_l", "role_r", "hdiv1", "hdiv2", "vdiv1", "vdiv2" }
-
 local CreateScreen <const> = {}
 CreateScreen.__index = CreateScreen
-
-local function write_rect(dst, elem)
-	local x <const>, y <const>, w <const>, h <const> = elem:get()
-	dst.x = math_floor(x + 0.5)
-	dst.y = math_floor(y + 0.5)
-	dst.w = math_floor(w + 0.5)
-	dst.h = math_floor(h + 0.5)
-end
 
 local function hit_clear(self)
 	self._hit_n = 0
@@ -156,6 +139,7 @@ function CreateScreen:clear_conflict()
 end
 
 function CreateScreen:on_lang_changed(ui_font, lang_busy)
+	S.begin_batch()
 	if self.roles then
 		local prev <const> = self.roles.name
 		self.roles:sync_default_name_on_lang()
@@ -163,7 +147,6 @@ function CreateScreen:on_lang_changed(ui_font, lang_busy)
 			self:clear_conflict()
 		end
 	end
-	S.begin_batch()
 	self._set_lang_id(lang.current())
 	if lang_busy ~= nil then
 		self._set_lang_busy(lang_busy == true)
@@ -439,7 +422,13 @@ local function draw_sky_title(self, rects, batch, ctx, ui_font, role_code)
 	local hide_desc <const> = self._stage_hide_desc
 	local title_sz <const> = self._stage_title_sz
 	local role_name <const> = lang.t(ROLE_NAME_KEY[role_code] or "cc.role.Wiz")
-	local text_w <const> = ctx:measure_width(ui_font, title_sz, role_name)
+	if role_name ~= self._title_w_str or title_sz ~= self._title_w_sz or ui_font ~= self._title_w_font then
+		self._title_w_str = role_name
+		self._title_w_sz = title_sz
+		self._title_w_font = ui_font
+		self._title_w = ctx:measure_width(ui_font, title_sz, role_name)
+	end
+	local text_w <const> = self._title_w
 	local cx <const> = tr.x + (tr.w // 2)
 	local cy <const> = tr.y + (tr.h // 2)
 
@@ -506,7 +495,12 @@ local function draw_name_field(self, rects, batch, ctx, ui_font, clock)
 	pui.trough(batch, br.x, br.y, br.w, br.h, editing or has_conflict, box_hov)
 
 	local display_name <const> = self.roles.name
-	local text_w <const> = ctx:measure_width(ui_font, 12, display_name)
+	if display_name ~= self._name_w_str or ui_font ~= self._name_w_font then
+		self._name_w_str = display_name
+		self._name_w_font = ui_font
+		self._name_w = ctx:measure_width(ui_font, 12, display_name)
+	end
+	local text_w <const> = self._name_w
 	local clip_x <const> = ir.x + 4
 	local clip_w <const> = math_max(8, ir.w - 6)
 	local caret_pad <const> = editing and 3 or 0
@@ -533,8 +527,7 @@ local function draw_name_field(self, rects, batch, ctx, ui_font, clock)
 end
 
 local function draw_conflict_bar(self, rects, batch, ctx, ui_font)
-	local cs <const> = self._conflict_save()
-	if not cs then
+	if not self._conflict_save() then
 		return
 	end
 	local mx <const>, my <const> = self.hover_x, self.hover_y
@@ -545,23 +538,21 @@ local function draw_conflict_bar(self, rects, batch, ctx, ui_font)
 
 	pui.indigo_panel(batch, bar.x, bar.y, bar.w, bar.h, false, true)
 
-	local msg <const> = self.is_debug
-		and lang.t("cc.save_conflict_debug")
-		or lang.t("cc.save_conflict", { name = cs.player })
+	local msg <const> = self._conflict_msg
+	local msg_w <const> = math_max(mr.w, self._conflict_msg_w)
 	batch:add(matclip.rect(mr.w, mr.h), mr.x, mr.y)
-	pui.shadow_text(batch, ctx, ui_font, 10, msg, mr.x, mr.y, math_max(mr.w, ctx:measure_width(ui_font, 10, msg) + 6), mr.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
+	pui.shadow_text(batch, ctx, ui_font, 10, msg, mr.x, mr.y, msg_w, mr.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
 	batch:add(matclip.rect())
 
 	local rhit <const> = hit_add(self, "conflict_resume", "conflict_resume", rr.x, rr.y, rr.w, rr.h)
 	local rhov <const> = pt_in(mx, my, rhit)
 	pui.indigo_panel(batch, rr.x, rr.y, rr.w, rr.h, false, rhov)
-	pui.shadow_text(batch, ctx, ui_font, 10, lang.t("cc.conflict_resume"), rr.x, rr.y, rr.w, rr.h, pui.GOLD_HI, pui.INK, ALIGN_CV)
+	pui.shadow_text(batch, ctx, ui_font, 10, self._conflict_res_lbl, rr.x, rr.y, rr.w, rr.h, pui.GOLD_HI, pui.INK, ALIGN_CV)
 
-	local alt_txt <const> = lang.t(self.is_debug and "cc.conflict_overwrite" or "cc.conflict_rename")
 	local ahit <const> = hit_add(self, "conflict_alt", "conflict_alt", ar.x, ar.y, ar.w, ar.h)
 	local ahov <const> = pt_in(mx, my, ahit)
 	pui.indigo_panel(batch, ar.x, ar.y, ar.w, ar.h, false, ahov)
-	pui.shadow_text(batch, ctx, ui_font, 10, alt_txt, ar.x, ar.y, ar.w, ar.h, ahov and pui.GOLD_HI or pui.TXT, pui.INK, ALIGN_CV)
+	pui.shadow_text(batch, ctx, ui_font, 10, self._conflict_alt_lbl, ar.x, ar.y, ar.w, ar.h, ahov and pui.GOLD_HI or pui.TXT, pui.INK, ALIGN_CV)
 end
 
 -- Unified deck renderer reading every widget rect from the cached Yoga integer table.
@@ -699,6 +690,7 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 	sp.hour = self.stage_hour
 	sp.origin_y = self._stage_origin_y
 	sp.use_2x = use_2x
+	sp.show_flanks = self._stage_show_flanks
 
 	-- 1. Render real-time lit.glsl Blender mountain-gate stage + visible heroes
 	local slot_n <const>, dais_u <const>, dais_v <const> = world:draw_stage(batch, sp, clock, self._hero_slots)
@@ -716,11 +708,13 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 	for i = 1, slot_n do
 		local hs <const> = self._hero_slots[i]
 		if hs.is_center then
-			local rx <const> = use_2x and (is_desktop and 68 or 54) or 34
-			local ry <const> = use_2x and (is_desktop and 15 or 13) or 8
-			local tl <const> = hit_add(self, "turn", "turn_l", dais_u - rx - 10, dais_v - 4, 34, 24, -1)
-			local tr <const> = hit_add(self, "turn", "turn_r", dais_u + rx - 24, dais_v - 4, 34, 24, 1)
-			pui.curved_turn_arrows(batch, dais_u, dais_v + 2, rx, ry, pt_in(mx, my, tl), pt_in(mx, my, tr))
+			if self._stage_show_turn_arrows then
+				local rx <const> = use_2x and (is_desktop and 68 or 54) or 34
+				local ry <const> = use_2x and (is_desktop and 15 or 13) or 8
+				local tl <const> = hit_add(self, "turn", "turn_l", dais_u - rx - 10, dais_v - 4, 34, 24, -1)
+				local tr <const> = hit_add(self, "turn", "turn_r", dais_u + rx - 24, dais_v - 4, 34, 24, 1)
+				pui.curved_turn_arrows(batch, dais_u, dais_v + 2, rx, ry, pt_in(mx, my, tl), pt_in(mx, my, tr))
+			end
 		else
 			hit_add(self, "role_pick", "hero", hs.u - hit_hw, hs.v - hit_h, hit_hw * 2, hit_h + 8, hs.role_idx)
 			if show_flank_name then
@@ -763,24 +757,196 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 	batch:layer()
 end
 
-local function alloc_rects()
-	local t <const> = table_create(0, #SHARED_RECT_IDS + #DESKTOP_RECT_IDS + #MOBILE_RECT_IDS)
-	for i = 1, #SHARED_RECT_IDS do
-		t[SHARED_RECT_IDS[i]] = { x = 0, y = 0, w = 0, h = 0 }
-	end
-	for i = 1, #DESKTOP_RECT_IDS do
-		t[DESKTOP_RECT_IDS[i]] = { x = 0, y = 0, w = 0, h = 0 }
-	end
-	for i = 1, #MOBILE_RECT_IDS do
-		t[MOBILE_RECT_IDS[i]] = { x = 0, y = 0, w = 0, h = 0 }
-	end
-	return t
+-- Reusable pure Lua declarative UI components (compiled straight to Yoga nodes).
+local function NameField(id, width_prop, gap_prop, box_h)
+	return Column {
+		id = id,
+		alignItems = "center",
+		width = width_prop,
+		gap = gap_prop,
+		Box { id = "name_label", width = "100%", height = 12 },
+		Row {
+			id = "name_box",
+			width = "100%",
+			height = box_h,
+			Box { id = "name_input", flex = 1, height = box_h },
+			Box { id = "name_dice", width = 18, height = box_h },
+		},
+	}
+end
+
+local function AttrField(prefix, width_prop, flex_prop, gap_prop, box_h)
+	return Column {
+		id = prefix .. "_col",
+		alignItems = "center",
+		width = width_prop,
+		flex = flex_prop,
+		gap = gap_prop,
+		Box { id = prefix .. "_label", width = "100%", height = 12 },
+		Row {
+			id = prefix .. "_box",
+			width = "100%",
+			height = box_h,
+			Box { id = prefix .. "_prev", flex = 1, height = box_h },
+			Box { id = prefix .. "_next", flex = 1, height = box_h },
+		},
+		Box { id = prefix .. "_dots", width = "100%", height = 3 },
+	}
+end
+
+local function GenderField(width_prop, flex_prop, gap_prop, box_h, btn_w)
+	return Column {
+		id = "gender_col",
+		alignItems = "center",
+		width = width_prop,
+		flex = flex_prop,
+		gap = gap_prop,
+		Box { id = "gender_label", width = "100%", height = 12 },
+		Row {
+			id = "gender_pair",
+			justify = "center",
+			width = "100%",
+			gap = 6,
+			height = box_h,
+			Box { id = "gend_m", width = btn_w, height = box_h },
+			Box { id = "gend_f", width = btn_w, height = box_h },
+		},
+	}
+end
+
+local function ActionButtons(id, btn_w, btn_h, gap, pad, margin, flex_val, width_prop)
+	return Row {
+		id = id,
+		flex = flex_val,
+		width = width_prop,
+		justify = "center",
+		alignItems = "center",
+		gap = gap,
+		padding = pad,
+		margin = margin,
+		Box { id = "tutorial_btn", width = btn_w, height = btn_h },
+		Box { id = "start_btn", width = btn_w, height = btn_h },
+	}
+end
+
+local function TopBar(m)
+	return Row {
+		id = "top_bar",
+		alignItems = "center",
+		height = m.top_h,
+		Box {
+			id = "resume",
+			display = m.resume_display,
+			width = m.resume_w,
+			height = m.top_h,
+		},
+		Box { flex = 1 },
+		Row {
+			alignItems = "center",
+			gap = 4,
+			Box { id = "random_btn", width = m.random_w, height = m.top_h },
+			Box { id = "lang_btn", width = m.lang_w, height = m.top_h },
+		},
+	}
+end
+
+local function TitleWrap(m)
+	return Column {
+		id = "title_wrap",
+		position = "absolute",
+		top = m.title_top,
+		left = 8,
+		right = 8,
+		alignItems = "center",
+		gap = m.title_gap,
+		Box { id = "role_title", width = "100%", height = m.title_h },
+		Box { id = "role_desc", width = "100%", height = 14, display = m.desc_display },
+	}
+end
+
+local function ConflictBar(m)
+	return Row {
+		id = "conflict_bar",
+		display = m.conflict_display,
+		alignItems = "center",
+		width = m.conflict_w,
+		maxWidth = m.conflict_max_w,
+		height = m.conflict_h,
+		padding = m.conflict_pad,
+		gap = m.conflict_gap,
+		Box { id = "conflict_msg", flex = 1, height = m.conflict_msg_h },
+		Box { id = "conflict_resume", width = m.conflict_res_w, height = m.conflict_btn_h },
+		Box { id = "conflict_alt", width = m.conflict_alt_w, height = m.conflict_btn_h },
+	}
+end
+
+local function DesktopDeck()
+	return Column {
+		alignItems = "center",
+		gap = 4,
+		Box { id = "rosary_bar", width = 160, height = 10 },
+		Row {
+			id = "deck",
+			alignItems = "flex-start",
+			width = 588,
+			height = 66,
+			padding = "8 14 7 14",
+			gap = 8,
+			NameField("name_col", 112, 5, 24),
+			Box { id = "div1", width = 1, height = 46, margin = "2 0 0 0" },
+			AttrField("race", 78, nil, 5, 24),
+			Box { id = "div2", width = 1, height = 46, margin = "2 0 0 0" },
+			GenderField(58, nil, 5, 24, 23),
+			Box { id = "div3", width = 1, height = 46, margin = "2 0 0 0" },
+			AttrField("align", 78, nil, 5, 24),
+			Box { id = "div4", width = 1, height = 46, margin = "2 0 0 0" },
+			ActionButtons("actions_col", 70, 26, 8, nil, "16 0 0 0", 1, nil),
+		},
+	}
+end
+
+local function MobileDeck(m)
+	return Column {
+		width = "100%",
+		alignItems = "center",
+		gap = m.bottom_gap,
+		Row {
+			id = "carousel_bar",
+			alignItems = "center",
+			width = "100%",
+			maxWidth = 350,
+			padding = "0 7",
+			height = m.car_h,
+			Box { id = "role_l", width = m.car_h, height = m.car_h },
+			Box { id = "rosary_bar", flex = 1, height = m.car_h },
+			Box { id = "role_r", width = m.car_h, height = m.car_h },
+		},
+		Column {
+			id = "deck",
+			width = "100%",
+			maxWidth = 350,
+			padding = m.m_deck_pad,
+			gap = m.m_deck_gap,
+			NameField("row_name", "100%", m.m_label_gap, m.m_box_h),
+			Box { id = "hdiv1", width = "100%", height = 1 },
+			Row {
+				id = "row_attrs",
+				alignItems = "flex-start",
+				width = "100%",
+				gap = 6,
+				AttrField("race", nil, 1, m.m_label_gap, m.m_box_h),
+				Box { id = "vdiv1", width = 1, height = m.m_vdiv_h, margin = "2 0 0 0" },
+				GenderField(nil, 1, m.m_label_gap, m.m_box_h, m.m_gend_w),
+				Box { id = "vdiv2", width = 1, height = m.m_vdiv_h, margin = "2 0 0 0" },
+				AttrField("align", nil, 1, m.m_label_gap, m.m_box_h),
+			},
+			Box { id = "hdiv2", width = "100%", height = 1 },
+			ActionButtons("row_actions", 82, m.m_btn_h, 18, m.m_act_pad, nil, nil, "100%"),
+		},
+	}
 end
 
 local function setup_reactive_ui(self)
-	local dom_desktop <const> = self._dom_desktop
-	local dom_mobile <const> = self._dom_mobile
-	local rects <const> = self._rects
 	local w0 <const> = self.world
 
 	local _, dispose <const> = S.root(function()
@@ -795,201 +961,184 @@ local function setup_reactive_ui(self)
 		local lang_busy <const>, set_lang_busy <const> = S.signal(false)
 		local ui_font <const>, set_ui_font <const> = S.signal(0)
 		local editing_name <const>, set_editing_name <const> = S.signal(false)
-		local layout_ver <const>, set_layout_ver <const> = S.signal(0)
 
-		local is_desktop <const> = S.memo(function()
-			return vw() >= 600
+		local is_desktop <const> = S.memo(function() return vw() >= 600 end)
+		local ultra <const> = S.memo(function() return (not is_desktop()) and vh() < 290 end)
+		local compact_m <const> = S.memo(function() return (not is_desktop()) and vh() <= 388 end)
+		local short_m <const> = S.memo(function() return (not is_desktop()) and vh() < 500 end)
+		local hide_desc <const> = S.memo(function() return ultra() end)
+		local title_sz <const> = S.memo(function()
+			local h <const> = vh()
+			if is_desktop() then
+				return (h < 380) and 18 or 24
+			end
+			if ultra() then return 14 end
+			if h <= 340 then return 16 end
+			if compact_m() then return 18 end
+			return short_m() and 18 or 24
 		end)
-		local active_dom <const> = S.memo(function()
-			return is_desktop() and dom_desktop or dom_mobile
+		local ready <const> = S.memo(function()
+			return self._draw_ctx ~= nil and vw() > 0 and vh() > 0 and ui_font() > 0
 		end)
 
-		self._vw = vw
-		self._set_vw = set_vw
-		self._set_vh = set_vh
-		self._set_scale = set_scale
-		self._set_sx = set_sx
-		self._set_sy = set_sy
-		self._set_has_save = set_has_save
-		self._conflict_save = conflict_save
-		self._set_conflict_save = set_conflict_save
-		self._set_lang_id = set_lang_id
-		self._set_lang_busy = set_lang_busy
-		self._set_ui_font = set_ui_font
-		self._editing_name = editing_name
-		self._set_editing_name = set_editing_name
-		self._is_desktop = is_desktop
-		self._active_dom = active_dom
-
-		-- Reactive Yoga Flexbox layout effect: computes all boxes and stage headroom once per input change.
-		S.effect(function()
-			local w <const>, h <const> = vw(), vh()
+		local function measure_w(text, pad, min_w)
 			local font_id <const> = ui_font()
 			local ctx <const> = self._draw_ctx
-			if not ctx or w <= 0 or h <= 0 or font_id == 0 then
-				return
+			if not ctx or font_id == 0 then
+				return min_w
 			end
+			return math_max(min_w, ctx:measure_width(font_id, 10, text) + pad)
+		end
+
+		-- Cache conflict bar strings and measured width once per conflict/lang/font change.
+		S.effect(function()
 			local _ <const> = lang_id()
-			local busy <const> = lang_busy()
-			local save_ok <const> = has_save()
-			local conflict <const> = conflict_save()
-			local desktop <const> = is_desktop()
-			local dom <const> = active_dom()
-
-			dom.screen.width = w
-			dom.screen.height = h
-
-			dom.resume.display = save_ok and "flex" or "none"
-			if save_ok then
-				dom.resume.width = math_max(42, ctx:measure_width(font_id, 10, lang.t("cc.resume")) + 14)
-			end
-			dom.random_btn.width = math_max(46, ctx:measure_width(font_id, 10, lang.t("cc.random")) + 22)
-			local lang_txt <const> = busy and "..." or lang.short_label()
-			dom.lang_btn.width = math_max(32, ctx:measure_width(font_id, 10, lang_txt) + 12)
-
-			dom.conflict_bar.display = conflict and "flex" or "none"
-			if conflict then
+			local font_id <const> = ui_font()
+			local cs <const> = conflict_save()
+			local ctx <const> = self._draw_ctx
+			if cs and ctx and font_id > 0 then
 				local res_lbl <const> = lang.t("cc.conflict_resume")
 				local alt_lbl <const> = lang.t(self.is_debug and "cc.conflict_overwrite" or "cc.conflict_rename")
-				dom.conflict_resume.width = math_max(40, ctx:measure_width(font_id, 10, res_lbl) + 12)
-				dom.conflict_alt.width = math_max(40, ctx:measure_width(font_id, 10, alt_lbl) + 12)
-			end
-
-			local hide_desc = false
-			local title_sz = 24
-
-			if desktop then
-				local ch <const> = (h < 380)
-				local narrow_d <const> = (w < 620)
-				if narrow_d then
-					dom.screen.padding = (h >= 420) and "11 6 12 6" or "11 6 8 6"
+				local msg
+				if self.is_debug then
+					msg = lang.t("cc.save_conflict_debug")
 				else
-					dom.screen.padding = (h >= 420) and "11 14 12 14" or "11 14 8 14"
+					self._conflict_fmt_args.name = cs.player
+					msg = lang.t("cc.save_conflict", self._conflict_fmt_args)
 				end
-				dom.title_wrap.top = ch and 25 or 35
-				dom.title_wrap.gap = ch and 2 or 4
-				dom.role_title.height = ch and 22 or 28
-				dom.role_desc.display = "flex"
-				title_sz = ch and 18 or 24
+				self._conflict_msg = msg
+				self._conflict_msg_w = ctx:measure_width(font_id, 10, msg) + 6
+				self._conflict_res_lbl = res_lbl
+				self._conflict_alt_lbl = alt_lbl
 			else
-				-- Use compact 3-row mobile deck on all short viewports (<= 388 logical px height)
-				-- so 568x320, 480x320, 1024x640, 1024x768, and 320x240 keep ample vertical headroom.
-				local ultra <const> = (h < 290)
-				local compact_m <const> = (h <= 388)
-				local short_m <const> = (h < 500)
-				hide_desc = ultra
+				self._conflict_msg = ""
+				self._conflict_msg_w = 0
+			end
+		end)
 
-				if ultra then
-					dom.screen.padding = "6 8 4 8"
-				elseif compact_m then
-					dom.screen.padding = "8 10 6 10"
-				elseif h >= 700 then
-					dom.screen.padding = "14 14 40 14"
-				elseif h >= 600 then
-					dom.screen.padding = "14 14 22 14"
-				else
-					dom.screen.padding = "10 10 8 10"
+		local m <const> = {
+			is_desktop = is_desktop,
+			screen_pad = S.memo(function()
+				local w <const>, h <const> = vw(), vh()
+				if is_desktop() then
+					if w < 620 then
+						return (h >= 420) and "11 6 12 6" or "11 6 8 6"
+					end
+					return (h >= 420) and "11 14 12 14" or "11 14 8 14"
 				end
+				if ultra() then return "4 8 3 8" end
+				if compact_m() then return "8 10 6 10" end
+				if h >= 700 then return "14 14 40 14" end
+				if h >= 600 then return "14 14 22 14" end
+				return "10 10 8 10"
+			end),
+			top_h = S.memo(function()
+				return (is_desktop() or compact_m()) and 18 or 20
+			end),
+			resume_display = S.memo(function() return has_save() and "flex" or "none" end),
+			resume_w = S.memo(function()
+				if not has_save() then return 48 end
+				local _ <const> = lang_id()
+				return measure_w(lang.t("cc.resume"), 14, 42)
+			end),
+			random_w = S.memo(function()
+				local _ <const> = lang_id()
+				return measure_w(lang.t("cc.random"), 22, 46)
+			end),
+			lang_w = S.memo(function()
+				local _ <const> = lang_id()
+				local txt <const> = lang_busy() and "..." or lang.short_label()
+				return measure_w(txt, 12, 32)
+			end),
+			title_top = S.memo(function()
+				local h <const> = vh()
+				if is_desktop() then return (h < 380) and 25 or 35 end
+				if ultra() then return 4 end
+				if h <= 340 then return 8 end
+				if compact_m() then return 12 end
+				return (h >= 600) and 68 or 34
+			end),
+			title_gap = S.memo(function()
+				if is_desktop() then return (vh() < 380) and 2 or 4 end
+				return short_m() and 2 or 4
+			end),
+			title_h = S.memo(function()
+				local h <const> = vh()
+				if is_desktop() then return (h < 380) and 22 or 28 end
+				if ultra() then return 16 end
+				if h <= 340 then return 18 end
+				if compact_m() then return 20 end
+				return short_m() and 22 or 28
+			end),
+			desc_display = S.memo(function() return hide_desc() and "none" or "flex" end),
+			bottom_gap = S.memo(function()
+				if is_desktop() then return 4 end
+				return ultra() and 2 or (compact_m() and 3 or 8)
+			end),
+			conflict_display = S.memo(function() return conflict_save() and "flex" or "none" end),
+			conflict_w = S.memo(function() return is_desktop() and 588 or "100%" end),
+			conflict_max_w = S.memo(function() return is_desktop() and 588 or 350 end),
+			conflict_h = S.memo(function() return ultra() and 20 or 24 end),
+			conflict_msg_h = S.memo(function() return ultra() and 14 or 16 end),
+			conflict_btn_h = S.memo(function() return ultra() and 16 or 18 end),
+			conflict_pad = S.memo(function() return is_desktop() and "0 8" or "0 6" end),
+			conflict_gap = S.memo(function() return is_desktop() and 6 or 4 end),
+			conflict_res_w = S.memo(function()
+				if not conflict_save() then return 46 end
+				local _ <const> = lang_id()
+				return measure_w(lang.t("cc.conflict_resume"), 12, 40)
+			end),
+			conflict_alt_w = S.memo(function()
+				if not conflict_save() then return 46 end
+				local _ <const> = lang_id()
+				local key <const> = self.is_debug and "cc.conflict_overwrite" or "cc.conflict_rename"
+				return measure_w(lang.t(key), 12, 40)
+			end),
+			car_h = S.memo(function() return ultra() and 18 or 22 end),
+			m_deck_pad = S.memo(function()
+				if ultra() then return conflict_save() and "3 10 4 10" or "4 10 5 10" end
+				return compact_m() and "7 12 8 12" or "10 16 14 16"
+			end),
+			m_deck_gap = S.memo(function()
+				if ultra() then return conflict_save() and 2 or 3 end
+				return compact_m() and 6 or 10
+			end),
+			m_label_gap = S.memo(function() return ultra() and 2 or (compact_m() and 3 or 5) end),
+			m_box_h = S.memo(function() return ultra() and 18 or (compact_m() and 20 or 24) end),
+			m_gend_w = S.memo(function() return compact_m() and 25 or 29 end),
+			m_vdiv_h = S.memo(function() return ultra() and 34 or (compact_m() and 38 or 46) end),
+			m_act_pad = S.memo(function() return compact_m() and "1 0 0 0" or "3 0 0 0" end),
+			m_btn_h = S.memo(function() return ultra() and 20 or (compact_m() and 22 or 26) end),
+		}
 
-				local top_h <const> = compact_m and 18 or 20
-				dom.top_bar.height = top_h
-				dom.resume.height = top_h
-				dom.random_btn.height = top_h
-				dom.lang_btn.height = top_h
+		-- Derive stage scale, vertical origin, and flank visibility strictly from actual Yoga bounds
+		-- (accounting for visible conflict_bar, top_bar clearance, flanking +12 px rise, center +5 px drop).
+		local function update_stage_metrics(rects)
+			local h <const> = vh()
+			local desktop <const> = is_desktop()
+			local hdesc <const> = hide_desc()
+			local conflict <const> = conflict_save()
 
-				if ultra then
-					dom.title_wrap.top = 6
-					dom.role_title.height = 16
-					title_sz = 14
-				elseif h <= 340 then
-					dom.title_wrap.top = 8
-					dom.role_title.height = 18
-					title_sz = 16
-				elseif compact_m then
-					dom.title_wrap.top = 12
-					dom.role_title.height = 20
-					title_sz = 18
-				else
-					dom.title_wrap.top = (h >= 600) and 68 or 34
-					dom.role_title.height = short_m and 22 or 28
-					title_sz = short_m and 18 or 24
-				end
-				dom.title_wrap.gap = short_m and 2 or 4
-				dom.role_desc.display = hide_desc and "none" or "flex"
-
-				local car_h <const> = ultra and 18 or 22
-				dom.carousel_bar.height = car_h
-				dom.role_l.width = car_h
-				dom.role_l.height = car_h
-				dom.rosary_bar.height = car_h
-				dom.role_r.width = car_h
-				dom.role_r.height = car_h
-
-				dom.bottom_section.gap = ultra and 2 or (compact_m and 3 or 8)
-				dom.deck.padding = ultra and "5 10 6 10" or (compact_m and "7 12 8 12" or "10 16 14 16")
-				dom.deck.gap = ultra and 4 or (compact_m and 6 or 10)
-
-				local lgap <const> = ultra and 2 or (compact_m and 3 or 5)
-				dom.row_name.gap = lgap
-				dom.race_col.gap = lgap
-				dom.gender_col.gap = lgap
-				dom.align_col.gap = lgap
-
-				local bh <const> = ultra and 18 or (compact_m and 20 or 24)
-				dom.name_box.height = bh
-				dom.name_input.height = bh
-				dom.name_dice.height = bh
-				dom.race_box.height = bh
-				dom.race_prev.height = bh
-				dom.race_next.height = bh
-				dom.gender_pair.height = bh
-				dom.gend_m.height = bh
-				dom.gend_f.height = bh
-				dom.align_box.height = bh
-				dom.align_prev.height = bh
-				dom.align_next.height = bh
-
-				local gw <const> = compact_m and 25 or 29
-				dom.gend_m.width = gw
-				dom.gend_f.width = gw
-
-				local vdh <const> = ultra and 34 or (compact_m and 38 or 46)
-				dom.vdiv1.height = vdh
-				dom.vdiv2.height = vdh
-
-				dom.row_actions.padding = compact_m and "1 0 0 0" or "3 0 0 0"
-				local btn_h <const> = ultra and 20 or (compact_m and 22 or 26)
-				dom.tutorial_btn.height = btn_h
-				dom.start_btn.height = btn_h
-			end
-
-			soluna_layout.calc(dom)
-
-			-- Cache integer rects once so steady frames do zero Yoga C calls.
-			for i = 1, #SHARED_RECT_IDS do
-				local id <const> = SHARED_RECT_IDS[i]
-				write_rect(rects[id], dom[id])
-			end
-			local extra_ids <const> = desktop and DESKTOP_RECT_IDS or MOBILE_RECT_IDS
-			for i = 1, #extra_ids do
-				local id <const> = extra_ids[i]
-				write_rect(rects[id], dom[id])
-			end
-
-			-- Derive stage scale and vertical origin strictly from actual Yoga headroom
-			-- (accounting for flanking heroes rising +12 px and center hero standing +5 px).
-			local title_bot <const> = hide_desc
+			local title_bot <const> = hdesc
 				and (rects.role_title.y + rects.role_title.h)
 				or (rects.role_desc.y + rects.role_desc.h)
-			local perm_bot <const> = desktop and rects.rosary_bar.y or rects.role_l.y
+			local top_bar_bot <const> = rects.top_bar.y + rects.top_bar.h
+			local flank_ceil <const> = math_max(title_bot, top_bar_bot)
+			local perm_bot <const> = (conflict and rects.conflict_bar.h > 0)
+				and rects.conflict_bar.y
+				or (desktop and rects.rosary_bar.y or rects.role_l.y)
 			local avail <const> = perm_bot - title_bot
-			local use_2x <const> = (avail >= 148)
-			local hero_h <const> = use_2x and 104 or 52
+			local flank_avail <const> = perm_bot - flank_ceil
+			local use_2x <const> = (flank_avail >= 148)
+			local hero_h <const> = use_2x and 106 or 53
 			local flank_rise <const> = 12
 			local center_drop <const> = 5
-			local dais_pad <const> = use_2x and 18 or ((avail >= 84) and 10 or 4)
+			local dais_pad <const> = use_2x and 14 or ((avail >= 80) and 6 or 4)
 			local max_oy <const> = perm_bot - center_drop - dais_pad
-			local min_oy <const> = title_bot + hero_h + flank_rise + 4
+			local min_oy_center <const> = title_bot + hero_h - center_drop + 2
+			local min_oy_flank <const> = flank_ceil + hero_h + flank_rise + 2
+			local show_flanks <const> = (min_oy_flank <= max_oy)
+			local min_oy <const> = show_flanks and min_oy_flank or min_oy_center
 			local oy
 			if (not desktop) and h >= 640 then
 				oy = math_min(max_oy - 14, math_floor(h * 0.57))
@@ -1005,12 +1154,57 @@ local function setup_reactive_ui(self)
 
 			self._stage_use_2x = use_2x
 			self._stage_origin_y = oy
-			self._stage_hide_desc = hide_desc
-			self._stage_title_sz = title_sz
-			self._stage_show_flank_name = (avail >= 88)
+			self._stage_hide_desc = hdesc
+			self._stage_title_sz = title_sz()
+			self._stage_show_flanks = show_flanks
+			self._stage_show_flank_name = show_flanks and (avail >= 88) and ((oy + 6) <= (perm_bot - 2))
+			local turn_ry <const> = use_2x and (desktop and 15 or 13) or 8
+			self._stage_show_turn_arrows = ((oy + center_drop + 2 + turn_ry) <= perm_bot)
+		end
 
-			set_layout_ver(S.untrack(layout_ver) + 1)
-		end)
+		local tree <const> = V.mount(Column {
+			id = "screen",
+			width = vw,
+			height = vh,
+			justify = "space-between",
+			padding = m.screen_pad,
+			TopBar(m),
+			TitleWrap(m),
+			Column {
+				id = "bottom_section",
+				width = "100%",
+				alignItems = "center",
+				gap = m.bottom_gap,
+				ConflictBar(m),
+				Column {
+					width = "100%",
+					alignItems = "center",
+					Show(is_desktop, DesktopDeck, function() return MobileDeck(m) end),
+				},
+			},
+		}, {
+			ready = ready,
+			on_layout = update_stage_metrics,
+		})
+		local rects <const> = tree.rects
+		local layout_ver <const> = tree.layout_ver
+
+		self._rects = rects
+		self._vw = vw
+		self._set_vw = set_vw
+		self._set_vh = set_vh
+		self._set_scale = set_scale
+		self._set_sx = set_sx
+		self._set_sy = set_sy
+		self._set_has_save = set_has_save
+		self._conflict_save = conflict_save
+		self._set_conflict_save = set_conflict_save
+		self._set_lang_id = set_lang_id
+		self._set_lang_busy = set_lang_busy
+		self._set_ui_font = set_ui_font
+		self._editing_name = editing_name
+		self._set_editing_name = set_editing_name
+		self._is_desktop = is_desktop
 
 		-- Reactive IME candidate rect effect: tracks layout/scale strictly while editing.
 		S.on_cleanup(function()
@@ -1033,7 +1227,7 @@ end
 local create_mod <const> = {}
 
 function create_mod.new(opts)
-	local self <const> = setmetatable(table_create(0, 40), CreateScreen)
+	local self <const> = setmetatable(table_create(0, 44), CreateScreen)
 	self.world = opts.world
 	self.is_debug = opts.is_debug == true
 	self._draw_ctx = opts.draw_ctx
@@ -1052,15 +1246,20 @@ function create_mod.new(opts)
 	self._drag_x0 = nil
 	self._suppress_bs_char = false
 	self._conflict_tutorial = false
+	self._conflict_fmt_args = table_create(0, 1)
+	self._conflict_msg = ""
+	self._conflict_msg_w = 0
+	self._conflict_res_lbl = ""
+	self._conflict_alt_lbl = ""
 	self._stage_use_2x = true
 	self._stage_origin_y = 244
 	self._stage_hide_desc = false
 	self._stage_title_sz = 24
+	self._stage_show_flanks = true
 	self._stage_show_flank_name = true
-	self._rects = alloc_rects()
-	self._dom_desktop = soluna_layout.load("asset/layout/create_desktop.dl")
-	self._dom_mobile = soluna_layout.load("asset/layout/create_mobile.dl")
-	self._stage_params = table_create(0, 8)
+	self._stage_show_turn_arrows = true
+	self._rects = nil
+	self._stage_params = table_create(0, 9)
 	self._hero_slots = table_create(16, 0)
 	self._hits = table_create(48, 0)
 	self._hit_n = 0

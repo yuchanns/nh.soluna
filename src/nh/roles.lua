@@ -22,17 +22,17 @@ local PL_MAX_CHARS <const> = 12
 
 local NAME_POOLS <const> = {
 	schinese = {
-		"韩立", "厉飞雨", "陈平安", "张小凡", "陆雪琪", "石昊",
-		"叶凡", "王林", "孟浩", "白小纯", "李逍遥", "赵灵儿",
-		"林月如", "云天河", "慕容紫英", "南宫婉", "苏铭", "方源",
+		"小虾米", "青云客", "沧海生", "松风子", "白石翁", "竹影客",
+		"秋水生", "寒山子", "清风客", "明月生", "浮云客", "听雪生",
+		"凌霜客", "孤鸿客", "行云客", "问道人",
 	},
 	english = {
-		"HanLi", "XiaoFan", "YeFan", "ShiHao", "WangLin", "MengHao",
-		"LinFeng", "QingYun", "SuWan", "BaiLian", "ChenAn", "XueQi",
+		"XiaoXiami", "QingYun", "CangHai", "SongFeng", "BaiShi", "ZhuYing",
+		"QiuShui", "HanShan", "MingYue", "FuYun", "LingShuang", "XingYun",
 	},
 	japanese = {
-		"韓立", "蒼真", "白蓮", "霧隠", "雪姫", "清雲",
-		"天河", "紫英", "玄武", "朱雀", "月影", "風雅",
+		"小エビ", "清雲", "白蓮", "月影", "風雅", "玄武",
+		"朱雀", "白虎", "青龍", "雪風", "朝霧", "松風",
 	},
 }
 
