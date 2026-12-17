@@ -145,8 +145,8 @@ const int BAYER[16] = int[16](
 );
 
 const float BLOOM_W[11] = float[11](
-	0.1432218, 0.1279638, 0.0966646, 0.0693836, 0.0498090,
-	0.0346634, 0.0226213, 0.0137002, 0.0076796, 0.0039876, 0.0019159
+	0.1750498, 0.1488105, 0.0980222, 0.0602450, 0.0397080,
+	0.0269885, 0.0175495, 0.0106218, 0.0059546, 0.0030904, 0.0014848
 );
 
 vec4 fetch(texture2D t, ivec2 p) {
@@ -616,6 +616,10 @@ void main() {
 
 	// --- Pass 6: DROP (height-proportional cast shadow + Contact AO + character foot oval) ---
 	if (m == DROP) {
+		if (f6.w > 3.5) {
+			frag_color = vec4(0.0, 0.0, 0.0, 1.0);
+			return;
+		}
 		if (f6.w > 1.5) {
 			if (f6.z > 0.5) {
 				ivec2 fhi = max(ivec2(0), ivec2(qz) / 4 - 1);
@@ -951,8 +955,9 @@ void main() {
 		float s_blk = horiz ? 6.8 : 3.4;
 		int step_px = horiz ? 2 : 1;
 		ivec2 dir = horiz ? ivec2(step_px, 0) : ivec2(0, step_px);
-		vec3 acc = fetch(t1, clamp(frag, ivec2(0), hi)).rgb;
-		vec3 wsum = vec3(1.0);
+		vec3 w0 = vec3(1.0 / s_vis, 1.0 / s_exp, 1.0 / s_blk);
+		vec3 acc = fetch(t1, clamp(frag, ivec2(0), hi)).rgb * w0;
+		vec3 wsum = w0;
 		for (int i = 1; i <= 24; i++) {
 			float x = float(i * step_px);
 			vec3 w = vec3(gauss(x, s_vis), gauss(x, s_exp), gauss(x, s_blk));

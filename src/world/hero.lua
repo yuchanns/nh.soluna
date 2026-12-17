@@ -113,7 +113,10 @@ function Hero:sync(hero_data, level_changed)
 			local sx <const>, sy <const> = steps[i], steps[i + 1]
 			if sx ~= prev_x or sy ~= prev_y then
 				if self:_push_waypoint(sx, sy) then
+					self.x, self.y = hx, hy
 					self.tx, self.ty = hx, hy
+					self.speed = WALK_SPEED
+					self._hold_grace = 0
 					return true
 				end
 				prev_x, prev_y = sx, sy
@@ -126,9 +129,16 @@ function Hero:sync(hero_data, level_changed)
 				self.x, self.y = hx, hy
 				self.tx, self.ty = hx, hy
 				self.speed = WALK_SPEED
+				self._hold_grace = 0
 				return true
 			end
-			self:_push_waypoint(hx, hy)
+			if self:_push_waypoint(hx, hy) then
+				self.x, self.y = hx, hy
+				self.tx, self.ty = hx, hy
+				self.speed = WALK_SPEED
+				self._hold_grace = 0
+				return true
+			end
 			added = added + 1
 		end
 		if added >= 2 then
@@ -151,7 +161,11 @@ function Hero:sync(hero_data, level_changed)
 			return true
 		end
 		self.tx, self.ty = hx, hy
-		self:_push_waypoint(hx, hy)
+		if self:_push_waypoint(hx, hy) then
+			self.speed = WALK_SPEED
+			self._hold_grace = 0
+			return true
+		end
 	end
 	return false
 end

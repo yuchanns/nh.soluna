@@ -169,10 +169,10 @@ function Renderer:load_assets()
 
 	if not self._dummy then
 		self._dummy = self:_new_target(4, 4)
-		-- Only _dhi, _lamp, and _fog_a need full-surface clear; all fullscreen or depth-gated
-		-- passes use 'dontcare' and _final aliases _nrm (dead after LIT) to cut clears & VRAM.
+		-- _dhi/_dlo (MAX depth), _lamp (ADD), and _fog_a (MAX cells) require clear; all PUT
+		-- fullscreen or depth-gated passes use 'dontcare' and _final aliases _nrm (dead after LIT).
 		self._dhi = self:_new_target(MAX_W, MAX_H)
-		self._dlo = self:_new_target(MAX_W, MAX_H, "dontcare")
+		self._dlo = self:_new_target(MAX_W, MAX_H)
 		self._alb = self:_new_target(MAX_W, MAX_H, "dontcare")
 		self._nrm = self:_new_target(MAX_W, MAX_H, "dontcare")
 		self._emi = self:_new_target(MAX_W, MAX_H, "dontcare")
