@@ -223,6 +223,7 @@ local function run_computation(comp)
 	comp.running = false
 
 	if not ok then
+		comp.state = STALE
 		error(res, 0)
 	end
 	return res
@@ -454,6 +455,9 @@ function S.memo(fn, equals)
 	attach_child(ACTIVE_OWNER, node)
 
 	local function read()
+		if node.running then
+			error("ui.signal: circular dependency detected", 2)
+		end
 		if node.state == DISPOSED then
 			return node.val
 		end

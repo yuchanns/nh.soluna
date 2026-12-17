@@ -47,6 +47,27 @@ bottom_section :
 	direction : column
 	alignItems : center
 	gap : 4
+	conflict_bar :
+		id : conflict_bar
+		display : none
+		direction : row
+		alignItems : center
+		width : 588
+		height : 24
+		padding : "0 8"
+		gap : 6
+		conflict_msg :
+			id : conflict_msg
+			flex : 1
+			height : 16
+		conflict_resume :
+			id : conflict_resume
+			width : 54
+			height : 18
+		conflict_alt :
+			id : conflict_alt
+			width : 54
+			height : 18
 	rosary_bar :
 		id : rosary_bar
 		width : 160

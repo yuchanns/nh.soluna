@@ -52,9 +52,10 @@ function app_mod.new(args)
 	local function apply_lang_switch(name)
 		if lang.switch(name) then
 			loader:refresh_labels()
-			draw_ctx:sync_fonts()
-			if create then
-				create:on_lang_changed()
+			local _, ui_font <const> = draw_ctx:sync_fonts()
+			if create and not session.started then
+				local busy <const> = (pending_lang ~= nil) and loader:is_lang_loading(pending_lang)
+				create:on_lang_changed(ui_font, busy)
 			end
 			if play then
 				play:on_resize()
@@ -94,21 +95,28 @@ function app_mod.new(args)
 		if session.started then
 			return
 		end
-		create:deactivate()
-		session:start_new(loader, tracker, cfg)
+		local ok <const>, conflict <const>, latest <const> = session:start_new(loader, tracker, cfg)
+		if ok then
+			create:dispose()
+		elseif conflict then
+			create:sync_latest_save(latest)
+			create:show_conflict(conflict, cfg.tutorial)
+		end
 	end
 
 	local function resume_saved_game(save_entry)
 		if session.started then
 			return
 		end
-		create:deactivate()
-		session:start_resume(loader, tracker, save_entry)
+		if session:start_resume(loader, tracker, save_entry) then
+			create:dispose()
+		end
 	end
 
 	create = create_screen_mod.new({
 		world = world,
 		draw_ctx = draw_ctx,
+		is_debug = IS_DEBUG,
 		on_launch = launch_new_game,
 		on_resume = resume_saved_game,
 		on_toggle_lang = toggle_language,
@@ -163,10 +171,14 @@ function app_mod.new(args)
 		loading_screen:resize(w, h)
 		world:resize(w, h)
 		if world.unsupported then
-			create:deactivate()
+			if not session.started then
+				create:deactivate()
+			end
 			play:deactivate()
 		end
-		create:on_resize()
+		if not session.started then
+			create:on_resize()
+		end
 		play:on_resize()
 	end
 
@@ -321,9 +333,9 @@ function app_mod.new(args)
 			if loader.extlua_ready and loader.nhdata_ready and world.ready and not session.start_error then
 				if session:ensure_loaded(loader, tracker) then
 					local info <const> = session:creation_info()
-					local saves <const> = session:list_saves(loader.play_dir)
+					local latest_save <const> = session:probe_saves(loader.play_dir)
 					local roles <const> = roles_mod.new(info, IS_DEBUG and nil or settings.player)
-					create:init_roles(roles, saves)
+					create:init_roles(roles, latest_save)
 					create_ready = true
 				end
 			end

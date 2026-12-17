@@ -215,7 +215,7 @@ function Host:draw_scroll_controls(batch, ctx, hover_x, hover_y, m, scroll, vis_
 	end
 	local compact <const> = m.compact
 	local pbtn_w <const> = compact and 24 or 30
-	-- Use the Latin boot pixel font which always bundles U+25B2/U+25BC scroll arrows.
+	-- All three bundled Fusion Pixel 12px subsets include U+25B2/U+25BC scroll arrows.
 	local sym_font <const> = lang.mono_font_id()
 	local lx = m.x + 8
 	local up_rect <const> = self:push_action("page_up", lx, btn_y, pbtn_w, btn_h)

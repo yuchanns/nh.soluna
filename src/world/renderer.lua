@@ -184,11 +184,25 @@ function Renderer:cycle_tod()
 	return self.hour
 end
 
-function Renderer:cycle_tod_hour(hour)
+function Renderer:tod_preset_count()
 	if not self._tod_data then
-		return hour
+		return 0
 	end
-	return tod_mod.cycle(self._tod_data, hour)
+	return tod_mod.preset_count(self._tod_data)
+end
+
+function Renderer:tod_preset_hour(idx)
+	if not self._tod_data then
+		return self.hour
+	end
+	return tod_mod.preset_hour(self._tod_data, idx)
+end
+
+function Renderer:tod_nearest_preset(hour)
+	if not self._tod_data then
+		return 1
+	end
+	return tod_mod.nearest_preset(self._tod_data, hour)
 end
 
 function Renderer:screen_to_tile(mx, my)

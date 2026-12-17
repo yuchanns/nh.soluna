@@ -84,7 +84,29 @@ async function ensureCrossOriginIsolation(ui: BootUi): Promise<boolean> {
 }
 
 export async function bootRuntime(ui: BootUi): Promise<void> {
-  ui.canvas.addEventListener('pointerdown', () => ui.canvas.focus())
+  let runtimeMod: SolunaModule | null = null
+  const isSolunaImeTextarea = (el: EventTarget | null): boolean => {
+    const imeNode = runtimeMod?.solunaIme?.node
+    if (imeNode) {
+      return el === imeNode
+    }
+    return el instanceof HTMLTextAreaElement && el.parentElement === document.body
+  }
+
+  // Filter ONLY internal canvas -> Soluna IME textarea focus transfer while the page
+  // remains focused so Chromium does not trigger a spurious SAPP_EVENTTYPE_UNFOCUSED.
+  // Genuine window blur, tab switch, or clicking external browser chrome still propagates.
+  window.addEventListener('blur', (event: FocusEvent) => {
+    if (event.target === ui.canvas && document.hasFocus() && isSolunaImeTextarea(event.relatedTarget)) {
+      event.stopImmediatePropagation()
+    }
+  }, true)
+
+  ui.canvas.addEventListener('pointerdown', () => {
+    if (!isSolunaImeTextarea(document.activeElement)) {
+      ui.canvas.focus()
+    }
+  })
   ui.canvas.addEventListener('contextmenu', event => event.preventDefault())
 
   if (!(await ensureCrossOriginIsolation(ui))) {
@@ -164,6 +186,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
       printErr: (message: string) => console.error(message),
       preRun: [
         (runtimeModule: SolunaModule) => {
+          runtimeMod = runtimeModule
           for (const [memfsPath, data] of bootBlobs) {
             atomicWriteMemfs(runtimeModule, memfsPath, data)
           }
@@ -177,6 +200,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
       },
     })
 
+    runtimeMod = mod
     if (!storage) {
       storage = new SaveStorage(mod, isDebug)
       storage.mount()

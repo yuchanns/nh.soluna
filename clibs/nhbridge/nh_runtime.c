@@ -187,6 +187,62 @@ static struct {
 	char options[1024];
 } G;
 
+static size_t utf8_valid_len(const unsigned char *p) {
+	unsigned char b0 = p[0];
+	if (b0 < 0x80) return 1;
+	if (b0 >= 0xC2 && b0 <= 0xDF) {
+		if ((p[1] & 0xC0) == 0x80) return 2;
+		return 0;
+	}
+	if (b0 >= 0xE0 && b0 <= 0xEF) {
+		unsigned char b1 = p[1], b2 = p[2];
+		if ((b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80) return 0;
+		if (b0 == 0xE0 && b1 < 0xA0) return 0; /* overlong */
+		if (b0 == 0xED && b1 >= 0xA0) return 0; /* UTF-16 surrogate */
+		return 3;
+	}
+	if (b0 >= 0xF0 && b0 <= 0xF4) {
+		unsigned char b1 = p[1], b2 = p[2], b3 = p[3];
+		if ((b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80 || (b3 & 0xC0) != 0x80) return 0;
+		if (b0 == 0xF0 && b1 < 0x90) return 0; /* overlong */
+		if (b0 == 0xF4 && b1 > 0x8F) return 0; /* > U+10FFFF */
+		return 4;
+	}
+	return 0;
+}
+
+/* Copies UTF-8 text while stripping truncated/invalid byte sequences (e.g. NetHack botl.c
+ * byte-truncating a multi-byte player name mid-character) so Soluna renders the full line. */
+static void copy_utf8_clean(char *dst, size_t cap, const char *src) {
+	if (!dst || cap == 0) return;
+	if (!src) {
+		dst[0] = '\0';
+		return;
+	}
+	const unsigned char *p = (const unsigned char *)src;
+	size_t out = 0;
+	while (*p && out + 1 < cap) {
+		size_t n = utf8_valid_len(p);
+		if (n == 0) {
+			p++;
+			continue;
+		}
+		if (out + n >= cap) break;
+		memcpy(dst + out, p, n);
+		out += n;
+		p += n;
+	}
+	dst[out] = '\0';
+}
+
+static char *dup_utf8_clean(const char *s) {
+	if (!s) s = "";
+	size_t cap = strlen(s) + 1;
+	char *p = (char *)malloc(cap);
+	if (p) copy_utf8_clean(p, cap, s);
+	return p;
+}
+
 static void copy_str(char *dst, size_t cap, const char *src) {
 	if (!dst || cap == 0) return;
 	if (!src) {
@@ -653,7 +709,7 @@ static void win_append_line_locked(struct nh_window *w, int32_t attr, const char
 		w->line_cap = new_cap;
 	}
 	w->lines[w->line_count].attr = attr;
-	w->lines[w->line_count].text = dup_cstr(str);
+	w->lines[w->line_count].text = dup_utf8_clean(str);
 	w->line_count++;
 }
 
@@ -689,7 +745,7 @@ static void win_append_item_locked(
 	e->color = color;
 	e->itemflags = itemflags;
 	e->preselected = (itemflags & MENU_ITEMFLAGS_SELECTED) ? 1 : 0;
-	e->text = dup_cstr(str);
+	e->text = dup_utf8_clean(str);
 }
 
 static void push_history_locked(const char *msg) {
@@ -702,7 +758,7 @@ static void push_history_locked(const char *msg) {
 		slot = G.history_head;
 		G.history_head = (G.history_head + 1) % NHRT_MAX_HISTORY;
 	}
-	copy_str(G.history[slot], NHRT_LINE_BUF, msg);
+	copy_utf8_clean(G.history[slot], NHRT_LINE_BUF, msg);
 }
 
 static void push_message_locked(int32_t attr, const char *str) {
@@ -711,10 +767,10 @@ static void push_message_locked(int32_t attr, const char *str) {
 		push_history_locked(str);
 	}
 	if (G.message_count < NHRT_MAX_MSG_LINES) {
-		copy_str(G.messages[G.message_count++], NHRT_LINE_BUF, str);
+		copy_utf8_clean(G.messages[G.message_count++], NHRT_LINE_BUF, str);
 	} else {
 		memmove(G.messages[0], G.messages[1], (size_t)(NHRT_MAX_MSG_LINES - 1) * NHRT_LINE_BUF);
-		copy_str(G.messages[NHRT_MAX_MSG_LINES - 1], NHRT_LINE_BUF, str);
+		copy_utf8_clean(G.messages[NHRT_MAX_MSG_LINES - 1], NHRT_LINE_BUF, str);
 	}
 	G.generation++;
 }
@@ -927,7 +983,7 @@ static void nhw_putstr(winid w, int attr, const char *str) {
 	} else if (w == G.win_status || w == WIN_STATUS) {
 		int row = G.status_curs_y;
 		if (row >= 0 && row < NHRT_STATUS_ROWS) {
-			copy_str(G.status[row], NHRT_LINE_BUF, str);
+			copy_utf8_clean(G.status[row], NHRT_LINE_BUF, str);
 			if (row + 1 > G.status_rows) G.status_rows = row + 1;
 			G.status_curs_y = row + 1;
 		}
@@ -1750,7 +1806,34 @@ static int is_temp_or_error_save(const char *name) {
 	size_t len = strlen(name);
 	if (len > 4 && strcmp(name + len - 4, ".tmp") == 0) return 1;
 	if (len > 2 && strcmp(name + len - 2, ".e") == 0) return 1;
+	if (len > 6 && strcmp(name + len - 6, ".nhbak") == 0) return 1;
 	return 0;
+}
+
+static void regularize_player_name(const char *src, char *dst, size_t cap) {
+	if (!dst || cap == 0) return;
+	if (!src) {
+		dst[0] = '\0';
+		return;
+	}
+	size_t out = 0;
+	for (const char *p = src; *p && out + 1 < cap; p++) {
+		char c = *p;
+		if (c == '.' || c == '/' || c == ' ') c = '_';
+		dst[out++] = c;
+	}
+	dst[out] = '\0';
+}
+
+static int save_entry_newer(const struct nhrt_save_entry *a, const struct nhrt_save_entry *b) {
+	if (a->mtime != b->mtime) return a->mtime > b->mtime;
+	if (a->mtime_ns != b->mtime_ns) return a->mtime_ns > b->mtime_ns;
+	return strcmp(a->filename, b->filename) > 0;
+}
+
+static int build_save_path(char *dst, size_t cap, const char *playground_dir, const char *leaf) {
+	int n = snprintf(dst, cap, "%s/save/%s", playground_dir, leaf);
+	return (n > 0 && (size_t)n < cap) ? 0 : -1;
 }
 
 #ifdef _WIN32
@@ -1778,20 +1861,30 @@ static void decode_win_save_player(const char *src, char *dst, size_t cap) {
 }
 #endif
 
-NHRT_API int32_t nhrt_list_saves(const char *playground_dir, nhrt_save_cb cb, void *ud) {
-	if (!playground_dir || !playground_dir[0]) return 0;
-	char save_dir[1152];
-	snprintf(save_dir, sizeof(save_dir), "%s/save", playground_dir);
+NHRT_API void nhrt_probe_saves(const char *playground_dir, const char *match_player, struct nhrt_save_probe *out) {
+	if (!out) return;
+	memset(out, 0, sizeof(*out));
+	if (!playground_dir || !playground_dir[0]) return;
 
-	struct nhrt_save_entry list[64];
-	int32_t count = 0;
+	char save_dir[1152];
+	int sd_len = snprintf(save_dir, sizeof(save_dir), "%s/save", playground_dir);
+	if (sd_len <= 0 || (size_t)sd_len >= sizeof(save_dir)) return;
+
+	char reg_match[64];
+	int check_match = (match_player && match_player[0] != '\0');
+	if (check_match) {
+		regularize_player_name(match_player, reg_match, sizeof(reg_match));
+	} else {
+		reg_match[0] = '\0';
+	}
 
 #ifdef _WIN32
 	char pattern[1200];
-	snprintf(pattern, sizeof(pattern), "%s/*", save_dir);
+	int pat_len = snprintf(pattern, sizeof(pattern), "%s/*", save_dir);
+	if (pat_len <= 0 || (size_t)pat_len >= sizeof(pattern)) return;
 	WIN32_FIND_DATAA fd;
 	HANDLE h = FindFirstFileA(pattern, &fd);
-	if (h == INVALID_HANDLE_VALUE) return 0;
+	if (h == INVALID_HANDLE_VALUE) return;
 	do {
 		if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
 		const char *name = fd.cFileName;
@@ -1802,22 +1895,35 @@ NHRT_API int32_t nhrt_list_saves(const char *playground_dir, nhrt_save_cb cb, vo
 		copy_str(stem, sizeof(stem), name);
 		strip_save_ext(stem);
 		if (!stem[0]) continue;
-		if (count < 64) {
-			struct nhrt_save_entry *e = &list[count++];
-			memset(e, 0, sizeof(*e));
-			copy_str(e->filename, sizeof(e->filename), name);
-			decode_win_save_player(stem, e->player, sizeof(e->player));
-			ULARGE_INTEGER ull;
-			ull.LowPart = fd.ftLastWriteTime.dwLowDateTime;
-			ull.HighPart = fd.ftLastWriteTime.dwHighDateTime;
-			e->mtime = (int64_t)(ull.QuadPart / 10000000ULL);
-			e->size = sz;
+		struct nhrt_save_entry e;
+		memset(&e, 0, sizeof(e));
+		copy_str(e.filename, sizeof(e.filename), name);
+		decode_win_save_player(stem, e.player, sizeof(e.player));
+		ULARGE_INTEGER ull;
+		ull.LowPart = fd.ftLastWriteTime.dwLowDateTime;
+		ull.HighPart = fd.ftLastWriteTime.dwHighDateTime;
+		e.mtime = (int64_t)(ull.QuadPart / 10000000ULL);
+		e.mtime_ns = (int64_t)((ull.QuadPart % 10000000ULL) * 100ULL);
+		e.size = sz;
+		if (!out->has_latest || save_entry_newer(&e, &out->latest)) {
+			out->latest = e;
+			out->has_latest = 1;
+		}
+		if (check_match) {
+			char reg_entry[64];
+			regularize_player_name(e.player, reg_entry, sizeof(reg_entry));
+			if (strcmp(e.player, match_player) == 0 || strcmp(reg_entry, reg_match) == 0) {
+				if (!out->has_conflict || save_entry_newer(&e, &out->conflict)) {
+					out->conflict = e;
+					out->has_conflict = 1;
+				}
+			}
 		}
 	} while (FindNextFileA(h, &fd));
 	FindClose(h);
 #else
 	DIR *dir = opendir(save_dir);
-	if (!dir) return 0;
+	if (!dir) return;
 	char uid_prefix[32];
 	snprintf(uid_prefix, sizeof(uid_prefix), "%d", (int)getuid());
 	size_t uid_len = strlen(uid_prefix);
@@ -1826,48 +1932,72 @@ NHRT_API int32_t nhrt_list_saves(const char *playground_dir, nhrt_save_cb cb, vo
 		const char *name = de->d_name;
 		if (!valid_save_leaf(name) || is_temp_or_error_save(name)) continue;
 		if (strncmp(name, uid_prefix, uid_len) != 0 || name[uid_len] == '\0') continue;
-		char full[1280];
-		snprintf(full, sizeof(full), "%s/%s", save_dir, name);
+		char full[1536];
+		int flen = snprintf(full, sizeof(full), "%s/%s", save_dir, name);
+		if (flen <= 0 || (size_t)flen >= sizeof(full)) continue;
 		struct stat st;
 		if (stat(full, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0) continue;
 		char stem[128];
 		copy_str(stem, sizeof(stem), name + uid_len);
 		strip_save_ext(stem);
 		if (!stem[0]) continue;
-		if (count < 64) {
-			struct nhrt_save_entry *e = &list[count++];
-			memset(e, 0, sizeof(*e));
-			copy_str(e->filename, sizeof(e->filename), name);
-			copy_str(e->player, sizeof(e->player), stem);
-			e->mtime = (int64_t)st.st_mtime;
-			e->size = (int64_t)st.st_size;
+		struct nhrt_save_entry e;
+		memset(&e, 0, sizeof(e));
+		copy_str(e.filename, sizeof(e.filename), name);
+		copy_str(e.player, sizeof(e.player), stem);
+		e.mtime = (int64_t)st.st_mtime;
+#if defined(__APPLE__)
+		e.mtime_ns = (int64_t)st.st_mtimespec.tv_nsec;
+#elif defined(_POSIX_C_SOURCE) || defined(__linux__) || defined(__EMSCRIPTEN__)
+		e.mtime_ns = (int64_t)st.st_mtim.tv_nsec;
+#else
+		e.mtime_ns = 0;
+#endif
+		e.size = (int64_t)st.st_size;
+		if (!out->has_latest || save_entry_newer(&e, &out->latest)) {
+			out->latest = e;
+			out->has_latest = 1;
+		}
+		if (check_match && (strcmp(e.player, reg_match) == 0 || strcmp(e.player, match_player) == 0)) {
+			if (!out->has_conflict || save_entry_newer(&e, &out->conflict)) {
+				out->conflict = e;
+				out->has_conflict = 1;
+			}
 		}
 	}
 	closedir(dir);
 #endif
-
-	/* Sort newest-first so list[0] is the most recent save. */
-	for (int32_t i = 1; i < count; i++) {
-		struct nhrt_save_entry key = list[i];
-		int32_t j = i - 1;
-		while (j >= 0 && list[j].mtime < key.mtime) {
-			list[j + 1] = list[j];
-			j--;
-		}
-		list[j + 1] = key;
-	}
-	if (cb) {
-		for (int32_t i = 0; i < count; i++) {
-			cb(&list[i], ud);
-		}
-	}
-	return count;
 }
 
-NHRT_API int nhrt_delete_save(const char *playground_dir, const char *filename) {
-	if (!playground_dir || !playground_dir[0] || !valid_save_leaf(filename)) return -1;
-	char full[1280];
-	snprintf(full, sizeof(full), "%s/save/%s", playground_dir, filename);
+NHRT_API int nhrt_backup_save(const char *playground_dir, const char *filename, char *bak_out, size_t bak_cap) {
+	if (!playground_dir || !playground_dir[0] || !valid_save_leaf(filename) || !bak_out || bak_cap == 0) return -1;
+	char bak_leaf[160];
+	int blen = snprintf(bak_leaf, sizeof(bak_leaf), "%s.nhbak", filename);
+	if (blen <= 0 || (size_t)blen >= sizeof(bak_leaf) || (size_t)blen >= bak_cap) return -1;
+	char src[1536], dst[1536];
+	if (build_save_path(src, sizeof(src), playground_dir, filename) != 0) return -1;
+	if (build_save_path(dst, sizeof(dst), playground_dir, bak_leaf) != 0) return -1;
+	if (rename(src, dst) != 0) return -1;
+	copy_str(bak_out, bak_cap, bak_leaf);
+	return 0;
+}
+
+NHRT_API int nhrt_restore_save(const char *playground_dir, const char *bak_name, const char *orig_name) {
+	if (!playground_dir || !playground_dir[0] || !valid_save_leaf(bak_name) || !valid_save_leaf(orig_name)) return -1;
+	size_t blen = strlen(bak_name);
+	if (blen <= 6 || strcmp(bak_name + blen - 6, ".nhbak") != 0) return -1;
+	char src[1536], dst[1536];
+	if (build_save_path(src, sizeof(src), playground_dir, bak_name) != 0) return -1;
+	if (build_save_path(dst, sizeof(dst), playground_dir, orig_name) != 0) return -1;
+	return rename(src, dst) == 0 ? 0 : -1;
+}
+
+NHRT_API int nhrt_remove_backup(const char *playground_dir, const char *bak_name) {
+	if (!playground_dir || !playground_dir[0] || !valid_save_leaf(bak_name)) return -1;
+	size_t blen = strlen(bak_name);
+	if (blen <= 6 || strcmp(bak_name + blen - 6, ".nhbak") != 0) return -1;
+	char full[1536];
+	if (build_save_path(full, sizeof(full), playground_dir, bak_name) != 0) return -1;
 #ifdef _WIN32
 	return _unlink(full) == 0 ? 0 : -1;
 #else

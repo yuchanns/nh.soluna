@@ -121,12 +121,14 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	local scroll_pos <const> = params.scroll_pos or 1.0
 	local center_dir <const> = params.center_dir or 1
 	local fi <const> = math_floor(clock * IDLE_FPS) % IDLE_FRAMES + 1
-	local char_scale <const> = (vh < 320) and 1 or CHAR_SCALE
+	local char_scale <const> = (params.use_2x == false or (params.use_2x == nil and vh < 320)) and 1 or CHAR_SCALE
 	local use_scale2 <const> = (char_scale == 2)
 	local cell_px <const> = (renderer._char_cell or 64) * char_scale
 	local foot_ox <const> = (renderer._char_foot_x or 32) * char_scale
 	local foot_oy <const> = (renderer._char_foot_y or 62) * char_scale
-	local half_vis <const> = 36 -- natural screen clearance so edge heroes never half-clip
+	-- Natural visibility threshold matching actual rendered hero half-width (~24 px at 2x, ~14 px at 1x)
+	-- so flanking roles stay visible on compact 320x240 viewports instead of being culled whole.
+	local half_vis <const> = use_scale2 and 24 or 14
 	local max_terrace_wx <const> = 2.15 -- stay strictly on the open central stone terrace (clear of pavilion & bamboo)
 
 	-- Collect naturally visible heroes at uniform world spacing (ROLE_STRIDE = 1.72)
@@ -208,7 +210,8 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	batch:add(push(PUT, DROP, stage_flags, stage_spr, ox, oy, 0))
 	for si = 1, slot_n do
 		local hs <const> = out_slots[si]
-		local rx <const>, ry <const> = 17.0, 5.2
+		local rx <const> = use_scale2 and 17.0 or 9.5
+		local ry <const> = use_scale2 and 5.2 or 3.0
 		local x0 <const> = math_max(0, math_floor(hs.u - rx - 2))
 		local y0 <const> = math_max(0, math_floor(hs.v - ry - 2))
 		local x1 <const> = math_min(vw, math_floor(hs.u + rx + 3))

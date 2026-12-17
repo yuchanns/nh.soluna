@@ -47,6 +47,28 @@ bottom_section :
 	direction : column
 	alignItems : center
 	gap : 8
+	conflict_bar :
+		id : conflict_bar
+		display : none
+		direction : row
+		alignItems : center
+		width : 100%
+		maxWidth : 350
+		height : 24
+		padding : "0 6"
+		gap : 4
+		conflict_msg :
+			id : conflict_msg
+			flex : 1
+			height : 16
+		conflict_resume :
+			id : conflict_resume
+			width : 46
+			height : 18
+		conflict_alt :
+			id : conflict_alt
+			width : 46
+			height : 18
 	carousel_bar :
 		id : carousel_bar
 		direction : row

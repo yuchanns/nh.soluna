@@ -389,30 +389,56 @@ static int lcreation_info(lua_State *L) {
 	return 1;
 }
 
-static void push_save_cb(const struct nhrt_save_entry *entry, void *ud) {
-	struct ext_cb_ctx *ctx = (struct ext_cb_ctx *)ud;
-	lua_State *L = ctx->L;
-	ctx->count++;
+static void push_save_entry(lua_State *L, const struct nhrt_save_entry *entry) {
 	lua_createtable(L, 0, 4);
 	lua_pushstring(L, entry->filename); lua_setfield(L, -2, "filename");
 	lua_pushstring(L, entry->player); lua_setfield(L, -2, "player");
 	lua_pushinteger(L, (lua_Integer)entry->mtime); lua_setfield(L, -2, "mtime");
 	lua_pushinteger(L, (lua_Integer)entry->size); lua_setfield(L, -2, "size");
-	lua_rawseti(L, ctx->tbl_idx, ctx->count);
 }
 
-static int llist_saves(lua_State *L) {
+static int lprobe_saves(lua_State *L) {
 	const char *dir = luaL_checkstring(L, 1);
-	lua_newtable(L);
-	struct ext_cb_ctx ctx = { L, lua_gettop(L), 0 };
-	nhrt_list_saves(dir, push_save_cb, &ctx);
+	const char *match_player = luaL_optstring(L, 2, NULL);
+	struct nhrt_save_probe probe;
+	nhrt_probe_saves(dir, match_player, &probe);
+	if (probe.has_latest) {
+		push_save_entry(L, &probe.latest);
+	} else {
+		lua_pushnil(L);
+	}
+	if (probe.has_conflict) {
+		push_save_entry(L, &probe.conflict);
+	} else {
+		lua_pushnil(L);
+	}
+	return 2;
+}
+
+static int lbackup_save(lua_State *L) {
+	const char *dir = luaL_checkstring(L, 1);
+	const char *filename = luaL_checkstring(L, 2);
+	char bak[160];
+	if (nhrt_backup_save(dir, filename, bak, sizeof(bak)) == 0) {
+		lua_pushstring(L, bak);
+	} else {
+		lua_pushnil(L);
+	}
 	return 1;
 }
 
-static int ldelete_save(lua_State *L) {
+static int lrestore_save(lua_State *L) {
 	const char *dir = luaL_checkstring(L, 1);
-	const char *filename = luaL_checkstring(L, 2);
-	lua_pushboolean(L, nhrt_delete_save(dir, filename) == 0);
+	const char *bak_name = luaL_checkstring(L, 2);
+	const char *orig_name = luaL_checkstring(L, 3);
+	lua_pushboolean(L, nhrt_restore_save(dir, bak_name, orig_name) == 0);
+	return 1;
+}
+
+static int lremove_backup(lua_State *L) {
+	const char *dir = luaL_checkstring(L, 1);
+	const char *bak_name = luaL_checkstring(L, 2);
+	lua_pushboolean(L, nhrt_remove_backup(dir, bak_name) == 0);
 	return 1;
 }
 
@@ -500,8 +526,10 @@ static int luaopen_ext_nh(lua_State *L) {
 		{ "generation", lgeneration },
 		{ "ext_cmds", lext_cmds },
 		{ "creation_info", lcreation_info },
-		{ "list_saves", llist_saves },
-		{ "delete_save", ldelete_save },
+		{ "probe_saves", lprobe_saves },
+		{ "backup_save", lbackup_save },
+		{ "restore_save", lrestore_save },
+		{ "remove_backup", lremove_backup },
 		{ "send_key", lsend_key },
 		{ "send_pos", lsend_pos },
 		{ "send_line", lsend_line },

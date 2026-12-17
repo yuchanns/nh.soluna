@@ -297,13 +297,22 @@ struct nhrt_save_entry {
 	char filename[128];
 	char player[64];
 	int64_t mtime;
+	int64_t mtime_ns;
 	int64_t size;
 };
 
+struct nhrt_save_probe {
+	int32_t has_latest;
+	struct nhrt_save_entry latest;
+	int32_t has_conflict;
+	struct nhrt_save_entry conflict;
+};
+
 NHRT_API void nhrt_get_creation_info(struct nhrt_creation_info *out);
-typedef void (*nhrt_save_cb)(const struct nhrt_save_entry *entry, void *ud);
-NHRT_API int32_t nhrt_list_saves(const char *playground_dir, nhrt_save_cb cb, void *ud);
-NHRT_API int nhrt_delete_save(const char *playground_dir, const char *filename);
+NHRT_API void nhrt_probe_saves(const char *playground_dir, const char *match_player, struct nhrt_save_probe *out);
+NHRT_API int nhrt_backup_save(const char *playground_dir, const char *filename, char *bak_out, size_t bak_cap);
+NHRT_API int nhrt_restore_save(const char *playground_dir, const char *bak_name, const char *orig_name);
+NHRT_API int nhrt_remove_backup(const char *playground_dir, const char *bak_name);
 
 /* Reply functions matching active prompt kinds. */
 NHRT_API int nhrt_send_key(int32_t key);

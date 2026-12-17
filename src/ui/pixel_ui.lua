@@ -1,4 +1,4 @@
--- Locked Style C (Indigo-Gold Pixel Art) + Pointed Hexagonal Plaque (Shape 1) primitives.
+-- Indigo-gold pixel-art UI and pointed hexagonal plaque primitives.
 -- Designed to draw strictly on an integer-scaled pixel layer (batch:layer(s, ox, oy))
 -- with zero steady-frame table allocations.
 local math_floor <const> = math.floor
@@ -109,8 +109,7 @@ function pui.trough(batch, x, y, w, h, active, hovered)
 	rect_outline(batch, x, y, w, h, rim)
 end
 
--- Locked Shape 1: Pointed Hexagonal Pixel Plaque (尖角六边像素牌匾)
--- Draws crisp 45-degree pixel-stepped pointed tips on left & right with zero anti-alias blur.
+-- Pointed hexagonal pixel-art plaque with 45-degree stepped tips.
 function pui.hex_plaque(batch, ctx, font_id, font_sz, x, y, w, h, label, primary, hovered)
 	local tip <const> = math_min(6, (h - 2) // 2)
 	local mid_y <const> = y + (h // 2)
@@ -308,10 +307,11 @@ end
 function pui.outlined_text(batch, ctx, font_id, size, text, x, y, w, h, fg, outline, align)
 	local esc <const> = ctx:esc(text)
 	local oblk <const> = ctx:block(font_id, size, outline or C_INK, align or ALIGN_CV)
-	batch:add(oblk(esc, w, h), x - 1, y)
-	batch:add(oblk(esc, w, h), x + 1, y)
-	batch:add(oblk(esc, w, h), x, y - 1)
-	batch:add(oblk(esc, w, h), x, y + 1)
+	local oobj <const> = oblk(esc, w, h)
+	batch:add(oobj, x - 1, y)
+	batch:add(oobj, x + 1, y)
+	batch:add(oobj, x, y - 1)
+	batch:add(oobj, x, y + 1)
 	local blk <const> = ctx:block(font_id, size, fg, align or ALIGN_CV)
 	batch:add(blk(esc, w, h), x, y)
 end

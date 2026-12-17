@@ -1,20 +1,24 @@
 -- Authoritative NetHack 5.0 role/race/gender/alignment constraint model
 -- driven directly by read-only role.c tables from ext.nh.creation_info().
 local math_random <const> = math.random
+local pcall <const> = pcall
 local require <const> = require
 local setmetatable <const> = setmetatable
-local string_byte <const> = string.byte
 local string_sub <const> = string.sub
 local table_concat <const> = table.concat
 local table_create <const> = table.create
+local type <const> = type
 local utf8_char <const> = utf8.char
+local utf8_codes <const> = utf8.codes
 local utf8_len <const> = utf8.len
+local utf8_offset <const> = utf8.offset
 
 local lang <const> = require "core.language"
 
 global <const> none
 
 local PL_MAX_BYTES <const> = 28 -- safely inside NetHack PL_NSIZ (32) including NUL
+local PL_MAX_CHARS <const> = 12
 
 local NAME_POOLS <const> = {
 	schinese = {
@@ -57,74 +61,66 @@ local function is_align_ok(role, race, align, align_mask)
 		and (race.allow & align.allow & align_mask) ~= 0
 end
 
--- Sanitize user-entered character name for NetHack -u / OPTIONS=name:
--- strips control chars, commas, colons, path separators, and clamps to PL_MAX_BYTES UTF-8 bytes.
+-- Shared character filter for live name typing and launch-time sanitization:
+-- rejects control chars, ',', ':', '/', '\', '-' (NetHack plnamesuffix delimiter).
+local function is_allowed_name_cp(cp)
+	if not cp or cp < 32 or (cp >= 127 and cp <= 159) then
+		return false
+	end
+	if cp == 44 or cp == 58 or cp == 47 or cp == 92 or cp == 45 then
+		return false
+	end
+	return true
+end
+
 local function sanitize_name(raw)
 	if not raw or raw == "" then
 		return ""
 	end
-	local out <const> = table_create(32, 0)
+	local out <const> = table_create(16, 0)
 	local out_n = 0
 	local bytes = 0
-	local i = 1
-	local len <const> = #raw
-	while i <= len do
-		local b <const> = string_byte(raw, i)
-		local clen = 1
-		if b >= 0xF0 then
-			clen = 4
-		elseif b >= 0xE0 then
-			clen = 3
-		elseif b >= 0xC0 then
-			clen = 2
-		end
-		if i + clen - 1 > len then
-			break
-		end
-		local ok = true
-		if clen == 1 then
-			if b < 32 or b == 127 or b == 44 or b == 58 or b == 47 or b == 92 or b == 45 then
-				-- strip control, ',', ':', '/', '\', '-' (NetHack plnamesuffix delimiter)
-				ok = false
+	local chars = 0
+	local ok <const> = pcall(function()
+		for _, cp in utf8_codes(raw) do
+			if is_allowed_name_cp(cp) then
+				local ch <const> = utf8_char(cp)
+				if bytes + #ch > PL_MAX_BYTES or chars >= PL_MAX_CHARS then
+					break
+				end
+				out_n = out_n + 1
+				out[out_n] = ch
+				bytes = bytes + #ch
+				chars = chars + 1
 			end
 		end
-		if ok then
-			if bytes + clen > PL_MAX_BYTES then
-				break
-			end
-			out_n = out_n + 1
-			out[out_n] = string_sub(raw, i, i + clen - 1)
-			bytes = bytes + clen
-		end
-		i = i + clen
+	end)
+	if not ok then
+		return ""
 	end
 	return table_concat(out, "", 1, out_n)
 end
 
 local function pop_utf8_char(s)
-	local n <const> = #s
-	if n == 0 then
+	if #s == 0 then
 		return ""
 	end
-	local i = n
-	while i > 1 and (string_byte(s, i) & 0xC0) == 0x80 do
-		i = i - 1
+	local pos <const> = utf8_offset(s, -1)
+	if not pos or pos <= 1 then
+		return ""
 	end
-	return string_sub(s, 1, i - 1)
+	return string_sub(s, 1, pos - 1)
 end
 
 local function append_codepoint(s, cp)
-	if not cp or cp < 32 or cp == 127 then
-		return s
-	end
-	if cp == 44 or cp == 58 or cp == 47 or cp == 92 or cp == 45 then
+	if not is_allowed_name_cp(cp) then
 		return s
 	end
 	local ch <const> = utf8_char(cp)
 	if #s + #ch > PL_MAX_BYTES then
 		return s
 	end
-	if (utf8_len(s) or #s) >= 12 then
+	if (utf8_len(s) or #s) >= PL_MAX_CHARS then
 		return s
 	end
 	return s .. ch
@@ -206,12 +202,6 @@ end
 
 function Roles:role_count()
 	return #self.roles
-end
-
-function Roles:role_at(idx)
-	local n <const> = #self.roles
-	local wrapped <const> = ((idx - 1) % n) + 1
-	return self.roles[wrapped], wrapped
 end
 
 function Roles:current_role()
@@ -327,12 +317,23 @@ function Roles:backspace_name()
 	self.name_touched = true
 end
 
-function Roles:append_name_cp(cp)
-	local next_s <const> = append_codepoint(self.name, cp)
+function Roles:append_name_cp(val)
+	local next_s = self.name
+	if type(val) == "number" then
+		next_s = append_codepoint(next_s, val)
+	elseif type(val) == "string" and val ~= "" then
+		pcall(function()
+			for _, cp in utf8_codes(val) do
+				next_s = append_codepoint(next_s, cp)
+			end
+		end)
+	end
 	if next_s ~= self.name then
 		self.name = next_s
 		self.name_touched = true
+		return true
 	end
+	return false
 end
 
 function Roles:effective_name()
@@ -344,7 +345,7 @@ function Roles:effective_name()
 	return def ~= "" and def or "Player"
 end
 
-function Roles:build_launch_config(tutorial)
+function Roles:build_launch_config(tutorial, confirm_overwrite)
 	local role <const> = self:current_role()
 	local race <const> = self:current_race()
 	local gend <const> = self:current_gend()
@@ -352,12 +353,12 @@ function Roles:build_launch_config(tutorial)
 	local player <const> = self:effective_name()
 	return {
 		player = player,
-		role_code = role.code,
 		role_nh = role.name_m,
 		race_nh = race.noun,
 		gend_nh = gend.adj,
 		align_nh = align.adj,
 		tutorial = tutorial == true,
+		confirm_overwrite = confirm_overwrite == true,
 	}
 end
 

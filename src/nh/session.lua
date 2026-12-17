@@ -3,7 +3,6 @@
 local print <const> = print
 local require <const> = require
 local setmetatable <const> = setmetatable
-local string_gsub <const> = string.gsub
 local table_create <const> = table.create
 local tostring <const> = tostring
 
@@ -52,31 +51,11 @@ function Session:creation_info()
 	return self._creation_info
 end
 
-function Session:list_saves(play_dir)
+function Session:probe_saves(play_dir, match_player)
 	if not self._nh or not play_dir then
-		return nil
+		return nil, nil
 	end
-	return self._nh.list_saves(play_dir)
-end
-
-local function clear_colliding_saves(nh, play_dir, target_player)
-	local saves <const> = nh.list_saves(play_dir)
-	if not saves or #saves == 0 then
-		return
-	end
-	local reg <const> = string_gsub(target_player, "[./ ]", "_")
-	local deleted = false
-	for i = 1, #saves do
-		local entry <const> = saves[i]
-		if entry.player == target_player or entry.player == reg then
-			if nh.delete_save(play_dir, entry.filename) then
-				deleted = true
-			end
-		end
-	end
-	if deleted and soluna.platform == "wasm" then
-		print("[NH-FLUSH]")
-	end
+	return self._nh.probe_saves(play_dir, match_player)
 end
 
 function Session:_launch(loader, tracker, nh_args, options)
@@ -119,10 +98,21 @@ end
 
 function Session:start_new(loader, tracker, cfg)
 	if not self:ensure_loaded(loader, tracker) then
-		return false
+		return false, nil, nil
 	end
 	local target_player <const> = self.debug and "wizard" or (cfg.player or self.player_name)
-	clear_colliding_saves(self._nh, loader.play_dir, target_player)
+	local latest <const>, conflict <const> = self._nh.probe_saves(loader.play_dir, target_player)
+	local bak_name = nil
+	if conflict then
+		if not (self.debug and cfg.confirm_overwrite) then
+			return false, conflict, latest
+		end
+		bak_name = self._nh.backup_save(loader.play_dir, conflict.filename)
+		if not bak_name then
+			return false, conflict, latest
+		end
+	end
+
 	local nh_args <const> = self.debug and { "-D", "-u", "wizard" } or { "-u", target_player }
 	local tut_opt <const> = cfg.tutorial and "tutorial" or "!tutorial"
 	local opts <const> = BASE_OPTIONS
@@ -133,8 +123,18 @@ function Session:start_new(loader, tracker, cfg)
 		.. ",align:" .. cfg.align_nh
 		.. ",name:" .. target_player
 	self.player_name = target_player
-	self.options = opts
-	return self:_launch(loader, tracker, nh_args, opts)
+	local ok <const> = self:_launch(loader, tracker, nh_args, opts)
+	if bak_name then
+		if ok then
+			self._nh.remove_backup(loader.play_dir, bak_name)
+			if soluna.platform == "wasm" then
+				print("[NH-FLUSH]")
+			end
+		else
+			self._nh.restore_save(loader.play_dir, bak_name, conflict.filename)
+		end
+	end
+	return ok, nil, latest
 end
 
 function Session:start_resume(loader, tracker, save_entry)
@@ -145,13 +145,7 @@ function Session:start_resume(loader, tracker, save_entry)
 	local nh_args <const> = self.debug and { "-D", "-u", "wizard" } or { "-u", target_player }
 	local opts <const> = BASE_OPTIONS .. ",!tutorial,name:" .. target_player
 	self.player_name = target_player
-	self.options = opts
 	return self:_launch(loader, tracker, nh_args, opts)
-end
-
-function Session:start(loader, tracker)
-	local nh_args <const> = self.debug and { "-D", "-u", "wizard" } or { "-u", self.player_name }
-	return self:_launch(loader, tracker, nh_args, self.options)
 end
 
 function Session:refresh(force)
@@ -321,11 +315,10 @@ end
 local session_mod <const> = {}
 
 function session_mod.new(is_debug, player_name, on_snapshot)
-	local self <const> = setmetatable(table_create(0, 13), Session)
+	local self <const> = setmetatable(table_create(0, 12), Session)
 	local name <const> = is_debug and "wizard" or tostring(player_name or "Player")
 	self.debug = is_debug == true
 	self.player_name = name
-	self.options = BASE_OPTIONS .. ",name:" .. name
 	self.started = false
 	self.start_error = nil
 	self.snap = nil
