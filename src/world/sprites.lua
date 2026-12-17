@@ -2,6 +2,7 @@
 -- Reads native Soluna .dl manifests (asset/world/atlas.dl & asset/char/jianxiu.dl)
 -- so zero generated coordinate tables live inside src/.
 local error <const> = error
+local pairs <const> = pairs
 local require <const> = require
 local table_create <const> = table.create
 
@@ -47,10 +48,23 @@ function sprites_mod.load()
 	local prefix <const> = (soluna.platform == "wasm") and "/" or ""
 	local atlas <const> = load_dl(prefix .. "asset/world/atlas.dl")
 	local char_dl <const> = load_dl(prefix .. "asset/char/jianxiu.dl")
+	local stages_reg <const> = load_dl(prefix .. "asset/stage/stages.dl")
 
 	local tiles_path <const> = prefix .. "asset/world/tiles.png"
 	local char_path <const> = prefix .. "asset/char/jianxiu.png"
 	local char_n_path <const> = prefix .. "asset/char/jianxiu_n.png"
+
+	local stage_defs <const> = table_create(0, 4)
+	local stage_order <const> = table_create(4, 0)
+	local stage_count = 0
+	if stages_reg and stages_reg.stages then
+		for sid, rel_dl in pairs(stages_reg.stages) do
+			local def <const> = load_dl(prefix .. rel_dl)
+			stage_count = stage_count + 1
+			stage_order[stage_count] = sid
+			stage_defs[sid] = def
+		end
+	end
 
 	local tile_frames <const> = atlas.frames
 	local cell <const> = char_dl.cell
@@ -66,7 +80,7 @@ function sprites_mod.load()
 		char_cells = char_cells + (#g.dirs * g.frames)
 	end
 
-	local bundle <const> = table_create(#tile_frames + char_cells * 2, 0)
+	local bundle <const> = table_create(#tile_frames + char_cells * 2 + stage_count, 0)
 	local n = 0
 	for i = 1, #tile_frames do
 		local f <const> = tile_frames[i]
@@ -106,7 +120,30 @@ function sprites_mod.load()
 		end
 	end
 
+	for si = 1, stage_count do
+		local sid <const> = stage_order[si]
+		local def <const> = stage_defs[sid]
+		n = n + 1
+		bundle[n] = {
+			name = "st_" .. sid,
+			filename = prefix .. def.file,
+			cx = 0, cy = 0,
+			cw = def.w * 2, ch = def.h * 2,
+		}
+	end
+
 	local bank <const> = soluna.load_sprites(bundle)
+
+	local stage_pack <const> = {
+		default = (stages_reg and stages_reg.default) or "mountain_gate",
+		roles = (stages_reg and stages_reg.roles) or {},
+		defs = stage_defs,
+		sprites = table_create(0, stage_count),
+	}
+	for si = 1, stage_count do
+		local sid <const> = stage_order[si]
+		stage_pack.sprites[sid] = bank["st_" .. sid]
+	end
 
 	local tile_spr <const> = table_create(#tile_frames, 0)
 	for i = 1, #tile_frames do
@@ -136,6 +173,10 @@ function sprites_mod.load()
 		atlas = atlas,
 		tile_spr = tile_spr,
 		sheets = sheets,
+		char_foot_x = foot_x,
+		char_foot_y = foot_y,
+		char_cell = cell,
+		stages = stage_pack,
 	}
 end
 

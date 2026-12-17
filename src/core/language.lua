@@ -1,6 +1,6 @@
 -- On-demand language & bundled-font manager (cloudwu/deepfuture style).
--- Boot loads ONLY setting.dl, english.dl, and JetBrains Mono; non-English catalogs
--- and fonts are loaded strictly on demand and never render missing-glyph boxes.
+-- Boot loads ONLY setting.dl, english.dl, and the Latin pixel boot font; non-English
+-- catalogs and per-language font packs stream strictly on demand without missing-glyph boxes.
 local error <const> = error
 local io_open <const> = io.open
 local pairs <const> = pairs
@@ -27,6 +27,7 @@ local CURRENT = "english"
 local ROOT_DIR = nil
 local IMPORTED_FILES <const> = {}
 local FONT_IDS <const> = {}
+local MONO_IDS <const> = {}
 
 local function merge_table(dst, src)
 	for k, v in pairs(src) do
@@ -154,6 +155,7 @@ function lang.init(initial_lang)
 	end
 	FONT_IDS.mono = mono_id
 	FONT_IDS.english = mono_id
+	MONO_IDS.english = mono_id
 
 	CURRENT = "english"
 	localization.load(DATA.english)
@@ -182,11 +184,30 @@ function lang.current()
 end
 
 function lang.toggle_target()
+	local order <const> = DATA.setting and DATA.setting.order
+	if type(order) == "table" and #order > 0 then
+		for i = 1, #order do
+			if order[i] == CURRENT then
+				return order[(i % #order) + 1]
+			end
+		end
+		return order[1]
+	end
 	return CURRENT == "schinese" and "english" or "schinese"
 end
 
-function lang.mono_font_id()
-	return FONT_IDS.mono
+function lang.short_label(name)
+	local key <const> = name or CURRENT
+	local cfg <const> = DATA.setting and DATA.setting[key]
+	if cfg and type(cfg.short) == "string" then
+		return cfg.short
+	end
+	return key
+end
+
+function lang.mono_font_id(name)
+	local key <const> = name or CURRENT
+	return MONO_IDS[key] or FONT_IDS.mono
 end
 
 function lang.ui_font_id(name)
@@ -220,6 +241,10 @@ function lang.load_pack(name)
 			return false
 		end
 		FONT_IDS[name] = id
+	end
+	if not MONO_IDS[name] then
+		local mid <const> = (cfg.monofile and cfg.mono) and load_bundled_font(cfg.monofile, cfg.mono) or FONT_IDS[name]
+		MONO_IDS[name] = mid or FONT_IDS[name]
 	end
 	return true
 end

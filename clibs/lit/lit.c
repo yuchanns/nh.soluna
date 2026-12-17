@@ -18,6 +18,7 @@ void materialapi_init(lua_State *L);
 #define PARAM 15
 #define NPARAM 8
 #define TILE 8
+#define SCALE2 1024
 
 struct data {
 	uint16_t mode;
@@ -63,10 +64,11 @@ submit(const struct material_item *item, void *out) {
 		p->pos[2] = (float)d->a;
 		p->pos[3] = (float)d->b;
 	} else {
-		p->pos[0] = item->x - item->rect.ox;
-		p->pos[1] = item->y - item->rect.oy;
-		p->pos[2] = item->rect.w;
-		p->pos[3] = item->rect.h;
+		float sc = (d->flags & SCALE2) ? 2.0f : 1.0f;
+		p->pos[0] = item->x - item->rect.ox * sc;
+		p->pos[1] = item->y - item->rect.oy * sc;
+		p->pos[2] = item->rect.w * sc;
+		p->pos[3] = item->rect.h * sc;
 		if (d->flags & TILE) {
 			p->pos[2] *= 0.5f;
 			p->pos[3] *= 0.5f;

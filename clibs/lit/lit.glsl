@@ -97,6 +97,8 @@ const uint F_LOW_PLANT = 16u;
 const uint F_FLOOR = 32u;
 const uint F_STAIR_GVEG = 64u;
 const uint F_CUSTOM = 128u;
+const uint F_STAGE = 256u;
+const uint F_DIM = 512u;
 
 // Per-cell flags for FOG_CELL in (kind >> 8)
 const uint F_FOG_VIS = 1u;
@@ -114,6 +116,7 @@ const uint A_FLOOR = 128u;
 const uint E_CHAR = 1u;
 const uint E_CUSTOM = 2u;
 const uint E_STAIR_GVEG = 4u;
+const uint E_DIM = 8u;
 
 // Material IDs
 const uint MAT_WOOD = 1u;
@@ -278,19 +281,24 @@ vec4 mat_ramp(uint mat, int step) {
 }
 
 void surface(out vec4 alb, out float z, out uint mat_id, out bool cov) {
-	ivec2 l = ivec2(floor(uv));
 	ivec2 base = ivec2(qs.xy);
 	uint flags = kind >> 8;
 	if ((flags & F_CHAR) != 0u) {
+		ivec2 l = ivec2(floor(uv * qr.xy / max(qz, vec2(1.0))));
 		alb = fetch(t0, base + l);
 		cov = alb.a > 0.5;
-		z = qs.z + max(0.0, qr.w - (float(l.y) + 0.5)) / RISE + 0.032;
+		if ((flags & F_STAGE) != 0u) {
+			z = qs.z + max(0.0, qr.w - (float(l.y) + 0.5)) * 0.00102 + 0.014;
+		} else {
+			z = qs.z + max(0.0, qr.w - (float(l.y) + 0.5)) / RISE + 0.032;
+		}
 		vec3 hsv = rgb2hsv(alb.rgb);
 		if (hsv.y < 0.25 && hsv.z < 0.45) mat_id = MAT_METAL;
 		else if (hsv.x < 40.0 && hsv.y > 0.15 && hsv.y < 0.55 && hsv.z > 0.70) mat_id = MAT_SKIN;
 		else mat_id = MAT_CLOTH;
 		return;
 	}
+	ivec2 l = ivec2(floor(uv));
 	ivec2 h = ivec2(0, int(qz.y));
 	alb = fetch(t0, base + l);
 	vec4 g = fetch(t0, base + l + h);
@@ -443,6 +451,88 @@ vec3 desat(vec3 c, float keep) {
 	return mix(vec3(l), c, keep);
 }
 
+vec3 eval_stage_sky(ivec2 frag, float horizon_y, float center_x, float fog_day, float fog_dusk, float clock) {
+	float dusk_w = clamp(fog_dusk, 0.0, 1.0);
+	float day_w = clamp(fog_day * (1.0 - dusk_w), 0.0, 1.0);
+	float night_w = clamp(1.0 - dusk_w - day_w, 0.0, 1.0);
+
+	float t_raw = clamp((float(frag.y) + 0.5) / max(horizon_y, 1.0), 0.0, 1.0);
+	float tb = floor(t_raw * 7.0) / 6.0;
+
+	vec3 c_top = vec3(0.31, 0.54, 0.78) * day_w + vec3(0.14, 0.14, 0.29) * dusk_w + vec3(0.04, 0.04, 0.11) * night_w;
+	vec3 c_mid = vec3(0.58, 0.78, 0.90) * day_w + vec3(0.43, 0.28, 0.44) * dusk_w + vec3(0.11, 0.09, 0.21) * night_w;
+	vec3 c_hor = vec3(0.86, 0.91, 0.93) * day_w + vec3(0.86, 0.56, 0.44) * dusk_w + vec3(0.20, 0.17, 0.32) * night_w;
+
+	vec3 col = tb < 0.5
+		? mix(c_top, c_mid, tb * 2.0)
+		: mix(c_mid, c_hor, (tb - 0.5) * 2.0);
+
+	// Crisp 1px pixel stars in upper night sky
+	if (night_w > 0.25 && t_raw < 0.58) {
+		ivec2 cell = frag / 4;
+		float sh = hash21(vec2(cell) + vec2(17.3, 41.9));
+		if (sh > 0.986 && (frag.x & 3) == 1 && (frag.y & 3) == 1) {
+			float tw = 0.72 + 0.28 * sin(clock * 2.4 + sh * 90.0);
+			col = mix(col, vec3(0.88, 0.89, 0.98), night_w * tw * (1.0 - t_raw * 1.4));
+		}
+	}
+
+	float sx = (float(frag.x) - center_x) / 800.0 + 0.5;
+	float drift = clock * 0.0022;
+
+	// Layered pixel cloud ribbons
+	vec3 cloud_col = vec3(0.92, 0.95, 0.97) * day_w + vec3(0.68, 0.44, 0.47) * dusk_w + vec3(0.18, 0.16, 0.30) * night_w;
+	float cy1 = horizon_y * 0.24 + floor(sin((sx + drift) * 14.0) * 4.0);
+	float cy2 = horizon_y * 0.42 + floor(cos((sx - drift * 0.7) * 18.0 + 1.2) * 3.5);
+	float yf = float(frag.y);
+	if ((abs(yf - cy1) < 2.2 && sin((sx + drift) * 23.0) > 0.15)
+		|| (abs(yf - cy2) < 1.8 && cos((sx - drift * 0.7) * 19.0) > 0.25)) {
+		col = mix(col, cloud_col, 0.62);
+	}
+
+	// Distant pixel mountain ridge (two peaks framing center-right pagoda silhouette)
+	float p1 = exp(-pow((sx - 0.51) / 0.068, 2.0)) * 58.0;
+	float p2 = exp(-pow((sx - 0.67) / 0.046, 2.0)) * 78.0;
+	float p3 = exp(-pow((sx - 0.18) / 0.082, 2.0)) * 46.0;
+	float p4 = exp(-pow((sx - 0.86) / 0.075, 2.0)) * 40.0;
+	float h_back = horizon_y - floor(12.0 + 14.0 * max(0.0, sin(sx * 11.0 + 0.5)) + p1 + p2 + p3 + p4);
+	if (yf >= h_back) {
+		float slope = cos(sx * 11.0 + 0.5) - (sx - 0.51) * 18.0 * exp(-pow((sx - 0.51) / 0.068, 2.0))
+			- (sx - 0.67) * 24.0 * exp(-pow((sx - 0.67) / 0.046, 2.0));
+		vec3 mb_lit = vec3(0.57, 0.69, 0.77) * day_w + vec3(0.45, 0.34, 0.49) * dusk_w + vec3(0.14, 0.12, 0.25) * night_w;
+		vec3 mb_sh = vec3(0.45, 0.57, 0.69) * day_w + vec3(0.32, 0.25, 0.41) * dusk_w + vec3(0.09, 0.08, 0.18) * night_w;
+		col = slope >= 0.0 ? mb_lit : mb_sh;
+	}
+
+	// Closer layered ridge + misty valley band near balustrade
+	float f1 = exp(-pow((sx - 0.52) / 0.056, 2.0)) * 42.0;
+	float f2 = exp(-pow((sx - 0.67) / 0.038, 2.0)) * 60.0;
+	float f3 = exp(-pow((sx - 0.34) / 0.065, 2.0)) * 28.0;
+	float h_front = horizon_y - floor(4.0 + 12.0 * max(0.0, sin(sx * 15.0 + 2.1)) + f1 + f2 + f3);
+	if (yf >= h_front) {
+		float fslope = cos(sx * 15.0 + 2.1) - (sx - 0.67) * 26.0 * exp(-pow((sx - 0.67) / 0.038, 2.0));
+		vec3 mf_lit = vec3(0.44, 0.56, 0.64) * day_w + vec3(0.36, 0.27, 0.42) * dusk_w + vec3(0.10, 0.09, 0.20) * night_w;
+		vec3 mf_sh = vec3(0.35, 0.46, 0.56) * day_w + vec3(0.24, 0.20, 0.34) * dusk_w + vec3(0.07, 0.06, 0.15) * night_w;
+		col = fslope >= 0.0 ? mf_lit : mf_sh;
+	}
+
+	// Soft stepped valley cloud sea hugging the balustrade horizon
+	float mist_top = horizon_y - 18.0 + floor(sin(sx * 24.0 + 0.9) * 3.0);
+	if (yf >= mist_top) {
+		float mt = clamp((yf - mist_top) / 26.0, 0.0, 1.0);
+		float m_step = mt < 0.38 ? 0.34 : (mt < 0.72 ? 0.64 : 0.88);
+		vec3 mist_c = vec3(0.84, 0.89, 0.91) * day_w + vec3(0.76, 0.59, 0.54) * dusk_w + vec3(0.19, 0.17, 0.31) * night_w;
+		col = mix(col, mist_c, m_step);
+	}
+
+	// Fallback stone-wall shade below deep stairs on extra-tall screens
+	if (yf > horizon_y + 160.0) {
+		col = vec3(0.32, 0.35, 0.40) * day_w + vec3(0.22, 0.18, 0.27) * dusk_w + vec3(0.08, 0.07, 0.15) * night_w;
+	}
+
+	return col;
+}
+
 void main() {
 	uint m = kind & 255u;
 	uint flags = kind >> 8;
@@ -470,14 +560,18 @@ void main() {
 		}
 		if (d != stored_raw(frag))
 			discard;
-		ivec2 l = ivec2(floor(uv));
+		ivec2 l = ((flags & F_CHAR) != 0u) ? ivec2(floor(uv * qr.xy / max(qz, vec2(1.0)))) : ivec2(floor(uv));
 		ivec2 base = ivec2(qs.xy);
 		if (m == ALB) {
 			uint hi = 0u;
-			if ((flags & F_GATE) != 0u) hi |= A_GATE;
-			if ((flags & F_TREE) != 0u) hi |= A_TREE;
-			if ((flags & F_LOW_PLANT) != 0u) hi |= A_LOW_PLANT;
-			if ((flags & F_FLOOR) != 0u) hi |= A_FLOOR;
+			if ((flags & F_STAGE) != 0u && (flags & F_CHAR) == 0u) {
+				hi = uint(byte(fetch(t0, base + l + ivec2(0, int(qz.y))).b)) & 240u;
+			} else {
+				if ((flags & F_GATE) != 0u) hi |= A_GATE;
+				if ((flags & F_TREE) != 0u) hi |= A_TREE;
+				if ((flags & F_LOW_PLANT) != 0u) hi |= A_LOW_PLANT;
+				if ((flags & F_FLOOR) != 0u) hi |= A_FLOOR;
+			}
 			frag_color = vec4(alb.rgb, float(mat_id | hi) / 255.0);
 		} else if (m == NRM) {
 			if ((flags & F_CHAR) != 0u) {
@@ -487,10 +581,19 @@ void main() {
 			}
 		} else {
 			uint ef = 0u;
-			if ((flags & F_CHAR) != 0u) ef |= E_CHAR;
-			if ((flags & F_CUSTOM) != 0u) ef |= E_CUSTOM;
-			if ((flags & F_STAIR_GVEG) != 0u) ef |= E_STAIR_GVEG;
-			vec3 e = (flags & F_CHAR) != 0u ? vec3(0.0) : fetch(t0, base + l + ivec2(qz)).rgb;
+			vec3 e = vec3(0.0);
+			if ((flags & F_CHAR) != 0u) {
+				ef |= E_CHAR;
+				if ((flags & F_DIM) != 0u) ef |= E_DIM;
+			} else if ((flags & F_STAGE) != 0u) {
+				vec4 e_raw = fetch(t0, base + l + ivec2(qz));
+				e = e_raw.rgb;
+				ef = uint(byte(e_raw.a)) & 7u;
+			} else {
+				if ((flags & F_CUSTOM) != 0u) ef |= E_CUSTOM;
+				if ((flags & F_STAIR_GVEG) != 0u) ef |= E_STAIR_GVEG;
+				e = fetch(t0, base + l + ivec2(qz)).rgb;
+			}
 			frag_color = vec4(e, float(ef) / 255.0);
 		}
 		return;
@@ -503,6 +606,16 @@ void main() {
 			discard;
 		uint alb_a = uint(byte(fetch(t3, frag).a));
 		uint emi_a = uint(byte(fetch(t4, frag).a));
+		if (f6.w > 2.5) {
+			if ((emi_a & E_CHAR) != 0u)
+				discard;
+			ivec2 l = ivec2(floor(uv));
+			ivec2 base = ivec2(qs.xy);
+			float cast_sh = fetch(t0, base + l + ivec2(0, int(qz.y))).a;
+			float ao_sh = float(byte(fetch(t0, base + l + ivec2(qz)).a) >> 4) / 15.0;
+			frag_color = vec4(cast_sh, ao_sh, 0.0, 1.0);
+			return;
+		}
 		float z = zof(d);
 		if (f6.w > 1.5) {
 			ivec2 lim = max(ivec2(1), ivec2(qz));
@@ -537,7 +650,10 @@ void main() {
 		float f = 1.0 - r2;
 		f = f * f * (3.0 - 2.0 * f);
 		float z = zof(d);
-		float zf = clamp(1.0 - abs(z - f7.x) * 0.52, 0.16, 1.0);
+		bool is_stage_lamp = f4.z > 0.5;
+		float zf = is_stage_lamp
+			? clamp(1.0 - abs(z - f7.x) * 1.15, 0.25, 1.0)
+			: clamp(1.0 - abs(z - f7.x) * 0.52, 0.16, 1.0);
 		f *= zf;
 
 		vec2 emit_xy = f7.yz;
@@ -549,7 +665,9 @@ void main() {
 
 		vec3 n = normalize(fetch(t4, frag).rgb * 2.0 - 1.0);
 		vec2 scr_d = emit_xy - p_xy;
-		vec3 ldir = normalize(vec3(scr_d.x * 0.018 + scr_d.y * 0.018, -scr_d.x * 0.018 + scr_d.y * 0.018, max(0.32, ez - z + 0.45)));
+		vec3 ldir = is_stage_lamp
+			? normalize(vec3(scr_d.x * 0.015, -0.35, -scr_d.y * 0.015 + 0.35))
+			: normalize(vec3(scr_d.x * 0.018 + scr_d.y * 0.018, -scr_d.x * 0.018 + scr_d.y * 0.018, max(0.32, ez - z + 0.45)));
 		float nl = self_char ? 1.0 : (0.62 + 0.38 * max(0.0, dot(n, ldir)));
 		f *= nl;
 
@@ -558,7 +676,7 @@ void main() {
 		float dist = length(scr_d);
 		uint self_alb_a = uint(byte(fetch(t3, frag).a));
 		bool self_rec = ((self_alb_a & A_FLOOR) != 0u) || ((emi_a & E_STAIR_GVEG) != 0u);
-		if (!self_char && !self_emi && dist > 6.0) {
+		if (!is_stage_lamp && !self_char && !self_emi && dist > 6.0) {
 			int steps = clamp(int(dist * 0.55), 10, 40);
 			float st0 = max(0.05, 3.0 / dist);
 			float st1 = max(st0, 1.0 - 10.0 / dist);
@@ -615,7 +733,9 @@ void main() {
 		ivec2 lim = max(ivec2(1), ivec2(qz));
 		ivec2 hi = lim - 1;
 		int d = stored_raw(frag);
-		vec3 col = BG * f2.w;
+		vec3 col = (f4.w > 0.5)
+			? eval_stage_sky(frag, f5.x, f5.y, f5.z, f5.w, f6.x)
+			: (BG * f2.w);
 
 		if (d != 0) {
 			float z = zof(d);
@@ -701,6 +821,9 @@ void main() {
 			vec3 env_light = tint * (1.0 - eff_sh * (1.0 - sh_col));
 
 			c = c * (env_light + warm_glow) + warm_glow * 0.032 + em.rgb * f1.w;
+			if ((emi_a & E_DIM) != 0u) {
+				c *= 0.78;
+			}
 			col = c;
 		}
 

@@ -35,7 +35,7 @@ function parseQueryArgs(): { entryGame: string, isDebug: boolean, extra: string[
   const entryGame = isDebug ? 'debug.game' : 'main.game'
   const extra: string[] = []
   const lang = params.get('lang')
-  if (lang === 'english' || lang === 'schinese') {
+  if (lang === 'english' || lang === 'schinese' || lang === 'japanese') {
     extra.push(`lang=${lang}`)
   }
   if (!isDebug) {
@@ -147,7 +147,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
         streamer?.invalidateLanguage(invMatch[1])
         return
       }
-      if (line.includes('[NH-EXIT]')) {
+      if (line.includes('[NH-EXIT]') || line.includes('[NH-FLUSH]')) {
         void storage?.flush()
         return
       }

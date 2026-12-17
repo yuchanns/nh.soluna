@@ -1,0 +1,399 @@
+-- Authoritative NetHack 5.0 role/race/gender/alignment constraint model
+-- driven directly by read-only role.c tables from ext.nh.creation_info().
+local math_random <const> = math.random
+local require <const> = require
+local setmetatable <const> = setmetatable
+local string_byte <const> = string.byte
+local string_sub <const> = string.sub
+local table_concat <const> = table.concat
+local table_create <const> = table.create
+local utf8_char <const> = utf8.char
+local utf8_len <const> = utf8.len
+
+local lang <const> = require "core.language"
+
+global <const> none
+
+local PL_MAX_BYTES <const> = 28 -- safely inside NetHack PL_NSIZ (32) including NUL
+
+local NAME_POOLS <const> = {
+	schinese = {
+		"韩立", "厉飞雨", "陈平安", "张小凡", "陆雪琪", "石昊",
+		"叶凡", "王林", "孟浩", "白小纯", "李逍遥", "赵灵儿",
+		"林月如", "云天河", "慕容紫英", "南宫婉", "苏铭", "方源",
+	},
+	english = {
+		"HanLi", "XiaoFan", "YeFan", "ShiHao", "WangLin", "MengHao",
+		"LinFeng", "QingYun", "SuWan", "BaiLian", "ChenAn", "XueQi",
+	},
+	japanese = {
+		"韓立", "蒼真", "白蓮", "霧隠", "雪姫", "清雲",
+		"天河", "紫英", "玄武", "朱雀", "月影", "風雅",
+	},
+}
+
+local DEFAULT_ROLE_CODE <const> = "Wiz"
+
+local function find_index_by_code(list, code)
+	for i = 1, #list do
+		if list[i].code == code then
+			return i
+		end
+	end
+	return 1
+end
+
+local function is_race_ok(role, race, race_mask)
+	return (role.allow & race.allow & race_mask) ~= 0
+end
+
+local function is_gend_ok(role, race, gend, gend_mask)
+	return (role.allow & gend.allow & gend_mask) ~= 0
+		and (race.allow & gend.allow & gend_mask) ~= 0
+end
+
+local function is_align_ok(role, race, align, align_mask)
+	return (role.allow & align.allow & align_mask) ~= 0
+		and (race.allow & align.allow & align_mask) ~= 0
+end
+
+-- Sanitize user-entered character name for NetHack -u / OPTIONS=name:
+-- strips control chars, commas, colons, path separators, and clamps to PL_MAX_BYTES UTF-8 bytes.
+local function sanitize_name(raw)
+	if not raw or raw == "" then
+		return ""
+	end
+	local out <const> = table_create(32, 0)
+	local out_n = 0
+	local bytes = 0
+	local i = 1
+	local len <const> = #raw
+	while i <= len do
+		local b <const> = string_byte(raw, i)
+		local clen = 1
+		if b >= 0xF0 then
+			clen = 4
+		elseif b >= 0xE0 then
+			clen = 3
+		elseif b >= 0xC0 then
+			clen = 2
+		end
+		if i + clen - 1 > len then
+			break
+		end
+		local ok = true
+		if clen == 1 then
+			if b < 32 or b == 127 or b == 44 or b == 58 or b == 47 or b == 92 or b == 45 then
+				-- strip control, ',', ':', '/', '\', '-' (NetHack plnamesuffix delimiter)
+				ok = false
+			end
+		end
+		if ok then
+			if bytes + clen > PL_MAX_BYTES then
+				break
+			end
+			out_n = out_n + 1
+			out[out_n] = string_sub(raw, i, i + clen - 1)
+			bytes = bytes + clen
+		end
+		i = i + clen
+	end
+	return table_concat(out, "", 1, out_n)
+end
+
+local function pop_utf8_char(s)
+	local n <const> = #s
+	if n == 0 then
+		return ""
+	end
+	local i = n
+	while i > 1 and (string_byte(s, i) & 0xC0) == 0x80 do
+		i = i - 1
+	end
+	return string_sub(s, 1, i - 1)
+end
+
+local function append_codepoint(s, cp)
+	if not cp or cp < 32 or cp == 127 then
+		return s
+	end
+	if cp == 44 or cp == 58 or cp == 47 or cp == 92 or cp == 45 then
+		return s
+	end
+	local ch <const> = utf8_char(cp)
+	if #s + #ch > PL_MAX_BYTES then
+		return s
+	end
+	if (utf8_len(s) or #s) >= 12 then
+		return s
+	end
+	return s .. ch
+end
+
+local Roles <const> = {}
+Roles.__index = Roles
+
+function Roles:_rebuild_valid()
+	local role <const> = self.roles[self.role_idx]
+	local masks <const> = self.masks
+
+	local vr <const> = self.valid_races
+	local vr_n = 0
+	for i = 1, #self.races do
+		if is_race_ok(role, self.races[i], masks.race) then
+			vr_n = vr_n + 1
+			vr[vr_n] = i
+		end
+	end
+	for i = vr_n + 1, #vr do vr[i] = nil end
+	self.valid_race_n = vr_n
+
+	local race_pos = 1
+	for i = 1, vr_n do
+		if vr[i] == self.race_idx then
+			race_pos = i
+			break
+		end
+	end
+	self.race_pos = race_pos
+	self.race_idx = vr[race_pos] or 1
+
+	local race <const> = self.races[self.race_idx]
+
+	local vg <const> = self.valid_gends
+	local vg_n = 0
+	for i = 1, #self.gends do
+		if is_gend_ok(role, race, self.gends[i], masks.gend) then
+			vg_n = vg_n + 1
+			vg[vg_n] = i
+		end
+	end
+	for i = vg_n + 1, #vg do vg[i] = nil end
+	self.valid_gend_n = vg_n
+
+	local gend_ok = false
+	for i = 1, vg_n do
+		if vg[i] == self.gend_idx then
+			gend_ok = true
+			break
+		end
+	end
+	if not gend_ok then
+		self.gend_idx = vg[1] or 1
+	end
+
+	local va <const> = self.valid_aligns
+	local va_n = 0
+	for i = 1, #self.aligns do
+		if is_align_ok(role, race, self.aligns[i], masks.align) then
+			va_n = va_n + 1
+			va[va_n] = i
+		end
+	end
+	for i = va_n + 1, #va do va[i] = nil end
+	self.valid_align_n = va_n
+
+	local align_pos = 1
+	for i = 1, va_n do
+		if va[i] == self.align_idx then
+			align_pos = i
+			break
+		end
+	end
+	self.align_pos = align_pos
+	self.align_idx = va[align_pos] or 1
+end
+
+function Roles:role_count()
+	return #self.roles
+end
+
+function Roles:role_at(idx)
+	local n <const> = #self.roles
+	local wrapped <const> = ((idx - 1) % n) + 1
+	return self.roles[wrapped], wrapped
+end
+
+function Roles:current_role()
+	return self.roles[self.role_idx]
+end
+
+function Roles:current_race()
+	return self.races[self.race_idx]
+end
+
+function Roles:current_gend()
+	return self.gends[self.gend_idx]
+end
+
+function Roles:current_align()
+	return self.aligns[self.align_idx]
+end
+
+function Roles:set_role(idx)
+	local n <const> = #self.roles
+	local wrapped <const> = ((idx - 1) % n) + 1
+	if wrapped == self.role_idx then
+		return false
+	end
+	self.role_idx = wrapped
+	self:_rebuild_valid()
+	return true
+end
+
+function Roles:step_role(delta)
+	return self:set_role(self.role_idx + delta)
+end
+
+function Roles:step_race(delta)
+	local n <const> = self.valid_race_n
+	if n <= 1 then return false end
+	local pos <const> = ((self.race_pos - 1 + delta) % n) + 1
+	self.race_pos = pos
+	self.race_idx = self.valid_races[pos]
+	self:_rebuild_valid()
+	return true
+end
+
+function Roles:step_align(delta)
+	local n <const> = self.valid_align_n
+	if n <= 1 then return false end
+	local pos <const> = ((self.align_pos - 1 + delta) % n) + 1
+	self.align_pos = pos
+	self.align_idx = self.valid_aligns[pos]
+	return true
+end
+
+function Roles:is_gend_allowed(gend_idx)
+	for i = 1, self.valid_gend_n do
+		if self.valid_gends[i] == gend_idx then
+			return true
+		end
+	end
+	return false
+end
+
+function Roles:set_gend(gend_idx)
+	if not self:is_gend_allowed(gend_idx) then
+		return false
+	end
+	self.gend_idx = gend_idx
+	return true
+end
+
+function Roles:roll_name()
+	local pool <const> = NAME_POOLS[lang.current()] or NAME_POOLS.english
+	local n <const> = #pool
+	if n == 0 then
+		return self.name
+	end
+	local idx <const> = math_random(1, n)
+	local pick = pool[idx]
+	if n > 1 and pick == self.name then
+		pick = pool[(idx % n) + 1]
+	end
+	self.name = pick
+	self.name_touched = false
+	return self.name
+end
+
+function Roles:sync_default_name_on_lang()
+	if not self.name_touched then
+		self.name = lang.t("cc.default_name")
+	end
+end
+
+function Roles:randomize_all()
+	local n <const> = #self.roles
+	self.role_idx = math_random(1, n)
+	self:_rebuild_valid()
+	if self.valid_race_n > 1 then
+		self.race_pos = math_random(1, self.valid_race_n)
+		self.race_idx = self.valid_races[self.race_pos]
+		self:_rebuild_valid()
+	end
+	if self.valid_gend_n > 1 then
+		self.gend_idx = self.valid_gends[math_random(1, self.valid_gend_n)]
+	end
+	if self.valid_align_n > 1 then
+		self.align_pos = math_random(1, self.valid_align_n)
+		self.align_idx = self.valid_aligns[self.align_pos]
+	end
+	self:roll_name()
+end
+
+function Roles:backspace_name()
+	self.name = pop_utf8_char(self.name)
+	self.name_touched = true
+end
+
+function Roles:append_name_cp(cp)
+	local next_s <const> = append_codepoint(self.name, cp)
+	if next_s ~= self.name then
+		self.name = next_s
+		self.name_touched = true
+	end
+end
+
+function Roles:effective_name()
+	local clean <const> = sanitize_name(self.name)
+	if clean ~= "" then
+		return clean
+	end
+	local def <const> = sanitize_name(lang.t("cc.default_name"))
+	return def ~= "" and def or "Player"
+end
+
+function Roles:build_launch_config(tutorial)
+	local role <const> = self:current_role()
+	local race <const> = self:current_race()
+	local gend <const> = self:current_gend()
+	local align <const> = self:current_align()
+	local player <const> = self:effective_name()
+	return {
+		player = player,
+		role_code = role.code,
+		role_nh = role.name_m,
+		race_nh = race.noun,
+		gend_nh = gend.adj,
+		align_nh = align.adj,
+		tutorial = tutorial == true,
+	}
+end
+
+local roles_mod <const> = {}
+
+function roles_mod.new(info, initial_player)
+	local self <const> = setmetatable(table_create(0, 18), Roles)
+	self.roles = info.roles
+	self.races = info.races
+	self.gends = info.gends
+	self.aligns = info.aligns
+	self.masks = info.masks
+
+	self.role_idx = find_index_by_code(self.roles, DEFAULT_ROLE_CODE)
+	self.race_idx = 1
+	self.race_pos = 1
+	self.gend_idx = 1
+	self.align_idx = 2 -- neutral preferred when legal (matches 炼气士 default!)
+	self.align_pos = 1
+	self.valid_races = table_create(8, 0)
+	self.valid_race_n = 0
+	self.valid_gends = table_create(4, 0)
+	self.valid_gend_n = 0
+	self.valid_aligns = table_create(4, 0)
+	self.valid_align_n = 0
+	self:_rebuild_valid()
+
+	local clean_init <const> = initial_player and sanitize_name(initial_player) or ""
+	if clean_init ~= "" then
+		self.name = clean_init
+		self.name_touched = true
+	else
+		self.name = lang.t("cc.default_name")
+		self.name_touched = false
+	end
+	return self
+end
+
+return roles_mod

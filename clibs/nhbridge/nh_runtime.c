@@ -14,6 +14,8 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <sys/stat.h>
+#include <io.h>
 typedef CRITICAL_SECTION nh_mutex_t;
 typedef CONDITION_VARIABLE nh_cond_t;
 typedef HANDLE nh_thread_t;
@@ -28,6 +30,8 @@ static void nh_sleep_ms(int ms) { Sleep((DWORD)ms); }
 #include <pthread.h>
 #include <unistd.h>
 #include <time.h>
+#include <dirent.h>
+#include <sys/stat.h>
 typedef pthread_mutex_t nh_mutex_t;
 typedef pthread_cond_t nh_cond_t;
 typedef pthread_t nh_thread_t;
@@ -1669,6 +1673,206 @@ NHRT_API int32_t nhrt_visit_ext_cmds(nhrt_ext_cmd_cb cb, void *ud) {
 		count++;
 	}
 	return count;
+}
+
+NHRT_API void nhrt_get_creation_info(struct nhrt_creation_info *out) {
+	if (!out) return;
+	memset(out, 0, sizeof(*out));
+	out->race_mask = (uint32_t)(uint16_t)ROLE_RACEMASK;
+	out->gend_mask = (uint32_t)(uint16_t)ROLE_GENDMASK;
+	out->align_mask = (uint32_t)(uint16_t)ROLE_ALIGNMASK;
+
+	int32_t n = 0;
+	for (int i = 0; i < NUM_ROLES && n < 16 && roles[i].name.m != NULL; i++) {
+		struct nhrt_role_info *r = &out->roles[n++];
+		r->index = i;
+		r->code = roles[i].filecode ? roles[i].filecode : "";
+		r->name_m = roles[i].name.m ? roles[i].name.m : "";
+		r->name_f = roles[i].name.f ? roles[i].name.f : r->name_m;
+		r->allow = (uint32_t)(uint16_t)roles[i].allow;
+	}
+	out->role_count = n;
+
+	n = 0;
+	for (int i = 0; i < NUM_RACES && n < 8 && races[i].noun != NULL; i++) {
+		struct nhrt_race_info *rc = &out->races[n++];
+		rc->index = i;
+		rc->code = races[i].filecode ? races[i].filecode : "";
+		rc->noun = races[i].noun ? races[i].noun : "";
+		rc->adj = races[i].adj ? races[i].adj : rc->noun;
+		rc->allow = (uint32_t)(uint16_t)races[i].allow;
+	}
+	out->race_count = n;
+
+	n = 0;
+	for (int i = 0; i < ROLE_GENDERS && n < 4; i++) {
+		struct nhrt_gend_info *gd = &out->gends[n++];
+		gd->index = i;
+		gd->code = genders[i].filecode ? genders[i].filecode : "";
+		gd->adj = genders[i].adj ? genders[i].adj : "";
+		gd->allow = (uint32_t)(uint16_t)genders[i].allow;
+	}
+	out->gend_count = n;
+
+	n = 0;
+	for (int i = 0; i < ROLE_ALIGNS && n < 4; i++) {
+		struct nhrt_align_info *al = &out->aligns[n++];
+		al->index = i;
+		al->code = aligns[i].filecode ? aligns[i].filecode : "";
+		al->adj = aligns[i].adj ? aligns[i].adj : "";
+		al->allow = (uint32_t)(uint16_t)aligns[i].allow;
+	}
+	out->align_count = n;
+}
+
+static int valid_save_leaf(const char *name) {
+	if (!name || !name[0] || name[0] == '.') return 0;
+	for (const char *p = name; *p; p++) {
+		if (*p == '/' || *p == '\\') return 0;
+	}
+	if (strstr(name, "..") != NULL) return 0;
+	return 1;
+}
+
+static void strip_save_ext(char *buf) {
+	static const char *const exts[] = { ".gz", ".Z", ".bz2", ".sav", ".nh" };
+	size_t len = strlen(buf);
+	for (size_t i = 0; i < sizeof(exts) / sizeof(exts[0]); i++) {
+		size_t el = strlen(exts[i]);
+		if (len > el && strcmp(buf + len - el, exts[i]) == 0) {
+			buf[len - el] = '\0';
+			return;
+		}
+	}
+}
+
+static int is_temp_or_error_save(const char *name) {
+	size_t len = strlen(name);
+	if (len > 4 && strcmp(name + len - 4, ".tmp") == 0) return 1;
+	if (len > 2 && strcmp(name + len - 2, ".e") == 0) return 1;
+	return 0;
+}
+
+#ifdef _WIN32
+static int hex_val(char c) {
+	if (c >= '0' && c <= '9') return c - '0';
+	if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+	return -1;
+}
+
+static void decode_win_save_player(const char *src, char *dst, size_t cap) {
+	size_t out = 0;
+	for (const char *p = src; *p && out + 1 < cap; ) {
+		if (p[0] == '%' && p[1] && p[2]) {
+			int hi = hex_val(p[1]), lo = hex_val(p[2]);
+			if (hi >= 0 && lo >= 0) {
+				dst[out++] = (char)((hi << 4) | lo);
+				p += 3;
+				continue;
+			}
+		}
+		dst[out++] = *p++;
+	}
+	dst[out] = '\0';
+}
+#endif
+
+NHRT_API int32_t nhrt_list_saves(const char *playground_dir, nhrt_save_cb cb, void *ud) {
+	if (!playground_dir || !playground_dir[0]) return 0;
+	char save_dir[1152];
+	snprintf(save_dir, sizeof(save_dir), "%s/save", playground_dir);
+
+	struct nhrt_save_entry list[64];
+	int32_t count = 0;
+
+#ifdef _WIN32
+	char pattern[1200];
+	snprintf(pattern, sizeof(pattern), "%s/*", save_dir);
+	WIN32_FIND_DATAA fd;
+	HANDLE h = FindFirstFileA(pattern, &fd);
+	if (h == INVALID_HANDLE_VALUE) return 0;
+	do {
+		if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+		const char *name = fd.cFileName;
+		if (!valid_save_leaf(name) || is_temp_or_error_save(name)) continue;
+		int64_t sz = ((int64_t)fd.nFileSizeHigh << 32) | (int64_t)fd.nFileSizeLow;
+		if (sz <= 0) continue;
+		char stem[128];
+		copy_str(stem, sizeof(stem), name);
+		strip_save_ext(stem);
+		if (!stem[0]) continue;
+		if (count < 64) {
+			struct nhrt_save_entry *e = &list[count++];
+			memset(e, 0, sizeof(*e));
+			copy_str(e->filename, sizeof(e->filename), name);
+			decode_win_save_player(stem, e->player, sizeof(e->player));
+			ULARGE_INTEGER ull;
+			ull.LowPart = fd.ftLastWriteTime.dwLowDateTime;
+			ull.HighPart = fd.ftLastWriteTime.dwHighDateTime;
+			e->mtime = (int64_t)(ull.QuadPart / 10000000ULL);
+			e->size = sz;
+		}
+	} while (FindNextFileA(h, &fd));
+	FindClose(h);
+#else
+	DIR *dir = opendir(save_dir);
+	if (!dir) return 0;
+	char uid_prefix[32];
+	snprintf(uid_prefix, sizeof(uid_prefix), "%d", (int)getuid());
+	size_t uid_len = strlen(uid_prefix);
+	struct dirent *de;
+	while ((de = readdir(dir)) != NULL) {
+		const char *name = de->d_name;
+		if (!valid_save_leaf(name) || is_temp_or_error_save(name)) continue;
+		if (strncmp(name, uid_prefix, uid_len) != 0 || name[uid_len] == '\0') continue;
+		char full[1280];
+		snprintf(full, sizeof(full), "%s/%s", save_dir, name);
+		struct stat st;
+		if (stat(full, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0) continue;
+		char stem[128];
+		copy_str(stem, sizeof(stem), name + uid_len);
+		strip_save_ext(stem);
+		if (!stem[0]) continue;
+		if (count < 64) {
+			struct nhrt_save_entry *e = &list[count++];
+			memset(e, 0, sizeof(*e));
+			copy_str(e->filename, sizeof(e->filename), name);
+			copy_str(e->player, sizeof(e->player), stem);
+			e->mtime = (int64_t)st.st_mtime;
+			e->size = (int64_t)st.st_size;
+		}
+	}
+	closedir(dir);
+#endif
+
+	/* Sort newest-first so list[0] is the most recent save. */
+	for (int32_t i = 1; i < count; i++) {
+		struct nhrt_save_entry key = list[i];
+		int32_t j = i - 1;
+		while (j >= 0 && list[j].mtime < key.mtime) {
+			list[j + 1] = list[j];
+			j--;
+		}
+		list[j + 1] = key;
+	}
+	if (cb) {
+		for (int32_t i = 0; i < count; i++) {
+			cb(&list[i], ud);
+		}
+	}
+	return count;
+}
+
+NHRT_API int nhrt_delete_save(const char *playground_dir, const char *filename) {
+	if (!playground_dir || !playground_dir[0] || !valid_save_leaf(filename)) return -1;
+	char full[1280];
+	snprintf(full, sizeof(full), "%s/save/%s", playground_dir, filename);
+#ifdef _WIN32
+	return _unlink(full) == 0 ? 0 : -1;
+#else
+	return unlink(full) == 0 ? 0 : -1;
+#endif
 }
 
 NHRT_API int nhrt_send_key(int32_t key) {

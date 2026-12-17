@@ -3,13 +3,16 @@
 local print <const> = print
 local require <const> = require
 local setmetatable <const> = setmetatable
+local string_gsub <const> = string.gsub
 local table_create <const> = table.create
 local tostring <const> = tostring
 
+local soluna <const> = require "soluna"
 local lang <const> = require "core.language"
 
 global <const> none
 
+local BASE_OPTIONS <const> = "color,lit_corridor,showexp,time,hitpointbar,!autopickup"
 local LOGIC_STEP <const> = 0.5   -- 2 Hz real-time world cadence
 local HOLD_DELAY <const> = 0.28  -- initial delay before held movement repeats
 local HOLD_REPEAT <const> = 0.16 -- controlled repeat cadence while holding a direction
@@ -17,23 +20,71 @@ local HOLD_REPEAT <const> = 0.16 -- controlled repeat cadence while holding a di
 local Session <const> = {}
 Session.__index = Session
 
-function Session:start(loader, tracker)
+function Session:ensure_loaded(loader, tracker)
+	if self._nh then
+		return true
+	end
+	if self.start_error then
+		return false
+	end
+	local mod <const>, lerr <const> = loader:load_nh()
+	if not mod then
+		print("[nh.soluna] " .. tostring(lerr))
+		self.start_error = lang.t("error.start_failed", { code = tostring(lerr) })
+		tracker:update("extlua", {
+			label = lang.t("loading.failed"),
+			ready = false,
+			error = self.start_error,
+		})
+		return false
+	end
+	self._nh = mod
+	return true
+end
+
+function Session:creation_info()
+	if not self._nh then
+		return nil
+	end
+	if not self._creation_info then
+		self._creation_info = self._nh.creation_info()
+	end
+	return self._creation_info
+end
+
+function Session:list_saves(play_dir)
+	if not self._nh or not play_dir then
+		return nil
+	end
+	return self._nh.list_saves(play_dir)
+end
+
+local function clear_colliding_saves(nh, play_dir, target_player)
+	local saves <const> = nh.list_saves(play_dir)
+	if not saves or #saves == 0 then
+		return
+	end
+	local reg <const> = string_gsub(target_player, "[./ ]", "_")
+	local deleted = false
+	for i = 1, #saves do
+		local entry <const> = saves[i]
+		if entry.player == target_player or entry.player == reg then
+			if nh.delete_save(play_dir, entry.filename) then
+				deleted = true
+			end
+		end
+	end
+	if deleted and soluna.platform == "wasm" then
+		print("[NH-FLUSH]")
+	end
+end
+
+function Session:_launch(loader, tracker, nh_args, options)
 	if self.started or self.start_error then
 		return false
 	end
-	if not self._nh then
-		local <const> mod, lerr = loader:load_nh()
-		if not mod then
-			print("[nh.soluna] " .. tostring(lerr))
-			self.start_error = lang.t("error.start_failed", { code = tostring(lerr) })
-			tracker:update("extlua", {
-				label = lang.t("loading.failed"),
-				ready = false,
-				error = self.start_error,
-			})
-			return false
-		end
-		self._nh = mod
+	if not self:ensure_loaded(loader, tracker) then
+		return false
 	end
 	tracker:update("nhdata", {
 		label = lang.t("loading.starting"),
@@ -41,11 +92,10 @@ function Session:start(loader, tracker)
 		total = 1,
 		ready = false,
 	})
-	local nh_args <const> = self.debug and { "-D", "-u", "wizard" } or { "-u", self.player_name }
-	local <const> ok, rc = self._nh.start({
+	local ok <const>, rc <const> = self._nh.start({
 		dir = loader.play_dir,
 		args = nh_args,
-		options = self.options,
+		options = options,
 	})
 	if not ok then
 		self.start_error = lang.t("error.start_failed", { code = rc })
@@ -65,6 +115,43 @@ function Session:start(loader, tracker)
 	})
 	self:refresh(true)
 	return true
+end
+
+function Session:start_new(loader, tracker, cfg)
+	if not self:ensure_loaded(loader, tracker) then
+		return false
+	end
+	local target_player <const> = self.debug and "wizard" or (cfg.player or self.player_name)
+	clear_colliding_saves(self._nh, loader.play_dir, target_player)
+	local nh_args <const> = self.debug and { "-D", "-u", "wizard" } or { "-u", target_player }
+	local tut_opt <const> = cfg.tutorial and "tutorial" or "!tutorial"
+	local opts <const> = BASE_OPTIONS
+		.. "," .. tut_opt
+		.. ",role:" .. cfg.role_nh
+		.. ",race:" .. cfg.race_nh
+		.. ",gender:" .. cfg.gend_nh
+		.. ",align:" .. cfg.align_nh
+		.. ",name:" .. target_player
+	self.player_name = target_player
+	self.options = opts
+	return self:_launch(loader, tracker, nh_args, opts)
+end
+
+function Session:start_resume(loader, tracker, save_entry)
+	if not self:ensure_loaded(loader, tracker) then
+		return false
+	end
+	local target_player <const> = self.debug and "wizard" or (save_entry and save_entry.player or self.player_name)
+	local nh_args <const> = self.debug and { "-D", "-u", "wizard" } or { "-u", target_player }
+	local opts <const> = BASE_OPTIONS .. ",!tutorial,name:" .. target_player
+	self.player_name = target_player
+	self.options = opts
+	return self:_launch(loader, tracker, nh_args, opts)
+end
+
+function Session:start(loader, tracker)
+	local nh_args <const> = self.debug and { "-D", "-u", "wizard" } or { "-u", self.player_name }
+	return self:_launch(loader, tracker, nh_args, self.options)
 end
 
 function Session:refresh(force)
@@ -238,7 +325,7 @@ function session_mod.new(is_debug, player_name, on_snapshot)
 	local name <const> = is_debug and "wizard" or tostring(player_name or "Player")
 	self.debug = is_debug == true
 	self.player_name = name
-	self.options = "color,lit_corridor,showexp,time,hitpointbar,!autopickup,name:" .. name
+	self.options = BASE_OPTIONS .. ",name:" .. name
 	self.started = false
 	self.start_error = nil
 	self.snap = nil
@@ -247,6 +334,7 @@ function session_mod.new(is_debug, player_name, on_snapshot)
 	self.idle_acc = 0
 	self._pending_ext_cmd = nil
 	self._nh = nil
+	self._creation_info = nil
 	self._ext_all = nil
 	self._on_snapshot = on_snapshot
 	return self

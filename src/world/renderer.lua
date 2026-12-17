@@ -23,6 +23,7 @@ local scene_mod <const> = require "world.scene"
 local fog_mod <const> = require "world.fog"
 local hero_mod <const> = require "world.hero"
 local entities_mod <const> = require "world.entities"
+local stage_mod <const> = require "world.stage"
 
 global <const> none
 
@@ -97,6 +98,10 @@ function Renderer:load_assets()
 	self._atlas = pack.atlas
 	self._tile_spr = pack.tile_spr
 	self._sheets = pack.sheets
+	self._char_foot_x = pack.char_foot_x
+	self._char_foot_y = pack.char_foot_y
+	self._char_cell = pack.char_cell
+	self._stages = pack.stages
 	self._tod_data = tod_mod.load()
 
 	if not self._dummy then
@@ -177,6 +182,13 @@ function Renderer:cycle_tod()
 	end
 	self.hour = tod_mod.cycle(self._tod_data, self.hour)
 	return self.hour
+end
+
+function Renderer:cycle_tod_hour(hour)
+	if not self._tod_data then
+		return hour
+	end
+	return tod_mod.cycle(self._tod_data, hour)
 end
 
 function Renderer:screen_to_tile(mx, my)
@@ -415,6 +427,10 @@ function Renderer:_add_lamp_pools(batch, tt, clock)
 	end
 end
 
+function Renderer:draw_stage(batch, params, clock, out_slots)
+	return stage_mod.draw(self, batch, params, clock, out_slots)
+end
+
 function Renderer:draw(batch, snap, dt, clock, hover_mx, hover_my)
 	if not self.ready or self.unsupported or not self._scene or not snap or not snap.world or not snap.world.ready then
 		return false
@@ -588,6 +604,10 @@ function renderer_mod.new(win_w, win_h)
 	self._atlas = nil
 	self._tile_spr = nil
 	self._sheets = nil
+	self._char_foot_x = 32
+	self._char_foot_y = 62
+	self._char_cell = 64
+	self._stages = nil
 	self._tod_data = nil
 	self._tod = tod_mod.new_state()
 	self._tod_hour = nil

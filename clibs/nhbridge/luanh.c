@@ -324,6 +324,98 @@ static int lext_cmds(lua_State *L) {
 	return 1;
 }
 
+static int lcreation_info(lua_State *L) {
+	struct nhrt_creation_info info;
+	nhrt_get_creation_info(&info);
+
+	lua_createtable(L, 0, 5);
+
+	lua_createtable(L, info.role_count, 0);
+	for (int32_t i = 0; i < info.role_count; i++) {
+		const struct nhrt_role_info *r = &info.roles[i];
+		lua_createtable(L, 0, 5);
+		lua_pushinteger(L, r->index); lua_setfield(L, -2, "index");
+		lua_pushstring(L, r->code); lua_setfield(L, -2, "code");
+		lua_pushstring(L, r->name_m); lua_setfield(L, -2, "name_m");
+		lua_pushstring(L, r->name_f); lua_setfield(L, -2, "name_f");
+		lua_pushinteger(L, (lua_Integer)r->allow); lua_setfield(L, -2, "allow");
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "roles");
+
+	lua_createtable(L, info.race_count, 0);
+	for (int32_t i = 0; i < info.race_count; i++) {
+		const struct nhrt_race_info *rc = &info.races[i];
+		lua_createtable(L, 0, 5);
+		lua_pushinteger(L, rc->index); lua_setfield(L, -2, "index");
+		lua_pushstring(L, rc->code); lua_setfield(L, -2, "code");
+		lua_pushstring(L, rc->noun); lua_setfield(L, -2, "noun");
+		lua_pushstring(L, rc->adj); lua_setfield(L, -2, "adj");
+		lua_pushinteger(L, (lua_Integer)rc->allow); lua_setfield(L, -2, "allow");
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "races");
+
+	lua_createtable(L, info.gend_count, 0);
+	for (int32_t i = 0; i < info.gend_count; i++) {
+		const struct nhrt_gend_info *gd = &info.gends[i];
+		lua_createtable(L, 0, 4);
+		lua_pushinteger(L, gd->index); lua_setfield(L, -2, "index");
+		lua_pushstring(L, gd->code); lua_setfield(L, -2, "code");
+		lua_pushstring(L, gd->adj); lua_setfield(L, -2, "adj");
+		lua_pushinteger(L, (lua_Integer)gd->allow); lua_setfield(L, -2, "allow");
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "gends");
+
+	lua_createtable(L, info.align_count, 0);
+	for (int32_t i = 0; i < info.align_count; i++) {
+		const struct nhrt_align_info *al = &info.aligns[i];
+		lua_createtable(L, 0, 4);
+		lua_pushinteger(L, al->index); lua_setfield(L, -2, "index");
+		lua_pushstring(L, al->code); lua_setfield(L, -2, "code");
+		lua_pushstring(L, al->adj); lua_setfield(L, -2, "adj");
+		lua_pushinteger(L, (lua_Integer)al->allow); lua_setfield(L, -2, "allow");
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "aligns");
+
+	lua_createtable(L, 0, 3);
+	lua_pushinteger(L, (lua_Integer)info.race_mask); lua_setfield(L, -2, "race");
+	lua_pushinteger(L, (lua_Integer)info.gend_mask); lua_setfield(L, -2, "gend");
+	lua_pushinteger(L, (lua_Integer)info.align_mask); lua_setfield(L, -2, "align");
+	lua_setfield(L, -2, "masks");
+
+	return 1;
+}
+
+static void push_save_cb(const struct nhrt_save_entry *entry, void *ud) {
+	struct ext_cb_ctx *ctx = (struct ext_cb_ctx *)ud;
+	lua_State *L = ctx->L;
+	ctx->count++;
+	lua_createtable(L, 0, 4);
+	lua_pushstring(L, entry->filename); lua_setfield(L, -2, "filename");
+	lua_pushstring(L, entry->player); lua_setfield(L, -2, "player");
+	lua_pushinteger(L, (lua_Integer)entry->mtime); lua_setfield(L, -2, "mtime");
+	lua_pushinteger(L, (lua_Integer)entry->size); lua_setfield(L, -2, "size");
+	lua_rawseti(L, ctx->tbl_idx, ctx->count);
+}
+
+static int llist_saves(lua_State *L) {
+	const char *dir = luaL_checkstring(L, 1);
+	lua_newtable(L);
+	struct ext_cb_ctx ctx = { L, lua_gettop(L), 0 };
+	nhrt_list_saves(dir, push_save_cb, &ctx);
+	return 1;
+}
+
+static int ldelete_save(lua_State *L) {
+	const char *dir = luaL_checkstring(L, 1);
+	const char *filename = luaL_checkstring(L, 2);
+	lua_pushboolean(L, nhrt_delete_save(dir, filename) == 0);
+	return 1;
+}
+
 static int lsend_key(lua_State *L) {
 	int32_t key = (int32_t)luaL_checkinteger(L, 1);
 	lua_pushboolean(L, nhrt_send_key(key) > 0);
@@ -407,6 +499,9 @@ static int luaopen_ext_nh(lua_State *L) {
 		{ "ack_exit", lack_exit },
 		{ "generation", lgeneration },
 		{ "ext_cmds", lext_cmds },
+		{ "creation_info", lcreation_info },
+		{ "list_saves", llist_saves },
+		{ "delete_save", ldelete_save },
 		{ "send_key", lsend_key },
 		{ "send_pos", lsend_pos },
 		{ "send_line", lsend_line },

@@ -248,6 +248,63 @@ NHRT_API int32_t nhrt_visit_modal_menu(int32_t winid, nhrt_menu_item_cb cb, void
 typedef void (*nhrt_ext_cmd_cb)(const struct nhrt_ext_cmd *cmd, void *ud);
 NHRT_API int32_t nhrt_visit_ext_cmds(nhrt_ext_cmd_cb cb, void *ud);
 
+/* Read-only character creation metadata directly from NetHack's role.c tables. */
+struct nhrt_role_info {
+	int32_t index;
+	const char *code;
+	const char *name_m;
+	const char *name_f;
+	uint32_t allow;
+};
+
+struct nhrt_race_info {
+	int32_t index;
+	const char *code;
+	const char *noun;
+	const char *adj;
+	uint32_t allow;
+};
+
+struct nhrt_gend_info {
+	int32_t index;
+	const char *code;
+	const char *adj;
+	uint32_t allow;
+};
+
+struct nhrt_align_info {
+	int32_t index;
+	const char *code;
+	const char *adj;
+	uint32_t allow;
+};
+
+struct nhrt_creation_info {
+	int32_t role_count;
+	int32_t race_count;
+	int32_t gend_count;
+	int32_t align_count;
+	uint32_t race_mask;
+	uint32_t gend_mask;
+	uint32_t align_mask;
+	struct nhrt_role_info roles[16];
+	struct nhrt_race_info races[8];
+	struct nhrt_gend_info gends[4];
+	struct nhrt_align_info aligns[4];
+};
+
+struct nhrt_save_entry {
+	char filename[128];
+	char player[64];
+	int64_t mtime;
+	int64_t size;
+};
+
+NHRT_API void nhrt_get_creation_info(struct nhrt_creation_info *out);
+typedef void (*nhrt_save_cb)(const struct nhrt_save_entry *entry, void *ud);
+NHRT_API int32_t nhrt_list_saves(const char *playground_dir, nhrt_save_cb cb, void *ud);
+NHRT_API int nhrt_delete_save(const char *playground_dir, const char *filename);
+
 /* Reply functions matching active prompt kinds. */
 NHRT_API int nhrt_send_key(int32_t key);
 NHRT_API int nhrt_send_pos(int32_t x, int32_t y, int32_t mod);
