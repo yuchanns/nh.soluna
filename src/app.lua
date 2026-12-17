@@ -132,6 +132,12 @@ function app_mod.new(args)
 		play:on_resize()
 	end
 
+	function callback.window_focus(focused)
+		if focused == 0 then
+			play:on_focus_lost()
+		end
+	end
+
 	function callback.mouse_move(x, y)
 		play:on_mouse_move(x, y)
 	end

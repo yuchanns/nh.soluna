@@ -1,4 +1,5 @@
 -- Keyboard and directional-repeat translator from Sokol keycodes/chars to NetHack keys.
+local pairs <const> = pairs
 local setmetatable <const> = setmetatable
 local string_byte <const> = string.byte
 local table_create <const> = table.create
@@ -100,6 +101,18 @@ function Input:key_up(keycode)
 	self._down[keycode] = nil
 	if self.held_keycode == keycode then
 		self:clear_hold()
+	end
+end
+
+function Input:reset()
+	self:clear_hold()
+	self.shift = false
+	self.ctrl = false
+	self.alt = false
+	self.super = false
+	local down <const> = self._down
+	for k in pairs(down) do
+		down[k] = nil
 	end
 end
 

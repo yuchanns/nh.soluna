@@ -204,6 +204,11 @@ function PlayScreen:deactivate()
 	self:clear_hits()
 end
 
+function PlayScreen:on_focus_lost()
+	self.inp:reset()
+	self._suppress_char = nil
+end
+
 function PlayScreen:draw(batch, draw_ctx, dt, clock, lang_busy, mono_font, ui_font)
 	local modal_kind <const> = self.dialogs:active_kind(self.prompt)
 	local modal_open <const> = modal_kind ~= nil
