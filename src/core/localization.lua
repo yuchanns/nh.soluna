@@ -83,22 +83,28 @@ function localization.convert(str, args)
 	if not string_find(t, "$", 1, true) then
 		return t
 	end
-	CURRENT_ARGS = args
-	local depth = 0
-	repeat
-		local s <const> = string_gsub(t, "$(%b{})", subargs)
-		local next_t <const> = string_gsub(s, "$(%b())", subtext_runtime)
-		depth = depth + 1
-		if depth > 64 then
-			CURRENT_ARGS = nil
-			error("Too deep localization replacement: " .. t)
-		end
-		if next_t == t then
-			break
-		end
-		t = next_t
-	until not string_find(t, "${", 1, true)
-	CURRENT_ARGS = nil
+	-- Expand any remaining catalog $(ref) references on the template itself FIRST,
+	-- then substitute runtime ${key|default} arguments in a single pass so literal
+	-- user values (e.g. "${name}1", "$(app.title)") are never re-expanded.
+	if string_find(t, "$(", 1, true) then
+		local depth = 0
+		repeat
+			local next_t <const> = string_gsub(t, "$(%b())", subtext_runtime)
+			depth = depth + 1
+			if depth > 64 then
+				error("Too deep localization replacement: " .. t)
+			end
+			if next_t == t then
+				break
+			end
+			t = next_t
+		until not string_find(t, "$(", 1, true)
+	end
+	if string_find(t, "${", 1, true) then
+		CURRENT_ARGS = args
+		t = string_gsub(t, "$(%b{})", subargs)
+		CURRENT_ARGS = nil
+	end
 	return t
 end
 

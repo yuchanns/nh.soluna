@@ -118,8 +118,12 @@ function app_mod.new(args)
 		if session.started then
 			return
 		end
-		if session:start_resume(loader, tracker, save_entry) then
+		local ok <const>, latest <const>, missing <const> = session:start_resume(loader, tracker, save_entry)
+		if ok then
 			create:dispose()
+		elseif missing then
+			create:sync_latest_save(latest)
+			create:show_save_missing()
 		end
 	end
 
@@ -343,9 +347,13 @@ function app_mod.new(args)
 			if loader.extlua_ready and loader.nhdata_ready and world.ready and not session.start_error then
 				if session:ensure_loaded(loader, tracker) then
 					local info <const> = session:creation_info()
-					local latest_save <const> = session:probe_saves(loader.play_dir)
+					local latest_save <const>, wiz_save <const> = session:probe_saves(loader.play_dir, IS_DEBUG and "wizard" or nil)
 					local roles <const> = roles_mod.new(info, IS_DEBUG and nil or settings.player)
-					create:init_roles(roles, latest_save)
+					local initial_save = latest_save
+					if IS_DEBUG then
+						initial_save = wiz_save
+					end
+					create:init_roles(roles, initial_save)
 					create_ready = true
 				end
 			end

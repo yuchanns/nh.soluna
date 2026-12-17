@@ -84,6 +84,7 @@ schinese :
 	cc.conflict_overwrite : "覆盖"
 	cc.name_too_long : "姓名超出当前系统存档长度上限，请缩短后再试"
 	cc.name_invalid : "姓名包含当前系统不支持的存档字符，请改名后再试"
+	cc.save_missing : "原存档已不存在，已刷新列表"
 	cc.role.Arc : "发丘灵官"
 	cc.role.Bar : "圣体"
 	cc.role.Cav : "大巫"

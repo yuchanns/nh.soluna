@@ -144,6 +144,10 @@ function CreateScreen:show_name_error(reason)
 	S.end_batch()
 end
 
+function CreateScreen:show_save_missing()
+	self:show_name_error("save_missing")
+end
+
 function CreateScreen:clear_conflict()
 	S.begin_batch()
 	self._conflict_tutorial = false
@@ -285,6 +289,8 @@ function CreateScreen:_activate_hit(h)
 			if self.on_launch then
 				self.on_launch(roles:build_launch_config(self._conflict_tutorial, true))
 			end
+		elseif self._name_err() == "save_missing" then
+			self:clear_conflict()
 		else
 			self:clear_conflict()
 			self:set_editing(true)
@@ -1038,7 +1044,9 @@ local function setup_reactive_ui(self)
 			local ctx <const> = self._draw_ctx
 			if (cs or nerr) and ctx and font_id > 0 then
 				local res_lbl <const> = cs and lang.t("cc.conflict_resume") or ""
-				local alt_lbl <const> = lang.t((cs and self.is_debug) and "cc.conflict_overwrite" or "cc.conflict_rename")
+				local alt_key <const> = (cs and self.is_debug) and "cc.conflict_overwrite"
+					or ((nerr == "save_missing") and "prompt.ok" or "cc.conflict_rename")
+				local alt_lbl <const> = lang.t(alt_key)
 				local msg
 				if cs then
 					if self.is_debug then
@@ -1049,6 +1057,8 @@ local function setup_reactive_ui(self)
 					end
 				elseif nerr == "too_long" then
 					msg = lang.t("cc.name_too_long")
+				elseif nerr == "save_missing" then
+					msg = lang.t("cc.save_missing")
 				else
 					msg = lang.t("cc.name_invalid")
 				end
@@ -1138,7 +1148,8 @@ local function setup_reactive_ui(self)
 			conflict_alt_w = S.memo(function()
 				if not banner_active() then return 46 end
 				local _ <const> = lang_id()
-				local key <const> = (conflict_save() and self.is_debug) and "cc.conflict_overwrite" or "cc.conflict_rename"
+				local key <const> = (conflict_save() and self.is_debug) and "cc.conflict_overwrite"
+					or ((name_err() == "save_missing") and "prompt.ok" or "cc.conflict_rename")
 				return measure_w(lang.t(key), 12, 40)
 			end),
 			car_h = S.memo(function() return ultra() and 18 or 22 end),
@@ -1246,6 +1257,7 @@ local function setup_reactive_ui(self)
 		self._set_has_save = set_has_save
 		self._conflict_save = conflict_save
 		self._set_conflict_save = set_conflict_save
+		self._name_err = name_err
 		self._set_name_err = set_name_err
 		self._banner_active = banner_active
 		self._set_lang_id = set_lang_id

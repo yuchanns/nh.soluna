@@ -121,7 +121,7 @@ function TextDialog:draw(host, batch, ctx, layout, m, hover_x, hover_y, prompt, 
 	local scroll <const> = self.scroll
 	local tx <const> = m.x + 12
 	local tw <const> = m.w - 24
-	local blk <const> = ctx:block(mono_font, m.compact and 12 or 14, UI.text, ALIGN_LT)
+	local fs <const> = m.compact and 12 or 14
 	batch:add(matclip.rect(tw, m.body_h), tx, m.body_y)
 	if lines and vis_count > 0 then
 		local ry = m.body_y
@@ -131,7 +131,7 @@ function TextDialog:draw(host, batch, ctx, layout, m, hover_x, hover_y, prompt, 
 			local lh <const> = row_hs[i] or m.row_h
 			local text <const> = entry.text or ""
 			if text ~= "" then
-				batch:add(blk(ctx:esc(text), tw, lh), tx, ry + 1)
+				batch:add(ctx:make_text(mono_font, fs, UI.text, ALIGN_LT, text, tw, lh), tx, ry + 1)
 			end
 			ry = ry + lh
 		end

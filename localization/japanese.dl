@@ -84,6 +84,7 @@ japanese :
 	cc.conflict_overwrite : "上書"
 	cc.name_too_long : "記録ファイル名の上限超過のため短くしてください"
 	cc.name_invalid : "記録できない文字が含まれるため改名してください"
+	cc.save_missing : "記録が見つかりません — 一覧を更新しました"
 	cc.role.Arc : "発丘霊官"
 	cc.role.Bar : "聖体"
 	cc.role.Cav : "大巫"

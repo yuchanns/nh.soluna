@@ -311,8 +311,7 @@ function MenuDialog:draw(host, batch, ctx, layout, m, hover_x, hover_y, prompt, 
 				text_x = text_x + 36
 			end
 
-			local r_blk <const> = ctx:block(mono_font, fs, fg, ALIGN_LT)
-			batch:add(r_blk(ctx:esc(item.text or ""), list_w - (text_x - list_x) - 6, rh), text_x, ty)
+			batch:add(ctx:make_text(mono_font, fs, fg, ALIGN_LT, item.text or "", list_w - (text_x - list_x) - 6, rh), text_x, ty)
 			ry = ry + rh
 		end
 	end

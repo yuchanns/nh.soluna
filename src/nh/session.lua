@@ -101,17 +101,21 @@ function Session:start_new(loader, tracker, cfg)
 		return false, nil, nil, nil
 	end
 	local target_player <const> = self.debug and "wizard" or (cfg.player or self.player_name)
-	if not self.debug and self._nh.validate_name then
+	if not self.debug then
 		local vok <const>, vreason <const> = self._nh.validate_name(target_player)
 		if not vok then
 			return false, nil, nil, vreason or "invalid"
 		end
 	end
 	local latest <const>, conflict <const> = self._nh.probe_saves(loader.play_dir, target_player)
+	local synced_latest = latest
+	if self.debug then
+		synced_latest = conflict
+	end
 	local overwrite_save = nil
 	if conflict then
 		if not (self.debug and cfg.confirm_overwrite) then
-			return false, conflict, latest, nil
+			return false, conflict, synced_latest, nil
 		end
 		overwrite_save = conflict.filename
 	end
@@ -127,18 +131,26 @@ function Session:start_new(loader, tracker, cfg)
 		.. ",name:" .. target_player
 	self.player_name = target_player
 	local ok <const> = self:_launch(loader, tracker, nh_args, opts, overwrite_save)
-	return ok, nil, latest, nil
+	return ok, nil, synced_latest, nil
 end
 
 function Session:start_resume(loader, tracker, save_entry)
 	if not self:ensure_loaded(loader, tracker) then
-		return false
+		return false, nil, false
 	end
 	local target_player <const> = self.debug and "wizard" or (save_entry and save_entry.player or self.player_name)
+	local latest <const>, match <const> = self._nh.probe_saves(loader.play_dir, target_player)
+	local synced_latest = latest
+	if self.debug then
+		synced_latest = match
+	end
+	if not match or (save_entry and save_entry.filename and match.filename ~= save_entry.filename) then
+		return false, synced_latest, true
+	end
 	local nh_args <const> = self.debug and { "-D", "-u", "wizard" } or { "-u", target_player }
 	local opts <const> = BASE_OPTIONS .. ",!tutorial,name:" .. target_player
 	self.player_name = target_player
-	return self:_launch(loader, tracker, nh_args, opts)
+	return self:_launch(loader, tracker, nh_args, opts), synced_latest, false
 end
 
 function Session:refresh(force)

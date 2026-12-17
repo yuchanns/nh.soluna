@@ -134,14 +134,12 @@ static int lsnapshot(lua_State *L) {
 	if (!snap) return luaL_error(L, "snapshot buffer unavailable");
 	nhrt_get_snapshot(snap);
 
-	lua_createtable(L, 0, 18);
+	lua_createtable(L, 0, 17);
 
 	lua_pushinteger(L, (lua_Integer)snap->generation);
 	lua_setfield(L, -2, "generation");
 	lua_pushboolean(L, snap->running != 0);
 	lua_setfield(L, -2, "running");
-	lua_pushboolean(L, snap->in_game != 0);
-	lua_setfield(L, -2, "in_game");
 	lua_pushboolean(L, snap->exited != 0);
 	lua_setfield(L, -2, "exited");
 	lua_pushinteger(L, snap->curs_x);
@@ -421,9 +419,7 @@ static int lprobe_saves(lua_State *L) {
 
 static int lvalidate_name(lua_State *L) {
 	const char *name = luaL_optstring(L, 1, "");
-	int32_t enc_len = 0;
-	int32_t max_enc = 0;
-	int32_t st = nhrt_validate_player_name(name, &enc_len, &max_enc);
+	int32_t st = nhrt_validate_player_name(name, NULL, NULL);
 	lua_pushboolean(L, st == NHRT_NAME_OK);
 	if (st == NHRT_NAME_OK) {
 		lua_pushnil(L);
@@ -434,9 +430,7 @@ static int lvalidate_name(lua_State *L) {
 	} else {
 		lua_pushliteral(L, "invalid");
 	}
-	lua_pushinteger(L, enc_len);
-	lua_pushinteger(L, max_enc);
-	return 4;
+	return 2;
 }
 
 static int lsend_key(lua_State *L) {

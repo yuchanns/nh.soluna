@@ -84,6 +84,7 @@ english :
 	cc.conflict_overwrite : "Overwrite"
 	cc.name_too_long : "Name too long for save file — please shorten it"
 	cc.name_invalid : "Name unsupported for save file — please rename"
+	cc.save_missing : "Save no longer exists — list refreshed"
 	cc.role.Arc : "Relic Seeker"
 	cc.role.Bar : "Sacred Body"
 	cc.role.Cav : "Great Shaman"
