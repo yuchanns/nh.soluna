@@ -6,6 +6,11 @@
 #include <lauxlib.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(_WIN32)
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <dlfcn.h>
+#endif
 
 #include "nh_runtime.h"
 
@@ -503,6 +508,66 @@ static int lsend_menu(lua_State *L) {
 	return 1;
 }
 
+static int lsystem_locale(lua_State *L) {
+#if defined(_WIN32)
+	wchar_t wbuf[85];
+	int n = GetUserDefaultLocaleName(wbuf, 85);
+	if (n > 1) {
+		char out[128];
+		int len = WideCharToMultiByte(CP_UTF8, 0, wbuf, n - 1, out, (int)sizeof(out) - 1, NULL, NULL);
+		if (len > 0) {
+			out[len] = '\0';
+			lua_pushlstring(L, out, (size_t)len);
+			return 1;
+		}
+	}
+	lua_pushnil(L);
+	return 1;
+#elif defined(__APPLE__)
+	typedef const void *(*fn_copy_langs)(void);
+	typedef long (*fn_arr_count)(const void *);
+	typedef const void *(*fn_arr_get)(const void *, long);
+	typedef int (*fn_str_cstr)(const void *, char *, long, uint32_t);
+	typedef void (*fn_release)(const void *);
+	void *cf = dlopen("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", RTLD_LAZY | RTLD_LOCAL);
+	void *sym = cf ? cf : RTLD_DEFAULT;
+	fn_copy_langs copy_langs = (fn_copy_langs)dlsym(sym, "CFLocaleCopyPreferredLanguages");
+	fn_arr_count arr_count = (fn_arr_count)dlsym(sym, "CFArrayGetCount");
+	fn_arr_get arr_get = (fn_arr_get)dlsym(sym, "CFArrayGetValueAtIndex");
+	fn_str_cstr str_cstr = (fn_str_cstr)dlsym(sym, "CFStringGetCString");
+	fn_release cf_rel = (fn_release)dlsym(sym, "CFRelease");
+	if (copy_langs && arr_count && arr_get && str_cstr && cf_rel) {
+		const void *arr = copy_langs();
+		long cnt = arr ? arr_count(arr) : 0;
+		char out[256];
+		size_t pos = 0;
+		for (long i = 0; i < cnt && i < 8; i++) {
+			char item[64];
+			if (str_cstr(arr_get(arr, i), item, (long)sizeof(item), 0x08000100u)) {
+				size_t ilen = strlen(item);
+				if (pos + (pos ? 1 : 0) + ilen >= sizeof(out)) break;
+				if (pos > 0) out[pos++] = ',';
+				memcpy(out + pos, item, ilen);
+				pos += ilen;
+			}
+		}
+		if (arr) cf_rel(arr);
+		if (cf) dlclose(cf);
+		if (pos > 0) {
+			lua_pushlstring(L, out, pos);
+			return 1;
+		}
+	} else if (cf) {
+		dlclose(cf);
+	}
+	lua_pushnil(L);
+	return 1;
+#else
+	lua_pushnil(L);
+	return 1;
+#endif
+}
+
 static int lsend_ext_cmd(lua_State *L) {
 	int32_t idx = (int32_t)luaL_optinteger(L, 1, -1);
 	lua_pushboolean(L, nhrt_send_ext_cmd(idx) > 0);
@@ -520,6 +585,7 @@ static int luaopen_ext_nh(lua_State *L) {
 		{ "creation_info", lcreation_info },
 		{ "probe_saves", lprobe_saves },
 		{ "validate_name", lvalidate_name },
+		{ "system_locale", lsystem_locale },
 		{ "send_key", lsend_key },
 		{ "send_pos", lsend_pos },
 		{ "send_line", lsend_line },

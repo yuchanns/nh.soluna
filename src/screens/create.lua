@@ -679,16 +679,16 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 	-- Advance gentle live 24h TOD while lingering on the screen
 	self.stage_hour = (self.stage_hour + dt * STAGE_TOD_SPEED) % 24.0
 
-	-- Critically-damped spring for smooth horizontal carousel glide (chains rapid steps cleanly).
+	-- Critically-damped spring for smooth straight-line horizontal carousel glide.
 	local n <const> = roles:role_count()
 	local diff <const> = ((roles.role_idx - self.scroll_pos + n * 0.5) % n) - n * 0.5
 	local vel <const> = self.scroll_vel
-	if math_abs(diff) < 0.002 and math_abs(vel) < 0.01 then
+	if math_abs(diff) < 0.003 and math_abs(vel) < 0.02 then
 		self.scroll_pos = roles.role_idx
 		self.scroll_vel = 0.0
 	else
 		local adt <const> = math_min(dt, 1.0 / 30.0)
-		local omega <const> = 16.0
+		local omega <const> = 13.5
 		local exp_f <const> = math_exp(-omega * adt)
 		local x0 <const> = -diff
 		local c2 <const> = vel + omega * x0
@@ -745,9 +745,13 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 	end
 	for i = 1, slot_n do
 		local hs <const> = self._hero_slots[i]
-		if not hs.is_center and hs.u >= hit_hw and hs.u <= (vw - hit_hw) then
-			hit_add(self, "role_pick", hs.u - hit_hw, hs.v - hit_h, hit_hw * 2, hit_h + 8, hs.role_idx)
-			if show_flank_name and hs.u >= 44 and hs.u <= (vw - 44) and math_abs(hs.u - dais_u) <= 180 then
+		if not hs.is_center then
+			local hx0 <const> = math_max(0, hs.u - hit_hw)
+			local hx1 <const> = math_min(vw, hs.u + hit_hw)
+			if hx1 > hx0 then
+				hit_add(self, "role_pick", hx0, hs.v - hit_h, hx1 - hx0, hit_h + 8, hs.role_idx)
+			end
+			if show_flank_name and hs.u >= 20 and hs.u <= (vw - 20) and math_abs(hs.u - dais_u) <= 180 then
 				local fcode <const> = roles.roles[hs.role_idx].code
 				local fname <const> = lang.t(ROLE_NAME_KEY[fcode] or "cc.role.Wiz")
 				pui.outlined_text(batch, ctx, ui_font, 10, fname, hs.u - 46, hs.v + 4, 92, 14, pui.FLANK, pui.INK, ALIGN_CV)

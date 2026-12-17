@@ -31,7 +31,6 @@ end
 
 local function LoadingView(rw, rh, compact)
 	return Column {
-		id = "screen",
 		width = rw,
 		height = rh,
 		justify = "center",
@@ -58,7 +57,6 @@ end
 
 local function UnsupportedView(rw, rh)
 	return Column {
-		id = "screen",
 		width = rw,
 		height = rh,
 		padding = 12,

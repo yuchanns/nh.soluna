@@ -18,6 +18,25 @@ function setBootProgress(ui: BootUi, text: string, fraction: number, isError = f
   ui.fill.style.width = `${Math.max(0, Math.min(100, Math.round(fraction * 100)))}%`
 }
 
+function detectBrowserLang(): 'english' | 'schinese' | 'japanese' {
+  const langs = Array.isArray(navigator.languages) && navigator.languages.length > 0
+    ? navigator.languages
+    : (navigator.language ? [navigator.language] : [])
+  for (const raw of langs) {
+    const tag = raw.trim().toLowerCase()
+    if (tag.startsWith('zh')) {
+      return 'schinese'
+    }
+    if (tag.startsWith('ja')) {
+      return 'japanese'
+    }
+    if (tag.startsWith('en')) {
+      return 'english'
+    }
+  }
+  return 'english'
+}
+
 function parseQueryArgs(): { entryGame: string, isDebug: boolean, extra: string[] } {
   const url = new URL(window.location.href)
   const params = url.searchParams
@@ -34,9 +53,12 @@ function parseQueryArgs(): { entryGame: string, isDebug: boolean, extra: string[
   }
   const entryGame = isDebug ? 'debug.game' : 'main.game'
   const extra: string[] = []
-  const lang = params.get('lang')
-  if (lang === 'english' || lang === 'schinese' || lang === 'japanese') {
-    extra.push(`lang=${lang}`)
+  const langParam = params.get('lang')
+  const resolvedLang = langParam !== null
+    ? ((langParam === 'english' || langParam === 'schinese' || langParam === 'japanese') ? langParam : 'english')
+    : detectBrowserLang()
+  if (resolvedLang !== 'english') {
+    extra.push(`lang=${resolvedLang}`)
   }
   if (!isDebug) {
     const player = params.get('player')

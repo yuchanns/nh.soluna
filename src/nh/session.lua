@@ -47,6 +47,13 @@ function Session:creation_info()
 	return self._nh.creation_info()
 end
 
+function Session:system_locale()
+	if not self._nh or not self._nh.system_locale then
+		return nil
+	end
+	return self._nh.system_locale()
+end
+
 function Session:probe_saves(play_dir, match_player)
 	if not self._nh or not play_dir then
 		return nil, nil, nil

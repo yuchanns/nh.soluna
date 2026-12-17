@@ -31,7 +31,8 @@ function app_mod.new(args)
 	local IS_DEBUG <const> = settings.debug == true
 
 	-- Boot English catalog & Latin pixel font BEFORE NetHack calls chdir().
-	local pending_lang = lang.init(settings.lang)
+	local pending_lang, locale_resolved = lang.init(settings.lang)
+	local user_toggled_lang = false
 
 	local tracker <const> = progress.new()
 	local draw_ctx <const> = draw_mod.new()
@@ -81,6 +82,7 @@ function app_mod.new(args)
 	end)
 
 	local function toggle_language()
+		user_toggled_lang = true
 		if pending_lang then
 			pending_lang = nil
 			return
@@ -352,6 +354,13 @@ function app_mod.new(args)
 			end
 			if loader.extlua_ready and loader.nhdata_ready and world.ready and not session.start_error then
 				if session:ensure_loaded(loader, tracker) then
+					if not locale_resolved and not user_toggled_lang then
+						locale_resolved = true
+						local sys_lang <const> = lang.resolve_locale(session:system_locale())
+						if sys_lang ~= lang.current() and lang.load_pack(sys_lang) then
+							apply_lang_switch(sys_lang)
+						end
+					end
 					local info <const> = session:creation_info()
 					local initial_save <const> = session:probe_saves(loader.play_dir)
 					local init_player = settings.player

@@ -80,15 +80,15 @@ local function collect_char_layers(sheets, dir, fi, out_layers)
 end
 
 -- Renders the eye-level stage + visible carousel heroes through Renderer's existing GPU targets.
--- Populates out_slots[1..slot_n] with visible hero screen rects (in stage logical pixels) and
--- returns (slot_n, dais_u, dais_v, origin_y).
+-- Populates out_slots[1..slot_n] with visible hero screen coords (in stage logical pixels) and
+-- returns (slot_n, dais_u, dais_v).
 function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	if not renderer.ready or renderer.unsupported or not renderer._stages then
-		return 0, 0, 0, 0
+		return 0, 0, 0
 	end
 	local def <const>, stage_spr <const> = stage_mod.resolve(renderer._stages, params.role_code)
 	if not def or not stage_spr then
-		return 0, 0, 0, 0
+		return 0, 0, 0
 	end
 
 	local vw <const>, vh <const> = renderer.vw, renderer.vh
@@ -118,27 +118,48 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	local fi <const> = math_floor(clock * IDLE_FPS) % IDLE_FRAMES + 1
 	local char_scale <const> = (params.use_2x == false or (params.use_2x == nil and vh < 320)) and 1 or CHAR_SCALE
 	local use_scale2 <const> = (char_scale == 2)
-	-- Natural visibility threshold matching actual rendered hero half-width (~24 px at 2x, ~14 px at 1x)
-	-- so flanking roles stay visible on compact 320x240 viewports instead of being culled whole.
-	local half_vis <const> = use_scale2 and 24 or 14
+	-- Full trimmed hero half-width including sword box so culling happens strictly off-screen.
+	local half_vis <const> = use_scale2 and 34 or 18
 	local show_flanks <const> = (params.show_flanks ~= false)
-	-- Wide enough (< 2 * role_stride = 3.44) that idle stays strictly 3 heroes, while during
-	-- horizontal scrolling outgoing/incoming flanks glide smoothly into/out of the side wings.
-	local max_terrace_wx <const> = 3.40
+	local stride_px <const> = role_stride * scale_px
+	local edge_dx <const> = vw * 0.5 + half_vis + 4.0
+	local outer_dx <const> = show_flanks and math_max(stride_px * 2.0, edge_dx) or edge_dx
+	local outer_extra <const> = outer_dx - stride_px * 2.0
+	local center_u <const> = ox + def.origin_u
 
-	-- Collect naturally visible heroes at uniform world spacing (ROLE_STRIDE = 1.72)
+	-- Collect visible heroes:
+	-- - show_flanks == true: resting roles sit at 0 / +-1 (linear stride); outer roles (1..2)
+	--   glide with C1-continuous acceleration cleanly past the viewport edge so idle stays 3 heroes
+	--   while scrolling never pops a whole hero in or out inside the screen.
+	-- - show_flanks == false (ultra-compact conflict state): single hero at rest, while scrolling
+	--   glides outgoing/incoming heroes linearly off/onto the viewport edges at hero_y height
+	--   (never jumping left->right at midpoint and never rising into top_bar).
 	local slot_n = 0
 	for i = 1, total_roles do
 		local raw_rel <const> = ((i - scroll_pos + total_roles * 0.5) % total_roles) - total_roles * 0.5
-		local wx <const> = raw_rel * role_stride
-		local u <const> = ox + def.origin_u + wx * scale_px
 		local arel <const> = math_abs(raw_rel)
+		local sign <const> = raw_rel < 0 and -1.0 or 1.0
+		local dx
+		if not show_flanks then
+			dx = arel * outer_dx
+		elseif arel <= 1.0 then
+			dx = arel * stride_px
+		else
+			local t <const> = arel - 1.0
+			dx = stride_px + stride_px * t + outer_extra * t * t
+		end
+		local u <const> = center_u + sign * dx
 		local is_center <const> = (raw_rel > -0.5 and raw_rel <= 0.5)
-		if (show_flanks or is_center) and math_abs(wx) <= max_terrace_wx and u >= -half_vis and u <= (vw + half_vis) then
-			local u_arc <const> = math_min(1.0, arel)
-			local tc <const> = u_arc * u_arc * (3.0 - 2.0 * u_arc)
-			local wy <const> = hero_y + (flank_y - hero_y) * tc
-			local wz <const> = hero_z + (flank_z - hero_z) * tc
+		if u >= -half_vis and u <= (vw + half_vis) then
+			local wy, wz
+			if show_flanks then
+				local tc <const> = math_min(1.0, arel)
+				wy = hero_y + (flank_y - hero_y) * tc
+				wz = hero_z + (flank_z - hero_z) * tc
+			else
+				wy = hero_y
+				wz = hero_z
+			end
 			local v <const> = oy + def.origin_v - (wz * cos_p + wy * sin_p) * scale_px
 			local d_cam <const> = d_start + wy * cos_p - wz * sin_p
 			local z_occ <const> = (occ_ref - d_cam) * occ_scale

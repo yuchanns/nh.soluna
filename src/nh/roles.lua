@@ -338,7 +338,7 @@ end
 
 function Roles:effective_name()
 	local clean <const> = sanitize_name(self.name)
-	if clean ~= "" then
+	if clean ~= "" and clean:find("%S") then
 		return clean
 	end
 	local def <const> = sanitize_name(lang.t("cc.default_name"))
@@ -387,7 +387,7 @@ function roles_mod.new(info, initial_player)
 	self:_rebuild_valid()
 
 	local clean_init <const> = initial_player and sanitize_name(initial_player) or ""
-	if clean_init ~= "" then
+	if clean_init ~= "" and clean_init:find("%S") then
 		self.name = clean_init
 		self.name_touched = true
 	else
