@@ -277,7 +277,7 @@ function Hero:collect_layers(sheets, cells, cam_x, cam_y)
 			list[ln] = pair
 		end
 	end
-	return ln, fu, fv, gz_dep
+	return ln, fu, fv, gz_dep, fi
 end
 
 local hero_mod <const> = {}

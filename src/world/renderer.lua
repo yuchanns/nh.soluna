@@ -119,6 +119,7 @@ function Renderer:_apply_play_zoom(zoom)
 		self._cull_parts = nil
 		self._frame_index = -1
 		self._snap_cam = true
+		self._scene_cached = false
 	end
 end
 
@@ -170,7 +171,8 @@ function Renderer:load_assets()
 	if not self._dummy then
 		self._dummy = self:_new_target(4, 4)
 		-- _dhi/_dlo (MAX depth), _lamp (ADD), and _fog_a (MAX cells) require clear; all PUT
-		-- fullscreen or depth-gated passes use 'dontcare' and _final aliases _nrm (dead after LIT).
+		-- fullscreen or depth-gated passes use 'dontcare'. Separate _final preserves _nrm
+		-- alongside _dhi/_dlo/_alb/_emi/_drop so steady frames skip all 5 G-buffer + DROP passes.
 		self._dhi = self:_new_target(MAX_W, MAX_H)
 		self._dlo = self:_new_target(MAX_W, MAX_H)
 		self._alb = self:_new_target(MAX_W, MAX_H, "dontcare")
@@ -183,7 +185,7 @@ function Renderer:load_assets()
 		self._bloom_b = self:_new_target(MAX_HW, MAX_HH, "dontcare")
 		self._fog_a = self:_new_target(MAX_FW, MAX_FH)
 		self._fog_b = self:_new_target(MAX_FW, MAX_FH, "dontcare")
-		self._final = self._nrm
+		self._final = self:_new_target(MAX_W, MAX_H, "dontcare")
 
 		self._gtargets = { self._dhi, self._dlo, self._alb, self._nrm, self._emi }
 		self._tex_none = self:_texs {}
@@ -242,6 +244,7 @@ function Renderer:resize(win_w, win_h)
 	if changed then
 		self._cull_parts = nil
 		self._frame_index = -1
+		self._scene_cached = false
 	end
 	self:_apply_play_zoom(self._user_zoomed and self._play_zoom or default_play_zoom(win_w, win_h))
 end
@@ -324,10 +327,12 @@ function Renderer:sync_world(snap)
 		self:_copy_terrain(world.terrain)
 		self._cull_parts = nil
 		self._frame_index = -1
+		self._scene_cached = false
 	end
 
 	if self._hero:sync(world.hero, level_changed) then
 		self._snap_cam = true
+		self._scene_cached = false
 	end
 
 	local vis_ver <const> = world.vis_ver or 0
@@ -399,10 +404,10 @@ function Renderer:_rebuild_cull(index)
 		local max_y = cy + vh + gm
 		local fog <const> = self._fog
 		if fog.has_exp then
-			min_x = math_max(min_x, fog.exp_u0 - 320)
-			max_x = math_min(max_x, fog.exp_u1 + 320)
-			min_y = math_max(min_y, fog.exp_v0 - 280)
-			max_y = math_min(max_y, fog.exp_v1 + 200)
+			min_x = math_max(min_x, fog.exp_u0 - 288)
+			max_x = math_min(max_x, fog.exp_u1 + 248)
+			min_y = math_max(min_y, fog.exp_v0 - 304)
+			max_y = math_min(max_y, fog.exp_v1 + 144)
 		end
 		local parts <const> = {}
 		local run <const> = self._cull_run
@@ -539,6 +544,7 @@ function Renderer:_add_lamp_pools(batch, tt, clock)
 end
 
 function Renderer:draw_stage(batch, params, clock, out_slots)
+	self._scene_cached = false
 	return stage_mod.draw(self, batch, params, clock, out_slots)
 end
 
@@ -625,7 +631,7 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 		tod_mod.eval(self._tod_data, self.hour, tt)
 		self._tod_hour = self.hour
 	end
-	local char_n <const>, char_fu <const>, char_fv <const>, char_gz <const> =
+	local char_n <const>, char_fu <const>, char_fv <const>, char_gz <const>, char_fi <const> =
 		hero:collect_layers(self._sheets, sc.cells, cam_x, cam_y)
 	local ox <const>, oy <const> = -cam_x, -cam_y
 	local spr <const> = self._dummy.sprite
@@ -657,27 +663,63 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 		self._fog_cached_vh = vh
 	end
 
-	-- 1. G-buffer passes (DHI, DLO, ALB, NRM, EMI)
-	local gtargets <const> = self._gtargets
-	local gtex <const> = self._gtex
-	local strs <const> = self._strs
-	local clist <const> = hero.layers
-	for k = 1, 5 do
-		local mode <const> = PASS_MODES[k]
-		local slot <const> = k <= 2 and MAX or PUT
-		local pslot <const> = (mode == NRM) and 2 or 1
-		batch:pass(gtargets[k].pass)
-		batch:add(gtex[k])
-		batch:add(strs[k], ox, oy)
-		for i = 1, char_n do
-			batch:add(push(slot, mode, F_CHAR, clist[i][pslot], char_fu, char_fv, char_gz))
-		end
-	end
+	-- 1..2. G-buffer (DHI, DLO, ALB, NRM, EMI) + DROP shadows/AO: cached across unchanged
+	-- geometry, camera, viewport, wind tick, sun hour, fog visibility, and hero pose/position.
+	local scene_hit <const> = self._scene_cached
+		and self._scene_cached_ver == self._terrain_ver
+		and self._scene_cached_vis == fog.vis_ver
+		and self._scene_cached_x == cam_x
+		and self._scene_cached_y == cam_y
+		and self._scene_cached_vw == vw
+		and self._scene_cached_vh == vh
+		and self._scene_cached_idx == index
+		and self._scene_cached_hour == self.hour
+		and self._scene_cached_fu == char_fu
+		and self._scene_cached_fv == char_fv
+		and self._scene_cached_gz == char_gz
+		and self._scene_cached_act == hero.action
+		and self._scene_cached_dir == hero.dir
+		and self._scene_cached_fi == char_fi
+		and self._scene_cached_sw == hero.swords
 
-	-- 2. Height-proportional 2D cast shadows + Contact AO + hero foot shadow
-	batch:pass(self._drop.pass)
-	batch:add(self._tex_drop)
-	self:_add_drop_shadows(batch, tt, char_fu, char_fv, char_gz)
+	if not scene_hit then
+		local gtargets <const> = self._gtargets
+		local gtex <const> = self._gtex
+		local strs <const> = self._strs
+		local clist <const> = hero.layers
+		for k = 1, 5 do
+			local mode <const> = PASS_MODES[k]
+			local slot <const> = k <= 2 and MAX or PUT
+			local pslot <const> = (mode == NRM) and 2 or 1
+			batch:pass(gtargets[k].pass)
+			batch:add(gtex[k])
+			batch:add(strs[k], ox, oy)
+			for i = 1, char_n do
+				batch:add(push(slot, mode, F_CHAR, clist[i][pslot], char_fu, char_fv, char_gz))
+			end
+		end
+
+		batch:pass(self._drop.pass)
+		batch:add(self._tex_drop)
+		self:_add_drop_shadows(batch, tt, char_fu, char_fv, char_gz)
+
+		self._scene_cached = true
+		self._scene_cached_ver = self._terrain_ver
+		self._scene_cached_vis = fog.vis_ver
+		self._scene_cached_x = cam_x
+		self._scene_cached_y = cam_y
+		self._scene_cached_vw = vw
+		self._scene_cached_vh = vh
+		self._scene_cached_idx = index
+		self._scene_cached_hour = self.hour
+		self._scene_cached_fu = char_fu
+		self._scene_cached_fv = char_fv
+		self._scene_cached_gz = char_gz
+		self._scene_cached_act = hero.action
+		self._scene_cached_dir = hero.dir
+		self._scene_cached_fi = char_fi
+		self._scene_cached_sw = hero.swords
+	end
 
 	-- 3. Multi-light warm pools with per-light 3D shadow raymarching (skipped when 0 lamps visible)
 	local has_lamps <const> = self:_add_lamp_pools(batch, tt, clock)
@@ -723,7 +765,7 @@ end
 local renderer_mod <const> = {}
 
 function renderer_mod.new(win_w, win_h)
-	local self <const> = setmetatable(table_create(0, 42), Renderer)
+	local self <const> = setmetatable(table_create(0, 60), Renderer)
 	self.ready = false
 	self.unsupported = false
 	self.win_w = win_w or 1280
@@ -778,6 +820,22 @@ function renderer_mod.new(win_w, win_h)
 	self._fog_cached_y = 1e9
 	self._fog_cached_vw = -1
 	self._fog_cached_vh = -1
+	self._scene_cached = false
+	self._scene_cached_ver = -1
+	self._scene_cached_vis = -1
+	self._scene_cached_x = 1e9
+	self._scene_cached_y = 1e9
+	self._scene_cached_vw = -1
+	self._scene_cached_vh = -1
+	self._scene_cached_idx = -1
+	self._scene_cached_hour = -1
+	self._scene_cached_fu = 1e9
+	self._scene_cached_fv = 1e9
+	self._scene_cached_gz = 0
+	self._scene_cached_act = nil
+	self._scene_cached_dir = 0
+	self._scene_cached_fi = 0
+	self._scene_cached_sw = -1
 	self._frame_index = -1
 	self._cam_fx = 0
 	self._cam_fy = 0

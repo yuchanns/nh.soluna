@@ -158,7 +158,7 @@ int byte(float v) {
 }
 
 int depth(float z) {
-	// Floor at 256 so dhi == 0 is an exact empty-pixel sentinel (allows _dlo to skip clear).
+	// Floor at 256 so dhi == 0 is an exact empty-pixel sentinel.
 	return max(256, int(clamp((z + 2.0) / 6.5, 0.0, 1.0) * 65535.0));
 }
 
@@ -290,29 +290,41 @@ vec4 mat_ramp(uint mat, int step) {
 	return vec4(0.0, 1.00, 0.000, 1.07);
 }
 
-void surface(out vec4 alb, out float z, out uint mat_id, out bool cov) {
+void surface(uint m, out vec4 alb, out float z, out uint mat_id, out bool cov) {
 	ivec2 base = ivec2(qs.xy);
 	uint flags = kind >> 8;
+	mat_id = 0u;
 	if ((flags & F_CHAR) != 0u) {
 		ivec2 l = ivec2(floor(uv * qr.xy / max(qz, vec2(1.0))));
 		alb = fetch(t0, base + l);
-		cov = alb.a > 0.5;
+		if (alb.a <= 0.5) {
+			cov = false;
+			z = 0.0;
+			return;
+		}
+		cov = true;
 		if ((flags & F_STAGE) != 0u) {
 			z = qs.z + max(0.0, qr.w - (float(l.y) + 0.5)) * 0.00102 + 0.014;
 		} else {
 			z = qs.z + max(0.0, qr.w - (float(l.y) + 0.5)) / RISE + 0.032;
 		}
-		vec3 hsv = rgb2hsv(alb.rgb);
-		if (hsv.y < 0.25 && hsv.z < 0.45) mat_id = MAT_METAL;
-		else if (hsv.x < 40.0 && hsv.y > 0.15 && hsv.y < 0.55 && hsv.z > 0.70) mat_id = MAT_SKIN;
-		else mat_id = MAT_CLOTH;
+		if (m == ALB) {
+			vec3 hsv = rgb2hsv(alb.rgb);
+			if (hsv.y < 0.25 && hsv.z < 0.45) mat_id = MAT_METAL;
+			else if (hsv.x < 40.0 && hsv.y > 0.15 && hsv.y < 0.55 && hsv.z > 0.70) mat_id = MAT_SKIN;
+			else mat_id = MAT_CLOTH;
+		}
 		return;
 	}
 	ivec2 l = ivec2(floor(uv));
-	ivec2 h = ivec2(0, int(qz.y));
 	alb = fetch(t0, base + l);
-	vec4 g = fetch(t0, base + l + h);
-	cov = alb.a > 0.5;
+	if (alb.a <= 0.5) {
+		cov = false;
+		z = 0.0;
+		return;
+	}
+	cov = true;
+	vec4 g = fetch(t0, base + l + ivec2(0, int(qz.y)));
 	z = float(byte(g.r) * 256 + byte(g.g) - 32768) / 8192.0 + qs.z;
 	mat_id = uint(byte(g.b)) & 15u;
 }
@@ -340,22 +352,44 @@ vec2 trace_2d_shadow_and_ao(ivec2 frag, float z, uint alb_a, uint emi_a, vec2 ra
 	if (!is_tree && !is_char && max_h > 0.1) {
 		float dz = 0.036;
 		ivec2 last_q = ivec2(-1);
+		int q_hi = 0;
+		float zq_lo = 0.0;
+		float zq_hi = 0.0;
+		float zq = 0.0;
+		bool lo_ok = false;
+		bool mat_ok = false;
+		uint qa = 0u;
+		uint qe = 0u;
 		for (int i = 0; i < 96; i++) {
 			if (dz > max_h) break;
 			ivec2 q = frag + ivec2(floor(ray_uv * dz + 0.5));
 			if (q.x < 0 || q.y < 0 || q.x >= lim.x || q.y >= lim.y) break;
 			if (q != last_q) {
 				last_q = q;
-				int dq = stored_raw(q);
-				if (dq != 0) {
-					float zq = zof(dq);
-					float ray_z = z + dz;
+				q_hi = byte(fetch(t1, q).r);
+				if (q_hi != 0) {
+					zq_lo = zof(q_hi * 256);
+					zq_hi = zof(q_hi * 256 + 255);
+				}
+				lo_ok = false;
+				mat_ok = false;
+			}
+			if (q_hi != 0) {
+				float ray_z = z + dz;
+				if (zq_hi > z + 0.0219 && zq_hi >= ray_z - 0.0201 && zq_lo <= ray_z + 0.5601) {
+					if (!lo_ok) {
+						zq = zof(q_hi * 256 + byte(fetch(t2, q).r));
+						lo_ok = true;
+					}
 					if (zq > z + 0.022 && zq >= ray_z - 0.020 && zq <= ray_z + 0.56) {
-						uint qa = uint(byte(fetch(t3, q).a));
+						if (!mat_ok) {
+							qa = uint(byte(fetch(t3, q).a));
+							qe = uint(byte(fetch(t4, q).a));
+							mat_ok = true;
+						}
 						uint qmat = qa & 15u;
 						bool q_tree = (qa & A_TREE) != 0u;
 						bool q_low = (qa & A_LOW_PLANT) != 0u;
-						uint qe = uint(byte(fetch(t4, q).a));
 						bool q_char = (qe & E_CHAR) != 0u;
 
 						if (q_tree) {
@@ -395,15 +429,16 @@ vec2 trace_2d_shadow_and_ao(ivec2 frag, float z, uint alb_a, uint emi_a, vec2 ra
 		for (int k = 0; k < 8; k++) {
 			ivec2 q = frag + offs[k];
 			if (q.x < 0 || q.y < 0 || q.x >= lim.x || q.y >= lim.y) continue;
-			int dq = stored_raw(q);
-			if (dq == 0) continue;
+			int q_hi = byte(fetch(t1, q).r);
+			if (q_hi == 0 || zof(q_hi * 256 + 255) <= z + 0.0149) continue;
+			float dz = zof(q_hi * 256 + byte(fetch(t2, q).r)) - z;
+			if (dz <= 0.015) continue;
 			uint qa = uint(byte(fetch(t3, q).a));
 			uint qe = uint(byte(fetch(t4, q).a));
 			if ((qa & A_TREE) != 0u || (qe & E_CHAR) != 0u) continue;
-			float dz = zof(dq) - z;
 			bool q_low = (qa & A_LOW_PLANT) != 0u;
 			if (q_low) {
-				if (is_floor && dz > 0.015) ao = max(ao, wts[k] * 0.72);
+				if (is_floor) ao = max(ao, wts[k] * 0.72);
 			} else if (dz > 0.09) {
 				ao = max(ao, wts[k]);
 			}
@@ -559,7 +594,7 @@ void main() {
 		float z;
 		uint mat_id;
 		bool cov;
-		surface(alb, z, mat_id, cov);
+		surface(m, alb, z, mat_id, cov);
 		if (!cov)
 			discard;
 		int d = depth(z);
@@ -573,7 +608,7 @@ void main() {
 			frag_color = vec4(float(d & 255) / 255.0, 0.0, 0.0, 1.0);
 			return;
 		}
-		if (d != stored_raw(frag))
+		if ((d & 255) != byte(fetch(t2, frag).r))
 			discard;
 		ivec2 l = ((flags & F_CHAR) != 0u) ? ivec2(floor(uv * qr.xy / max(qz, vec2(1.0)))) : ivec2(floor(uv));
 		ivec2 base = ivec2(qs.xy);
@@ -723,28 +758,49 @@ void main() {
 			float st1 = max(st0, 1.0 - 10.0 / dist);
 			float occ = 0.0;
 			ivec2 last_q = ivec2(-1);
+			int q_hi = 0;
+			float zq_lo = 0.0;
+			float zq_hi = 0.0;
+			float zq = 0.0;
+			bool lo_ok = false;
+			bool mat_ok = false;
+			bool q_skip = false;
+			uint qa = 0u;
+			uint qe = 0u;
 			for (int i = 0; i < 40; i++) {
 				if (i >= steps) break;
 				float t = mix(st0, st1, (float(i) + 0.5) / float(steps));
 				ivec2 q = ivec2(floor(mix(p_xy, emit_xy, t)));
 				if (q.x < 0 || q.y < 0 || q.x >= lim.x || q.y >= lim.y) break;
-				if (q == last_q) continue;
-				last_q = q;
-				int dq = stored_raw(q);
-				if (dq == 0) continue;
-				float zq = zof(dq);
-				if (zq <= z + 0.022) continue;
+				if (q != last_q) {
+					last_q = q;
+					q_hi = byte(fetch(t1, q).r);
+					if (q_hi != 0) {
+						zq_lo = zof(q_hi * 256);
+						zq_hi = zof(q_hi * 256 + 255);
+					}
+					lo_ok = false;
+					mat_ok = false;
+				}
+				if (q_hi == 0) continue;
 				float ray_z = mix(z, ez, t);
-				if (ray_z < z + 0.018 || zq < ray_z - 0.030 || zq > ray_z + 0.50) continue;
-				vec4 qem = fetch(t5, q);
-				if (qem.r + qem.g + qem.b > 0.12) continue;
-				uint qa = uint(byte(fetch(t3, q).a));
+				if (ray_z < z + 0.018 || zq_hi <= z + 0.0219 || zq_hi < ray_z - 0.0301 || zq_lo > ray_z + 0.5001) continue;
+				if (!lo_ok) {
+					zq = zof(q_hi * 256 + byte(fetch(t2, q).r));
+					lo_ok = true;
+				}
+				if (zq <= z + 0.022 || zq < ray_z - 0.030 || zq > ray_z + 0.50) continue;
+				if (!mat_ok) {
+					vec4 qem = fetch(t5, q);
+					qa = uint(byte(fetch(t3, q).a));
+					qe = uint(byte(qem.a));
+					q_skip = (qem.r + qem.g + qem.b > 0.12) || ((qa & A_LOW_PLANT) != 0u);
+					mat_ok = true;
+				}
+				if (q_skip) continue;
 				uint qmat = qa & 15u;
-				uint qe = uint(byte(qem.a));
 				bool q_char = (qe & E_CHAR) != 0u;
 				bool q_tree = (qa & A_TREE) != 0u;
-				bool q_low = (qa & A_LOW_PLANT) != 0u;
-				if (q_low) continue;
 
 				if (q_char) {
 					if (self_rec && zq <= ray_z + 0.12) {

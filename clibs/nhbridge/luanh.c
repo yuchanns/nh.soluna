@@ -269,7 +269,6 @@ static int lsnapshot(lua_State *L) {
 		lua_pushinteger(L, w->moves); lua_setfield(L, -2, "moves");
 		lua_pushinteger(L, w->hungry); lua_setfield(L, -2, "hungry");
 		lua_pushinteger(L, (lua_Integer)w->hero_flags); lua_setfield(L, -2, "flags");
-		lua_pushinteger(L, (lua_Integer)w->hero_step_seq); lua_setfield(L, -2, "step_seq");
 		if (w->hero_snap_seq != ud->last_snap_seq || w->hero_step_seq < ud->last_step_seq) {
 			ud->last_snap_seq = w->hero_snap_seq;
 			ud->last_step_seq = w->hero_step_seq;
