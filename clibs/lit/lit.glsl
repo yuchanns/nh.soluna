@@ -144,6 +144,11 @@ const int BAYER[16] = int[16](
 	15, 7, 13, 5
 );
 
+const float BLOOM_W[11] = float[11](
+	0.1432218, 0.1279638, 0.0966646, 0.0693836, 0.0498090,
+	0.0346634, 0.0226213, 0.0137002, 0.0076796, 0.0039876, 0.0019159
+);
+
 vec4 fetch(texture2D t, ivec2 p) {
 	return texelFetch(sampler2D(t, smp), p, 0);
 }
@@ -153,7 +158,8 @@ int byte(float v) {
 }
 
 int depth(float z) {
-	return max(1, int(clamp((z + 2.0) / 6.5, 0.0, 1.0) * 65535.0));
+	// Floor at 256 so dhi == 0 is an exact empty-pixel sentinel (allows _dlo to skip clear).
+	return max(256, int(clamp((z + 2.0) / 6.5, 0.0, 1.0) * 65535.0));
 }
 
 float zof(int d) {
@@ -161,12 +167,16 @@ float zof(int d) {
 }
 
 int stored_raw(ivec2 p) {
-	return byte(fetch(t1, p).r) * 256 + byte(fetch(t2, p).r);
+	int hi = byte(fetch(t1, p).r);
+	if (hi == 0) return 0;
+	return hi * 256 + byte(fetch(t2, p).r);
 }
 
 int stored_lim(ivec2 p, ivec2 lim) {
 	ivec2 q = clamp(p, ivec2(0), lim - 1);
-	return byte(fetch(t1, q).r) * 256 + byte(fetch(t2, q).r);
+	int hi = byte(fetch(t1, q).r);
+	if (hi == 0) return 0;
+	return hi * 256 + byte(fetch(t2, q).r);
 }
 
 vec3 enc_hdr(vec3 c) {
@@ -329,40 +339,45 @@ vec2 trace_2d_shadow_and_ao(ivec2 frag, float z, uint alb_a, uint emi_a, vec2 ra
 
 	if (!is_tree && !is_char && max_h > 0.1) {
 		float dz = 0.036;
+		ivec2 last_q = ivec2(-1);
 		for (int i = 0; i < 96; i++) {
 			if (dz > max_h) break;
 			ivec2 q = frag + ivec2(floor(ray_uv * dz + 0.5));
 			if (q.x < 0 || q.y < 0 || q.x >= lim.x || q.y >= lim.y) break;
-			int dq = stored_raw(q);
-			if (dq != 0) {
-				float zq = zof(dq);
-				float ray_z = z + dz;
-				if (zq > z + 0.022) {
-					uint qa = uint(byte(fetch(t3, q).a));
-					uint qmat = qa & 15u;
-					bool q_tree = (qa & A_TREE) != 0u;
-					bool q_low = (qa & A_LOW_PLANT) != 0u;
-					uint qe = uint(byte(fetch(t4, q).a));
-					bool q_char = (qe & E_CHAR) != 0u;
+			if (q != last_q) {
+				last_q = q;
+				int dq = stored_raw(q);
+				if (dq != 0) {
+					float zq = zof(dq);
+					float ray_z = z + dz;
+					if (zq > z + 0.022 && zq >= ray_z - 0.020 && zq <= ray_z + 0.56) {
+						uint qa = uint(byte(fetch(t3, q).a));
+						uint qmat = qa & 15u;
+						bool q_tree = (qa & A_TREE) != 0u;
+						bool q_low = (qa & A_LOW_PLANT) != 0u;
+						uint qe = uint(byte(fetch(t4, q).a));
+						bool q_char = (qe & E_CHAR) != 0u;
 
-					if (q_tree) {
-						if (zq >= ray_z - 0.020 && zq <= ray_z + 0.34 && zq > z + 0.14) {
-							cast_sh = max(cast_sh, 0.88);
-						}
-					} else if (q_low) {
-						if (is_floor && dz <= 0.65 && zq >= ray_z - 0.012 && zq <= ray_z + 0.09) {
-							cast_sh = max(cast_sh, 0.78);
-						}
-					} else if (q_char) {
-						if (is_rec && zq >= ray_z - 0.020 && zq <= ray_z + 0.090) {
-							cast_sh = max(cast_sh, 0.96);
-						}
-					} else if (zq > z + 0.030) {
-						bool is_roof_solid = (qmat == MAT_ROOF) && (ray_z >= 0.32);
-						float thick = is_roof_solid ? 0.56 : 0.16;
-						bool allow = is_rec || (qmat == MAT_ROOF && zq > z + 0.18) || (dz >= 0.22 && zq > z + 0.18);
-						if (allow && zq >= ray_z - 0.012 && zq <= ray_z + thick) {
-							cast_sh = max(cast_sh, 1.0);
+						if (q_tree) {
+							if (zq <= ray_z + 0.34 && zq > z + 0.14) {
+								cast_sh = max(cast_sh, 0.88);
+							}
+						} else if (q_low) {
+							if (is_floor && dz <= 0.65 && zq >= ray_z - 0.012 && zq <= ray_z + 0.09) {
+								cast_sh = max(cast_sh, 0.78);
+							}
+						} else if (q_char) {
+							if (is_rec && zq <= ray_z + 0.090) {
+								cast_sh = max(cast_sh, 0.96);
+							}
+						} else if (zq > z + 0.030) {
+							bool is_roof_solid = (qmat == MAT_ROOF) && (ray_z >= 0.32);
+							float thick = is_roof_solid ? 0.56 : 0.16;
+							bool allow = is_rec || (qmat == MAT_ROOF && zq > z + 0.18) || (dz >= 0.22 && zq > z + 0.18);
+							if (allow && zq >= ray_z - 0.012 && zq <= ray_z + thick) {
+								cast_sh = 1.0;
+								break;
+							}
 						}
 					}
 				}
@@ -601,28 +616,45 @@ void main() {
 
 	// --- Pass 6: DROP (height-proportional cast shadow + Contact AO + character foot oval) ---
 	if (m == DROP) {
-		int d = stored_raw(frag);
-		if (d == 0)
-			discard;
-		uint alb_a = uint(byte(fetch(t3, frag).a));
-		uint emi_a = uint(byte(fetch(t4, frag).a));
-		if (f6.w > 2.5) {
-			if ((emi_a & E_CHAR) != 0u)
-				discard;
-			ivec2 l = ivec2(floor(uv));
-			ivec2 base = ivec2(qs.xy);
-			float cast_sh = fetch(t0, base + l + ivec2(0, int(qz.y))).a;
-			float ao_sh = float(byte(fetch(t0, base + l + ivec2(qz)).a) >> 4) / 15.0;
-			frag_color = vec4(cast_sh, ao_sh, 0.0, 1.0);
-			return;
-		}
-		float z = zof(d);
 		if (f6.w > 1.5) {
+			if (f6.z > 0.5) {
+				ivec2 fhi = max(ivec2(0), ivec2(qz) / 4 - 1);
+				if (fetch(t5, clamp(frag >> 2, ivec2(0), fhi)).g < 0.002) {
+					frag_color = vec4(0.0, 0.0, 0.0, 1.0);
+					return;
+				}
+			}
+			int d = stored_raw(frag);
+			if (d == 0) {
+				frag_color = vec4(0.0, 0.0, 0.0, 1.0);
+				return;
+			}
+			uint alb_a = uint(byte(fetch(t3, frag).a));
+			uint emi_a = uint(byte(fetch(t4, frag).a));
+			if (f6.w > 2.5) {
+				if ((emi_a & E_CHAR) != 0u) {
+					frag_color = vec4(0.0, 0.0, 0.0, 1.0);
+					return;
+				}
+				ivec2 l = ivec2(floor(uv));
+				ivec2 base = ivec2(qs.xy);
+				float cast_sh = fetch(t0, base + l + ivec2(0, int(qz.y))).a;
+				float ao_sh = float(byte(fetch(t0, base + l + ivec2(qz)).a) >> 4) / 15.0;
+				frag_color = vec4(cast_sh, ao_sh, 0.0, 1.0);
+				return;
+			}
+			float z = zof(d);
 			ivec2 lim = max(ivec2(1), ivec2(qz));
 			vec2 sh_ao = trace_2d_shadow_and_ao(frag, z, alb_a, emi_a, f5.xy, f5.z, lim);
 			frag_color = vec4(sh_ao.x, sh_ao.y, 0.0, 1.0);
 			return;
 		}
+		int d = stored_raw(frag);
+		if (d == 0)
+			discard;
+		uint alb_a = uint(byte(fetch(t3, frag).a));
+		uint emi_a = uint(byte(fetch(t4, frag).a));
+		float z = zof(d);
 		bool is_rec = ((alb_a & A_FLOOR) != 0u) || ((emi_a & E_STAIR_GVEG) != 0u);
 		if (!is_rec || (emi_a & E_CHAR) != 0u)
 			discard;
@@ -639,6 +671,13 @@ void main() {
 
 	// --- Pass 8: LAMP (multi-light pools with per-light 3D shadow raymarching, ADD blend) ---
 	if (m == LAMP) {
+		bool is_stage_lamp = f4.z > 0.5;
+		ivec2 lim = (f4.x > 1.0 && f4.y > 1.0) ? ivec2(f4.xy) : ivec2(800, 800);
+		if (!is_stage_lamp) {
+			ivec2 fhi = max(ivec2(0), lim / 4 - 1);
+			if (fetch(t6, clamp(frag >> 2, ivec2(0), fhi)).g < 0.002)
+				discard;
+		}
 		int d = stored_raw(frag);
 		if (d == 0)
 			discard;
@@ -650,7 +689,6 @@ void main() {
 		float f = 1.0 - r2;
 		f = f * f * (3.0 - 2.0 * f);
 		float z = zof(d);
-		bool is_stage_lamp = f4.z > 0.5;
 		float zf = is_stage_lamp
 			? clamp(1.0 - abs(z - f7.x) * 1.15, 0.25, 1.0)
 			: clamp(1.0 - abs(z - f7.x) * 0.52, 0.16, 1.0);
@@ -671,7 +709,6 @@ void main() {
 		float nl = self_char ? 1.0 : (0.62 + 0.38 * max(0.0, dot(n, ldir)));
 		f *= nl;
 
-		ivec2 lim = (f4.x > 1.0 && f4.y > 1.0) ? ivec2(f4.xy) : ivec2(800, 800);
 		float vis = 1.0;
 		float dist = length(scr_d);
 		uint self_alb_a = uint(byte(fetch(t3, frag).a));
@@ -681,17 +718,20 @@ void main() {
 			float st0 = max(0.05, 3.0 / dist);
 			float st1 = max(st0, 1.0 - 10.0 / dist);
 			float occ = 0.0;
+			ivec2 last_q = ivec2(-1);
 			for (int i = 0; i < 40; i++) {
 				if (i >= steps) break;
 				float t = mix(st0, st1, (float(i) + 0.5) / float(steps));
 				ivec2 q = ivec2(floor(mix(p_xy, emit_xy, t)));
 				if (q.x < 0 || q.y < 0 || q.x >= lim.x || q.y >= lim.y) break;
+				if (q == last_q) continue;
+				last_q = q;
 				int dq = stored_raw(q);
 				if (dq == 0) continue;
 				float zq = zof(dq);
 				if (zq <= z + 0.022) continue;
 				float ray_z = mix(z, ez, t);
-				if (ray_z < z + 0.018) continue;
+				if (ray_z < z + 0.018 || zq < ray_z - 0.030 || zq > ray_z + 0.50) continue;
 				vec4 qem = fetch(t5, q);
 				if (qem.r + qem.g + qem.b > 0.12) continue;
 				uint qa = uint(byte(fetch(t3, q).a));
@@ -703,7 +743,7 @@ void main() {
 				if (q_low) continue;
 
 				if (q_char) {
-					if (self_rec && zq >= ray_z - 0.030 && zq <= ray_z + 0.12) {
+					if (self_rec && zq <= ray_z + 0.12) {
 						float soft = clamp(1.0 - t * 0.20, 0.72, 1.0);
 						occ = max(occ, 0.90 * soft);
 					}
@@ -720,6 +760,7 @@ void main() {
 						occ = max(occ, 0.82);
 					}
 				}
+				if (occ >= 0.89) break;
 			}
 			vis = 1.0 - occ * 0.90;
 		}
@@ -762,9 +803,12 @@ void main() {
 			if (em.r + em.g + em.b > 0.08) { cast_sh = 0.0; ao_sh = 0.0; }
 			float sh2d = clamp(max(cast_sh * f0.z, ao_sh * f0.w) + min(cast_sh * f0.z, ao_sh * f0.w) * 0.25, 0.0, 1.0);
 
-			vec3 raw_glow = fetch(t7, frag).rgb * 4.0;
-			float max_c = 1.65;
-			vec3 warm_glow = max_c * (1.0 - exp(-raw_glow / max_c));
+			vec3 warm_glow = vec3(0.0);
+			if (f3.w < 0.5) {
+				vec3 raw_glow = fetch(t7, frag).rgb * 4.0;
+				float max_c = 1.65;
+				warm_glow = max_c * (1.0 - exp(-raw_glow / max_c));
+			}
 
 			float ndl = is_cust_lf ? (0.78 * dot(n, sun) + 0.22 * n.z) : dot(n, sun);
 			int step = ndl < -0.05 ? 0 : (ndl < 0.36 ? 1 : 2);
@@ -841,10 +885,14 @@ void main() {
 			for (int dx = 0; dx < 2; dx++) {
 				ivec2 q = clamp(p + ivec2(dx, dy), ivec2(0), full_hi);
 				vec3 lin = dec_hdr(fetch(t1, q).rgb);
-				vec3 em = fetch(t2, q).rgb;
-				uint mat = uint(byte(fetch(t3, q).a)) & 15u;
 				float lum = dot(lin, LUMA);
-				bool emi_or_water = (em.r + em.g + em.b > 0.06) || (mat == MAT_WATER);
+				if (lum <= 0.25) continue;
+				bool emi_or_water = false;
+				if (byte(fetch(t4, q).r) != 0) {
+					vec3 em = fetch(t2, q).rgb;
+					uint mat = uint(byte(fetch(t3, q).a)) & 15u;
+					emi_or_water = (em.r + em.g + em.b > 0.06) || (mat == MAT_WATER);
+				}
 				float w = emi_or_water ? clamp((lum - 0.25) / 0.55, 0.0, 1.0) : clamp((lum - 0.92) / 0.55, 0.0, 1.0);
 				sum += lin * w;
 			}
@@ -853,19 +901,17 @@ void main() {
 		return;
 	}
 
-	// --- Pass 11 & 12: Separable Gaussian bloom at half-res ---
+	// --- Pass 11 & 12: Separable Gaussian bloom at half-res (precomputed symmetric kernel) ---
 	if (m == BLUR_H || m == BLUR_V) {
 		ivec2 dir = m == BLUR_H ? ivec2(1, 0) : ivec2(0, 1);
 		ivec2 hi = max(ivec2(0), ivec2(qz) - 1);
-		vec3 acc = vec3(0.0);
-		float wsum = 0.0;
-		for (int i = -10; i <= 10; i++) {
-			float x = float(i);
-			float k = gauss(x, 1.4) * 0.55 + gauss(x, 3.6) * 0.95;
-			acc += dec_hdr(fetch(t1, clamp(frag + dir * i, ivec2(0), hi)).rgb) * k;
-			wsum += k;
+		vec3 acc = dec_hdr(fetch(t1, clamp(frag, ivec2(0), hi)).rgb) * BLOOM_W[0];
+		for (int i = 1; i <= 10; i++) {
+			vec3 s0 = dec_hdr(fetch(t1, clamp(frag - dir * i, ivec2(0), hi)).rgb);
+			vec3 s1 = dec_hdr(fetch(t1, clamp(frag + dir * i, ivec2(0), hi)).rgb);
+			acc += (s0 + s1) * BLOOM_W[i];
 		}
-		frag_color = vec4(enc_hdr(acc / wsum), 1.0);
+		frag_color = vec4(enc_hdr(acc), 1.0);
 		return;
 	}
 
@@ -905,14 +951,15 @@ void main() {
 		float s_blk = horiz ? 6.8 : 3.4;
 		int step_px = horiz ? 2 : 1;
 		ivec2 dir = horiz ? ivec2(step_px, 0) : ivec2(0, step_px);
-		vec3 acc = vec3(0.0);
-		vec3 wsum = vec3(0.0);
-		for (int i = -24; i <= 24; i++) {
+		vec3 acc = fetch(t1, clamp(frag, ivec2(0), hi)).rgb;
+		vec3 wsum = vec3(1.0);
+		for (int i = 1; i <= 24; i++) {
 			float x = float(i * step_px);
 			vec3 w = vec3(gauss(x, s_vis), gauss(x, s_exp), gauss(x, s_blk));
-			vec3 s = fetch(t1, clamp(frag + dir * i, ivec2(0), hi)).rgb;
-			acc += s * w;
-			wsum += w;
+			vec3 s0 = fetch(t1, clamp(frag - dir * i, ivec2(0), hi)).rgb;
+			vec3 s1 = fetch(t1, clamp(frag + dir * i, ivec2(0), hi)).rgb;
+			acc += (s0 + s1) * w;
+			wsum += 2.0 * w;
 		}
 		vec3 res = acc / max(wsum, vec3(1e-5));
 		if (!horiz) {
@@ -925,6 +972,37 @@ void main() {
 	}
 
 	// --- Pass 13: GRADE (bloom composite + tone curve + lift/gain + sat + vignette + scenic TOD fog + Bayer dither) ---
+	bool has_fog = f1.w > 0.5;
+	vec2 fog_ve = vec2(1.0);
+	if (has_fog) {
+		vec2 fp = (vec2(frag) + 0.5) * 0.25 - 0.5;
+		ivec2 fi = ivec2(floor(fp));
+		vec2 ff = fp - floor(fp);
+		ivec2 fhi = max(ivec2(0), ivec2(qz) / 4 - 1);
+		vec2 fv00 = fetch(t3, clamp(fi, ivec2(0), fhi)).rg;
+		vec2 fv10 = fetch(t3, clamp(fi + ivec2(1, 0), ivec2(0), fhi)).rg;
+		vec2 fv01 = fetch(t3, clamp(fi + ivec2(0, 1), ivec2(0), fhi)).rg;
+		vec2 fv11 = fetch(t3, clamp(fi + ivec2(1, 1), ivec2(0), fhi)).rg;
+		fog_ve = mix(mix(fv00, fv10, ff.x), mix(fv01, fv11, ff.x), ff.y);
+		if (fog_ve.g < 0.005) {
+			// Fully unexplored pixel: scene is 100% covered by solid mist / night void.
+			// Skip _lit_buf, 4x _bloom_a, and tone-curve work for exact pixel-identical output.
+			float drift = fog_drift(vec2(frag) + f3.xy, f3.z);
+			float day_mix = clamp(f2.w, 0.0, 1.0);
+			float dusk_mix = clamp(f3.w, 0.0, 1.0);
+			float v_grad = (float(frag.y) + 0.5) / max(qz.y, 1.0);
+			vec3 mist_light = mix(vec3(0.84, 0.87, 0.90), vec3(0.74, 0.67, 0.77), dusk_mix);
+			vec3 mist_deep = mix(vec3(0.74, 0.78, 0.83), vec3(0.54, 0.48, 0.64), dusk_mix);
+			float mt = clamp(0.65 + v_grad * 0.20 + (1.0 - drift) * 0.25, 0.0, 1.0);
+			vec3 c_day = mix(mist_light, mist_deep, mt);
+			vec3 c_night = mix(vec3(0.024, 0.020, 0.050), vec3(0.056, 0.046, 0.105), drift * 0.18);
+			vec3 c_fog = mix(c_night, c_day, day_mix);
+			float dith = (float(BAYER[(frag.y & 3) * 4 + (frag.x & 3)]) / 16.0 - 0.5) / 255.0;
+			frag_color = vec4(floor(clamp(c_fog + dith, 0.0, 1.0) * 255.0 + 0.5) / 255.0, 1.0);
+			return;
+		}
+	}
+
 	vec3 lin = dec_hdr(fetch(t1, frag).rgb);
 	vec2 b = (vec2(frag) + 0.5) * 0.5 - 0.5;
 	ivec2 bi = ivec2(floor(b));
@@ -954,17 +1032,7 @@ void main() {
 	c = clamp(c, 0.0, 1.0);
 
 	// Scenic 3-state Fog-of-War composite (enabled when f1.w > 0.5)
-	if (f1.w > 0.5) {
-		vec2 fp = (vec2(frag) + 0.5) * 0.25 - 0.5;
-		ivec2 fi = ivec2(floor(fp));
-		vec2 ff = fp - floor(fp);
-		ivec2 fhi = max(ivec2(0), ivec2(qz) / 4 - 1);
-		vec2 fv00 = fetch(t3, clamp(fi, ivec2(0), fhi)).rg;
-		vec2 fv10 = fetch(t3, clamp(fi + ivec2(1, 0), ivec2(0), fhi)).rg;
-		vec2 fv01 = fetch(t3, clamp(fi + ivec2(0, 1), ivec2(0), fhi)).rg;
-		vec2 fv11 = fetch(t3, clamp(fi + ivec2(1, 1), ivec2(0), fhi)).rg;
-		vec2 fog_ve = mix(mix(fv00, fv10, ff.x), mix(fv01, fv11, ff.x), ff.y);
-
+	if (has_fog) {
 		float drift = fog_drift(vec2(frag) + f3.xy, f3.z);
 		float vis_f = smoothstep(0.14, 0.85, fog_ve.r);
 		float exp_s = fog_ve.g;

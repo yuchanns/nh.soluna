@@ -136,16 +136,8 @@ function Renderer:adjust_zoom(dy)
 	return self._play_zoom
 end
 
-function Renderer:play_zoom()
-	return self._play_zoom
-end
-
-function Renderer:play_view()
-	return self._play_view
-end
-
-function Renderer:_new_target(w, h)
-	local pass, sprite = soluna.target(w, h)
+function Renderer:_new_target(w, h, color)
+	local pass, sprite = soluna.target(w, h, color)
 	return { pass = pass, sprite = sprite }
 end
 
@@ -177,29 +169,31 @@ function Renderer:load_assets()
 
 	if not self._dummy then
 		self._dummy = self:_new_target(4, 4)
+		-- Only _dhi, _lamp, and _fog_a need full-surface clear; all fullscreen or depth-gated
+		-- passes use 'dontcare' and _final aliases _nrm (dead after LIT) to cut clears & VRAM.
 		self._dhi = self:_new_target(MAX_W, MAX_H)
-		self._dlo = self:_new_target(MAX_W, MAX_H)
-		self._alb = self:_new_target(MAX_W, MAX_H)
-		self._nrm = self:_new_target(MAX_W, MAX_H)
-		self._emi = self:_new_target(MAX_W, MAX_H)
-		self._drop = self:_new_target(MAX_W, MAX_H)
+		self._dlo = self:_new_target(MAX_W, MAX_H, "dontcare")
+		self._alb = self:_new_target(MAX_W, MAX_H, "dontcare")
+		self._nrm = self:_new_target(MAX_W, MAX_H, "dontcare")
+		self._emi = self:_new_target(MAX_W, MAX_H, "dontcare")
+		self._drop = self:_new_target(MAX_W, MAX_H, "dontcare")
 		self._lamp = self:_new_target(MAX_W, MAX_H)
-		self._lit_buf = self:_new_target(MAX_W, MAX_H)
-		self._bloom_a = self:_new_target(MAX_HW, MAX_HH)
-		self._bloom_b = self:_new_target(MAX_HW, MAX_HH)
+		self._lit_buf = self:_new_target(MAX_W, MAX_H, "dontcare")
+		self._bloom_a = self:_new_target(MAX_HW, MAX_HH, "dontcare")
+		self._bloom_b = self:_new_target(MAX_HW, MAX_HH, "dontcare")
 		self._fog_a = self:_new_target(MAX_FW, MAX_FH)
-		self._fog_b = self:_new_target(MAX_FW, MAX_FH)
-		self._final = self:_new_target(MAX_W, MAX_H)
+		self._fog_b = self:_new_target(MAX_FW, MAX_FH, "dontcare")
+		self._final = self._nrm
 
 		self._gtargets = { self._dhi, self._dlo, self._alb, self._nrm, self._emi }
 		self._tex_none = self:_texs {}
 		self._tex_d1 = self:_texs { self._dhi }
 		self._tex_d2 = self:_texs { self._dhi, self._dlo }
 		self._gtex = { self._tex_none, self._tex_d1, self._tex_d2, self._tex_d2, self._tex_d2 }
-		self._tex_drop = self:_texs { self._dhi, self._dlo, self._alb, self._emi }
-		self._tex_lamp = self:_texs { self._dhi, self._dlo, self._alb, self._nrm, self._emi }
+		self._tex_drop = self:_texs { self._dhi, self._dlo, self._alb, self._emi, self._fog_a }
+		self._tex_lamp = self:_texs { self._dhi, self._dlo, self._alb, self._nrm, self._emi, self._fog_a }
 		self._tex_lit = self:_texs { self._dhi, self._dlo, self._alb, self._nrm, self._drop, self._emi, self._lamp }
-		self._tex_bright = self:_texs { self._lit_buf, self._emi, self._alb }
+		self._tex_bright = self:_texs { self._lit_buf, self._emi, self._alb, self._dhi }
 		self._tex_blur_h = self:_texs { self._bloom_a }
 		self._tex_blur_v = self:_texs { self._bloom_b }
 		self._tex_fog_h = self:_texs { self._fog_a }
@@ -340,6 +334,7 @@ function Renderer:sync_world(snap)
 	if terrain_changed or vis_ver ~= self._fog.vis_ver then
 		self._fog.vis_ver = vis_ver
 		self._fog:rebuild(world, self._dummy.sprite)
+		self._fog_cached_ver = -1
 	end
 end
 
@@ -371,6 +366,7 @@ end
 
 function Renderer:_stale()
 	return not self._cull_parts
+		or self._fog.vis_ver ~= self._cull_vis_ver
 		or math_abs(self.cam_x - self._cull_x) > 96
 		or math_abs(self.cam_y - self._cull_y) > 96
 end
@@ -397,6 +393,17 @@ function Renderer:_rebuild_cull(index)
 	local vw <const>, vh <const> = pv.vw, pv.vh
 	if self:_stale() then
 		local gm <const> = 144
+		local min_x = cx - gm
+		local max_x = cx + vw + gm
+		local min_y = cy - gm
+		local max_y = cy + vh + gm
+		local fog <const> = self._fog
+		if fog.has_exp then
+			min_x = math_max(min_x, fog.exp_u0 - 320)
+			max_x = math_min(max_x, fog.exp_u1 + 320)
+			min_y = math_max(min_y, fog.exp_v0 - 280)
+			max_y = math_min(max_y, fog.exp_v1 + 200)
+		end
 		local parts <const> = {}
 		local run <const> = self._cull_run
 		local run_n = 0
@@ -404,7 +411,7 @@ function Renderer:_rebuild_cull(index)
 		for i = 1, #items do
 			local it <const> = items[i]
 			local bx <const>, by <const> = it.bx, it.by
-			if bx < cx + vw + gm and bx + it.w > cx - gm and by < cy + vh + gm and by + it.h > cy - gm then
+			if bx < max_x and bx + it.w > min_x and by < max_y and by + it.h > min_y then
 				if #it.fids > 1 then
 					run_n = flush_run(parts, run, run_n)
 					parts[#parts + 1] = it
@@ -420,6 +427,7 @@ function Renderer:_rebuild_cull(index)
 		flush_run(parts, run, run_n)
 		self._cull_x = cx
 		self._cull_y = cy
+		self._cull_vis_ver = fog.vis_ver
 		self._cull_parts = parts
 		self._cull_ticks = {}
 	end
@@ -463,7 +471,7 @@ function Renderer:_add_drop_shadows(batch, tt, char_fu, char_fv, char_gz)
 	local ray_dv <const> = 17.75 * (dx_dz + dy_dz) - RISE
 	local spr <const> = self._dummy.sprite
 	self:_add_param(batch, PUT, 5, ray_du, ray_dv, 2.25, 0)
-	self:_add_param(batch, PUT, 6, 0, 0, 0, 2)
+	self:_add_param(batch, PUT, 6, 0, 0, 1, 2)
 	batch:add(lit.push(PUT, DROP, 0, spr, 0, 0, 0, vw, vh))
 
 	if not char_fu then return end
@@ -486,6 +494,10 @@ function Renderer:_add_lamp_pools(batch, tt, clock)
 	local cx <const>, cy <const> = pv.cam_x, pv.cam_y
 	local spr <const> = self._dummy.sprite
 	local pools <const> = self._scene.pools
+	local fog <const> = self._fog
+	local has_exp <const> = fog.has_exp
+	local fu0 <const>, fu1 <const> = fog.exp_u0 - 200, fog.exp_u1 + 200
+	local fv0 <const>, fv1 <const> = fog.exp_v0 - 200, fog.exp_v1 + 200
 	local lamp_g <const>, win_g <const> = tt.lamp_g, tt.win_g
 	local pushed_header = false
 
@@ -500,25 +512,30 @@ function Renderer:_add_lamp_pools(batch, tt, clock)
 		end
 		local inten <const> = p.inten * g * flk
 		if inten > 0.005 then
-			local u <const>, v <const> = p.u - cx, p.v - cy
 			local rx <const>, ry <const> = p.rx, p.ry
-			local x0 <const> = math_max(0, math_floor(u - rx - 1))
-			local y0 <const> = math_max(0, math_floor(v - ry - 1))
-			local x1 <const> = math_min(vw, math_floor(u + rx + 2))
-			local y1 <const> = math_min(vh, math_floor(v + ry + 2))
-			if x1 > x0 and y1 > y0 then
-				if not pushed_header then
-					self:_add_param(batch, ADD, 4, vw, vh, 0, 0)
-					pushed_header = true
+			if not has_exp or (p.u + rx >= fu0 and p.u - rx <= fu1 and p.v + ry >= fv0 and p.v - ry <= fv1) then
+				local u <const>, v <const> = p.u - cx, p.v - cy
+				local x0 <const> = math_max(0, math_floor(u - rx - 1))
+				local y0 <const> = math_max(0, math_floor(v - ry - 1))
+				local x1 <const> = math_min(vw, math_floor(u + rx + 2))
+				local y1 <const> = math_min(vh, math_floor(v + ry + 2))
+				if x1 > x0 and y1 > y0 then
+					if not pushed_header then
+						batch:pass(self._lamp.pass)
+						batch:add(self._tex_lamp)
+						self:_add_param(batch, ADD, 4, vw, vh, 0, 0)
+						pushed_header = true
+					end
+					local col <const> = p.col
+					self:_add_param(batch, ADD, 5, u, v, rx, ry)
+					self:_add_param(batch, ADD, 6, col[1], col[2], col[3], inten)
+					self:_add_param(batch, ADD, 7, p.z, p.eu - cx, p.ev - cy, p.ez)
+					batch:add(lit.push(ADD, LAMP, 0, spr, x0, y0, 0, x1 - x0, y1 - y0))
 				end
-				local col <const> = p.col
-				self:_add_param(batch, ADD, 5, u, v, rx, ry)
-				self:_add_param(batch, ADD, 6, col[1], col[2], col[3], inten)
-				self:_add_param(batch, ADD, 7, p.z, p.eu - cx, p.ev - cy, p.ez)
-				batch:add(lit.push(ADD, LAMP, 0, spr, x0, y0, 0, x1 - x0, y1 - y0))
 			end
 		end
 	end
+	return pushed_header
 end
 
 function Renderer:draw_stage(batch, params, clock, out_slots)
@@ -614,6 +631,32 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 	local spr <const> = self._dummy.sprite
 	local push <const> = lit.push
 
+	-- 0. Quarter-res scenic 3-state Fog-of-War (cached across unchanged vis/camera/viewport)
+	local fog <const> = self._fog
+	if fog.vis_ver ~= self._fog_cached_ver or cam_x ~= self._fog_cached_x or cam_y ~= self._fog_cached_y
+		or vw ~= self._fog_cached_vw or vh ~= self._fog_cached_vh then
+		local fw <const>, fh <const> = pv.fw, pv.fh
+		batch:pass(self._fog_a.pass)
+		batch:add(self._tex_none)
+		if fog.str ~= "" then
+			batch:add(fog.str, ox * 0.25, oy * 0.25)
+		end
+
+		batch:pass(self._fog_b.pass)
+		batch:add(self._tex_fog_h)
+		batch:add(push(PUT, FOG_BLUR_H, 0, spr, 0, 0, 0, fw, fh))
+
+		batch:pass(self._fog_a.pass)
+		batch:add(self._tex_fog_v)
+		batch:add(push(PUT, FOG_BLUR_V, 0, spr, 0, 0, 0, fw, fh))
+
+		self._fog_cached_ver = fog.vis_ver
+		self._fog_cached_x = cam_x
+		self._fog_cached_y = cam_y
+		self._fog_cached_vw = vw
+		self._fog_cached_vh = vh
+	end
+
 	-- 1. G-buffer passes (DHI, DLO, ALB, NRM, EMI)
 	local gtargets <const> = self._gtargets
 	local gtex <const> = self._gtex
@@ -636,10 +679,8 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 	batch:add(self._tex_drop)
 	self:_add_drop_shadows(batch, tt, char_fu, char_fv, char_gz)
 
-	-- 3. Multi-light warm pools with per-light 3D shadow raymarching
-	batch:pass(self._lamp.pass)
-	batch:add(self._tex_lamp)
-	self:_add_lamp_pools(batch, tt, clock)
+	-- 3. Multi-light warm pools with per-light 3D shadow raymarching (skipped when 0 lamps visible)
+	local has_lamps <const> = self:_add_lamp_pools(batch, tt, clock)
 
 	-- 4. LIT pass: 4-step hue-shifted material ramps + shadows + warm pools
 	local ao_str <const> = 0.45 + 0.35 * tt.bg_lum
@@ -648,30 +689,14 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 	self:_add_param(batch, PUT, 0, cam_x, cam_y, tt.sh_str, ao_str)
 	self:_add_param(batch, PUT, 1, tt.sun[1], tt.sun[2], tt.sun[3], tt.emi)
 	self:_add_param(batch, PUT, 2, tt.lit[1], tt.lit[2], tt.lit[3], tt.bg_lum)
-	self:_add_param(batch, PUT, 3, tt.shade[1], tt.shade[2], tt.shade[3], 0)
+	self:_add_param(batch, PUT, 3, tt.shade[1], tt.shade[2], tt.shade[3], has_lamps and 0 or 1)
 	self:_add_param(batch, PUT, 4, tt.sh_tint[1], tt.sh_tint[2], tt.sh_tint[3], 0)
 	batch:add(push(PUT, LIT, 0, spr, 0, 0, 0, vw, vh))
 
 	-- 5. Half-res emissive & water glint bloom
 	self:_draw_bloom(batch, pv.hw, pv.hh)
 
-	-- 6. Quarter-res scenic 3-state Fog-of-War raster + anisotropic world-space blur
-	local fw <const>, fh <const> = pv.fw, pv.fh
-	batch:pass(self._fog_a.pass)
-	batch:add(self._tex_none)
-	if self._fog.str ~= "" then
-		batch:add(self._fog.str, ox * 0.25, oy * 0.25)
-	end
-
-	batch:pass(self._fog_b.pass)
-	batch:add(self._tex_fog_h)
-	batch:add(push(PUT, FOG_BLUR_H, 0, spr, 0, 0, 0, fw, fh))
-
-	batch:pass(self._fog_a.pass)
-	batch:add(self._tex_fog_v)
-	batch:add(push(PUT, FOG_BLUR_V, 0, spr, 0, 0, 0, fw, fh))
-
-	-- 7. Final grade + bloom + TOD scenic Fog-of-War + Bayer dither
+	-- 6. Final grade + bloom + TOD scenic Fog-of-War + Bayer dither
 	batch:pass(self._final.pass)
 	batch:add(self._tex_grade)
 	self:_add_param(batch, PUT, 0, tt.bloom, tt.expo, tt.sat, tt.vig)
@@ -680,7 +705,7 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 	self:_add_param(batch, PUT, 3, cam_x, cam_y, clock, tt.fog_dusk)
 	batch:add(push(PUT, GRADE, 0, spr, 0, 0, 0, vw, vh))
 
-	-- 8. Blit active play-zoom viewport into Swapchain Pass 1 + entity overlay
+	-- 7. Blit active play-zoom viewport into Swapchain Pass 1 + entity overlay
 	self:_blit_final(batch, pv.scale, pv.sx, pv.sy, vw, vh)
 
 	local cx0 <const> = math_max(0, pv.sx)
@@ -698,7 +723,7 @@ end
 local renderer_mod <const> = {}
 
 function renderer_mod.new(win_w, win_h)
-	local self <const> = setmetatable(table_create(0, 36), Renderer)
+	local self <const> = setmetatable(table_create(0, 42), Renderer)
 	self.ready = false
 	self.unsupported = false
 	self.win_w = win_w or 1280
@@ -747,6 +772,12 @@ function renderer_mod.new(win_w, win_h)
 	self._cull_ticks = nil
 	self._cull_x = 1e9
 	self._cull_y = 1e9
+	self._cull_vis_ver = -1
+	self._fog_cached_ver = -1
+	self._fog_cached_x = 1e9
+	self._fog_cached_y = 1e9
+	self._fog_cached_vw = -1
+	self._fog_cached_vh = -1
 	self._frame_index = -1
 	self._cam_fx = 0
 	self._cam_fy = 0

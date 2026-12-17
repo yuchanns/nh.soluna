@@ -54,10 +54,16 @@ local Prompt <const> = {}
 Prompt.__index = Prompt
 
 function Prompt:step_busy(dt)
-	if self.kind == "none" then
-		self.busy_time = self.busy_time + dt
-	else
+	if self.kind ~= "none" then
 		self.busy_time = 0
+		self._busy_armed = false
+	elseif not self._busy_armed then
+		-- First frame observing transient 'none' starts at 0 so a slow prior frame's
+		-- dt is never charged against a command just dispatched on this frame.
+		self._busy_armed = true
+		self.busy_time = 0
+	else
+		self.busy_time = self.busy_time + dt
 	end
 end
 
@@ -185,10 +191,12 @@ function Prompt:sync(snap, session, inp)
 		self.was_targeting = ptarget
 		self.settled_command = pcmd
 		self.busy_time = 0
+		self._busy_armed = false
 	elseif pkind ~= "none" then
 		self.was_targeting = false
 		self.settled_command = false
 		self.busy_time = 0
+		self._busy_armed = false
 	end
 	self.query = pquery
 	self.resp = presp
@@ -310,7 +318,7 @@ end
 local prompt_mod <const> = {}
 
 function prompt_mod.new()
-	local self <const> = setmetatable(table_create(0, 20), Prompt)
+	local self <const> = setmetatable(table_create(0, 21), Prompt)
 	self.kind = "none"
 	self.win = 0
 	self.how = 0
@@ -320,6 +328,7 @@ function prompt_mod.new()
 	self.was_targeting = false
 	self.settled_command = false
 	self.busy_time = 0
+	self._busy_armed = false
 	self.erase_key = nil
 	self._dir_serial = -1
 	self.query = ""

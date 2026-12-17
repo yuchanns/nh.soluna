@@ -50,6 +50,7 @@ function Hero:_clear_queue()
 	self._qhead = 1
 	self._qtail = 0
 	self._qcount = 0
+	self._qtail_dist = 0.0
 	self._multi_run = false
 end
 
@@ -58,6 +59,11 @@ function Hero:_push_waypoint(wx, wy)
 		self:_clear_queue()
 		self.x, self.y = wx, wy
 		return true
+	end
+	if self._qcount > 0 then
+		local prev_t <const> = self._qtail
+		local dx <const>, dy <const> = wx - self._qx[prev_t], wy - self._qy[prev_t]
+		self._qtail_dist = self._qtail_dist + math_sqrt(dx * dx + dy * dy)
 	end
 	local tail <const> = (self._qtail % MAX_Q) + 1
 	self._qtail = tail
@@ -68,23 +74,12 @@ function Hero:_push_waypoint(wx, wy)
 end
 
 function Hero:remaining_dist()
-	local n <const> = self._qcount
-	if n == 0 then
+	if self._qcount == 0 then
 		return 0.0
 	end
-	local qx <const> = self._qx
-	local qy <const> = self._qy
-	local total = 0.0
-	local px, py = self.x, self.y
-	local idx = self._qhead
-	for _ = 1, n do
-		local wx <const>, wy <const> = qx[idx], qy[idx]
-		local dx <const>, dy <const> = wx - px, wy - py
-		total = total + math_sqrt(dx * dx + dy * dy)
-		px, py = wx, wy
-		idx = (idx % MAX_Q) + 1
-	end
-	return total
+	local head <const> = self._qhead
+	local dx <const>, dy <const> = self._qx[head] - self.x, self._qy[head] - self.y
+	return math_sqrt(dx * dx + dy * dy) + self._qtail_dist
 end
 
 function Hero:sync(hero_data, level_changed)
@@ -93,7 +88,6 @@ function Hero:sync(hero_data, level_changed)
 	end
 	local hx <const>, hy <const> = hero_data.x or 0, hero_data.y or 0
 	local snap_seq <const> = hero_data.snap_seq
-	local step_seq <const> = hero_data.step_seq
 	local snapped <const> = level_changed
 		or not self.has_pos
 		or (snap_seq ~= nil and self._snap_seq ~= nil and snap_seq ~= self._snap_seq)
@@ -104,14 +98,12 @@ function Hero:sync(hero_data, level_changed)
 		self.tx, self.ty = hx, hy
 		self.has_pos = true
 		self._snap_seq = snap_seq
-		self._step_seq = step_seq
 		self.speed = WALK_SPEED
 		self._hold_grace = 0
 		return true
 	end
 
 	self._snap_seq = snap_seq
-	self._step_seq = step_seq
 
 	local steps <const> = hero_data.steps
 	if steps and #steps >= 2 then
@@ -188,8 +180,15 @@ function Hero:update(dt, key_held, want_run)
 			end
 			if budget >= dist then
 				self.x, self.y = wx, wy
-				self._qhead = (head % MAX_Q) + 1
+				local next_head <const> = (head % MAX_Q) + 1
+				self._qhead = next_head
 				self._qcount = self._qcount - 1
+				if self._qcount == 0 then
+					self._qtail_dist = 0.0
+				else
+					local ndx <const>, ndy <const> = qx[next_head] - wx, qy[next_head] - wy
+					self._qtail_dist = math_max(0.0, self._qtail_dist - math_sqrt(ndx * ndx + ndy * ndy))
+				end
 				budget = budget - dist
 			else
 				local inv <const> = budget / dist
@@ -284,12 +283,12 @@ function hero_mod.new()
 	self._hold_grace = 0
 	self._multi_run = false
 	self._snap_seq = nil
-	self._step_seq = nil
 	self._qx = table_create(MAX_Q, 0)
 	self._qy = table_create(MAX_Q, 0)
 	self._qhead = 1
 	self._qtail = 0
 	self._qcount = 0
+	self._qtail_dist = 0.0
 	self.layers = table_create(12, 0)
 	return self
 end
