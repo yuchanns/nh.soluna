@@ -371,11 +371,12 @@ local function draw_sky_title(batch, ctx, ui_font, vw, title_y, role_code, compa
 	end
 end
 
-local function draw_cycle_box(self, batch, ctx, ui_font, x, y, w, h, label_txt, val_txt, count, active_pos, kind)
+local function draw_cycle_box(self, batch, ctx, ui_font, x, y, w, h, label_txt, val_txt, count, active_pos, kind, label_gap)
 	local mx <const>, my <const> = self.hover_x, self.hover_y
 	local cx <const> = x + (w // 2)
 	local cy <const> = y + (h // 2)
-	pui.shadow_text(batch, ctx, ui_font, 10, label_txt, x - 6, y - 13, w + 12, 12, pui.SUB, pui.INK, ALIGN_CV)
+	local lg <const> = label_gap or 17
+	pui.shadow_text(batch, ctx, ui_font, 10, label_txt, x - 6, y - lg, w + 12, 12, pui.SUB, pui.INK, ALIGN_CV)
 
 	local box_hov <const> = (count > 1) and (mx and my and mx >= x and mx < x + w and my >= y and my < y + h)
 	pui.trough(batch, x, y, w, h, false, box_hov)
@@ -392,12 +393,13 @@ local function draw_cycle_box(self, batch, ctx, ui_font, x, y, w, h, label_txt, 
 	pui.choice_dots(batch, cx, y + h + 4, count, active_pos)
 end
 
-local function draw_name_box(self, batch, ctx, ui_font, x, y, w, h, label_txt, clock)
+local function draw_name_box(self, batch, ctx, ui_font, x, y, w, h, label_txt, clock, label_gap)
 	local mx <const>, my <const> = self.hover_x, self.hover_y
 	local nr <const> = self._name_rect
 	nr.x, nr.y, nr.w, nr.h = x, y, w, h
 
-	pui.shadow_text(batch, ctx, ui_font, 10, label_txt, x, y - 13, w, 12, pui.SUB, pui.INK, ALIGN_CV)
+	local lg <const> = label_gap or 17
+	pui.shadow_text(batch, ctx, ui_font, 10, label_txt, x, y - lg, w, 12, pui.SUB, pui.INK, ALIGN_CV)
 
 	local dice_w <const> = 18
 	local box_r <const> = hit_add(self, "name_box", "name_box", x, y, w - dice_w, h)
@@ -426,14 +428,14 @@ local function draw_desktop_deck(self, batch, ctx, ui_font, vw, vh, clock)
 	local roles <const> = self.roles
 	local mx <const>, my <const> = self.hover_x, self.hover_y
 	local deck_w <const> = 588
-	local deck_h <const> = 62
+	local deck_h <const> = 66
 	local x0 <const> = (vw - deck_w) // 2
 	local y0 <const> = vh - deck_h - (vh >= 420 and 12 or 8)
 
 	pui.rosary(batch, vw // 2, y0 - 9, roles:role_count(), roles.role_idx, 10)
 	pui.indigo_panel(batch, x0, y0, deck_w, deck_h, true, false)
 
-	local by0 <const> = y0 + 23
+	local by0 <const> = y0 + 26
 	local bh <const> = 24
 
 	-- Vertical dividers: Name | Race | Gender | Alignment | Actions
@@ -443,16 +445,16 @@ local function draw_desktop_deck(self, batch, ctx, ui_font, vw, vh, clock)
 	pui.divider_v(batch, x0 + 406, y0 + 10, y0 + deck_h - 10)
 
 	-- 1. 名姓
-	draw_name_box(self, batch, ctx, ui_font, x0 + 16, by0, 112, bh, lang.t("cc.name"), clock)
+	draw_name_box(self, batch, ctx, ui_font, x0 + 16, by0, 112, bh, lang.t("cc.name"), clock, 17)
 
 	-- 2. 种族
 	local race <const> = roles:current_race()
 	draw_cycle_box(self, batch, ctx, ui_font, x0 + 148, by0, 78, bh,
 		lang.t("cc.race"), lang.t(RACE_KEY[race.code] or "cc.race.Hum"),
-		roles.valid_race_n, roles.race_pos, "race_step")
+		roles.valid_race_n, roles.race_pos, "race_step", 17)
 
 	-- 3. 性别 (crisp hand-pixelled ♂ / ♀ seals)
-	pui.shadow_text(batch, ctx, ui_font, 10, lang.t("cc.gender"), x0 + 240, by0 - 13, 64, 12, pui.SUB, pui.INK, ALIGN_CV)
+	pui.shadow_text(batch, ctx, ui_font, 10, lang.t("cc.gender"), x0 + 240, by0 - 17, 64, 12, pui.SUB, pui.INK, ALIGN_CV)
 	local m_ok <const> = roles:is_gend_allowed(1)
 	local f_ok <const> = roles:is_gend_allowed(2)
 	local mr <const> = hit_add(self, "gend", "gend_m", x0 + 246, by0, 23, bh, 1)
@@ -464,7 +466,7 @@ local function draw_desktop_deck(self, batch, ctx, ui_font, vw, vh, clock)
 	local align <const> = roles:current_align()
 	draw_cycle_box(self, batch, ctx, ui_font, x0 + 318, by0, 78, bh,
 		lang.t("cc.align"), lang.t(ALIGN_KEY[align.code] or "cc.align.Neu"),
-		roles.valid_align_n, roles.align_pos, "align_step")
+		roles.valid_align_n, roles.align_pos, "align_step", 17)
 
 	-- 5. Strictly equal-height Shape 1 hexagonal plaques: 入门 & 入世
 	local act_x <const> = x0 + 420
@@ -483,10 +485,11 @@ local function draw_mobile_deck(self, batch, ctx, ui_font, vw, vh, clock)
 	local mx <const>, my <const> = self.hover_x, self.hover_y
 	local ultra_short <const> = (vh < 320)
 	local deck_w <const> = math_min(350, vw - 16)
-	local deck_h <const> = ultra_short and 136 or 180
+	local deck_h <const> = ultra_short and 140 or 188
 	local x0 <const> = (vw - deck_w) // 2
-	local bot_pad <const> = (vh >= 700) and 42 or ((vh >= 600) and 24 or 6)
+	local bot_pad <const> = (vh >= 700) and 40 or ((vh >= 600) and 22 or 6)
 	local y0 <const> = vh - deck_h - bot_pad
+	local lg <const> = ultra_short and 15 or 17
 
 	-- Carousel arrows flanking the rosary dots neatly above the card
 	local ros_y <const> = y0 - (ultra_short and 14 or 20)
@@ -515,23 +518,23 @@ local function draw_mobile_deck(self, batch, ctx, ui_font, vw, vh, clock)
 	-- Row 1: 名姓 aligned flush with Row 2 outer edges
 	local nx0 <const> = c1 - box_w // 2
 	local nx1 <const> = c3 + box_w // 2
-	local r1_by0 <const> = y0 + (ultra_short and 18 or 24)
-	draw_name_box(self, batch, ctx, ui_font, nx0, r1_by0, nx1 - nx0, bh, lang.t("cc.name"), clock)
+	local r1_by0 <const> = y0 + (ultra_short and 20 or 27)
+	draw_name_box(self, batch, ctx, ui_font, nx0, r1_by0, nx1 - nx0, bh, lang.t("cc.name"), clock, lg)
 
-	local div1_y <const> = r1_by0 + bh + (ultra_short and 6 or 10)
+	local div1_y <const> = r1_by0 + bh + (ultra_short and 6 or 11)
 	pui.divider_h(batch, x0 + 16, x0 + deck_w - 16, div1_y)
 
 	-- Row 2: 种族 | 性别 | 阵营
-	local r2_by0 <const> = div1_y + (ultra_short and 16 or 22)
+	local r2_by0 <const> = div1_y + (ultra_short and 19 or 26)
 	pui.divider_v(batch, x0 + 16 + col_w, div1_y + 8, r2_by0 + bh + 8)
 	pui.divider_v(batch, x0 + 16 + col_w * 2, div1_y + 8, r2_by0 + bh + 8)
 
 	local race <const> = roles:current_race()
 	draw_cycle_box(self, batch, ctx, ui_font, c1 - box_w // 2, r2_by0, box_w, bh,
 		lang.t("cc.race"), lang.t(RACE_KEY[race.code] or "cc.race.Hum"),
-		roles.valid_race_n, roles.race_pos, "race_step")
+		roles.valid_race_n, roles.race_pos, "race_step", lg)
 
-	pui.shadow_text(batch, ctx, ui_font, 10, lang.t("cc.gender"), c2 - col_w // 2, r2_by0 - 13, col_w, 12, pui.SUB, pui.INK, ALIGN_CV)
+	pui.shadow_text(batch, ctx, ui_font, 10, lang.t("cc.gender"), c2 - col_w // 2, r2_by0 - lg, col_w, 12, pui.SUB, pui.INK, ALIGN_CV)
 	local gw <const> = math_min(29, (col_w - 14) // 2)
 	local m_ok <const> = roles:is_gend_allowed(1)
 	local f_ok <const> = roles:is_gend_allowed(2)
@@ -543,7 +546,7 @@ local function draw_mobile_deck(self, batch, ctx, ui_font, vw, vh, clock)
 	local align <const> = roles:current_align()
 	draw_cycle_box(self, batch, ctx, ui_font, c3 - box_w // 2, r2_by0, box_w, bh,
 		lang.t("cc.align"), lang.t(ALIGN_KEY[align.code] or "cc.align.Neu"),
-		roles.valid_align_n, roles.align_pos, "align_step")
+		roles.valid_align_n, roles.align_pos, "align_step", lg)
 
 	local div2_y <const> = r2_by0 + bh + (ultra_short and 10 or 16)
 	pui.divider_h(batch, x0 + 16, x0 + deck_w - 16, div2_y)
@@ -554,7 +557,7 @@ local function draw_mobile_deck(self, batch, ctx, ui_font, vw, vh, clock)
 	local mid_gap <const> = 18
 	local bx_l <const> = (vw // 2) - (mid_gap // 2) - bw
 	local bx_r <const> = (vw // 2) + (mid_gap // 2)
-	local by_act <const> = div2_y + (ultra_short and 8 or 14)
+	local by_act <const> = div2_y + (ultra_short and 7 or 13)
 	local tr <const> = hit_add(self, "tutorial", "tutorial", bx_l, by_act, bw, btn_h)
 	local sr <const> = hit_add(self, "start", "start", bx_r, by_act, bw, btn_h)
 	pui.hex_plaque(batch, ctx, ui_font, 12, tr.x, tr.y, tr.w, tr.h, lang.t("cc.tutorial"), false, pt_in(mx, my, tr))
