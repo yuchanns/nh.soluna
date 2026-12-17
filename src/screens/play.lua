@@ -1,5 +1,6 @@
 -- Play screen: composes sibling world, persistent HUD, and modal dialog host,
 -- routing input strictly by layer without interpreting dialog-specific options.
+local math_abs <const> = math.abs
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_byte <const> = string.byte
@@ -13,6 +14,8 @@ local dialogs_mod <const> = require "ui.dialogs.host"
 
 global <const> none
 
+local TOUCH_TAP_SLOP <const> = 12
+
 local PlayScreen <const> = {}
 PlayScreen.__index = PlayScreen
 
@@ -20,7 +23,9 @@ local function send_poskey_move(self, keycode, byte_val, arm)
 	-- Arm hold before send_key (which synchronously refreshes to transient 'none');
 	-- Prompt:sync clears it immediately if NetHack enters targeting/prompt/modal.
 	if arm then
-		self.inp:start_hold(keycode, byte_val)
+		local hero_rem <const>, hero_tx <const>, hero_ty <const> = self.world:hero_nav_state()
+		local keep_mom <const> = hero_rem > 0.01 or self.inp.held_steps >= 2
+		self.inp:start_hold(keycode, byte_val, hero_tx, hero_ty, keep_mom)
 	end
 	if not self.session:send_key(byte_val) and arm then
 		self.inp:clear_hold()
@@ -53,26 +58,79 @@ function PlayScreen:on_mouse_move(x, y)
 end
 
 function PlayScreen:on_mouse_scroll(dy)
-	if not self.dialogs:is_open(self.prompt) then
+	if self.dialogs:is_open(self.prompt) then
+		local step <const> = dy > 0 and -3 or (dy < 0 and 3 or 0)
+		if step ~= 0 then
+			self.dialogs:on_scroll(step, self.ui_layout, self.draw_ctx, self.prompt, self.session)
+		end
 		return
 	end
-	local step <const> = dy > 0 and -3 or (dy < 0 and 3 or 0)
-	if step ~= 0 then
-		self.dialogs:on_scroll(step, self.ui_layout, self.draw_ctx, self.prompt, self.session)
+	if dy and dy ~= 0 then
+		self.world:adjust_zoom(dy)
 	end
+end
+
+function PlayScreen:on_touch_begin(x, y)
+	if x and y then
+		self.hud:set_mouse(x, y)
+	end
+	self._touch_active = true
+	self._touch_x = x
+	self._touch_y = y
+	self._touch_moved = false
+end
+
+function PlayScreen:on_touch_moved(x, y)
+	if x and y then
+		self.hud:set_mouse(x, y)
+	end
+	if self._touch_active and not self._touch_moved and x and y and self._touch_x and self._touch_y then
+		if math_abs(x - self._touch_x) > TOUCH_TAP_SLOP or math_abs(y - self._touch_y) > TOUCH_TAP_SLOP then
+			self._touch_moved = true
+		end
+	end
+end
+
+function PlayScreen:on_touch_end(x, y)
+	local should_tap <const> = self._touch_active and not self._touch_moved
+	local tx <const> = x or self._touch_x
+	local ty <const> = y or self._touch_y
+	self._touch_active = false
+	self._touch_moved = false
+	if should_tap and tx and ty then
+		self:on_pointer_down(tx, ty)
+	end
+end
+
+function PlayScreen:on_touch_cancelled()
+	self._touch_active = false
+	self._touch_moved = false
 end
 
 function PlayScreen:_handle_hud_button(id)
 	if id == "lang" then
 		self.on_toggle_lang()
 	elseif id == "debug" then
+		if self.prompt.kind == "none" then
+			self.session:refresh(false)
+		end
 		self:toggle_debug()
 	elseif id == "pause" then
 		self.session:toggle_pause(self.inp)
-	elseif id == "save" and self.prompt.command then
-		self.session:send_key(string_byte("S"))
-	elseif id == "help" and (self.prompt.command or self.prompt.targeting) then
-		self.session:send_key(string_byte("?"))
+	elseif id == "save" then
+		if self.prompt.kind == "none" then
+			self.session:refresh(false)
+		end
+		if self.prompt.command then
+			self.session:send_key(string_byte("S"))
+		end
+	elseif id == "help" then
+		if self.prompt.kind == "none" then
+			self.session:refresh(false)
+		end
+		if self.prompt.command or self.prompt.targeting then
+			self.session:send_key(string_byte("?"))
+		end
 	end
 end
 
@@ -197,7 +255,7 @@ function PlayScreen:on_key_down(keycode, was_down)
 					self.session:request_count_move(dir_ext)
 					return
 				end
-				send_poskey_move(self, keycode, dir_b, self.prompt.command and not self.session.paused)
+				send_poskey_move(self, keycode, dir_b, self.prompt.command and not self.session.paused and not self.inp.shift)
 				return
 			end
 		end
@@ -253,7 +311,7 @@ function PlayScreen:on_char(codepoint)
 			return
 		end
 		local arm <const> = self.prompt.command and not self.session.paused
-			and self.inp.last_key ~= nil and self.inp:is_dir_char(codepoint)
+			and self.inp.last_key ~= nil and self.inp:is_walk_char(codepoint)
 		send_poskey_move(self, self.inp.last_key, codepoint, arm)
 	end
 end
@@ -266,25 +324,29 @@ end
 function PlayScreen:deactivate()
 	self.inp:clear_hold()
 	self._suppress_char = nil
+	self._touch_active = false
+	self._touch_moved = false
 	self:clear_hits()
 end
 
 function PlayScreen:on_focus_lost()
 	self.inp:reset()
 	self._suppress_char = nil
+	self._touch_active = false
+	self._touch_moved = false
 end
 
 function PlayScreen:draw(batch, draw_ctx, dt, clock, lang_busy, mono_font, ui_font)
+	self.session:refresh(false)
 	local modal_kind <const> = self.dialogs:active_kind(self.prompt)
 	local modal_open <const> = modal_kind ~= nil
-	self.session:step_realtime(dt, self.inp, modal_open)
+	local hero_rem <const>, hero_tx <const>, hero_ty <const> = self.world:hero_nav_state()
+	self.session:step_realtime(dt, self.inp, modal_open, hero_rem, hero_tx, hero_ty)
+	self.prompt:step_busy(dt)
 
-	local show_hover <const> = not modal_open and self.prompt.kind == "poskey"
-		and not self.hud:is_over_chrome(self.ui_layout, self.hud.hover_x, self.hud.hover_y)
-	local hmx <const> = show_hover and self.hud.hover_x or nil
-	local hmy <const> = show_hover and self.hud.hover_y or nil
-
-	local world_drawn <const> = self.world:draw(batch, self.session.snap, dt, clock, hmx, hmy)
+	local key_held <const> = (not modal_open) and (self.inp.held_byte ~= nil)
+	local want_run <const> = key_held and (self.inp.held_steps >= 3 or self.inp.shift)
+	local world_drawn <const> = self.world:draw(batch, self.session.snap, dt, clock, key_held, want_run)
 	local hint_key <const> = self.dialogs:active_hint_key(self.prompt) or self.prompt:hint_key(self.session.paused)
 	self.hud:draw(batch, draw_ctx, self.ui_layout, self.session.snap, self.session, self.prompt, modal_kind, hint_key, clock, lang_busy, world_drawn, mono_font, ui_font)
 	self.dialogs:draw(batch, draw_ctx, self.ui_layout, self.hud.hover_x, self.hud.hover_y, self.prompt, self.session, clock, mono_font, ui_font)
@@ -293,7 +355,7 @@ end
 local play_mod <const> = {}
 
 function play_mod.new(opts)
-	local self <const> = setmetatable(table_create(0, 13), PlayScreen)
+	local self <const> = setmetatable(table_create(0, 17), PlayScreen)
 	self.world = opts.world
 	self.session = opts.session
 	self.ui_layout = opts.ui_layout
@@ -305,6 +367,10 @@ function play_mod.new(opts)
 	self.hud = hud_mod.new()
 	self.dialogs = dialogs_mod.new()
 	self._suppress_char = nil
+	self._touch_active = false
+	self._touch_x = nil
+	self._touch_y = nil
+	self._touch_moved = false
 	self._cycle_tod = function()
 		self.world:cycle_tod()
 	end

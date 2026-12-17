@@ -53,6 +53,23 @@ end
 local Prompt <const> = {}
 Prompt.__index = Prompt
 
+function Prompt:step_busy(dt)
+	if self.kind == "none" then
+		self.busy_time = self.busy_time + dt
+	else
+		self.busy_time = 0
+	end
+end
+
+-- Steady UI command predicate: absorbs brief (< 0.20s) worker-thread turn transitions
+-- so topbar badges and buttons never flicker on 0.5s ticks or consecutive steps.
+function Prompt:is_ui_command()
+	if self.command then
+		return true
+	end
+	return self.kind == "none" and self.settled_command and self.busy_time < 0.20
+end
+
 function Prompt:is_inline()
 	local k <const> = self.kind
 	return k == "yn" or k == "line" or k == "key" or k == "msgmenu"
@@ -166,8 +183,12 @@ function Prompt:sync(snap, session, inp)
 	self._dir_serial = dser
 	if pkind == "poskey" then
 		self.was_targeting = ptarget
+		self.settled_command = pcmd
+		self.busy_time = 0
 	elseif pkind ~= "none" then
 		self.was_targeting = false
+		self.settled_command = false
+		self.busy_time = 0
 	end
 	self.query = pquery
 	self.resp = presp
@@ -297,6 +318,8 @@ function prompt_mod.new()
 	self.prefix = false
 	self.targeting = false
 	self.was_targeting = false
+	self.settled_command = false
+	self.busy_time = 0
 	self.erase_key = nil
 	self._dir_serial = -1
 	self.query = ""

@@ -105,7 +105,220 @@ async function ensureCrossOriginIsolation(ui: BootUi): Promise<boolean> {
   }
 }
 
+const PINCH_ZOOM_STEP = Math.log(1.12)
+const TRACKPAD_WHEEL_STEP = 50
+
+function touchDist(a: Touch, b: Touch): number {
+  return Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY)
+}
+
+function installViewportInputGuards(canvas: HTMLCanvasElement): void {
+  let dispatchingSynthetic = false
+  let pinchActive = false
+  let pinchLastDist = 0
+  let pinchAcc = 0
+  let singleTouchForwarded = false
+  let wheelAcc = 0
+  let lastWheelMs = 0
+
+  const dispatchCanvasWheel = (steps: number, clientX: number, clientY: number): void => {
+    const clamped = Math.max(-4, Math.min(4, Math.trunc(steps)))
+    if (clamped === 0) {
+      return
+    }
+    // sokol_app multiplies DOM_DELTA_PIXEL deltaY by -0.01f and Soluna casts scroll_y to int;
+    // -clamped * 105 guarantees exact integer steps surviving to Lua callback.mouse_scroll(dy).
+    dispatchingSynthetic = true
+    try {
+      canvas.dispatchEvent(new WheelEvent('wheel', {
+        deltaMode: WheelEvent.DOM_DELTA_PIXEL,
+        deltaY: -clamped * 105,
+        deltaX: 0,
+        clientX,
+        clientY,
+        bubbles: false,
+        cancelable: true,
+      }))
+    }
+    finally {
+      dispatchingSynthetic = false
+    }
+  }
+
+  const cancelForwardedTouch = (touch?: Touch): void => {
+    if (!singleTouchForwarded) {
+      return
+    }
+    singleTouchForwarded = false
+    if (typeof TouchEvent !== 'function') {
+      return
+    }
+    dispatchingSynthetic = true
+    try {
+      canvas.dispatchEvent(new TouchEvent('touchcancel', {
+        cancelable: true,
+        bubbles: false,
+        touches: [],
+        targetTouches: [],
+        changedTouches: touch ? [touch] : [],
+      }))
+    }
+    catch {
+      // Fall back to suppressing trailing touchend while pinchActive remains true.
+    }
+    finally {
+      dispatchingSynthetic = false
+    }
+  }
+
+  // Block Safari/iOS trackpad & touchscreen page-pinch gestures globally.
+  const blockGesture = (event: Event): void => {
+    event.preventDefault()
+  }
+  window.addEventListener('gesturestart', blockGesture, { capture: true, passive: false })
+  window.addEventListener('gesturechange', blockGesture, { capture: true, passive: false })
+  window.addEventListener('gestureend', blockGesture, { capture: true, passive: false })
+
+  // Capture phase on window runs before Emscripten's capture listener on canvas:
+  // prevents browser Ctrl+wheel / trackpad pinch zoom and preserves sub-100px deltas
+  // that Soluna's integer scroll_y cast would otherwise drop to 0.
+  window.addEventListener('wheel', (event: WheelEvent) => {
+    if (dispatchingSynthetic) {
+      return
+    }
+    if (event.ctrlKey) {
+      event.preventDefault()
+    }
+    if (event.target !== canvas) {
+      return
+    }
+    event.preventDefault()
+    event.stopImmediatePropagation()
+
+    let px = event.deltaY
+    if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
+      px *= 40
+    }
+    else if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) {
+      px *= 120
+    }
+    else if (event.ctrlKey) {
+      px *= 4.5
+    }
+    if (px === 0) {
+      return
+    }
+
+    const dir = -px
+    if (Math.abs(px) >= 80) {
+      wheelAcc = 0
+      const count = Math.max(1, Math.min(4, Math.round(Math.abs(px) / 120)))
+      dispatchCanvasWheel(dir > 0 ? count : -count, event.clientX, event.clientY)
+      return
+    }
+
+    const now = performance.now()
+    if (now - lastWheelMs > 250 || (wheelAcc !== 0 && Math.sign(wheelAcc) !== Math.sign(dir))) {
+      wheelAcc = 0
+    }
+    wheelAcc += dir
+    lastWheelMs = now
+    const steps = Math.trunc(wheelAcc / TRACKPAD_WHEEL_STEP)
+    if (steps !== 0) {
+      wheelAcc -= steps * TRACKPAD_WHEEL_STEP
+      dispatchCanvasWheel(steps, event.clientX, event.clientY)
+    }
+  }, { capture: true, passive: false })
+
+  // Two-finger pinch handler: prevents browser zoom, cancels any single-finger press that
+  // started milliseconds earlier, suppresses trailing touchend so pinching never triggers
+  // accidental tap-to-walk, and translates finger spread/pinch into canvas zoom steps.
+  window.addEventListener('touchstart', (event: TouchEvent) => {
+    if (dispatchingSynthetic) {
+      return
+    }
+    if (event.touches.length >= 2) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      cancelForwardedTouch(event.touches[0])
+      pinchActive = true
+      pinchLastDist = touchDist(event.touches[0], event.touches[1])
+      pinchAcc = 0
+      return
+    }
+    if (pinchActive) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      return
+    }
+    if (event.target === canvas && event.touches.length === 1) {
+      singleTouchForwarded = true
+    }
+  }, { capture: true, passive: false })
+
+  window.addEventListener('touchmove', (event: TouchEvent) => {
+    if (dispatchingSynthetic) {
+      return
+    }
+    if (event.touches.length >= 2) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      const dist = touchDist(event.touches[0], event.touches[1])
+      if (!pinchActive) {
+        cancelForwardedTouch(event.touches[0])
+        pinchActive = true
+        pinchLastDist = dist
+        pinchAcc = 0
+        return
+      }
+      if (pinchLastDist > 1 && dist > 1) {
+        pinchAcc += Math.log(dist / pinchLastDist)
+        const steps = Math.trunc(pinchAcc / PINCH_ZOOM_STEP)
+        if (steps !== 0) {
+          pinchAcc -= steps * PINCH_ZOOM_STEP
+          const midX = (event.touches[0].clientX + event.touches[1].clientX) * 0.5
+          const midY = (event.touches[0].clientY + event.touches[1].clientY) * 0.5
+          dispatchCanvasWheel(steps, midX, midY)
+        }
+      }
+      pinchLastDist = dist
+      return
+    }
+    if (pinchActive) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    }
+  }, { capture: true, passive: false })
+
+  const handleTouchFinish = (event: TouchEvent): void => {
+    if (dispatchingSynthetic) {
+      return
+    }
+    if (pinchActive) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      if (event.touches.length === 0) {
+        pinchActive = false
+        pinchLastDist = 0
+        pinchAcc = 0
+        singleTouchForwarded = false
+      }
+      else if (event.touches.length < 2) {
+        pinchLastDist = 0
+        pinchAcc = 0
+      }
+      return
+    }
+    if (event.touches.length === 0) {
+      singleTouchForwarded = false
+    }
+  }
+  window.addEventListener('touchend', handleTouchFinish, { capture: true, passive: false })
+  window.addEventListener('touchcancel', handleTouchFinish, { capture: true, passive: false })
+}
+
 export async function bootRuntime(ui: BootUi): Promise<void> {
+  installViewportInputGuards(ui.canvas)
   let runtimeMod: SolunaModule | null = null
   const isSolunaImeTextarea = (el: EventTarget | null): boolean => {
     const imeNode = runtimeMod?.solunaIme?.node

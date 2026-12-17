@@ -2,6 +2,7 @@
 -- Delegates scene generation, fog rastering, hero animation, TOD presets, sprite loading,
 -- and entity badges to dedicated world/* modules.
 local math_abs <const> = math.abs
+local math_ceil <const> = math.ceil
 local math_exp <const> = math.exp
 local math_floor <const> = math.floor
 local math_max <const> = math.max
@@ -27,8 +28,10 @@ local stage_mod <const> = require "world.stage"
 
 global <const> none
 
-local MAX_W <const> = 960
-local MAX_H <const> = 960
+local STAGE_MAX_W <const> = 960
+local STAGE_MAX_H <const> = 960
+local MAX_W <const> = 1600
+local MAX_H <const> = 1200
 local MAX_HW <const> = MAX_W // 2
 local MAX_HH <const> = MAX_H // 2
 local MAX_FW <const> = MAX_W // 4
@@ -36,6 +39,11 @@ local MAX_FH <const> = MAX_H // 4
 
 local MIN_PLAY_W <const> = 320
 local MIN_PLAY_H <const> = 240
+local MIN_ZOOM_W <const> = 240
+local MIN_ZOOM_H <const> = 180
+local PLAY_ZOOM_MIN <const> = 0.5
+local PLAY_ZOOM_MAX <const> = 6.0
+local PLAY_ZOOM_STEP <const> = 1.12
 local MAP_W <const> = coords.MAP_W
 local MAP_H <const> = coords.MAP_H
 local RISE <const> = coords.RISE
@@ -67,8 +75,74 @@ local MAX <const> = 1
 local ADD <const> = 2
 local PASS_MODES <const> = { DHI, DLO, ALB, NRM, EMI }
 
+local function play_zoom_bounds(win_w, win_h)
+	local min_s <const> = math_max(PLAY_ZOOM_MIN, win_w / MAX_W, win_h / MAX_H)
+	local max_s <const> = math_max(min_s, math_min(PLAY_ZOOM_MAX, win_w / MIN_ZOOM_W, win_h / MIN_ZOOM_H))
+	return min_s, max_s
+end
+
+local function default_play_zoom(win_w, win_h)
+	local min_s <const>, max_s <const> = play_zoom_bounds(win_w, win_h)
+	local s
+	if win_w < 640 then
+		s = math_floor((win_w / 520) * 4.0 + 0.5) * 0.25
+	else
+		-- Half-integer steps (1.0, 1.5, 2.0, ...) keep pixel art crisp on 1x/2x displays
+		-- while framing ~15-20 tiles across so surrounding corridors and fog stay visible.
+		s = math_max(1.0, math_floor((win_w / 1280) * 2.0 + 0.5) * 0.5)
+	end
+	return math_max(min_s, math_min(max_s, s))
+end
+
 local Renderer <const> = {}
 Renderer.__index = Renderer
+
+function Renderer:_apply_play_zoom(zoom)
+	local win_w <const>, win_h <const> = self.win_w, self.win_h
+	local min_s <const>, max_s <const> = play_zoom_bounds(win_w, win_h)
+	local s <const> = math_max(min_s, math_min(max_s, zoom))
+	local vw <const> = math_min(MAX_W, math_max(MIN_ZOOM_W, ((math_ceil(win_w / s - 1e-6) + 3) // 4) * 4))
+	local vh <const> = math_min(MAX_H, math_max(MIN_ZOOM_H, ((math_ceil(win_h / s - 1e-6) + 3) // 4) * 4))
+	local pv <const> = self._play_view
+	local changed <const> = (vw ~= pv.vw or vh ~= pv.vh or math_abs(s - pv.scale) > 1e-5)
+	self._play_zoom = s
+	pv.scale = s
+	pv.vw = vw
+	pv.vh = vh
+	pv.hw = vw // 2
+	pv.hh = vh // 2
+	pv.fw = vw // 4
+	pv.fh = vh // 4
+	pv.sx = math_floor((win_w - vw * s) * 0.5)
+	pv.sy = math_floor((win_h - vh * s) * 0.5)
+	if changed then
+		self._cull_parts = nil
+		self._frame_index = -1
+		self._snap_cam = true
+	end
+end
+
+function Renderer:adjust_zoom(dy)
+	if not dy or dy == 0 or self.unsupported then
+		return self._play_zoom
+	end
+	local steps <const> = math_max(-4, math_min(4, dy))
+	local raw <const> = self._play_zoom * (PLAY_ZOOM_STEP ^ steps)
+	-- Gentle snap near clean half-integer scales (0.5, 1.0, 1.5, 2.0, ...) for crisp pixel art.
+	local nearest_half <const> = math_floor(raw * 2.0 + 0.5) * 0.5
+	local next_z <const> = math_abs(raw - nearest_half) <= 0.03 and nearest_half or raw
+	self._user_zoomed = true
+	self:_apply_play_zoom(next_z)
+	return self._play_zoom
+end
+
+function Renderer:play_zoom()
+	return self._play_zoom
+end
+
+function Renderer:play_view()
+	return self._play_view
+end
 
 function Renderer:_new_target(w, h)
 	local pass, sprite = soluna.target(w, h)
@@ -151,14 +225,15 @@ function Renderer:resize(win_w, win_h)
 
 	-- Preserve minimum playable logical dimensions (320x240) across extreme aspect ratios
 	-- (e.g. 961x320, 1024x300, 1280x360, 375x1024) by capping integer scale before centering.
+	-- Keep CreateScreen/stage viewport pinned to STAGE_MAX_W/H (960x960) integer scaling.
 	local max_s <const> = math_max(1, math_min(win_w // MIN_PLAY_W, win_h // MIN_PLAY_H))
-	local fit_s <const> = math_max(1, math_floor((math_max(win_w, win_h) + MAX_W - 1) / MAX_W))
+	local fit_s <const> = math_max(1, math_floor((math_max(win_w, win_h) + STAGE_MAX_W - 1) / STAGE_MAX_W))
 	local s = math_min(fit_s, max_s)
 	while (win_w // (s + 1)) >= 480 and (win_h // (s + 1)) >= 320 do
 		s = s + 1
 	end
-	local vw <const> = math_max(MIN_PLAY_W, math_min(MAX_W, (win_w // s) & ~3))
-	local vh <const> = math_max(MIN_PLAY_H, math_min(MAX_H, (win_h // s) & ~3))
+	local vw <const> = math_max(MIN_PLAY_W, math_min(STAGE_MAX_W, (win_w // s) & ~3))
+	local vh <const> = math_max(MIN_PLAY_H, math_min(STAGE_MAX_H, (win_h // s) & ~3))
 
 	local changed <const> = (vw ~= self.vw or vh ~= self.vh or s ~= self.scale)
 	self.scale = s
@@ -174,6 +249,7 @@ function Renderer:resize(win_w, win_h)
 		self._cull_parts = nil
 		self._frame_index = -1
 	end
+	self:_apply_play_zoom(self._user_zoomed and self._play_zoom or default_play_zoom(win_w, win_h))
 end
 
 function Renderer:cycle_tod()
@@ -209,13 +285,14 @@ function Renderer:screen_to_tile(mx, my)
 	if not self.ready or self.unsupported or not self._scene then
 		return nil, nil
 	end
-	local sx <const>, sy <const>, scale <const> = self.sx, self.sy, self.scale
-	local pw <const>, ph <const> = self.vw * scale, self.vh * scale
+	local pv <const> = self._play_view
+	local sx <const>, sy <const>, scale <const> = pv.sx, pv.sy, pv.scale
+	local pw <const>, ph <const> = pv.vw * scale, pv.vh * scale
 	if mx < sx or mx >= sx + pw or my < sy or my >= sy + ph then
 		return nil, nil
 	end
-	local u <const> = (mx - sx) / scale + self.cam_x
-	local v <const> = (my - sy) / scale + self.cam_y
+	local u <const> = (mx - sx) / scale + pv.cam_x
+	local v <const> = (my - sy) / scale + pv.cam_y
 	local fx <const>, fy <const> = unproject(u, v)
 	local tx <const>, ty <const> = math_floor(fx + 0.5), math_floor(fy + 0.5)
 	if tx >= 0 and tx < MAP_W and ty >= 0 and ty < MAP_H then
@@ -315,8 +392,9 @@ local function flush_run(parts, run, run_n)
 end
 
 function Renderer:_rebuild_cull(index)
-	local cx <const>, cy <const> = self.cam_x, self.cam_y
-	local vw <const>, vh <const> = self.vw, self.vh
+	local pv <const> = self._play_view
+	local cx <const>, cy <const> = pv.cam_x, pv.cam_y
+	local vw <const>, vh <const> = pv.vw, pv.vh
 	if self:_stale() then
 		local gm <const> = 144
 		local parts <const> = {}
@@ -376,7 +454,8 @@ function Renderer:_rebuild_cull(index)
 end
 
 function Renderer:_add_drop_shadows(batch, tt, char_fu, char_fv, char_gz)
-	local vw <const>, vh <const> = self.vw, self.vh
+	local pv <const> = self._play_view
+	local vw <const>, vh <const> = pv.vw, pv.vh
 	local sun <const> = tt.sun
 	local dx_dz <const> = sun[1] / sun[3]
 	local dy_dz <const> = sun[2] / sun[3]
@@ -402,8 +481,9 @@ function Renderer:_add_drop_shadows(batch, tt, char_fu, char_fv, char_gz)
 end
 
 function Renderer:_add_lamp_pools(batch, tt, clock)
-	local vw <const>, vh <const> = self.vw, self.vh
-	local cx <const>, cy <const> = self.cam_x, self.cam_y
+	local pv <const> = self._play_view
+	local vw <const>, vh <const> = pv.vw, pv.vh
+	local cx <const>, cy <const> = pv.cam_x, pv.cam_y
 	local spr <const> = self._dummy.sprite
 	local pools <const> = self._scene.pools
 	local lamp_g <const>, win_g <const> = tt.lamp_g, tt.win_g
@@ -445,42 +525,48 @@ function Renderer:draw_stage(batch, params, clock, out_slots)
 	return stage_mod.draw(self, batch, params, clock, out_slots)
 end
 
-function Renderer:_draw_bloom(batch)
+function Renderer:_draw_bloom(batch, hw, hh)
 	local spr <const> = self._dummy.sprite
 	local push <const> = lit.push
-	local hw <const>, hh <const> = self.hw, self.hh
+	local bw <const>, bh <const> = hw or self.hw, hh or self.hh
 	batch:pass(self._bloom_a.pass)
 	batch:add(self._tex_bright)
-	batch:add(push(PUT, BRIGHT, 0, spr, 0, 0, 0, hw, hh))
+	batch:add(push(PUT, BRIGHT, 0, spr, 0, 0, 0, bw, bh))
 
 	batch:pass(self._bloom_b.pass)
 	batch:add(self._tex_blur_h)
-	batch:add(push(PUT, BLUR_H, 0, spr, 0, 0, 0, hw, hh))
+	batch:add(push(PUT, BLUR_H, 0, spr, 0, 0, 0, bw, bh))
 
 	batch:pass(self._bloom_a.pass)
 	batch:add(self._tex_blur_v)
-	batch:add(push(PUT, BLUR_V, 0, spr, 0, 0, 0, hw, hh))
+	batch:add(push(PUT, BLUR_V, 0, spr, 0, 0, 0, bw, bh))
 end
 
-function Renderer:_blit_final(batch)
+function Renderer:_blit_final(batch, scale, sx, sy, vw, vh)
 	batch:pass(1)
 	batch:add(matquad.quad(self.win_w, self.win_h, 0xff111a27), 0, 0)
-	batch:layer(self.scale, self.sx, self.sy)
-	batch:add(matclip.rect(self.vw, self.vh))
+	batch:layer(scale or self.scale, sx or self.sx, sy or self.sy)
+	batch:add(matclip.rect(vw or self.vw, vh or self.vh))
 	batch:add(self._final.sprite)
 	batch:add(matclip.rect())
 	batch:layer()
 end
 
-function Renderer:draw(batch, snap, dt, clock, hover_mx, hover_my)
+function Renderer:hero_nav_state()
+	local hero <const> = self._hero
+	return hero:remaining_dist(), hero.tx, hero.ty
+end
+
+function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 	if not self.ready or self.unsupported or not self._scene or not snap or not snap.world or not snap.world.ready then
 		return false
 	end
 
 	local hero <const> = self._hero
-	hero:update(dt)
+	hero:update(dt, key_held, want_run)
 
-	local vw <const>, vh <const> = self.vw, self.vh
+	local pv <const> = self._play_view
+	local vw <const>, vh <const> = pv.vw, pv.vh
 	local sc <const> = self._scene
 	local targeting <const> = snap.prompt and snap.prompt.targeting == true
 	local curs_tx, curs_ty
@@ -500,12 +586,16 @@ function Renderer:draw(batch, snap, dt, clock, hover_mx, hover_my)
 		self._cam_fy = cam_ty
 		self._snap_cam = false
 	else
-		local k <const> = 1 - math_exp(-dt * 8.0)
+		local k <const> = 1 - math_exp(-dt * 10.0)
 		self._cam_fx = self._cam_fx + (cam_tx - self._cam_fx) * k
 		self._cam_fy = self._cam_fy + (cam_ty - self._cam_fy) * k
 	end
-	self.cam_x = math_floor(self._cam_fx + 0.5)
-	self.cam_y = math_floor(self._cam_fy + 0.5)
+	local cam_x <const> = math_floor(self._cam_fx + 0.5)
+	local cam_y <const> = math_floor(self._cam_fy + 0.5)
+	self.cam_x = cam_x
+	self.cam_y = cam_y
+	pv.cam_x = cam_x
+	pv.cam_y = cam_y
 
 	local index <const> = math_floor(clock * ANIM_FPS) % ANIM_N
 	if index ~= self._frame_index or self:_stale() then
@@ -519,8 +609,8 @@ function Renderer:draw(batch, snap, dt, clock, hover_mx, hover_my)
 		self._tod_hour = self.hour
 	end
 	local char_n <const>, char_fu <const>, char_fv <const>, char_gz <const> =
-		hero:collect_layers(self._sheets, sc.cells, self.cam_x, self.cam_y)
-	local ox <const>, oy <const> = -self.cam_x, -self.cam_y
+		hero:collect_layers(self._sheets, sc.cells, cam_x, cam_y)
+	local ox <const>, oy <const> = -cam_x, -cam_y
 	local spr <const> = self._dummy.sprite
 	local push <const> = lit.push
 
@@ -555,7 +645,7 @@ function Renderer:draw(batch, snap, dt, clock, hover_mx, hover_my)
 	local ao_str <const> = 0.45 + 0.35 * tt.bg_lum
 	batch:pass(self._lit_buf.pass)
 	batch:add(self._tex_lit)
-	self:_add_param(batch, PUT, 0, self.cam_x, self.cam_y, tt.sh_str, ao_str)
+	self:_add_param(batch, PUT, 0, cam_x, cam_y, tt.sh_str, ao_str)
 	self:_add_param(batch, PUT, 1, tt.sun[1], tt.sun[2], tt.sun[3], tt.emi)
 	self:_add_param(batch, PUT, 2, tt.lit[1], tt.lit[2], tt.lit[3], tt.bg_lum)
 	self:_add_param(batch, PUT, 3, tt.shade[1], tt.shade[2], tt.shade[3], 0)
@@ -563,10 +653,10 @@ function Renderer:draw(batch, snap, dt, clock, hover_mx, hover_my)
 	batch:add(push(PUT, LIT, 0, spr, 0, 0, 0, vw, vh))
 
 	-- 5. Half-res emissive & water glint bloom
-	self:_draw_bloom(batch)
+	self:_draw_bloom(batch, pv.hw, pv.hh)
 
 	-- 6. Quarter-res scenic 3-state Fog-of-War raster + anisotropic world-space blur
-	local fw <const>, fh <const> = self.fw, self.fh
+	local fw <const>, fh <const> = pv.fw, pv.fh
 	batch:pass(self._fog_a.pass)
 	batch:add(self._tex_none)
 	if self._fog.str ~= "" then
@@ -587,27 +677,28 @@ function Renderer:draw(batch, snap, dt, clock, hover_mx, hover_my)
 	self:_add_param(batch, PUT, 0, tt.bloom, tt.expo, tt.sat, tt.vig)
 	self:_add_param(batch, PUT, 1, tt.gain[1], tt.gain[2], tt.gain[3], 1.0)
 	self:_add_param(batch, PUT, 2, tt.lift[1], tt.lift[2], tt.lift[3], tt.fog_day)
-	self:_add_param(batch, PUT, 3, self.cam_x, self.cam_y, clock, tt.fog_dusk)
+	self:_add_param(batch, PUT, 3, cam_x, cam_y, clock, tt.fog_dusk)
 	batch:add(push(PUT, GRADE, 0, spr, 0, 0, 0, vw, vh))
 
-	-- 8. Blit active integer-scaled viewport into Swapchain Pass 1 + entity overlay
-	self:_blit_final(batch)
+	-- 8. Blit active play-zoom viewport into Swapchain Pass 1 + entity overlay
+	self:_blit_final(batch, pv.scale, pv.sx, pv.sy, vw, vh)
 
-	-- Recompute hovered tile AFTER camera update so highlight tracks pan & resize live
-	local hover_tx, hover_ty
-	if hover_mx and hover_my then
-		hover_tx, hover_ty = self:screen_to_tile(hover_mx, hover_my)
+	local cx0 <const> = math_max(0, pv.sx)
+	local cy0 <const> = math_max(0, pv.sy)
+	local cx1 <const> = math_min(self.win_w, math_floor(pv.sx + vw * pv.scale + 0.5))
+	local cy1 <const> = math_min(self.win_h, math_floor(pv.sy + vh * pv.scale + 0.5))
+	if cx1 > cx0 and cy1 > cy0 then
+		batch:add(matclip.rect(cx1 - cx0, cy1 - cy0), cx0, cy0)
+		self._entities:draw(batch, snap.world, pv, curs_tx, curs_ty)
+		batch:add(matclip.rect())
 	end
-	batch:add(matclip.rect(vw * self.scale, vh * self.scale), self.sx, self.sy)
-	self._entities:draw(batch, snap.world, self, hover_tx, hover_ty, curs_tx, curs_ty)
-	batch:add(matclip.rect())
 	return true
 end
 
 local renderer_mod <const> = {}
 
 function renderer_mod.new(win_w, win_h)
-	local self <const> = setmetatable(table_create(0, 32), Renderer)
+	local self <const> = setmetatable(table_create(0, 36), Renderer)
 	self.ready = false
 	self.unsupported = false
 	self.win_w = win_w or 1280
@@ -624,6 +715,13 @@ function renderer_mod.new(win_w, win_h)
 	self.cam_x = 0
 	self.cam_y = 0
 	self.hour = 15.0
+	self._play_zoom = 1.0
+	self._user_zoomed = false
+	self._play_view = {
+		scale = 1.0, vw = 1280, vh = 720,
+		hw = 640, hh = 360, fw = 320, fh = 180,
+		sx = 0, sy = 0, cam_x = 0, cam_y = 0,
+	}
 
 	self._atlas = nil
 	self._tile_spr = nil

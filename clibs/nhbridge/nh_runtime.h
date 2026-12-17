@@ -18,6 +18,7 @@
 #define NHRT_LINE_BUF 256
 #define NHRT_MAX_ENTITIES (NHRT_ROWS * NHRT_COLS)
 #define NHRT_N_DIRS 8
+#define NHRT_HERO_STEP_RING 128
 
 enum nhrt_terrain {
 	NHRT_TERRAIN_STONE = 0,
@@ -154,6 +155,10 @@ struct nhrt_world {
 	int32_t moves;
 	int32_t hungry;
 	uint32_t hero_flags;
+	uint32_t hero_step_seq;
+	uint32_t hero_snap_seq;
+	int16_t hero_step_x[NHRT_HERO_STEP_RING];
+	int16_t hero_step_y[NHRT_HERO_STEP_RING];
 	struct nhrt_world_cell cells[NHRT_ROWS][NHRT_COLS];
 	struct nhrt_entity entities[NHRT_MAX_ENTITIES];
 	int32_t entity_count;

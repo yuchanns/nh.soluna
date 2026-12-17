@@ -11,9 +11,10 @@ local lang <const> = require "core.language"
 global <const> none
 
 local BASE_OPTIONS <const> = "color,lit_corridor,showexp,time,hitpointbar,!autopickup"
-local LOGIC_STEP <const> = 0.5   -- 2 Hz real-time world cadence
-local HOLD_DELAY <const> = 0.28  -- initial delay before held movement repeats
-local HOLD_REPEAT <const> = 0.16 -- controlled repeat cadence while holding a direction
+local LOGIC_STEP <const> = 0.5     -- 2 Hz real-time world cadence while idle
+local HOLD_MIN_DELAY <const> = 0.15 -- prevents quick single taps from queuing a 2nd tile
+local HOLD_PREFIRE <const> = 0.45   -- tiles remaining before pre-firing next held step
+local HOLD_BUMP_CD <const> = 0.22   -- repeat interval when blocked by wall or attacking in place
 
 local Session <const> = {}
 Session.__index = Session
@@ -323,13 +324,14 @@ function Session:request_count_move(name)
 	return submit_ext_cmd(self, name)
 end
 
-function Session:step_realtime(dt, inp, modal_open)
-	self:refresh(false)
+function Session:step_realtime(dt, inp, modal_open, hero_rem, hero_tx, hero_ty)
 	local is_cmd <const> = self:is_command()
 	if is_cmd and not self.paused and not modal_open then
-		local rep <const> = inp:step_hold(dt, HOLD_DELAY, HOLD_REPEAT)
+		local rep <const> = inp:step_hold(dt, hero_rem or 0, hero_tx, hero_ty, HOLD_MIN_DELAY, HOLD_PREFIRE, HOLD_BUMP_CD)
 		if rep then
 			self:send_key(rep)
+		elseif inp.held_byte or (hero_rem and hero_rem > 0.01) then
+			self.idle_acc = 0
 		else
 			self.idle_acc = self.idle_acc + dt
 			if self.idle_acc >= LOGIC_STEP then
