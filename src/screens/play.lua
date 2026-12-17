@@ -109,10 +109,13 @@ function PlayScreen:on_key(keycode, down)
 		return
 	end
 
+	-- Record physical press before layer dispatch so an initial press landing during
+	-- transient 'none' is still recognized as an OS repeat after Pause or prompt changes.
+	local was_down <const> = self.inp:key_down(keycode)
+
 	-- Layer 1: Active modal dialog (preserves native OS repeat for scrolling/editing)
 	local m_handled <const>, m_sup <const> = self.dialogs:on_key(keycode, self.ui_layout, self.draw_ctx, self.prompt, self.session, self.on_quit)
 	if m_handled then
-		self.inp:mark_down(keycode)
 		self._suppress_char = m_sup
 		return
 	end
@@ -120,24 +123,30 @@ function PlayScreen:on_key(keycode, down)
 	-- Layer 2: Inline prompt (yn / msgmenu / line / key)
 	local p_handled <const>, p_sup <const> = self.prompt:on_key(keycode, self.session, self.inp)
 	if p_handled then
-		self.inp:mark_down(keycode)
 		self._suppress_char = p_sup
 		return
 	end
 
-	-- Ignore OS auto-repeat for exploration keys already claimed by the current physical press
-	-- (stops repeated movement after Pause and prevents Space hold from rapidly toggling pause).
-	if self.inp:is_down(keycode) then
+	-- Suppress paired Num Lock digit char ('1'..'9') on taken-over keypad directions across
+	-- initial press, transient 'none', and OS repeat (main-row digits remain intact).
+	local kp_ch <const> = self.inp:kp_char_byte(keycode)
+	if kp_ch then
+		self._suppress_char = kp_ch
+	end
+
+	-- Ignore OS auto-repeat for exploration/targeting keys already physically held.
+	if was_down then
 		if keycode == input_mod.K_SPACE then
 			self._suppress_char = 32
 		end
 		return
 	end
 
-	-- Layer 3: World exploration keys
-	-- Allow Space pause/resume during transient 'none' turn execution so pause stops held repeat immediately.
-	if keycode == input_mod.K_SPACE and (self.prompt.kind == "poskey" or self.prompt.kind == "none") then
-		self.inp:mark_down(keycode)
+	-- Layer 3: World exploration & getpos targeting keys
+	-- Allow Space pause/resume during exploration ('command' or non-targeting transient 'none');
+	-- during getpos targeting, pass Space through to NetHack.
+	if keycode == input_mod.K_SPACE
+		and (self.prompt.command or (self.prompt.kind == "none" and not self.prompt.was_targeting)) then
 		self._suppress_char = 32
 		self.session:toggle_pause(self.inp)
 		return
@@ -145,9 +154,8 @@ function PlayScreen:on_key(keycode, down)
 	if self.prompt.kind == "poskey" then
 		local dir_b <const> = self.inp:dir_byte(keycode)
 		if dir_b then
-			self.inp:mark_down(keycode)
 			self.session:send_key(dir_b)
-			if not self.session.paused then
+			if self.prompt.command and not self.session.paused then
 				self.inp:start_hold(keycode, dir_b)
 			end
 			return
@@ -163,6 +171,9 @@ function PlayScreen:on_key(keycode, down)
 			self.session:send_key(13)
 		elseif keycode == input_mod.K_TAB then
 			self.session:send_key(9)
+		elseif keycode == input_mod.K_SPACE and self.prompt.targeting then
+			self._suppress_char = 32
+			self.session:send_key(32)
 		end
 	end
 end
@@ -179,17 +190,24 @@ function PlayScreen:on_char(codepoint)
 	end
 	local ch <const> = string_char(codepoint)
 
-	-- Layer 1: Active modal dialog
+	-- Layer 1: Active modal dialog (preserves native OS repeat for filtering/editing)
 	if self.dialogs:on_char(codepoint, ch, self.ui_layout, self.draw_ctx, self.prompt, self.session, self._cycle_tod) then
 		return
 	end
-	-- Layer 2: Inline prompt
+	-- Layer 2: Inline prompt (preserves native OS repeat for line input)
 	if self.prompt:on_char(codepoint, ch, self.session) then
 		return
 	end
-	-- Layer 3: World command character
+	-- Layer 3: World exploration & targeting character commands
 	if self.prompt.kind == "poskey" and not (self.inp.ctrl or self.inp.super) then
+		if self.inp.last_repeat then
+			return
+		end
 		self.session:send_key(codepoint)
+		if self.prompt.command and not self.session.paused
+			and self.inp.last_key and self.inp:is_vi_dir(codepoint) then
+			self.inp:start_hold(self.inp.last_key, codepoint)
+		end
 	end
 end
 

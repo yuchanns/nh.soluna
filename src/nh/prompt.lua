@@ -55,7 +55,7 @@ function Prompt:hint_key(paused)
 	local k <const> = self.kind
 	if k == "yn" or k == "msgmenu" then return "hud.hint.yn" end
 	if k == "line" then return "hud.hint.line" end
-	if k == "key" then return "hud.hint.key" end
+	if k == "key" or self.targeting then return "hud.hint.key" end
 	if paused then return "hud.hint.paused" end
 	return "hud.hint.live"
 end
@@ -135,6 +135,8 @@ function Prompt:sync(snap, session, inp)
 	local pkind <const> = (p and p.kind) or "none"
 	local pwin <const> = (p and p.win) or 0
 	local phow <const> = (p and p.how) or 0
+	local pcmd <const> = (p and p.command) == true
+	local ptarget <const> = (p and p.targeting) == true
 	local pquery <const> = (p and p.query) or ""
 	local presp <const> = (p and p.resp) or ""
 	local pdef <const> = (p and p.def) or ""
@@ -143,6 +145,7 @@ function Prompt:sync(snap, session, inp)
 	self.lines = p and p.lines or nil
 
 	if pkind == self.kind and pwin == self.win and phow == self.how
+		and pcmd == self.command and ptarget == self.targeting
 		and pquery == self.query and presp == self.resp and pdef == self.def then
 		return false
 	end
@@ -150,14 +153,21 @@ function Prompt:sync(snap, session, inp)
 	self.kind = pkind
 	self.win = pwin
 	self.how = phow
+	self.command = pcmd
+	self.targeting = ptarget
+	if pkind == "poskey" then
+		self.was_targeting = ptarget
+	elseif pkind ~= "none" then
+		self.was_targeting = false
+	end
 	self.query = pquery
 	self.resp = presp
 	self.def = pdef
 	self.line_buf = ""
 
-	-- Keep held movement armed across transient poskey -> none -> poskey turn transitions;
-	-- stop immediately on any real interactive prompt or dialog.
-	if inp and pkind ~= "poskey" and pkind ~= "none" then
+	-- Keep held movement armed across transient command poskey -> none -> command poskey transitions;
+	-- stop immediately on getpos targeting, non-command prompts, or dialogs.
+	if inp and not (pcmd or (pkind == "none" and not self.was_targeting)) then
 		inp:clear_hold()
 	end
 
@@ -201,7 +211,7 @@ function Prompt:on_key(keycode, session, inp)
 			local dir_b <const> = inp:dir_byte(keycode)
 			if dir_b then
 				session:send_key(dir_b)
-				return true, nil
+				return true, inp:kp_char_byte(keycode)
 			end
 		end
 		if keycode == input_mod.K_ESCAPE then
@@ -233,6 +243,7 @@ function Prompt:on_key(keycode, session, inp)
 		local dir_b <const> = inp:dir_byte(keycode)
 		if dir_b then
 			session:send_key(dir_b)
+			return true, inp:kp_char_byte(keycode)
 		elseif keycode == input_mod.K_ESCAPE then
 			session:send_key(27)
 		elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
@@ -271,10 +282,13 @@ end
 local prompt_mod <const> = {}
 
 function prompt_mod.new()
-	local self <const> = setmetatable(table_create(0, 14), Prompt)
+	local self <const> = setmetatable(table_create(0, 17), Prompt)
 	self.kind = "none"
 	self.win = 0
 	self.how = 0
+	self.command = false
+	self.targeting = false
+	self.was_targeting = false
 	self.query = ""
 	self.resp = ""
 	self.def = ""

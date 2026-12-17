@@ -425,7 +425,15 @@ function Renderer:draw(batch, snap, dt, clock, hover_mx, hover_my)
 
 	local vw <const>, vh <const> = self.vw, self.vh
 	local sc <const> = self._scene
-	local hu <const>, hv <const> = project(hero.x, hero.y, 0)
+	local targeting <const> = snap.prompt and snap.prompt.targeting == true
+	local curs_tx, curs_ty
+	if targeting then
+		local cx_raw <const>, cy_raw <const> = snap.curs_x, snap.curs_y
+		if cx_raw and cy_raw and cx_raw >= 0 and cx_raw < MAP_W and cy_raw >= 0 and cy_raw < MAP_H then
+			curs_tx, curs_ty = cx_raw, cy_raw
+		end
+	end
+	local hu <const>, hv <const> = project(curs_tx or hero.x, curs_ty or hero.y, 0)
 	local max_cx <const> = math_max(sc.x0, sc.x1 - vw)
 	local max_cy <const> = math_max(sc.y0, sc.y1 - vh)
 	local cam_tx <const> = math_max(sc.x0, math_min(max_cx, hu - vw * 0.5))
@@ -551,7 +559,7 @@ function Renderer:draw(batch, snap, dt, clock, hover_mx, hover_my)
 		hover_tx, hover_ty = self:screen_to_tile(hover_mx, hover_my)
 	end
 	batch:add(matclip.rect(vw * self.scale, vh * self.scale), self.sx, self.sy)
-	self._entities:draw(batch, snap.world, self, hover_tx, hover_ty)
+	self._entities:draw(batch, snap.world, self, hover_tx, hover_ty, curs_tx, curs_ty)
 	batch:add(matclip.rect())
 	return true
 end

@@ -134,9 +134,6 @@ local function decorate(b)
 			end
 			if not skip then
 				if string_sub(kind, 1, 4) == "room" then
-					if c.trap then
-						b:put("flagstone", x, y)
-					end
 					local r
 					rng, r = rand_float(rng)
 					if r < 0.04 then

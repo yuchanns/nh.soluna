@@ -77,6 +77,14 @@ enum nhrt_entity_kind {
 	NHRT_ENT_MONSTER = 1,
 	NHRT_ENT_PET = 2,
 	NHRT_ENT_ITEM = 3,
+	NHRT_ENT_TRAP = 4,
+};
+
+enum nhrt_input_state {
+	NHRT_INPUT_OTHER = 0,
+	NHRT_INPUT_COMMAND = 1,
+	NHRT_INPUT_GETPOS = 2,
+	NHRT_INPUT_GETDIR = 3,
 };
 
 enum nhrt_hero_flag {
@@ -185,6 +193,7 @@ struct nhrt_snapshot {
 	int32_t prompt_kind;
 	int32_t prompt_win;
 	int32_t prompt_how;
+	int32_t prompt_input_state;
 	char prompt_query[NHRT_LINE_BUF];
 	char prompt_resp[64];
 	char prompt_def;

@@ -28,10 +28,9 @@ local rand_float <const> = rand.next_float
 local rand_choice <const> = rand.choice
 
 local BORDER <const> = 4
-local WFLAG_TRAP <const> = 2
--- Match C cell_sig (clibs/nhbridge/nh_runtime.c): terrain | orient<<8 | room<<16 | (wflags & TRAP)<<24.
--- Ignores dynamic occupancy/lighting bits (HERO/PET/MON/OBJ/LIT) so walking never defeats O(1) door updates.
-local CELL_SIG_MASK <const> = 0x00ffffff | (WFLAG_TRAP << 24)
+-- Match C cell_sig (clibs/nhbridge/nh_runtime.c): terrain | orient<<8 | room<<16.
+-- Ignores dynamic flags (HERO/PET/MON/OBJ/TRAP/LIT) so dynamic entities never trigger static rebuilds.
+local CELL_SIG_MASK <const> = 0x00ffffff
 
 -- Integer PRNG stream IDs (zero string hashing/concatenation)
 local S_VARIANT <const> = 1
@@ -469,13 +468,11 @@ function scene_mod.build(atlas, world)
 				local t_enum <const> = packed & 0xff
 				local o_enum <const> = (packed >> 8) & 0xff
 				local r_raw <const> = ((packed >> 16) & 0xff) - 1
-				local wflags <const> = (packed >> 24) & 0xff
 				c = {
 					x = x, y = y, lx = x, ly = y,
 					terrain = TERRAIN_NAME[t_enum] or "stone",
 					orientation = ORIENT_NAME[o_enum],
 					room = r_raw >= 0 and r_raw or nil,
-					trap = (wflags & WFLAG_TRAP) ~= 0,
 				}
 			else
 				c = {
@@ -550,14 +547,11 @@ function scene_mod.try_update_doors(sc, atlas, world, prev_terrain)
 			if ta == tb and meta_same then
 				-- room_lit (2) <-> room_dark (3) share identical floor geometry & room buckets; no rebuild needed
 			else
-				-- Only fast-path pure door-state transitions with unchanged trap/room metadata
+				-- Only fast-path pure door-state transitions with unchanged room metadata
 				if not (is_door_enum(ta) and is_door_enum(tb)) then
 					return false
 				end
 				if ((a >> 16) & 0xff) ~= ((b >> 16) & 0xff) then
-					return false
-				end
-				if ((a >> 24) & WFLAG_TRAP) ~= ((b >> 24) & WFLAG_TRAP) then
 					return false
 				end
 				local y <const> = (idx - 1) // MAP_W

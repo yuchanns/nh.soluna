@@ -1,4 +1,4 @@
--- Live-vision entity badges (monsters, pets, floor items) and hovered-tile cursor overlay.
+-- Displayed entity badges (monsters, pets, items, traps), hovered-tile highlight, and getpos cursor.
 local math_floor <const> = math.floor
 local require <const> = require
 local setmetatable <const> = setmetatable
@@ -15,7 +15,6 @@ local coords <const> = require "world.coords"
 global <const> none
 
 local MAP_W <const> = coords.MAP_W
-local MAP_H <const> = coords.MAP_H
 local project <const> = coords.project
 
 local ASCII_GLYPHS <const> = table_create(126, 0)
@@ -48,12 +47,12 @@ function Entities:_get_block(size, color)
 	return blk
 end
 
-function Entities:draw(batch, world, view, hover_tx, hover_ty)
+function Entities:draw(batch, world, view, hover_tx, hover_ty, curs_tx, curs_ty)
 	local sx <const>, sy <const>, scale <const> = view.sx, view.sy, view.scale
 	local cx <const>, cy <const> = view.cam_x, view.cam_y
 	local vw_px <const>, vh_px <const> = view.vw * scale, view.vh * scale
 
-	if hover_tx and hover_ty then
+	if hover_tx and hover_ty and not (hover_tx == curs_tx and hover_ty == curs_ty) then
 		local su <const>, sv <const> = project(hover_tx, hover_ty, 0.02)
 		local px <const> = sx + math_floor((su - cx) * scale)
 		local py <const> = sy + math_floor((sv - cy) * scale)
@@ -64,23 +63,19 @@ function Entities:draw(batch, world, view, hover_tx, hover_ty)
 	end
 
 	local entities <const> = world.entities
-	if not entities or #entities == 0 then
-		return
-	end
-	local vis <const> = world.vis
-	local color_for <const> = palette.color_for
-	local ent_sz <const> = scale >= 2 and 24 or 18
-	local item_sz <const> = scale >= 2 and 18 or 14
-	local ent_font <const> = scale >= 2 and 16 or 12
-	local item_font <const> = scale >= 2 and 13 or 10
+	if entities and #entities > 0 then
+		local vis <const> = world.vis
+		local color_for <const> = palette.color_for
+		local ent_sz <const> = scale >= 2 and 24 or 18
+		local item_sz <const> = scale >= 2 and 18 or 14
+		local ent_font <const> = scale >= 2 and 16 or 12
+		local item_font <const> = scale >= 2 and 13 or 10
 
-	for i = 1, #entities do
-		local e <const> = entities[i]
-		local ex <const>, ey <const> = e.x, e.y
-		if ex >= 0 and ex < MAP_W and ey >= 0 and ey < MAP_H then
-			local v <const> = vis[ey * MAP_W + ex + 1] or 0
+		for i = 1, #entities do
+			local e <const> = entities[i]
+			local ex <const>, ey <const> = e.x, e.y
 			local kind <const> = e.kind
-			local su <const>, sv <const> = project(ex, ey, kind == 3 and 0.06 or 0.35)
+			local su <const>, sv <const> = project(ex, ey, (kind == 3 or kind == 4) and 0.06 or 0.35)
 			local px <const> = sx + math_floor((su - cx) * scale)
 			local py <const> = sy + math_floor((sv - cy) * scale)
 			if px >= sx - 32 and px <= sx + vw_px + 32 and py >= sy - 32 and py <= sy + vh_px + 32 then
@@ -101,7 +96,18 @@ function Entities:draw(batch, world, view, hover_tx, hover_ty)
 					draw_outline(batch, px - r, py - r, ent_sz, ent_sz, 0xffe06c75)
 					local blk <const> = self:_get_block(ent_font, fg)
 					batch:add(blk(glyph, ent_sz, ent_sz), px - r, py - r)
+				elseif kind == 4 then
+					local v <const> = vis[ey * MAP_W + ex + 1] or 0
+					local r <const> = item_sz // 2
+					local bg <const> = (v == 2) and 0xd82c180a or 0xc422140c
+					local bd <const> = (v == 2) and 0xffffa644 or 0xd8e08a38
+					local fg <const> = color_for(e.color)
+					batch:add(matquad.quad(item_sz, item_sz, bg), px - r, py - r)
+					draw_outline(batch, px - r, py - r, item_sz, item_sz, bd)
+					local blk <const> = self:_get_block(item_font, fg)
+					batch:add(blk(glyph, item_sz, item_sz), px - r, py - r)
 				else
+					local v <const> = vis[ey * MAP_W + ex + 1] or 0
 					local r <const> = item_sz // 2
 					local bg <const> = (v == 2) and 0xcc221c12 or 0x80181a24
 					local bd <const> = (v == 2) and 0xffe5c07b or 0x886b7488
@@ -113,6 +119,19 @@ function Entities:draw(batch, world, view, hover_tx, hover_ty)
 				end
 			end
 		end
+	end
+
+	-- Keyboard targeting cursor (; look / browse_map / travel), drawn above fog & entities.
+	if curs_tx and curs_ty then
+		local su <const>, sv <const> = project(curs_tx, curs_ty, 0.04)
+		local px <const> = sx + math_floor((su - cx) * scale)
+		local py <const> = sy + math_floor((sv - cy) * scale)
+		local hw <const> = 16 * scale
+		local hh <const> = 8 * scale
+		batch:add(matquad.quad(hw * 2, hh * 2, 0x3861e8ff), px - hw, py - hh)
+		draw_outline(batch, px - hw - 1, py - hh - 1, hw * 2 + 2, hh * 2 + 2, 0xff0a1420)
+		draw_outline(batch, px - hw, py - hh, hw * 2, hh * 2, 0xff7ae8ff)
+		draw_outline(batch, px - hw + 1, py - hh + 1, hw * 2 - 2, hh * 2 - 2, 0xffe0fbff)
 	end
 end
 

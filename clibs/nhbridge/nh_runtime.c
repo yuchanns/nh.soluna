@@ -160,6 +160,7 @@ static struct {
 	int32_t prompt_kind;
 	int32_t prompt_win;
 	int32_t prompt_how;
+	int32_t prompt_input_state;
 	char prompt_query[NHRT_LINE_BUF];
 	char prompt_resp[64];
 	char prompt_def;
@@ -404,6 +405,19 @@ static int classify_cmap_terrain(int cmap, const struct rm *loc, uint8_t *out_te
 
 /* Read-only world capture executed synchronously on the NetHack worker thread
  * while holding G.mu (never mutates NetHack engine state). */
+static inline void push_entity_locked(struct nhrt_world *w, int32_t *ent_n,
+                                      int x, int y, uint8_t kind, const struct nhrt_cell *mc) {
+	if (*ent_n < NHRT_MAX_ENTITIES) {
+		struct nhrt_entity *e = &w->entities[(*ent_n)++];
+		e->x = (int16_t)x;
+		e->y = (int16_t)y;
+		e->kind = kind;
+		e->ch = (uint8_t)(mc->ch & 0xff);
+		e->color = (uint8_t)(mc->color & 0xff);
+		e->pad = 0;
+	}
+}
+
 static void capture_world_locked(void) {
 	struct nhrt_world *w = &G.world;
 	if (!G.map_drawn || u.uz.dlevel <= 0 || !isok(u.ux, u.uy)) {
@@ -524,37 +538,29 @@ static void capture_world_locked(void) {
 
 			uint8_t cflags = 0;
 			if (loc->lit || templit(x, y)) cflags |= NHRT_WFLAG_LIT;
-			struct trap *tr = t_at(x, y);
-			if (tr && tr->tseen) cflags |= NHRT_WFLAG_TRAP;
 
-			if (x == u.ux && y == u.uy) {
+			int is_hero = (x == u.ux && y == u.uy);
+			if (is_hero) {
 				cflags |= NHRT_WFLAG_HERO;
-			} else if (has_glyph && (glyph_is_monster(mc->glyph)
-				|| glyph_is_warning(mc->glyph)
-				|| glyph_is_invisible(mc->glyph))) {
+			}
+			if (has_glyph) {
 				/* Trust solely NetHack's current displayed glyph (includes detected/telepathy/
-				 * warning/invisible-remembered glyphs without peeking hidden monster structs). */
-				int is_pet = glyph_is_pet(mc->glyph) != 0;
-				cflags |= is_pet ? NHRT_WFLAG_PET : NHRT_WFLAG_MON;
-				if (ent_n < NHRT_MAX_ENTITIES) {
-					struct nhrt_entity *e = &w->entities[ent_n++];
-					e->x = (int16_t)x;
-					e->y = (int16_t)y;
-					e->kind = is_pet ? NHRT_ENT_PET : NHRT_ENT_MONSTER;
-					e->ch = (uint8_t)(mc->ch & 0xff);
-					e->color = (uint8_t)(mc->color & 0xff);
-					e->pad = 0;
-				}
-			} else if (has_glyph && glyph_is_object(mc->glyph)) {
-				cflags |= NHRT_WFLAG_OBJ;
-				if (ent_n < NHRT_MAX_ENTITIES) {
-					struct nhrt_entity *e = &w->entities[ent_n++];
-					e->x = (int16_t)x;
-					e->y = (int16_t)y;
-					e->kind = NHRT_ENT_ITEM;
-					e->ch = (uint8_t)(mc->ch & 0xff);
-					e->color = (uint8_t)(mc->color & 0xff);
-					e->pad = 0;
+				 * warning/invisible-remembered/object/trap glyphs without peeking hidden structs). */
+				if (glyph_is_monster(mc->glyph)
+					|| glyph_is_warning(mc->glyph)
+					|| glyph_is_invisible(mc->glyph)) {
+					if (!is_hero) {
+						int is_pet = glyph_is_pet(mc->glyph) != 0;
+						cflags |= is_pet ? NHRT_WFLAG_PET : NHRT_WFLAG_MON;
+						push_entity_locked(w, &ent_n, x, y,
+							is_pet ? NHRT_ENT_PET : NHRT_ENT_MONSTER, mc);
+					}
+				} else if (glyph_is_object(mc->glyph)) {
+					cflags |= NHRT_WFLAG_OBJ;
+					push_entity_locked(w, &ent_n, x, y, NHRT_ENT_ITEM, mc);
+				} else if (glyph_is_trap(mc->glyph)) {
+					cflags |= NHRT_WFLAG_TRAP;
+					push_entity_locked(w, &ent_n, x, y, NHRT_ENT_TRAP, mc);
 				}
 			}
 
@@ -573,8 +579,7 @@ static void capture_world_locked(void) {
 			uint8_t struct_terrain = (terrain == NHRT_TERRAIN_ROOM_DARK) ? NHRT_TERRAIN_ROOM_LIT : terrain;
 			uint32_t cell_sig = ((uint32_t)struct_terrain)
 				| ((uint32_t)orient << 8)
-				| ((uint32_t)(uint8_t)(room_idx + 1) << 16)
-				| ((uint32_t)(cflags & NHRT_WFLAG_TRAP) << 24);
+				| ((uint32_t)(uint8_t)(room_idx + 1) << 16);
 			hash ^= cell_sig;
 			hash *= 16777619u;
 
@@ -705,6 +710,7 @@ static void push_message_locked(int32_t attr, const char *str) {
 static void wait_for_reply_locked(int32_t kind) {
 	capture_world_locked();
 	G.prompt_kind = kind;
+	G.prompt_input_state = (int32_t)program_state.input_state;
 	G.reply.ready = 0;
 	G.generation++;
 	nh_cond_broadcast(&G.cv);
@@ -713,6 +719,7 @@ static void wait_for_reply_locked(int32_t kind) {
 	}
 	G.prompt_kind = NHRT_PROMPT_NONE;
 	G.prompt_win = 0;
+	G.prompt_input_state = NHRT_INPUT_OTHER;
 	G.generation++;
 }
 
@@ -1502,6 +1509,7 @@ NHRT_API void nhrt_get_snapshot(struct nhrt_snapshot *out) {
 	out->prompt_kind = G.prompt_kind;
 	out->prompt_win = G.prompt_win;
 	out->prompt_how = G.prompt_how;
+	out->prompt_input_state = G.prompt_input_state;
 	copy_str(out->prompt_query, NHRT_LINE_BUF, G.prompt_query);
 	copy_str(out->prompt_resp, sizeof(out->prompt_resp), G.prompt_resp);
 	out->prompt_def = G.prompt_def;

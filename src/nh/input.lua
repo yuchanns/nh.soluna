@@ -62,6 +62,15 @@ local DIR_KEY_BYTE <const> = {
 	[K_KP_9]      = string_byte("u"),
 }
 
+-- Vi-key direction/wait ASCII bytes handled by exploration repeat control (layout-independent via on_char).
+local VI_DIR_CHAR <const> = {
+	[string_byte("h")] = true, [string_byte("j")] = true, [string_byte("k")] = true, [string_byte("l")] = true,
+	[string_byte("y")] = true, [string_byte("u")] = true, [string_byte("b")] = true, [string_byte("n")] = true,
+	[string_byte("H")] = true, [string_byte("J")] = true, [string_byte("K")] = true, [string_byte("L")] = true,
+	[string_byte("Y")] = true, [string_byte("U")] = true, [string_byte("B")] = true, [string_byte("N")] = true,
+	[string_byte(".")] = true,
+}
+
 local Input <const> = {}
 Input.__index = Input
 
@@ -89,18 +98,22 @@ function Input:clear_hold()
 	self.held_repeated = false
 end
 
-function Input:is_down(keycode)
-	return self._down[keycode] == true
-end
-
-function Input:mark_down(keycode)
+function Input:key_down(keycode)
+	local was_down <const> = self._down[keycode] == true
 	self._down[keycode] = true
+	self.last_key = keycode
+	self.last_repeat = was_down
+	return was_down
 end
 
 function Input:key_up(keycode)
 	self._down[keycode] = nil
 	if self.held_keycode == keycode then
 		self:clear_hold()
+	end
+	if self.last_key == keycode then
+		self.last_key = nil
+		self.last_repeat = false
 	end
 end
 
@@ -110,13 +123,29 @@ function Input:reset()
 	self.ctrl = false
 	self.alt = false
 	self.super = false
+	self.last_key = nil
+	self.last_repeat = false
 	local down <const> = self._down
 	for k in pairs(down) do
 		down[k] = nil
 	end
 end
 
+function Input:kp_char_byte(keycode)
+	if keycode >= K_KP_1 and keycode <= K_KP_9 then
+		return keycode - 272 -- '1' (49) .. '9' (57)
+	end
+	return nil
+end
+
+function Input:is_vi_dir(codepoint)
+	return VI_DIR_CHAR[codepoint] == true
+end
+
 function Input:dir_byte(keycode)
+	if self.ctrl or self.alt or self.super then
+		return nil
+	end
 	local b <const> = DIR_KEY_BYTE[keycode]
 	if not b then
 		return nil
@@ -180,7 +209,7 @@ local input <const> = {
 }
 
 function input.new()
-	local self <const> = setmetatable(table_create(0, 9), Input)
+	local self <const> = setmetatable(table_create(0, 11), Input)
 	self.shift = false
 	self.ctrl = false
 	self.alt = false
@@ -189,6 +218,8 @@ function input.new()
 	self.held_byte = nil
 	self.held_timer = 0
 	self.held_repeated = false
+	self.last_key = nil
+	self.last_repeat = false
 	self._down = table_create(0, 8)
 	return self
 end

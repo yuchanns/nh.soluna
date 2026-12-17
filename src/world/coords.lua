@@ -67,8 +67,6 @@ local function cell_surface_z(cells, cx, cy, wx, wy)
 	elseif t == "stairs_up" then
 		local fx <const>, fy <const> = (wx or cx) - cx, (wy or cy) - cy
 		return math_max(0.08, math_min(0.48, 0.28 - 0.14 * (fx + fy)))
-	elseif c.trap then
-		return 0.062
 	end
 	return 0.0
 end

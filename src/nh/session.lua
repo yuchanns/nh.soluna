@@ -112,6 +112,11 @@ function Session:prompt_kind()
 	return (snap and snap.prompt and snap.prompt.kind) or "none"
 end
 
+function Session:is_command()
+	local snap <const> = self.snap
+	return (snap and snap.prompt and snap.prompt.command) == true
+end
+
 function Session:reset_idle()
 	self.idle_acc = 0
 end
@@ -182,7 +187,7 @@ function Session:send_ext_cmd(index)
 end
 
 function Session:request_ext_cmd(name)
-	if not self.started or self:prompt_kind() ~= "poskey" then
+	if not self.started or not self:is_command() then
 		return false
 	end
 	self._pending_ext_cmd = name
@@ -191,8 +196,8 @@ end
 
 function Session:step_realtime(dt, inp, modal_open)
 	self:refresh(false)
-	local pkind <const> = self:prompt_kind()
-	if pkind == "poskey" and not self.paused and not modal_open then
+	local is_cmd <const> = self:is_command()
+	if is_cmd and not self.paused and not modal_open then
 		local rep <const> = inp:step_hold(dt, HOLD_DELAY, HOLD_REPEAT)
 		if rep then
 			self:send_key(rep)
@@ -205,7 +210,7 @@ function Session:step_realtime(dt, inp, modal_open)
 				end
 			end
 		end
-	elseif pkind ~= "poskey" then
+	elseif not is_cmd then
 		self.idle_acc = 0
 	end
 end

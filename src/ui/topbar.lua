@@ -40,7 +40,7 @@ function topbar.draw(batch, ctx, hud, layout, session, prompt, modal_kind, lang_
 	local status_key, badge_bg, badge_fg
 	if pkind == "exited" then
 		status_key, badge_bg, badge_fg = "hud.exited", UI.panel, UI.text_dim
-	elseif modal_kind ~= nil or pkind ~= "poskey" then
+	elseif modal_kind ~= nil or pkind ~= "poskey" or prompt.targeting then
 		status_key, badge_bg, badge_fg = "hud.modal", UI.row_selected, UI.cursor_frame
 	elseif session.paused then
 		status_key, badge_bg, badge_fg = "hud.paused", UI.paused_bg, UI.paused_fg
