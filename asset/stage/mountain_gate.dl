@@ -1,0 +1,66 @@
+id : mountain_gate
+file : asset/stage/mountain_gate.png
+w : 800
+h : 640
+origin_u : 400.0
+origin_v : 326.0
+scale_px : 76.0
+pitch_deg : 18.0
+d_start : 14.0
+occ_ref : 18.0
+occ_scale : 0.25
+horizon_v : 256
+role_stride : 1.72
+hero_y : -0.25
+hero_z : 0.015
+flank_y : 0.50
+flank_z : 0.0
+lights :
+	---
+	kind : 1
+	u : 231.3
+	v : 280.7
+	rx : 207.3
+	ry : 149.3
+	z : 1.078
+	eu : 231.3
+	ev : 228.2
+	ez : 1.078
+	inten : 1.45
+	col : { 1.00 0.54 0.24 }
+	---
+	kind : 3
+	u : 137.8
+	v : 268.6
+	rx : 160.5
+	ry : 115.6
+	z : 0.887
+	eu : 137.8
+	ev : 222.9
+	ez : 0.887
+	inten : 0.95
+	col : { 1.00 0.68 0.34 }
+	---
+	kind : 3
+	u : 31.4
+	v : 268.6
+	rx : 140.4
+	ry : 101.1
+	z : 0.887
+	eu : 31.4
+	ev : 222.9
+	ez : 0.887
+	inten : 0.85
+	col : { 1.00 0.68 0.34 }
+	---
+	kind : 2
+	u : 599.1
+	v : 277.6
+	rx : 177.2
+	ry : 127.6
+	z : 0.827
+	eu : 599.1
+	ev : 246.6
+	ez : 0.827
+	inten : 1.15
+	col : { 1.00 0.74 0.38 }

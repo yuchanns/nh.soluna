@@ -10,6 +10,7 @@ local lang <const> = require "core.language"
 
 global <const> none
 
+local BASE_OPTIONS <const> = "color,lit_corridor,showexp,time,hitpointbar,!autopickup"
 local LOGIC_STEP <const> = 0.5   -- 2 Hz real-time world cadence
 local HOLD_DELAY <const> = 0.28  -- initial delay before held movement repeats
 local HOLD_REPEAT <const> = 0.16 -- controlled repeat cadence while holding a direction
@@ -17,23 +18,67 @@ local HOLD_REPEAT <const> = 0.16 -- controlled repeat cadence while holding a di
 local Session <const> = {}
 Session.__index = Session
 
-function Session:start(loader, tracker)
+function Session:ensure_loaded(loader, tracker)
+	if self._nh then
+		return true
+	end
+	if self.start_error then
+		return false
+	end
+	local mod <const>, lerr <const> = loader:load_nh()
+	if not mod then
+		print("[nh.soluna] " .. tostring(lerr))
+		self.start_error = lang.t("error.start_failed", { code = tostring(lerr) })
+		tracker:update("extlua", {
+			label = lang.t("loading.failed"),
+			ready = false,
+			error = self.start_error,
+		})
+		return false
+	end
+	self._nh = mod
+	return true
+end
+
+function Session:creation_info()
+	if not self._nh then
+		return nil
+	end
+	return self._nh.creation_info()
+end
+
+function Session:system_locale()
+	if not self._nh or not self._nh.system_locale then
+		return nil
+	end
+	return self._nh.system_locale()
+end
+
+function Session:probe_saves(play_dir, match_player)
+	if not self._nh or not play_dir then
+		return nil, nil, nil
+	end
+	local query <const> = self.debug and "wizard" or match_player
+	local latest <const>, match <const>, issue <const> = self._nh.probe_saves(play_dir, query)
+	if self.debug then
+		return match, match, issue
+	end
+	return latest, match, issue
+end
+
+function Session:_launch_args(target_player)
+	if self.debug then
+		return { "-D", "-u", "wizard" }
+	end
+	return { "-u", target_player }
+end
+
+function Session:_launch(loader, tracker, nh_args, options, overwrite_save)
 	if self.started or self.start_error then
 		return false
 	end
-	if not self._nh then
-		local <const> mod, lerr = loader:load_nh()
-		if not mod then
-			print("[nh.soluna] " .. tostring(lerr))
-			self.start_error = lang.t("error.start_failed", { code = tostring(lerr) })
-			tracker:update("extlua", {
-				label = lang.t("loading.failed"),
-				ready = false,
-				error = self.start_error,
-			})
-			return false
-		end
-		self._nh = mod
+	if not self:ensure_loaded(loader, tracker) then
+		return false
 	end
 	tracker:update("nhdata", {
 		label = lang.t("loading.starting"),
@@ -41,11 +86,11 @@ function Session:start(loader, tracker)
 		total = 1,
 		ready = false,
 	})
-	local nh_args <const> = self.debug and { "-D", "-u", "wizard" } or { "-u", self.player_name }
-	local <const> ok, rc = self._nh.start({
+	local ok <const>, rc <const> = self._nh.start({
 		dir = loader.play_dir,
 		args = nh_args,
-		options = self.options,
+		options = options,
+		overwrite_save = overwrite_save,
 	})
 	if not ok then
 		self.start_error = lang.t("error.start_failed", { code = rc })
@@ -65,6 +110,74 @@ function Session:start(loader, tracker)
 	})
 	self:refresh(true)
 	return true
+end
+
+local function same_save_entry(a, b)
+	return a ~= nil and b ~= nil
+		and a.filename == b.filename
+		and a.size == b.size
+		and a.mtime == b.mtime
+		and a.mtime_ns == b.mtime_ns
+end
+
+function Session:start_new(loader, tracker, cfg)
+	if not self:ensure_loaded(loader, tracker) then
+		return false, nil, nil, nil, false
+	end
+	local target_player <const> = self.debug and "wizard" or (cfg.player or self.player_name)
+	if not self.debug then
+		local vok <const>, vreason <const> = self._nh.validate_name(target_player)
+		if not vok then
+			return false, nil, nil, vreason or "invalid", false
+		end
+	end
+	local synced_latest <const>, conflict <const>, issue <const> = self:probe_saves(loader.play_dir, target_player)
+	if issue then
+		return false, nil, synced_latest, issue, false
+	end
+	local overwrite_save = nil
+	if conflict then
+		local expected <const> = self.debug and cfg.confirm_overwrite or nil
+		if not expected then
+			return false, conflict, synced_latest, nil, false
+		end
+		if not same_save_entry(expected, conflict) then
+			return false, conflict, synced_latest, nil, true
+		end
+		overwrite_save = conflict.filename
+	end
+
+	local tut_opt <const> = cfg.tutorial and "tutorial" or "!tutorial"
+	local opts <const> = BASE_OPTIONS
+		.. "," .. tut_opt
+		.. ",role:" .. cfg.role_nh
+		.. ",race:" .. cfg.race_nh
+		.. ",gender:" .. cfg.gend_nh
+		.. ",align:" .. cfg.align_nh
+		.. ",name:" .. target_player
+	self.player_name = target_player
+	local ok <const> = self:_launch(loader, tracker, self:_launch_args(target_player), opts, overwrite_save)
+	return ok, nil, synced_latest, nil, false
+end
+
+function Session:start_resume(loader, tracker, save_entry)
+	if not self:ensure_loaded(loader, tracker) then
+		return false, nil, nil, nil
+	end
+	local target_player <const> = self.debug and "wizard" or (save_entry and save_entry.player or self.player_name)
+	local synced_latest <const>, match <const>, issue <const> = self:probe_saves(loader.play_dir, target_player)
+	if issue then
+		return false, synced_latest, issue, nil
+	end
+	if not match then
+		return false, synced_latest, "save_missing", nil
+	end
+	if save_entry and not same_save_entry(save_entry, match) then
+		return false, synced_latest, "save_changed", match
+	end
+	local opts <const> = BASE_OPTIONS .. ",!tutorial,name:" .. target_player
+	self.player_name = target_player
+	return self:_launch(loader, tracker, self:_launch_args(target_player), opts), synced_latest, nil, nil
 end
 
 function Session:refresh(force)
@@ -234,11 +347,10 @@ end
 local session_mod <const> = {}
 
 function session_mod.new(is_debug, player_name, on_snapshot)
-	local self <const> = setmetatable(table_create(0, 13), Session)
+	local self <const> = setmetatable(table_create(0, 12), Session)
 	local name <const> = is_debug and "wizard" or tostring(player_name or "Player")
 	self.debug = is_debug == true
 	self.player_name = name
-	self.options = "color,lit_corridor,showexp,time,hitpointbar,!autopickup,name:" .. name
 	self.started = false
 	self.start_error = nil
 	self.snap = nil

@@ -1,5 +1,5 @@
 -- Application lifecycle controller: bootstrap, staged loading, language switching,
--- global shortcuts, and screen switching between screens.loading and screens.play.
+-- global shortcuts, and screen switching across loading -> create -> play.
 local pcall <const> = pcall
 local print <const> = print
 local require <const> = require
@@ -12,11 +12,13 @@ local lang <const> = require "core.language"
 local progress <const> = require "core.progress"
 local loader_mod <const> = require "core.loader"
 local input_mod <const> = require "nh.input"
+local roles_mod <const> = require "nh.roles"
 local session_mod <const> = require "nh.session"
 local draw_mod <const> = require "ui.draw"
 local layout_mod <const> = require "ui.layout"
 local world_mod <const> = require "world.renderer"
 local loading_screen_mod <const> = require "screens.loading"
+local create_screen_mod <const> = require "screens.create"
 local play_screen_mod <const> = require "screens.play"
 
 global <const> none
@@ -28,8 +30,9 @@ function app_mod.new(args)
 	local settings <const> = soluna.settings()
 	local IS_DEBUG <const> = settings.debug == true
 
-	-- Boot English catalog & monospace font BEFORE NetHack calls chdir().
-	local pending_lang = lang.init(settings.lang)
+	-- Boot English catalog & Latin pixel font BEFORE NetHack calls chdir().
+	local pending_lang, locale_resolved = lang.init(settings.lang)
+	local user_toggled_lang = false
 
 	local tracker <const> = progress.new()
 	local draw_ctx <const> = draw_mod.new()
@@ -37,17 +40,24 @@ function app_mod.new(args)
 	local world <const> = world_mod.new(args.width, args.height)
 	local loading_screen <const> = loading_screen_mod.new(args.width, args.height)
 
+	local create
 	local play
 	local session
+	local loader
+	local create_ready = false
+
 	session = session_mod.new(IS_DEBUG, settings.player, function(snap)
 		play:sync_snapshot(snap)
 	end)
 
-	local loader
 	local function apply_lang_switch(name)
 		if lang.switch(name) then
 			loader:refresh_labels()
-			draw_ctx:sync_fonts()
+			local _, ui_font <const> = draw_ctx:sync_fonts()
+			if create and not session.started then
+				local busy <const> = (pending_lang ~= nil) and loader:is_lang_loading(pending_lang)
+				create:on_lang_changed(ui_font, busy)
+			end
 			if play then
 				play:on_resize()
 			end
@@ -63,7 +73,16 @@ function app_mod.new(args)
 		end
 	end)
 
+	-- Stream missing CJK/Kana fallback font strictly on demand (never during ASCII boot)
+	-- without changing the user's active UI language.
+	draw_ctx:set_font_request_cb(function(pack_name)
+		if pack_name and not lang.is_ready(pack_name) and not loader:is_lang_loading(pack_name) then
+			loader:request_lang(pack_name)
+		end
+	end)
+
 	local function toggle_language()
+		user_toggled_lang = true
 		if pending_lang then
 			pending_lang = nil
 			return
@@ -81,6 +100,49 @@ function app_mod.new(args)
 			soluna_app.quit()
 		end
 	end
+
+	local function launch_new_game(cfg)
+		if session.started then
+			return
+		end
+		local ok <const>, conflict <const>, latest <const>, err <const>, changed <const> = session:start_new(loader, tracker, cfg)
+		if ok then
+			create:dispose()
+		elseif conflict then
+			create:sync_latest_save(latest)
+			create:show_conflict(conflict, cfg.tutorial, changed)
+		elseif err then
+			if latest ~= nil or err == "duplicate" or err == "no_compress" then
+				create:sync_latest_save(latest)
+			end
+			create:show_notice(err, IS_DEBUG and "wizard" or cfg.player)
+		end
+	end
+
+	local function resume_saved_game(save_entry)
+		if session.started then
+			return
+		end
+		local ok <const>, latest <const>, reason <const>, updated <const> = session:start_resume(loader, tracker, save_entry)
+		if ok then
+			create:dispose()
+		elseif reason == "save_changed" and updated then
+			create:sync_latest_save(latest)
+			create:show_conflict(updated, false, true)
+		elseif reason then
+			create:sync_latest_save(latest)
+			create:show_notice(reason, IS_DEBUG and "wizard" or (save_entry and save_entry.player or nil))
+		end
+	end
+
+	create = create_screen_mod.new({
+		world = world,
+		draw_ctx = draw_ctx,
+		is_debug = IS_DEBUG,
+		on_launch = launch_new_game,
+		on_resume = resume_saved_game,
+		on_toggle_lang = toggle_language,
+	})
 
 	play = play_screen_mod.new({
 		world = world,
@@ -111,9 +173,13 @@ function app_mod.new(args)
 		end
 	end
 
-	-- Native builds load world .dl manifests + PNGs BEFORE libnh chdir().
+	-- Native builds load world & stage .dl manifests + PNGs BEFORE libnh chdir().
 	if not loader.is_web and loader.world_ready then
 		load_world_assets()
+	end
+
+	local function create_active()
+		return not world.unsupported and create_ready and not session.started
 	end
 
 	local function play_active()
@@ -127,38 +193,75 @@ function app_mod.new(args)
 		loading_screen:resize(w, h)
 		world:resize(w, h)
 		if world.unsupported then
+			if not session.started then
+				create:deactivate()
+			end
 			play:deactivate()
+		end
+		if not session.started then
+			create:on_resize()
 		end
 		play:on_resize()
 	end
 
 	function callback.window_focus(focused)
-		if focused == 0 then
+		if not focused then
+			create:on_focus_lost()
 			play:on_focus_lost()
 		end
 	end
 
 	function callback.mouse_move(x, y)
+		if create_active() then
+			create:on_mouse_move(x, y)
+		end
 		play:on_mouse_move(x, y)
 	end
 
 	function callback.mouse_scroll(dy, _dx)
-		if play_active() then
+		if create_active() then
+			create:on_mouse_scroll(dy)
+		elseif play_active() then
 			play:on_mouse_scroll(dy)
 		end
 	end
 
 	function callback.touch_begin(x, y)
-		if play_active() then
+		if create_active() then
+			create:on_pointer_down(x, y)
+		elseif play_active() then
 			play:on_pointer_down(x, y)
 		end
 	end
 
+	function callback.touch_moved(x, y)
+		if create_active() then
+			create:on_mouse_move(x, y)
+		end
+	end
+
+	function callback.touch_end(_x, _y)
+		if create_active() then
+			create:on_pointer_up()
+		end
+	end
+
 	function callback.mouse_button(btn, pressed)
-		if pressed ~= 1 or btn ~= 0 then
+		if btn ~= 0 then
 			return
 		end
-		if play_active() then
+		if pressed == 0 then
+			if create_active() then
+				create:on_pointer_up()
+			end
+			return
+		end
+		if pressed ~= 1 then
+			return
+		end
+		if create_active() then
+			create:on_pointer_down()
+		elseif play_active() then
 			play:on_pointer_down()
 		end
 	end
@@ -180,6 +283,16 @@ function app_mod.new(args)
 			end
 			return
 		end
+		if create_active() then
+			if keycode == input_mod.K_F4 then
+				if not was_down then
+					create:cycle_tod()
+				end
+				return
+			end
+			create:on_key_down(keycode, was_down)
+			return
+		end
 		if not play_active() then
 			return
 		end
@@ -199,7 +312,9 @@ function app_mod.new(args)
 	end
 
 	function callback.char(codepoint)
-		if play_active() then
+		if create_active() then
+			create:on_char(codepoint)
+		elseif play_active() then
 			play:on_char(codepoint)
 		end
 	end
@@ -217,12 +332,13 @@ function app_mod.new(args)
 
 		local mono_font <const>, ui_font <const> = draw_ctx:sync_fonts()
 		if world.unsupported then
+			create:deactivate()
 			play:deactivate()
 			loading_screen:draw_unsupported(batch, draw_ctx)
 			return
 		end
 
-		if not session.started then
+		if not create_ready then
 			if loader.is_web and not loader.core_requested then
 				if loading_frames >= 1 then
 					loader:request_core()
@@ -236,10 +352,27 @@ function app_mod.new(args)
 			if not world.ready and loader.world_ready then
 				load_world_assets()
 			end
-			if loader.extlua_ready and loader.nhdata_ready and world.ready then
-				session:start(loader, tracker)
+			if loader.extlua_ready and loader.nhdata_ready and world.ready and not session.start_error then
+				if session:ensure_loaded(loader, tracker) then
+					if not locale_resolved and not user_toggled_lang then
+						locale_resolved = true
+						local sys_lang <const> = lang.resolve_locale(session:system_locale())
+						if sys_lang ~= lang.current() and lang.load_pack(sys_lang) then
+							apply_lang_switch(sys_lang)
+						end
+					end
+					local info <const> = session:creation_info()
+					local initial_save <const> = session:probe_saves(loader.play_dir)
+					local init_player = settings.player
+					if IS_DEBUG then
+						init_player = nil
+					end
+					local roles <const> = roles_mod.new(info, init_player)
+					create:init_roles(roles, initial_save)
+					create_ready = true
+				end
 			end
-			if not session.started then
+			if not create_ready then
 				play:deactivate()
 				loading_screen:draw_loading(batch, draw_ctx, tracker, session.start_error or loader.error)
 				return
@@ -247,6 +380,21 @@ function app_mod.new(args)
 		end
 
 		local lang_busy <const> = (pending_lang ~= nil) and loader:is_lang_loading(pending_lang)
+		if session.start_error then
+			play:deactivate()
+			loading_screen:draw_loading(batch, draw_ctx, tracker, session.start_error)
+			return
+		end
+		if not session.started then
+			create:draw(batch, draw_ctx, dt, clock, lang_busy, ui_font)
+			return
+		end
+
+		if not session.snap then
+			loading_screen:draw_loading(batch, draw_ctx, tracker, session.start_error or loader.error)
+			return
+		end
+
 		play:draw(batch, draw_ctx, dt, clock, lang_busy, mono_font, ui_font)
 	end
 

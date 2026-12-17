@@ -121,14 +121,22 @@ local function resolve_playground_dir()
 	return realpath_or(base)
 end
 
--- Authorize wizard (-D) in the staged runtime sysconf copy only (never touches 3rd/nh).
-local function patch_debug_sysconf(content)
-	local patched, count = string_gsub(content, "(\r?\n)WIZARDS=[^\r\n]*", "%1WIZARDS=*")
-	if count == 0 then
-		patched, count = string_gsub(content, "^WIZARDS=[^\r\n]*", "WIZARDS=*")
-	end
-	if count == 0 then
-		patched = patched .. "\nWIZARDS=*\n"
+-- Patch staged runtime sysconf copy only (never touches 3rd/nh):
+-- 1. Disable GENERICUSERS so explicit names (play, player, game, games, nethack, ...)
+--    never trigger a secondary askname() prompt that bypasses Character Creation conflict checks.
+-- 2. Authorize wizard (-D) in debug mode via WIZARDS=*.
+local function patch_runtime_sysconf(content, is_debug)
+	local patched = string_gsub(content, "(\r?\n)GENERICUSERS=[^\r\n]*", "%1#GENERICUSERS=")
+	patched = string_gsub(patched, "^GENERICUSERS=[^\r\n]*", "#GENERICUSERS=")
+	if is_debug then
+		local count
+		patched, count = string_gsub(patched, "(\r?\n)WIZARDS=[^\r\n]*", "%1WIZARDS=*")
+		if count == 0 then
+			patched, count = string_gsub(patched, "^WIZARDS=[^\r\n]*", "WIZARDS=*")
+		end
+		if count == 0 then
+			patched = patched .. "\nWIZARDS=*\n"
+		end
 	end
 	return patched
 end
@@ -144,8 +152,8 @@ local function stage_playground(src_dir, play_dir)
 			print("[nh.soluna] " .. msg .. " (" .. realpath_or(src_dir) .. "/" .. name .. ": " .. tostring(rerr or "empty file") .. ")")
 			return false, msg
 		end
-		if is_debug and name == "sysconf" then
-			data = patch_debug_sysconf(data)
+		if name == "sysconf" then
+			data = patch_runtime_sysconf(data, is_debug)
 		end
 		buffers[i] = data
 	end

@@ -18,6 +18,25 @@ function setBootProgress(ui: BootUi, text: string, fraction: number, isError = f
   ui.fill.style.width = `${Math.max(0, Math.min(100, Math.round(fraction * 100)))}%`
 }
 
+function detectBrowserLang(): 'english' | 'schinese' | 'japanese' {
+  const langs = Array.isArray(navigator.languages) && navigator.languages.length > 0
+    ? navigator.languages
+    : (navigator.language ? [navigator.language] : [])
+  for (const raw of langs) {
+    const sub = raw.trim().toLowerCase().split(/[-_]/, 1)[0]
+    if (sub === 'zh') {
+      return 'schinese'
+    }
+    if (sub === 'ja') {
+      return 'japanese'
+    }
+    if (sub === 'en') {
+      return 'english'
+    }
+  }
+  return 'english'
+}
+
 function parseQueryArgs(): { entryGame: string, isDebug: boolean, extra: string[] } {
   const url = new URL(window.location.href)
   const params = url.searchParams
@@ -34,9 +53,12 @@ function parseQueryArgs(): { entryGame: string, isDebug: boolean, extra: string[
   }
   const entryGame = isDebug ? 'debug.game' : 'main.game'
   const extra: string[] = []
-  const lang = params.get('lang')
-  if (lang === 'english' || lang === 'schinese') {
-    extra.push(`lang=${lang}`)
+  const langParam = params.get('lang')
+  const resolvedLang = langParam !== null
+    ? ((langParam === 'english' || langParam === 'schinese' || langParam === 'japanese') ? langParam : 'english')
+    : detectBrowserLang()
+  if (resolvedLang !== 'english') {
+    extra.push(`lang=${resolvedLang}`)
   }
   if (!isDebug) {
     const player = params.get('player')
@@ -84,7 +106,29 @@ async function ensureCrossOriginIsolation(ui: BootUi): Promise<boolean> {
 }
 
 export async function bootRuntime(ui: BootUi): Promise<void> {
-  ui.canvas.addEventListener('pointerdown', () => ui.canvas.focus())
+  let runtimeMod: SolunaModule | null = null
+  const isSolunaImeTextarea = (el: EventTarget | null): boolean => {
+    const imeNode = runtimeMod?.solunaIme?.node
+    if (imeNode) {
+      return el === imeNode
+    }
+    return el instanceof HTMLTextAreaElement && el.parentElement === document.body
+  }
+
+  // Filter ONLY internal canvas -> Soluna IME textarea focus transfer while the page
+  // remains focused so Chromium does not trigger a spurious SAPP_EVENTTYPE_UNFOCUSED.
+  // Genuine window blur, tab switch, or clicking external browser chrome still propagates.
+  window.addEventListener('blur', (event: FocusEvent) => {
+    if (event.target === ui.canvas && document.hasFocus() && isSolunaImeTextarea(event.relatedTarget)) {
+      event.stopImmediatePropagation()
+    }
+  }, true)
+
+  ui.canvas.addEventListener('pointerdown', () => {
+    if (!isSolunaImeTextarea(document.activeElement)) {
+      ui.canvas.focus()
+    }
+  })
   ui.canvas.addEventListener('contextmenu', event => event.preventDefault())
 
   if (!(await ensureCrossOriginIsolation(ui))) {
@@ -147,7 +191,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
         streamer?.invalidateLanguage(invMatch[1])
         return
       }
-      if (line.includes('[NH-EXIT]')) {
+      if (line.includes('[NH-EXIT]') || line.includes('[NH-FLUSH]')) {
         void storage?.flush()
         return
       }
@@ -164,6 +208,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
       printErr: (message: string) => console.error(message),
       preRun: [
         (runtimeModule: SolunaModule) => {
+          runtimeMod = runtimeModule
           for (const [memfsPath, data] of bootBlobs) {
             atomicWriteMemfs(runtimeModule, memfsPath, data)
           }
@@ -177,6 +222,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
       },
     })
 
+    runtimeMod = mod
     if (!storage) {
       storage = new SaveStorage(mod, isDebug)
       storage.mount()

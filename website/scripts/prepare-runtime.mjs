@@ -22,17 +22,22 @@ const WORLD_FILES = [
   ['tiles.png', 'asset/world/tiles.png'],
   ['jianxiu.png', 'asset/char/jianxiu.png'],
   ['jianxiu_n.png', 'asset/char/jianxiu_n.png'],
+  ['stages.dl', 'asset/stage/stages.dl'],
+  ['mountain_gate.dl', 'asset/stage/mountain_gate.dl'],
+  ['mountain_gate.png', 'asset/stage/mountain_gate.png'],
 ]
 const BOOT_DL_FILES = [
   'localization/setting.dl',
   'localization/english.dl',
-  'asset/layout/loading.dl',
-  'asset/layout/unsupported.dl',
 ]
 const LANGUAGE_PACKS = {
   schinese: [
     ['schinese.dl', 'localization/schinese.dl'],
-    ['SourceHanSansSC-Regular.ttf', 'asset/font/SourceHanSansSC-Regular.ttf'],
+    ['FusionPixel12px-ZhHans.ttf', 'asset/font/FusionPixel12px-ZhHans.ttf'],
+  ],
+  japanese: [
+    ['japanese.dl', 'localization/japanese.dl'],
+    ['FusionPixel12px-Ja.ttf', 'asset/font/FusionPixel12px-Ja.ttf'],
   ],
 }
 
@@ -134,7 +139,7 @@ else if (!allowMissingWasm) {
   throw new Error(`Missing required WebAssembly runtime artifact: ${extluaSource}`)
 }
 
-// 2. Stage minimal English boot files only (extlua_lit.wasm, game entries, English/layout .dl, src/**/*.lua, boot mono font).
+// 2. Stage minimal English boot files only (extlua_lit.wasm, game entries, English .dl, src/**/*.lua, boot pixel font).
 const bootManifest = []
 
 const extluaLitSource = process.env.EXTLUA_LIT_WASM_PATH || path.join(repoRoot, 'bin/emcc/release/extlua_lit.wasm')
@@ -184,7 +189,7 @@ for (const absPath of srcFiles) {
   }
 }
 
-await stageBootFile('asset/font/JetBrainsMono-Regular.ttf', true)
+await stageBootFile('asset/font/FusionPixel12px-Latin.ttf', true)
 
 // 3. Stage in-game NetHack data tier (streamed after Soluna canvas enters frame 1).
 const nhdataSrc = process.env.NHDATA_DIR || path.join(repoRoot, 'asset/nhdata')
@@ -241,11 +246,13 @@ await writeFile(
 const bootBytes = bootManifest.reduce((sum, f) => sum + f.size, 0)
 const nhBytes = nhdataManifest.reduce((sum, f) => sum + f.size, 0)
 const worldBytes = worldManifest.reduce((sum, f) => sum + f.size, 0)
-const zhBytes = languagesManifest.schinese.reduce((sum, f) => sum + f.size, 0)
+const langSummary = Object.entries(languagesManifest)
+  .map(([k, files]) => `${k} (${(files.reduce((sum, f) => sum + f.size, 0) / 1048576).toFixed(2)} MiB)`)
+  .join(', ')
 process.stdout.write(
   `Prepared nh.soluna web assets (zero .zip): ${bootManifest.length} boot files (${(bootBytes / 1024).toFixed(1)} KiB), `
   + `async extlua_nh.wasm (${(extluaSize / 1048576).toFixed(2)} MiB), `
   + `${nhdataManifest.length} nhdata files (${(nhBytes / 1024).toFixed(1)} KiB), `
   + `${worldManifest.length} world files (${(worldBytes / 1048576).toFixed(2)} MiB), `
-  + `on-demand schinese pack (${(zhBytes / 1048576).toFixed(2)} MiB).\n`,
+  + `on-demand language packs: ${langSummary}.\n`,
 )

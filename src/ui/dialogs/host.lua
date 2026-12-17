@@ -201,9 +201,9 @@ function Host:draw_frame(batch, ctx, w, h, m, title, ui_font)
 	batch:add(matquad.quad(m.w - 2, m.header_h, UI.panel), m.x + 1, m.y + 1)
 	batch:add(matquad.quad(m.w - 2, 1, UI.panel_border), m.x + 1, m.y + m.header_h)
 
-	local t_blk <const> = ctx:block(ui_font, m.h < 260 and 14 or 16, UI.accent, ALIGN_LV)
+	local title_fs <const> = m.h < 260 and 14 or 16
 	batch:add(matclip.rect(m.w - 24, m.header_h), m.x + 12, m.y)
-	batch:add(t_blk(ctx:esc(title), m.w - 24, m.header_h), m.x + 12, m.y)
+	batch:add(ctx:make_text(ui_font, title_fs, UI.accent, ALIGN_LV, title, m.w - 24, m.header_h), m.x + 12, m.y)
 	batch:add(matclip.rect())
 end
 
@@ -215,7 +215,7 @@ function Host:draw_scroll_controls(batch, ctx, hover_x, hover_y, m, scroll, vis_
 	end
 	local compact <const> = m.compact
 	local pbtn_w <const> = compact and 24 or 30
-	-- JetBrains Mono always bundles U+25B2/U+25BC, whereas the subsetted CJK UI font does not.
+	-- All three bundled Fusion Pixel 12px subsets include U+25B2/U+25BC scroll arrows.
 	local sym_font <const> = lang.mono_font_id()
 	local lx = m.x + 8
 	local up_rect <const> = self:push_action("page_up", lx, btn_y, pbtn_w, btn_h)

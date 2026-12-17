@@ -98,36 +98,26 @@ function StatusBar:draw(batch, ctx, layout, snap, hint_key, mono_font, ui_font)
 	if compact_w and compact_h then
 		local l1 <const> = self._compact_l1 or self._line1
 		local l2 <const> = self._compact_l2 or self._line2
-		local b1 <const> = ctx:block(mono_font, 11, UI.text, ALIGN_LV)
-		local b2 <const> = ctx:block(mono_font, 11, UI.accent, ALIGN_LV)
-		batch:add(b1(ctx:esc(l1), inner_w, 15), pad, br.y + 8)
-		batch:add(b2(ctx:esc(l2), inner_w, 15), pad, br.y + 23)
+		batch:add(ctx:make_text(mono_font, 11, UI.text, ALIGN_LV, l1, inner_w, 15), pad, br.y + 8)
+		batch:add(ctx:make_text(mono_font, 11, UI.accent, ALIGN_LV, l2, inner_w, 15), pad, br.y + 23)
 	elseif not can_side_by_side then
 		-- Stacked mode for narrow portrait (390px) and mid-width (640px): pick full line only if it fits on 1 line.
 		local fs <const> = 12
 		local l1 <const> = (ctx:measure_width(mono_font, fs, self._line1) <= inner_w) and self._line1 or (self._compact_l1 or self._line1)
 		local l2 <const> = (ctx:measure_width(mono_font, fs, self._line2) <= inner_w) and self._line2 or (self._compact_l2 or self._line2)
-		local b1 <const> = ctx:block(mono_font, fs, UI.text, ALIGN_LV)
-		local b2 <const> = ctx:block(mono_font, fs, UI.accent, ALIGN_LV)
-		batch:add(b1(ctx:esc(l1), inner_w, 16), pad, br.y + 12)
-		batch:add(b2(ctx:esc(l2), inner_w, 16), pad, br.y + 29)
+		batch:add(ctx:make_text(mono_font, fs, UI.text, ALIGN_LV, l1, inner_w, 16), pad, br.y + 12)
+		batch:add(ctx:make_text(mono_font, fs, UI.accent, ALIGN_LV, l2, inner_w, 16), pad, br.y + 29)
 		if not compact_w and not compact_h and hint_key then
-			local h_blk <const> = ctx:block(ui_font, 11, UI.text_dim, ALIGN_LV)
-			batch:add(h_blk(ctx:esc(lang.t(hint_key)), inner_w, 16), pad, br.y + 47)
+			batch:add(ctx:make_text(ui_font, 11, UI.text_dim, ALIGN_LV, lang.t(hint_key), inner_w, 16), pad, br.y + 47)
 		end
 	elseif compact_h then
-		local b1 <const> = ctx:block(mono_font, 12, UI.text, ALIGN_LV)
-		local b2 <const> = ctx:block(mono_font, 12, UI.accent, ALIGN_LV)
-		batch:add(b1(ctx:esc(self._line1), side_l1_avail, 17), pad, br.y + 3)
-		batch:add(b2(ctx:esc(self._line2), inner_w, 17), pad, br.y + 20)
+		batch:add(ctx:make_text(mono_font, 12, UI.text, ALIGN_LV, self._line1, side_l1_avail, 17), pad, br.y + 3)
+		batch:add(ctx:make_text(mono_font, 12, UI.accent, ALIGN_LV, self._line2, inner_w, 17), pad, br.y + 20)
 	else
-		local b1 <const> = ctx:block(mono_font, 14, UI.text, ALIGN_LV)
-		local b2 <const> = ctx:block(mono_font, 14, UI.accent, ALIGN_LV)
-		batch:add(b1(ctx:esc(self._line1), side_l1_avail, 20), pad, br.y + 4)
-		batch:add(b2(ctx:esc(self._line2), inner_w, 20), pad, br.y + 24)
+		batch:add(ctx:make_text(mono_font, 14, UI.text, ALIGN_LV, self._line1, side_l1_avail, 20), pad, br.y + 4)
+		batch:add(ctx:make_text(mono_font, 14, UI.accent, ALIGN_LV, self._line2, inner_w, 20), pad, br.y + 24)
 		if hint_key then
-			local h_blk <const> = ctx:block(ui_font, 12, UI.text_dim, ALIGN_LV)
-			batch:add(h_blk(ctx:esc(lang.t(hint_key)), inner_w, 18), pad, br.y + 44)
+			batch:add(ctx:make_text(ui_font, 12, UI.text_dim, ALIGN_LV, lang.t(hint_key), inner_w, 18), pad, br.y + 44)
 		end
 	end
 	batch:add(matclip.rect())

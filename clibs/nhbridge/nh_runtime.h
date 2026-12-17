@@ -187,6 +187,7 @@ struct nhrt_ext_cmd {
 struct nhrt_snapshot {
 	uint64_t generation;
 	int32_t running;
+	int32_t in_game;
 	int32_t exited;
 	int32_t curs_x;
 	int32_t curs_y;
@@ -220,8 +221,10 @@ struct nhrt_snapshot {
 
 /* Start NetHack in a dedicated thread.
  * playground_dir: directory containing nhdat, symbols, sysconf (and save/).
- * argv: optional extra NetHack CLI args (e.g. "-u", "player", "-@", etc.). */
-NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv, const char *options);
+ * argv: optional extra NetHack CLI args (e.g. "-u", "player", "-@", etc.).
+ * overwrite_save: optional existing save leaf filename to park as .nhbak until
+ *                 the new game enters moveloop (restored automatically on early exit). */
+NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv, const char *options, const char *overwrite_save);
 
 /* Request clean shutdown / unblock any waiting input callback. */
 NHRT_API void nhrt_stop(void);
@@ -247,6 +250,77 @@ NHRT_API int32_t nhrt_visit_modal_menu(int32_t winid, nhrt_menu_item_cb cb, void
 /* Enumerate extended commands (#...) available in NetHack. */
 typedef void (*nhrt_ext_cmd_cb)(const struct nhrt_ext_cmd *cmd, void *ud);
 NHRT_API int32_t nhrt_visit_ext_cmds(nhrt_ext_cmd_cb cb, void *ud);
+
+/* Read-only character creation metadata directly from NetHack's role.c tables. */
+struct nhrt_role_info {
+	const char *code;
+	const char *name_m;
+	uint32_t allow;
+};
+
+struct nhrt_race_info {
+	const char *code;
+	const char *noun;
+	uint32_t allow;
+};
+
+struct nhrt_gend_info {
+	const char *adj;
+	uint32_t allow;
+};
+
+struct nhrt_align_info {
+	const char *code;
+	const char *adj;
+	uint32_t allow;
+};
+
+struct nhrt_creation_info {
+	int32_t role_count;
+	int32_t race_count;
+	int32_t gend_count;
+	int32_t align_count;
+	uint32_t race_mask;
+	uint32_t gend_mask;
+	uint32_t align_mask;
+	struct nhrt_role_info roles[16];
+	struct nhrt_race_info races[8];
+	struct nhrt_gend_info gends[4];
+	struct nhrt_align_info aligns[4];
+};
+
+struct nhrt_save_entry {
+	char filename[128];
+	char player[64];
+	int64_t mtime;
+	int64_t mtime_ns;
+	int64_t size;
+};
+
+enum nhrt_save_issue {
+	NHRT_SAVE_OK = 0,
+	NHRT_SAVE_DUPLICATE = 1,
+	NHRT_SAVE_NO_COMPRESS = 2,
+};
+
+struct nhrt_save_probe {
+	int32_t has_latest;
+	struct nhrt_save_entry latest;
+	int32_t has_conflict;
+	struct nhrt_save_entry conflict;
+	int32_t match_issue;
+};
+
+enum nhrt_name_status {
+	NHRT_NAME_OK = 0,
+	NHRT_NAME_EMPTY = 1,
+	NHRT_NAME_TOO_LONG = 2,
+	NHRT_NAME_INVALID = 3,
+};
+
+NHRT_API void nhrt_get_creation_info(struct nhrt_creation_info *out);
+NHRT_API void nhrt_probe_saves(const char *playground_dir, const char *match_player, struct nhrt_save_probe *out);
+NHRT_API int32_t nhrt_validate_player_name(const char *player_name);
 
 /* Reply functions matching active prompt kinds. */
 NHRT_API int nhrt_send_key(int32_t key);

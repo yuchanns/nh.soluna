@@ -1,0 +1,4 @@
+default : mountain_gate
+stages :
+	mountain_gate : asset/stage/mountain_gate.dl
+roles : {}

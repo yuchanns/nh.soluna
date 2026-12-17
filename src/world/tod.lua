@@ -64,6 +64,40 @@ function tod.cycle(data, hour)
 	return presets[1]
 end
 
+function tod.preset_count(data)
+	return (data and data.presets) and #data.presets or 0
+end
+
+function tod.preset_hour(data, idx)
+	local presets <const> = data and data.presets
+	if not presets or #presets == 0 then
+		return 18.5
+	end
+	local n <const> = #presets
+	return presets[((idx - 1) % n) + 1]
+end
+
+function tod.nearest_preset(data, hour)
+	local presets <const> = data and data.presets
+	if not presets or #presets == 0 then
+		return 1
+	end
+	local best_i = 1
+	local best_d = 24.0
+	local h <const> = hour % 24.0
+	for i = 1, #presets do
+		local d = math_abs(h - presets[i])
+		if d > 12.0 then
+			d = 24.0 - d
+		end
+		if d < best_d then
+			best_d = d
+			best_i = i
+		end
+	end
+	return best_i
+end
+
 function tod.eval(data, h, out)
 	h = h % 24
 	local keys <const> = data.keys

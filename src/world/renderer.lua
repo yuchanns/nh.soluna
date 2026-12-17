@@ -23,6 +23,7 @@ local scene_mod <const> = require "world.scene"
 local fog_mod <const> = require "world.fog"
 local hero_mod <const> = require "world.hero"
 local entities_mod <const> = require "world.entities"
+local stage_mod <const> = require "world.stage"
 
 global <const> none
 
@@ -97,6 +98,7 @@ function Renderer:load_assets()
 	self._atlas = pack.atlas
 	self._tile_spr = pack.tile_spr
 	self._sheets = pack.sheets
+	self._stages = pack.stages
 	self._tod_data = tod_mod.load()
 
 	if not self._dummy then
@@ -147,13 +149,16 @@ function Renderer:resize(win_w, win_h)
 	end
 	self.unsupported = false
 
-	local min_s <const> = math_max(1, math_floor((math_max(win_w, win_h) + MAX_W - 1) / MAX_W))
-	local s = min_s
+	-- Preserve minimum playable logical dimensions (320x240) across extreme aspect ratios
+	-- (e.g. 961x320, 1024x300, 1280x360, 375x1024) by capping integer scale before centering.
+	local max_s <const> = math_max(1, math_min(win_w // MIN_PLAY_W, win_h // MIN_PLAY_H))
+	local fit_s <const> = math_max(1, math_floor((math_max(win_w, win_h) + MAX_W - 1) / MAX_W))
+	local s = math_min(fit_s, max_s)
 	while (win_w // (s + 1)) >= 480 and (win_h // (s + 1)) >= 320 do
 		s = s + 1
 	end
-	local vw <const> = math_max(64, math_min(MAX_W, (win_w // s) & ~3))
-	local vh <const> = math_max(64, math_min(MAX_H, (win_h // s) & ~3))
+	local vw <const> = math_max(MIN_PLAY_W, math_min(MAX_W, (win_w // s) & ~3))
+	local vh <const> = math_max(MIN_PLAY_H, math_min(MAX_H, (win_h // s) & ~3))
 
 	local changed <const> = (vw ~= self.vw or vh ~= self.vh or s ~= self.scale)
 	self.scale = s
@@ -177,6 +182,27 @@ function Renderer:cycle_tod()
 	end
 	self.hour = tod_mod.cycle(self._tod_data, self.hour)
 	return self.hour
+end
+
+function Renderer:tod_preset_count()
+	if not self._tod_data then
+		return 0
+	end
+	return tod_mod.preset_count(self._tod_data)
+end
+
+function Renderer:tod_preset_hour(idx)
+	if not self._tod_data then
+		return self.hour
+	end
+	return tod_mod.preset_hour(self._tod_data, idx)
+end
+
+function Renderer:tod_nearest_preset(hour)
+	if not self._tod_data then
+		return 1
+	end
+	return tod_mod.nearest_preset(self._tod_data, hour)
 end
 
 function Renderer:screen_to_tile(mx, my)
@@ -415,6 +441,37 @@ function Renderer:_add_lamp_pools(batch, tt, clock)
 	end
 end
 
+function Renderer:draw_stage(batch, params, clock, out_slots)
+	return stage_mod.draw(self, batch, params, clock, out_slots)
+end
+
+function Renderer:_draw_bloom(batch)
+	local spr <const> = self._dummy.sprite
+	local push <const> = lit.push
+	local hw <const>, hh <const> = self.hw, self.hh
+	batch:pass(self._bloom_a.pass)
+	batch:add(self._tex_bright)
+	batch:add(push(PUT, BRIGHT, 0, spr, 0, 0, 0, hw, hh))
+
+	batch:pass(self._bloom_b.pass)
+	batch:add(self._tex_blur_h)
+	batch:add(push(PUT, BLUR_H, 0, spr, 0, 0, 0, hw, hh))
+
+	batch:pass(self._bloom_a.pass)
+	batch:add(self._tex_blur_v)
+	batch:add(push(PUT, BLUR_V, 0, spr, 0, 0, 0, hw, hh))
+end
+
+function Renderer:_blit_final(batch)
+	batch:pass(1)
+	batch:add(matquad.quad(self.win_w, self.win_h, 0xff111a27), 0, 0)
+	batch:layer(self.scale, self.sx, self.sy)
+	batch:add(matclip.rect(self.vw, self.vh))
+	batch:add(self._final.sprite)
+	batch:add(matclip.rect())
+	batch:layer()
+end
+
 function Renderer:draw(batch, snap, dt, clock, hover_mx, hover_my)
 	if not self.ready or self.unsupported or not self._scene or not snap or not snap.world or not snap.world.ready then
 		return false
@@ -506,18 +563,7 @@ function Renderer:draw(batch, snap, dt, clock, hover_mx, hover_my)
 	batch:add(push(PUT, LIT, 0, spr, 0, 0, 0, vw, vh))
 
 	-- 5. Half-res emissive & water glint bloom
-	local hw <const>, hh <const> = self.hw, self.hh
-	batch:pass(self._bloom_a.pass)
-	batch:add(self._tex_bright)
-	batch:add(push(PUT, BRIGHT, 0, spr, 0, 0, 0, hw, hh))
-
-	batch:pass(self._bloom_b.pass)
-	batch:add(self._tex_blur_h)
-	batch:add(push(PUT, BLUR_H, 0, spr, 0, 0, 0, hw, hh))
-
-	batch:pass(self._bloom_a.pass)
-	batch:add(self._tex_blur_v)
-	batch:add(push(PUT, BLUR_V, 0, spr, 0, 0, 0, hw, hh))
+	self:_draw_bloom(batch)
 
 	-- 6. Quarter-res scenic 3-state Fog-of-War raster + anisotropic world-space blur
 	local fw <const>, fh <const> = self.fw, self.fh
@@ -545,13 +591,7 @@ function Renderer:draw(batch, snap, dt, clock, hover_mx, hover_my)
 	batch:add(push(PUT, GRADE, 0, spr, 0, 0, 0, vw, vh))
 
 	-- 8. Blit active integer-scaled viewport into Swapchain Pass 1 + entity overlay
-	batch:pass(1)
-	batch:add(matquad.quad(self.win_w, self.win_h, 0xff111a27), 0, 0)
-	batch:layer(self.scale, self.sx, self.sy)
-	batch:add(matclip.rect(vw, vh))
-	batch:add(self._final.sprite)
-	batch:add(matclip.rect())
-	batch:layer()
+	self:_blit_final(batch)
 
 	-- Recompute hovered tile AFTER camera update so highlight tracks pan & resize live
 	local hover_tx, hover_ty
@@ -588,6 +628,7 @@ function renderer_mod.new(win_w, win_h)
 	self._atlas = nil
 	self._tile_spr = nil
 	self._sheets = nil
+	self._stages = nil
 	self._tod_data = nil
 	self._tod = tod_mod.new_state()
 	self._tod_hour = nil

@@ -32,6 +32,9 @@ export interface EmscriptenFS {
 export interface SolunaModule {
   FS: EmscriptenFS
   IDBFS?: unknown
+  solunaIme?: {
+    node?: HTMLTextAreaElement | null
+  }
   FS_createPath(parent: string, path: string, canRead: boolean, canWrite: boolean): void
   ccall(
     ident: string,

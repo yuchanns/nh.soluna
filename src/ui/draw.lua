@@ -1,11 +1,16 @@
 -- Shared Soluna UI drawing primitives, cached mattext block/width/height measurer,
--- bracket escaper, and button helper (zero steady-frame allocations, domain-agnostic).
+-- cross-font glyph fallback via mattext.styles, bracket escaper, and button helper
+-- (zero steady-frame allocations, domain-agnostic).
 local math_max <const> = math.max
+local pcall <const> = pcall
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_find <const> = string.find
 local string_gsub <const> = string.gsub
+local table_concat <const> = table.concat
 local table_create <const> = table.create
+local utf8_char <const> = utf8.char
+local utf8_codes <const> = utf8.codes
 
 local font <const> = require "soluna.font"
 local matquad <const> = require "soluna.material.quad"
@@ -14,6 +19,9 @@ local lang <const> = require "core.language"
 local theme <const> = require "ui.theme"
 
 global <const> none
+
+local MISSING_GLYPH <const> = "\xE2\x96\xA1" -- U+25A1 WHITE SQUARE (verified in Latin, ZhHans, and Ja fonts)
+local STYLE_TAGS <const> = { "[s0]", "[s1]", "[s2]", "[s3]", "[s4]", "[s5]", "[s6]", "[s7]" }
 
 local ALIGN_LT <const> = 0
 local ALIGN_LV <const> = 1
@@ -41,20 +49,154 @@ end
 local DrawCtx <const> = {}
 DrawCtx.__index = DrawCtx
 
+function DrawCtx:set_font_request_cb(cb)
+	self._on_need_font_pack = cb
+end
+
 function DrawCtx:sync_fonts()
 	local m <const> = lang.mono_font_id()
 	local u <const> = lang.ui_font_id()
-	if m ~= self._mono_id or u ~= self._ui_id then
+	local v <const> = lang.font_version()
+	if m ~= self._mono_id or u ~= self._ui_id or v ~= self._font_ver then
 		self._block_cache = table_create(0, 32)
 		self._layout_cache = table_create(0, 16)
+		self._mblock_cache = table_create(0, 16)
+		self._mlayout_cache = table_create(0, 8)
+		self._font_list_cache = table_create(0, 4)
+		self._styled_cache = table_create(0, 4)
+		self._styled_count = 0
 		self._height_cache = table_create(0, 64)
 		self._height_count = 0
 		self._width_cache = table_create(0, 32)
 		self._width_count = 0
 		self._mono_id = m
 		self._ui_id = u
+		self._font_ver = v
 	end
 	return m, u
+end
+
+function DrawCtx:_font_list(primary_font)
+	local cached <const> = self._font_list_cache[primary_font]
+	if cached then
+		return cached
+	end
+	local loaded <const> = lang.loaded_fonts()
+	local list <const> = table_create(4, 0)
+	list[1] = primary_font
+	local n = 1
+	for i = 1, #loaded do
+		local fid <const> = loaded[i]
+		if fid ~= primary_font and n < #STYLE_TAGS then
+			n = n + 1
+			list[n] = fid
+		end
+	end
+	self._font_list_cache[primary_font] = list
+	return list
+end
+
+function DrawCtx:_store_styled(font_id, raw, resolved, multi)
+	if self._styled_count >= 256 then
+		self._styled_cache = table_create(0, 4)
+		self._styled_count = 0
+	end
+	local sub = self._styled_cache[font_id]
+	if not sub then
+		sub = table_create(0, 16)
+		self._styled_cache[font_id] = sub
+	end
+	sub[raw] = { text = resolved, multi = multi }
+	self._styled_count = self._styled_count + 1
+end
+
+-- Resolves text against loaded fonts for `font_id` (cached per font/version).
+-- Fast path for pure ASCII or full primary-font coverage returns (esc(text), false).
+-- Characters missing from `font_id` use `[sN]` style switches to another already-loaded font,
+-- or visible U+25A1 when no loaded font covers them (never rendering invisible blank text).
+function DrawCtx:resolve_text(font_id, text)
+	if not text or text == "" then
+		return "", false
+	end
+	if not string_find(text, "[\x80-\xFF]") then
+		return self:esc(text), false
+	end
+	local sub <const> = self._styled_cache[font_id]
+	if sub then
+		local hit <const> = sub[text]
+		if hit then
+			return hit.text, hit.multi
+		end
+	end
+
+	local all_primary = true
+	local ok_scan <const> = pcall(function()
+		for _, cp in utf8_codes(text) do
+			if not lang.font_has_glyph(font_id, cp) then
+				all_primary = false
+				break
+			end
+		end
+	end)
+	if not ok_scan or all_primary then
+		local esc_txt <const> = self:esc(text)
+		self:_store_styled(font_id, text, esc_txt, false)
+		return esc_txt, false
+	end
+
+	local fonts <const> = self:_font_list(font_id)
+	local fn <const> = #fonts
+	local parts <const> = table_create(16, 0)
+	local pn = 0
+	local cur_si = 0
+	local used_alt = false
+	local need_pack = nil
+
+	pcall(function()
+		for _, cp in utf8_codes(text) do
+			local target_si = nil
+			if lang.font_has_glyph(font_id, cp) then
+				target_si = 0
+			else
+				for fi = 2, fn do
+					if lang.font_has_glyph(fonts[fi], cp) then
+						target_si = fi - 1
+						break
+					end
+				end
+			end
+			if target_si ~= nil then
+				if target_si ~= cur_si then
+					pn = pn + 1
+					parts[pn] = STYLE_TAGS[target_si + 1]
+					cur_si = target_si
+				end
+				if target_si > 0 then
+					used_alt = true
+				end
+				pn = pn + 1
+				parts[pn] = (cp == 91) and "[[" or utf8_char(cp)
+			else
+				if cur_si ~= 0 then
+					pn = pn + 1
+					parts[pn] = STYLE_TAGS[1]
+					cur_si = 0
+				end
+				pn = pn + 1
+				parts[pn] = MISSING_GLYPH
+				if not need_pack then
+					need_pack = lang.suggest_font_pack(cp)
+				end
+			end
+		end
+	end)
+
+	local resolved <const> = table_concat(parts, "", 1, pn)
+	self:_store_styled(font_id, text, resolved, used_alt)
+	if need_pack and self._on_need_font_pack then
+		self._on_need_font_pack(need_pack)
+	end
+	return resolved, used_alt
 end
 
 function DrawCtx:esc(s)
@@ -90,6 +232,37 @@ function DrawCtx:_layout_fn(font_id, size)
 	return lfn
 end
 
+function DrawCtx:_make_styles(font_id, size, color)
+	local fonts <const> = self:_font_list(font_id)
+	local specs <const> = table_create(#fonts, 0)
+	for i = 1, #fonts do
+		specs[i] = { font = fonts[i], size = size, color = color }
+	end
+	return mattext.styles(self._fontcobj, specs)
+end
+
+function DrawCtx:_multi_layout_fn(font_id, size)
+	local bkey <const> = (font_id * 64 + size) * 4 + ALIGN_LT
+	local lfn = self._mlayout_cache[bkey]
+	if not lfn then
+		local _, layout_fn = mattext.block(self:_make_styles(font_id, size, theme.text), "LT")
+		lfn = layout_fn
+		self._mlayout_cache[bkey] = lfn
+	end
+	return lfn
+end
+
+function DrawCtx:_multi_block(font_id, size, color, align_code)
+	local a <const> = align_code or ALIGN_LT
+	local key <const> = (((font_id * 64 + size) * 4 + a) * 4294967296) + color
+	local blk = self._mblock_cache[key]
+	if not blk then
+		blk = mattext.block(self:_make_styles(font_id, size, color), ALIGN_STR[a])
+		self._mblock_cache[key] = blk
+	end
+	return blk
+end
+
 -- Exact wrapped pixel height using Soluna's native mattext.block layout engine (cached).
 function DrawCtx:measure_height(font_id, size, text, width, max_h)
 	if not text or text == "" then
@@ -106,8 +279,9 @@ function DrawCtx:measure_height(font_id, size, text, width, max_h)
 		end
 	end
 
-	local lfn <const> = self:_layout_fn(font_id, size)
-	local lay <const> = lfn(self:esc(text), w, max_h or 400)
+	local resolved <const>, multi <const> = self:resolve_text(font_id, text)
+	local lfn <const> = multi and self:_multi_layout_fn(font_id, size) or self:_layout_fn(font_id, size)
+	local lay <const> = lfn(resolved, w, max_h or 400)
 	local h <const> = math_max(size + 3, lay:height() + 2)
 
 	if self._height_count >= 256 then
@@ -139,8 +313,9 @@ function DrawCtx:measure_width(font_id, size, text)
 		end
 	end
 
-	local lfn <const> = self:_layout_fn(font_id, size)
-	local lay <const> = lfn(self:esc(text), 4096, size * 4)
+	local resolved <const>, multi <const> = self:resolve_text(font_id, text)
+	local lfn <const> = multi and self:_multi_layout_fn(font_id, size) or self:_layout_fn(font_id, size)
+	local lay <const> = lfn(resolved, 4096, size * 4)
 	local line1 <const> = lay:line(1)
 	local w <const> = (line1 and line1.width) or 0
 
@@ -169,14 +344,20 @@ function DrawCtx:block(font_id, size, color, align_code)
 	return blk
 end
 
+function DrawCtx:make_text(font_id, size, color, align_code, text, w, h)
+	local resolved <const>, multi <const> = self:resolve_text(font_id, text)
+	local blk <const> = multi and self:_multi_block(font_id, size, color, align_code)
+		or self:block(font_id, size, color, align_code)
+	return blk(resolved, w, h)
+end
+
 function DrawCtx:button(batch, rect, label, hover_x, hover_y, ui_font, font_sz, active_bg, active_fg)
 	local hovered <const> = pt_in(hover_x, hover_y, rect)
 	local bg <const> = active_bg or (hovered and theme.btn_hover or theme.btn_bg)
 	local fg <const> = active_fg or theme.btn_fg
 	batch:add(matquad.quad(rect.w, rect.h, bg), rect.x, rect.y)
 	draw_border(batch, rect.x, rect.y, rect.w, rect.h, hovered and theme.cursor_frame or theme.hud_border)
-	local blk <const> = self:block(ui_font, font_sz, fg, ALIGN_CV)
-	batch:add(blk(self:esc(label), rect.w, rect.h), rect.x, rect.y)
+	batch:add(self:make_text(ui_font, font_sz, fg, ALIGN_CV, label, rect.w, rect.h), rect.x, rect.y)
 end
 
 -- Shared tail-to-visible page layout for variable-height scrollable lists (zero closures/allocs).
@@ -224,12 +405,19 @@ local draw_mod <const> = {
 }
 
 function draw_mod.new()
-	local self <const> = setmetatable(table_create(0, 12), DrawCtx)
+	local self <const> = setmetatable(table_create(0, 18), DrawCtx)
 	self._fontcobj = font.cobj()
 	self._mono_id = nil
 	self._ui_id = nil
+	self._font_ver = -1
+	self._on_need_font_pack = nil
 	self._block_cache = table_create(0, 32)
 	self._layout_cache = table_create(0, 16)
+	self._mblock_cache = table_create(0, 16)
+	self._mlayout_cache = table_create(0, 8)
+	self._font_list_cache = table_create(0, 4)
+	self._styled_cache = table_create(0, 4)
+	self._styled_count = 0
 	self._height_cache = table_create(0, 32)
 	self._height_count = 0
 	self._width_cache = table_create(0, 16)

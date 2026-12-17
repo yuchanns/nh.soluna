@@ -6,6 +6,11 @@
 #include <lauxlib.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(_WIN32)
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <CoreFoundation/CoreFoundation.h>
+#endif
 
 #include "nh_runtime.h"
 
@@ -39,6 +44,8 @@ static int lstart(lua_State *L) {
 	const char *dir = luaL_optstring(L, -1, ".");
 	lua_getfield(L, 1, "options");
 	const char *opts = luaL_optstring(L, -1, "");
+	lua_getfield(L, 1, "overwrite_save");
+	const char *overwrite_save = luaL_optstring(L, -1, NULL);
 
 	const char *args_buf[32];
 	int argc = 0;
@@ -54,8 +61,8 @@ static int lstart(lua_State *L) {
 			lua_pop(L, 1);
 		}
 	}
-	int rc = nhrt_start(dir, argc, args_buf, opts);
-	lua_pop(L, 3);
+	int rc = nhrt_start(dir, argc, args_buf, opts, overwrite_save);
+	lua_pop(L, 4);
 	lua_pushboolean(L, rc == 0);
 	lua_pushinteger(L, rc);
 	return 2;
@@ -324,6 +331,114 @@ static int lext_cmds(lua_State *L) {
 	return 1;
 }
 
+static int lcreation_info(lua_State *L) {
+	struct nhrt_creation_info info;
+	nhrt_get_creation_info(&info);
+
+	lua_createtable(L, 0, 5);
+
+	lua_createtable(L, info.role_count, 0);
+	for (int32_t i = 0; i < info.role_count; i++) {
+		const struct nhrt_role_info *r = &info.roles[i];
+		lua_createtable(L, 0, 3);
+		lua_pushstring(L, r->code); lua_setfield(L, -2, "code");
+		lua_pushstring(L, r->name_m); lua_setfield(L, -2, "name_m");
+		lua_pushinteger(L, (lua_Integer)r->allow); lua_setfield(L, -2, "allow");
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "roles");
+
+	lua_createtable(L, info.race_count, 0);
+	for (int32_t i = 0; i < info.race_count; i++) {
+		const struct nhrt_race_info *rc = &info.races[i];
+		lua_createtable(L, 0, 3);
+		lua_pushstring(L, rc->code); lua_setfield(L, -2, "code");
+		lua_pushstring(L, rc->noun); lua_setfield(L, -2, "noun");
+		lua_pushinteger(L, (lua_Integer)rc->allow); lua_setfield(L, -2, "allow");
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "races");
+
+	lua_createtable(L, info.gend_count, 0);
+	for (int32_t i = 0; i < info.gend_count; i++) {
+		const struct nhrt_gend_info *gd = &info.gends[i];
+		lua_createtable(L, 0, 2);
+		lua_pushstring(L, gd->adj); lua_setfield(L, -2, "adj");
+		lua_pushinteger(L, (lua_Integer)gd->allow); lua_setfield(L, -2, "allow");
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "gends");
+
+	lua_createtable(L, info.align_count, 0);
+	for (int32_t i = 0; i < info.align_count; i++) {
+		const struct nhrt_align_info *al = &info.aligns[i];
+		lua_createtable(L, 0, 3);
+		lua_pushstring(L, al->code); lua_setfield(L, -2, "code");
+		lua_pushstring(L, al->adj); lua_setfield(L, -2, "adj");
+		lua_pushinteger(L, (lua_Integer)al->allow); lua_setfield(L, -2, "allow");
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "aligns");
+
+	lua_createtable(L, 0, 3);
+	lua_pushinteger(L, (lua_Integer)info.race_mask); lua_setfield(L, -2, "race");
+	lua_pushinteger(L, (lua_Integer)info.gend_mask); lua_setfield(L, -2, "gend");
+	lua_pushinteger(L, (lua_Integer)info.align_mask); lua_setfield(L, -2, "align");
+	lua_setfield(L, -2, "masks");
+
+	return 1;
+}
+
+static void push_save_entry(lua_State *L, const struct nhrt_save_entry *entry) {
+	lua_createtable(L, 0, 5);
+	lua_pushstring(L, entry->filename); lua_setfield(L, -2, "filename");
+	lua_pushstring(L, entry->player); lua_setfield(L, -2, "player");
+	lua_pushinteger(L, (lua_Integer)entry->mtime); lua_setfield(L, -2, "mtime");
+	lua_pushinteger(L, (lua_Integer)entry->mtime_ns); lua_setfield(L, -2, "mtime_ns");
+	lua_pushinteger(L, (lua_Integer)entry->size); lua_setfield(L, -2, "size");
+}
+
+static int lprobe_saves(lua_State *L) {
+	const char *dir = luaL_checkstring(L, 1);
+	const char *match_player = luaL_optstring(L, 2, NULL);
+	struct nhrt_save_probe probe;
+	nhrt_probe_saves(dir, match_player, &probe);
+	if (probe.has_latest) {
+		push_save_entry(L, &probe.latest);
+	} else {
+		lua_pushnil(L);
+	}
+	if (probe.has_conflict) {
+		push_save_entry(L, &probe.conflict);
+	} else {
+		lua_pushnil(L);
+	}
+	if (probe.match_issue == NHRT_SAVE_DUPLICATE) {
+		lua_pushliteral(L, "duplicate");
+	} else if (probe.match_issue == NHRT_SAVE_NO_COMPRESS) {
+		lua_pushliteral(L, "no_compress");
+	} else {
+		lua_pushnil(L);
+	}
+	return 3;
+}
+
+static int lvalidate_name(lua_State *L) {
+	const char *name = luaL_optstring(L, 1, "");
+	int32_t st = nhrt_validate_player_name(name);
+	lua_pushboolean(L, st == NHRT_NAME_OK);
+	if (st == NHRT_NAME_OK) {
+		lua_pushnil(L);
+	} else if (st == NHRT_NAME_EMPTY) {
+		lua_pushliteral(L, "empty");
+	} else if (st == NHRT_NAME_TOO_LONG) {
+		lua_pushliteral(L, "too_long");
+	} else {
+		lua_pushliteral(L, "invalid");
+	}
+	return 2;
+}
+
 static int lsend_key(lua_State *L) {
 	int32_t key = (int32_t)luaL_checkinteger(L, 1);
 	lua_pushboolean(L, nhrt_send_key(key) > 0);
@@ -393,6 +508,65 @@ static int lsend_menu(lua_State *L) {
 	return 1;
 }
 
+static int lsystem_locale(lua_State *L) {
+#if defined(_WIN32)
+	wchar_t wbuf[85];
+	int n = GetUserDefaultLocaleName(wbuf, 85);
+	if (n > 1) {
+		char out[128];
+		int len = WideCharToMultiByte(CP_UTF8, 0, wbuf, n - 1, out, (int)sizeof(out) - 1, NULL, NULL);
+		if (len > 0) {
+			out[len] = '\0';
+			lua_pushlstring(L, out, (size_t)len);
+			return 1;
+		}
+	}
+	lua_pushnil(L);
+	return 1;
+#elif defined(__APPLE__)
+	CFArrayRef arr = CFLocaleCopyPreferredLanguages();
+	if (!arr) {
+		lua_pushnil(L);
+		return 1;
+	}
+	CFIndex cnt = CFArrayGetCount(arr);
+	luaL_Buffer b;
+	luaL_buffinit(L, &b);
+	int wrote = 0;
+	for (CFIndex i = 0; i < cnt; i++) {
+		CFStringRef s = (CFStringRef)CFArrayGetValueAtIndex(arr, i);
+		if (!s) continue;
+		const char *fast = CFStringGetCStringPtr(s, kCFStringEncodingUTF8);
+		if (fast && fast[0] != '\0') {
+			if (wrote) luaL_addchar(&b, ',');
+			luaL_addstring(&b, fast);
+			wrote = 1;
+		} else {
+			CFIndex len = CFStringGetLength(s);
+			if (len <= 0) continue;
+			CFIndex max_sz = CFStringGetMaximumSizeForEncoding(len, kCFStringEncodingUTF8) + 1;
+			char *buf = luaL_prepbuffsize(&b, (size_t)max_sz + (wrote ? 1 : 0));
+			char *dst = wrote ? (buf + 1) : buf;
+			if (CFStringGetCString(s, dst, max_sz, kCFStringEncodingUTF8) && dst[0] != '\0') {
+				if (wrote) buf[0] = ',';
+				luaL_addsize(&b, (size_t)(wrote ? 1 : 0) + strlen(dst));
+				wrote = 1;
+			}
+		}
+	}
+	CFRelease(arr);
+	luaL_pushresult(&b);
+	if (!wrote) {
+		lua_pop(L, 1);
+		lua_pushnil(L);
+	}
+	return 1;
+#else
+	lua_pushnil(L);
+	return 1;
+#endif
+}
+
 static int lsend_ext_cmd(lua_State *L) {
 	int32_t idx = (int32_t)luaL_optinteger(L, 1, -1);
 	lua_pushboolean(L, nhrt_send_ext_cmd(idx) > 0);
@@ -407,6 +581,10 @@ static int luaopen_ext_nh(lua_State *L) {
 		{ "ack_exit", lack_exit },
 		{ "generation", lgeneration },
 		{ "ext_cmds", lext_cmds },
+		{ "creation_info", lcreation_info },
+		{ "probe_saves", lprobe_saves },
+		{ "validate_name", lvalidate_name },
+		{ "system_locale", lsystem_locale },
 		{ "send_key", lsend_key },
 		{ "send_pos", lsend_pos },
 		{ "send_line", lsend_line },

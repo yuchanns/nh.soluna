@@ -18,6 +18,13 @@ elseif lm.os == "linux" then
 end
 
 local pic_flags = lm.os ~= "windows" and { "-fPIC" } or {}
+-- NetHack's Win32 fname_encode() passes raw `char` to `sprintf("%02X", *sp)`.
+-- Compiling with unsigned char avoids signed-char 0xFFFFFFXX corruption/aliasing on UTF-8 names
+-- (NetHack already defines `typedef signed char schar;` for explicit signed byte fields).
+local win_uchar_flags = {}
+if lm.os == "windows" and lm.platform ~= "emcc" then
+	win_uchar_flags = (lm.compiler == "msvc") and { "/J" } or { "-funsigned-char" }
+end
 local function concat_flags(...)
 	local out = {}
 	for i = 1, select("#", ...) do
@@ -90,7 +97,7 @@ lm:lib "nh" {
 		"nhlua/lua/src",
 	},
 	defines = nh_defines,
-	flags = concat_flags(pic_flags, force_include),
+	flags = concat_flags(pic_flags, win_uchar_flags, force_include),
 	visibility = "hidden",
 }
 
