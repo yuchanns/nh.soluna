@@ -171,12 +171,10 @@ function ExtCmdDialog:on_row(row, _prompt, session)
 	end
 end
 
-function ExtCmdDialog:on_key(keycode, m, ctx, _prompt, session)
+function ExtCmdDialog:on_key(keycode, m, ctx, _prompt, session, _on_quit, is_repeat)
 	local total <const> = #self.filtered
 	local step <const> = math_max(1, self._page_count - 1)
-	if keycode == input_mod.K_ESCAPE then
-		session:send_ext_cmd(-1)
-	elseif keycode == input_mod.K_BACKSPACE then
+	if keycode == input_mod.K_BACKSPACE then
 		if #self.query > 0 then
 			self.query = string_sub(self.query, 1, -2)
 			self:_refresh_filter(m, ctx)
@@ -201,10 +199,14 @@ function ExtCmdDialog:on_key(keycode, m, ctx, _prompt, session)
 		self:on_scroll(-step, m, ctx)
 	elseif keycode == input_mod.K_PAGE_DOWN then
 		self:on_scroll(step, m, ctx)
-	elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
-		local sel <const> = self.selected >= 1 and self.filtered[self.selected] or nil
-		if sel then
-			session:send_ext_cmd(sel.index)
+	elseif not is_repeat then
+		if keycode == input_mod.K_ESCAPE then
+			session:send_ext_cmd(-1)
+		elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
+			local sel <const> = self.selected >= 1 and self.filtered[self.selected] or nil
+			if sel then
+				session:send_ext_cmd(sel.index)
+			end
 		end
 	end
 	return true, nil

@@ -81,12 +81,9 @@ function TextDialog:on_action(id, m, ctx, prompt, session)
 	end
 end
 
-function TextDialog:on_key(keycode, m, ctx, prompt, session)
+function TextDialog:on_key(keycode, m, ctx, prompt, session, _on_quit, is_repeat)
 	local step <const> = math_max(1, self._page_count - 1)
-	if keycode == input_mod.K_SPACE or keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER or keycode == input_mod.K_ESCAPE then
-		session:send_key(32)
-		return true, (keycode == input_mod.K_SPACE) and 32 or nil
-	elseif keycode == input_mod.K_UP then
+	if keycode == input_mod.K_UP then
 		self:on_scroll(-1, m, ctx, prompt)
 	elseif keycode == input_mod.K_DOWN then
 		self:on_scroll(1, m, ctx, prompt)
@@ -94,17 +91,22 @@ function TextDialog:on_key(keycode, m, ctx, prompt, session)
 		self:on_scroll(-step, m, ctx, prompt)
 	elseif keycode == input_mod.K_PAGE_DOWN then
 		self:on_scroll(step, m, ctx, prompt)
+	elseif keycode == input_mod.K_SPACE or keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER or keycode == input_mod.K_ESCAPE then
+		if not is_repeat then
+			session:send_key(32)
+		end
+		return true, (keycode == input_mod.K_SPACE) and 32 or nil
 	end
 	return true, nil
 end
 
-function TextDialog:on_char(_codepoint, ch, m, ctx, prompt, session)
-	if ch == "q" or ch == "Q" or ch == " " then
-		session:send_key(32)
-	elseif ch == "j" then
+function TextDialog:on_char(_codepoint, ch, m, ctx, prompt, session, _on_cycle_tod, is_repeat)
+	if ch == "j" then
 		self:on_scroll(1, m, ctx, prompt)
 	elseif ch == "k" then
 		self:on_scroll(-1, m, ctx, prompt)
+	elseif not is_repeat and (ch == "q" or ch == "Q" or ch == " ") then
+		session:send_key(32)
 	end
 	return true
 end

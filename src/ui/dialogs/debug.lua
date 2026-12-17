@@ -118,11 +118,9 @@ function DebugDialog:on_row(row, _prompt, session, on_cycle_tod)
 	end
 end
 
-function DebugDialog:on_key(keycode, m)
+function DebugDialog:on_key(keycode, m, _ctx, _prompt, _session, _on_quit, is_repeat)
 	local step <const> = math_max(1, self.visible_rows - 2)
-	if keycode == input_mod.K_ESCAPE then
-		self:close()
-	elseif keycode == input_mod.K_UP then
+	if keycode == input_mod.K_UP then
 		self:on_scroll(-1, m)
 	elseif keycode == input_mod.K_DOWN then
 		self:on_scroll(1, m)
@@ -130,11 +128,16 @@ function DebugDialog:on_key(keycode, m)
 		self:on_scroll(-step, m)
 	elseif keycode == input_mod.K_PAGE_DOWN then
 		self:on_scroll(step, m)
+	elseif not is_repeat and keycode == input_mod.K_ESCAPE then
+		self:close()
 	end
 	return true, nil
 end
 
-function DebugDialog:on_char(_codepoint, ch, _m, _ctx, _prompt, session, on_cycle_tod)
+function DebugDialog:on_char(_codepoint, ch, _m, _ctx, _prompt, session, on_cycle_tod, is_repeat)
+	if is_repeat then
+		return true
+	end
 	for i = 1, #ACTIONS do
 		if ACTIONS[i].ch == ch then
 			self:close()

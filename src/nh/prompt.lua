@@ -16,15 +16,15 @@ local input_mod <const> = require "nh.input"
 global <const> none
 
 local KEY_PAD <const> = {
-	{ label = "NW", dir = 2, fallback = string_byte("y") },
-	{ label = "N",  dir = 3, fallback = string_byte("k") },
-	{ label = "NE", dir = 4, fallback = string_byte("u") },
-	{ label = "W",  dir = 1, fallback = string_byte("h") },
-	{ label = ".",  dir = 0, fallback = string_byte(".") },
-	{ label = "E",  dir = 5, fallback = string_byte("l") },
-	{ label = "SW", dir = 8, fallback = string_byte("b") },
-	{ label = "S",  dir = 7, fallback = string_byte("j") },
-	{ label = "SE", dir = 6, fallback = string_byte("n") },
+	{ label = "NW", dir = 2 },
+	{ label = "N",  dir = 3 },
+	{ label = "NE", dir = 4 },
+	{ label = "W",  dir = 1 },
+	{ label = ".",  dir = 0 },
+	{ label = "E",  dir = 5 },
+	{ label = "SW", dir = 8 },
+	{ label = "S",  dir = 7 },
+	{ label = "SE", dir = 6 },
 }
 
 local function push_opt(out, n, label, label_key, action, byte_val, primary, kind)
@@ -41,6 +41,14 @@ local function push_opt(out, n, label, label_key, action, byte_val, primary, kin
 	opt.primary = primary
 	opt.kind = kind
 	return idx
+end
+
+local function push_dir_pad(out, n, inp)
+	for i = 1, #KEY_PAD do
+		local d <const> = KEY_PAD[i]
+		n = push_opt(out, n, d.label, nil, "key", inp:dir_slot_byte(d.dir, false), false, "dir")
+	end
+	return n
 end
 
 local Prompt <const> = {}
@@ -93,11 +101,7 @@ function Prompt:_rebuild_inline_options(inp)
 			end
 		elseif #q > 0 and string_find(string_lower(q), "direction", 1, true) then
 			self.is_dir = true
-			for i = 1, #KEY_PAD do
-				local d <const> = KEY_PAD[i]
-				local b <const> = inp and inp:dir_slot_byte(d.dir, false) or d.fallback
-				n = push_opt(out, n, d.label, nil, "key", b, false, "dir")
-			end
+			n = push_dir_pad(out, n, inp)
 		elseif #q > 0 and string_find(q, "?*", 1, true) then
 			n = push_opt(out, n, "?", nil, "key", string_byte("?"), true, "char")
 			n = push_opt(out, n, "*", nil, "key", string_byte("*"), false, "char")
@@ -117,11 +121,7 @@ function Prompt:_rebuild_inline_options(inp)
 		n = push_opt(out, n, nil, "prompt.cancel", "key", 27, false, "cancel")
 	elseif k == "key" then
 		self.is_dir = true
-		for i = 1, #KEY_PAD do
-			local d <const> = KEY_PAD[i]
-			local b <const> = inp and inp:dir_slot_byte(d.dir, false) or d.fallback
-			n = push_opt(out, n, d.label, nil, "key", b, false, "dir")
-		end
+		n = push_dir_pad(out, n, inp)
 		n = push_opt(out, n, nil, "prompt.continue", "key", 32, true, "wide")
 		n = push_opt(out, n, nil, "prompt.cancel", "key", 27, false, "cancel")
 	elseif k == "line" then
@@ -176,7 +176,7 @@ function Prompt:sync(snap, session, inp)
 
 	-- Keep held movement armed across transient command poskey -> none -> command poskey transitions;
 	-- stop immediately on getpos targeting, non-command prompts, or dialogs.
-	if inp and not (pcmd or (pkind == "none" and not self.was_targeting)) then
+	if not (pcmd or (pkind == "none" and not self.was_targeting)) then
 		inp:clear_hold()
 	end
 
@@ -200,66 +200,68 @@ function Prompt:on_button(action, byte_val, session)
 end
 
 -- Returns (handled, suppress_char_codepoint) for inline prompts (line, yn, msgmenu, key).
-function Prompt:on_key(keycode, session, inp)
+function Prompt:on_key(keycode, session, inp, is_repeat)
 	local k <const> = self.kind
 	if k == "line" then
-		if keycode == input_mod.K_ESCAPE then
-			session:send_line(nil)
-		elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
-			session:send_line(self.line_buf)
-		elseif keycode == input_mod.K_BACKSPACE then
+		if keycode == input_mod.K_BACKSPACE then
 			if #self.line_buf > 0 then
 				self.line_buf = string_sub(self.line_buf, 1, -2)
+			end
+		elseif not is_repeat then
+			if keycode == input_mod.K_ESCAPE then
+				session:send_line(nil)
+			elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
+				session:send_line(self.line_buf)
 			end
 		end
 		return true, nil
 	end
 
-	if k == "yn" then
-		if self.is_dir or #self.resp == 0 then
+	if k == "yn" or k == "msgmenu" or k == "key" then
+		if is_repeat then
+			local sup <const> = (keycode == input_mod.K_SPACE) and 32 or inp:kp_char_byte(keycode)
+			return true, sup
+		end
+		if k == "yn" then
+			if self.is_dir or #self.resp == 0 then
+				local dir_b <const> = inp:dir_byte(keycode)
+				if dir_b then
+					session:send_key(dir_b)
+					return true, inp:kp_char_byte(keycode)
+				end
+			end
+			if keycode == input_mod.K_ESCAPE then
+				session:send_key(27)
+			elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
+				local def <const> = self.parsed_def
+				session:send_key(#def > 0 and string_byte(def, 1) or 13)
+			elseif keycode == input_mod.K_SPACE then
+				local def <const> = self.parsed_def
+				session:send_key(#def > 0 and string_byte(def, 1) or 32)
+				return true, 32
+			end
+		elseif k == "msgmenu" then
+			if keycode == input_mod.K_ESCAPE then
+				session:send_key(27)
+			elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
+				session:send_key(13)
+			elseif keycode == input_mod.K_SPACE then
+				session:send_key(32)
+				return true, 32
+			end
+		else
 			local dir_b <const> = inp:dir_byte(keycode)
 			if dir_b then
 				session:send_key(dir_b)
 				return true, inp:kp_char_byte(keycode)
+			elseif keycode == input_mod.K_ESCAPE then
+				session:send_key(27)
+			elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
+				session:send_key(13)
+			elseif keycode == input_mod.K_SPACE then
+				session:send_key(32)
+				return true, 32
 			end
-		end
-		if keycode == input_mod.K_ESCAPE then
-			session:send_key(27)
-		elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
-			local def <const> = self.parsed_def
-			session:send_key(#def > 0 and string_byte(def, 1) or 13)
-		elseif keycode == input_mod.K_SPACE then
-			local def <const> = self.parsed_def
-			session:send_key(#def > 0 and string_byte(def, 1) or 32)
-			return true, 32
-		end
-		return true, nil
-	end
-
-	if k == "msgmenu" then
-		if keycode == input_mod.K_ESCAPE then
-			session:send_key(27)
-		elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
-			session:send_key(13)
-		elseif keycode == input_mod.K_SPACE then
-			session:send_key(32)
-			return true, 32
-		end
-		return true, nil
-	end
-
-	if k == "key" then
-		local dir_b <const> = inp:dir_byte(keycode)
-		if dir_b then
-			session:send_key(dir_b)
-			return true, inp:kp_char_byte(keycode)
-		elseif keycode == input_mod.K_ESCAPE then
-			session:send_key(27)
-		elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
-			session:send_key(13)
-		elseif keycode == input_mod.K_SPACE then
-			session:send_key(32)
-			return true, 32
 		end
 		return true, nil
 	end
@@ -267,7 +269,7 @@ function Prompt:on_key(keycode, session, inp)
 	return false, nil
 end
 
-function Prompt:on_char(codepoint, ch, session)
+function Prompt:on_char(codepoint, ch, session, is_repeat)
 	local k <const> = self.kind
 	if k == "line" then
 		if #self.line_buf < 120 then
@@ -276,13 +278,15 @@ function Prompt:on_char(codepoint, ch, session)
 		return true
 	end
 	if k == "msgmenu" then
-		if codepoint == string_byte(self.def, 1) then
+		if not is_repeat and codepoint == string_byte(self.def, 1) then
 			session:send_key(codepoint)
 		end
 		return true
 	end
 	if k == "yn" or k == "key" then
-		session:send_key(codepoint)
+		if not is_repeat then
+			session:send_key(codepoint)
+		end
 		return true
 	end
 	return false

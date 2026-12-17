@@ -65,6 +65,18 @@ local KEY_DIR_SLOT <const> = {
 local DEFAULT_DIR_WALK <const> = "hykulnjb"
 local DEFAULT_DIR_RUN  <const> = "HYKULNJB"
 
+-- Built-in NetHack movement extended commands indexed by movementdir slot (1..8).
+local DIR_EXT_CMDS <const> = {
+	"movewest",
+	"movenorthwest",
+	"movenorth",
+	"movenortheast",
+	"moveeast",
+	"movesoutheast",
+	"movesouth",
+	"movesouthwest",
+}
+
 local Input <const> = {}
 Input.__index = Input
 
@@ -133,8 +145,8 @@ function Input:kp_char_byte(keycode)
 end
 
 function Input:sync_dirs(serial, walk_s, run_s)
-	if not serial or not walk_s or #walk_s < 8 or serial == self._dir_serial then
-		return false
+	if serial == self._dir_serial then
+		return
 	end
 	self._dir_serial = serial
 	local walk <const> = self._dir_walk
@@ -144,10 +156,9 @@ function Input:sync_dirs(serial, walk_s, run_s)
 		chars[k] = nil
 	end
 	chars[46] = true -- '.' wait
-	local has_run <const> = run_s ~= nil and #run_s >= 8
 	for d = 1, 8 do
 		local wb <const> = string_byte(walk_s, d)
-		local rb <const> = has_run and string_byte(run_s, d) or wb
+		local rb <const> = string_byte(run_s, d)
 		walk[d] = wb
 		run[d] = rb
 		if wb >= 33 and wb <= 126 then
@@ -157,7 +168,6 @@ function Input:sync_dirs(serial, walk_s, run_s)
 			chars[rb] = true
 		end
 	end
-	return true
 end
 
 function Input:is_dir_char(codepoint)
@@ -183,6 +193,14 @@ function Input:dir_byte(keycode)
 		return nil
 	end
 	return self:dir_slot_byte(slot, self.shift)
+end
+
+function Input:dir_ext_cmd(keycode)
+	if self.shift or self.ctrl or self.alt or self.super then
+		return nil
+	end
+	local slot <const> = KEY_DIR_SLOT[keycode]
+	return slot and DIR_EXT_CMDS[slot] or nil
 end
 
 function Input:ctrl_byte(keycode)

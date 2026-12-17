@@ -83,24 +83,24 @@ function Host:on_scroll(delta, layout, draw_ctx, prompt, session)
 	end
 end
 
-function Host:on_key(keycode, layout, draw_ctx, prompt, session, on_quit)
+function Host:on_key(keycode, layout, draw_ctx, prompt, session, on_quit, is_repeat)
 	local dlg <const> = self:active(prompt)
 	if not dlg then
 		return false, nil
 	end
 	if dlg.on_key then
-		return dlg:on_key(keycode, layout:modal_rect(dlg.SPEC), draw_ctx, prompt, session, on_quit)
+		return dlg:on_key(keycode, layout:modal_rect(dlg.SPEC), draw_ctx, prompt, session, on_quit, is_repeat)
 	end
 	return true, nil
 end
 
-function Host:on_char(codepoint, ch, layout, draw_ctx, prompt, session, on_cycle_tod)
+function Host:on_char(codepoint, ch, layout, draw_ctx, prompt, session, on_cycle_tod, is_repeat)
 	local dlg <const> = self:active(prompt)
 	if not dlg then
 		return false
 	end
 	if dlg.on_char then
-		return dlg:on_char(codepoint, ch, layout:modal_rect(dlg.SPEC), draw_ctx, prompt, session, on_cycle_tod)
+		return dlg:on_char(codepoint, ch, layout:modal_rect(dlg.SPEC), draw_ctx, prompt, session, on_cycle_tod, is_repeat)
 	end
 	return true
 end

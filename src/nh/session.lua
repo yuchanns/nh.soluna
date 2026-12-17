@@ -186,12 +186,28 @@ function Session:send_ext_cmd(index)
 	return ok
 end
 
+local function submit_ext_cmd(self, name)
+	self._pending_ext_cmd = name
+	if self:send_key(35) then -- '#' opens extcmd, fulfilled immediately by refresh()
+		return true
+	end
+	self._pending_ext_cmd = nil
+	return false
+end
+
 function Session:request_ext_cmd(name)
 	if not self.started or not self:is_command() then
 		return false
 	end
-	self._pending_ext_cmd = name
-	return self:send_key(35) -- '#' opens extcmd, fulfilled immediately by refresh()
+	return submit_ext_cmd(self, name)
+end
+
+function Session:request_count_move(name)
+	local snap <const> = self.snap
+	if not self.started or not (snap and snap.prompt and snap.prompt.erase_key) then
+		return false
+	end
+	return submit_ext_cmd(self, name)
 end
 
 function Session:step_realtime(dt, inp, modal_open)

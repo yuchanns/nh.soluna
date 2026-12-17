@@ -24,8 +24,8 @@ local exited_dlg <const> = {
 	},
 }
 
-function exited_dlg.on_key(_self, keycode, _m, _ctx, _prompt, _session, on_quit)
-	if keycode == input_mod.K_ESCAPE and on_quit then
+function exited_dlg.on_key(_self, keycode, _m, _ctx, _prompt, _session, on_quit, is_repeat)
+	if not is_repeat and keycode == input_mod.K_ESCAPE and on_quit then
 		on_quit()
 	end
 	return true, nil

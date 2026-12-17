@@ -182,24 +182,9 @@ function MenuDialog:on_row(row, prompt, session)
 	self:_choose(row.id, row.selectable, prompt, session)
 end
 
-function MenuDialog:on_key(keycode, m, ctx, prompt, session)
+function MenuDialog:on_key(keycode, m, ctx, prompt, session, _on_quit, is_repeat)
 	local step <const> = math_max(1, self._page_count - 1)
-	if keycode == input_mod.K_ESCAPE then
-		session:send_menu(nil)
-	elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
-		self:_confirm(prompt, session)
-	elseif keycode == input_mod.K_SPACE then
-		if prompt.how == PICK_ONE then
-			if self.scroll < self._max_scroll then
-				self:on_scroll(step, m, ctx, prompt)
-			else
-				self:_confirm(prompt, session)
-			end
-		else
-			self:_confirm(prompt, session)
-		end
-		return true, 32
-	elseif keycode == input_mod.K_UP then
+	if keycode == input_mod.K_UP then
 		self:on_scroll(-1, m, ctx, prompt)
 	elseif keycode == input_mod.K_DOWN then
 		self:on_scroll(1, m, ctx, prompt)
@@ -207,11 +192,33 @@ function MenuDialog:on_key(keycode, m, ctx, prompt, session)
 		self:on_scroll(-step, m, ctx, prompt)
 	elseif keycode == input_mod.K_PAGE_DOWN then
 		self:on_scroll(step, m, ctx, prompt)
+	elseif keycode == input_mod.K_SPACE then
+		if not is_repeat then
+			if prompt.how == PICK_ONE then
+				if self.scroll < self._max_scroll then
+					self:on_scroll(step, m, ctx, prompt)
+				else
+					self:_confirm(prompt, session)
+				end
+			else
+				self:_confirm(prompt, session)
+			end
+		end
+		return true, 32
+	elseif not is_repeat then
+		if keycode == input_mod.K_ESCAPE then
+			session:send_menu(nil)
+		elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
+			self:_confirm(prompt, session)
+		end
 	end
 	return true, nil
 end
 
-function MenuDialog:on_char(_codepoint, ch, _m, _ctx, prompt, session)
+function MenuDialog:on_char(_codepoint, ch, _m, _ctx, prompt, session, _on_cycle_tod, is_repeat)
+	if is_repeat then
+		return true
+	end
 	if prompt.how == PICK_NONE then
 		session:send_menu(nil)
 		return true

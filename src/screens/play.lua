@@ -140,15 +140,15 @@ function PlayScreen:on_key(keycode, down)
 		self.session:refresh(false)
 	end
 
-	-- Layer 1: Active modal dialog (preserves native OS repeat for scrolling/editing)
-	local m_handled <const>, m_sup <const> = self.dialogs:on_key(keycode, self.ui_layout, self.draw_ctx, self.prompt, self.session, self.on_quit)
+	-- Layer 1: Active modal dialog (preserves native OS repeat for scrolling/editing only)
+	local m_handled <const>, m_sup <const> = self.dialogs:on_key(keycode, self.ui_layout, self.draw_ctx, self.prompt, self.session, self.on_quit, was_down)
 	if m_handled then
 		self._suppress_char = m_sup
 		return
 	end
 
-	-- Layer 2: Inline prompt (yn / msgmenu / line / key)
-	local p_handled <const>, p_sup <const> = self.prompt:on_key(keycode, self.session, self.inp)
+	-- Layer 2: Inline prompt (preserves native OS repeat for line editing only)
+	local p_handled <const>, p_sup <const> = self.prompt:on_key(keycode, self.session, self.inp, was_down)
 	if p_handled then
 		self._suppress_char = p_sup
 		return
@@ -181,6 +181,15 @@ function PlayScreen:on_key(keycode, down)
 	if self.prompt.kind == "poskey" then
 		local dir_b <const> = self.inp:dir_byte(keycode)
 		if dir_b then
+			-- Under number_pad, a physical walk key maps to '1'..'9', which get_count() would
+			-- append as a digit (e.g. n3 + Left -> Count: 34); route it through #move<dir> instead.
+			if self.prompt.erase_key and dir_b >= 48 and dir_b <= 57 then
+				local ext_cmd <const> = self.inp:dir_ext_cmd(keycode)
+				if ext_cmd then
+					self.session:request_count_move(ext_cmd)
+					return
+				end
+			end
 			send_poskey_move(self, keycode, dir_b, self.prompt.command and not self.session.paused)
 			return
 		end
@@ -214,22 +223,23 @@ function PlayScreen:on_char(codepoint)
 	if codepoint < 32 or codepoint > 126 then
 		return
 	end
-	if not self.inp.last_repeat and self.prompt.kind == "none" then
+	local is_repeat <const> = self.inp.last_repeat
+	if not is_repeat and self.prompt.kind == "none" then
 		self.session:refresh(false)
 	end
 	local ch <const> = string_char(codepoint)
 
-	-- Layer 1: Active modal dialog (preserves native OS repeat for filtering/editing)
-	if self.dialogs:on_char(codepoint, ch, self.ui_layout, self.draw_ctx, self.prompt, self.session, self._cycle_tod) then
+	-- Layer 1: Active modal dialog (preserves native OS repeat for filtering/scrolling only)
+	if self.dialogs:on_char(codepoint, ch, self.ui_layout, self.draw_ctx, self.prompt, self.session, self._cycle_tod, is_repeat) then
 		return
 	end
-	-- Layer 2: Inline prompt (preserves native OS repeat for line input)
-	if self.prompt:on_char(codepoint, ch, self.session) then
+	-- Layer 2: Inline prompt (preserves native OS repeat for line editing only)
+	if self.prompt:on_char(codepoint, ch, self.session, is_repeat) then
 		return
 	end
 	-- Layer 3: World exploration & targeting character commands
 	if self.prompt.kind == "poskey" and not (self.inp.ctrl or self.inp.super) then
-		if self.inp.last_repeat then
+		if is_repeat then
 			return
 		end
 		local arm <const> = self.prompt.command and not self.session.paused
