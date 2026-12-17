@@ -173,9 +173,6 @@ function sprites_mod.load()
 		atlas = atlas,
 		tile_spr = tile_spr,
 		sheets = sheets,
-		char_foot_x = foot_x,
-		char_foot_y = foot_y,
-		char_cell = cell,
 		stages = stage_pack,
 	}
 end

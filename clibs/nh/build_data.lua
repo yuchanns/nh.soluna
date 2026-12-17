@@ -102,10 +102,6 @@ copy_file(dat_src / "license", out_dir / "license")
 local sysconf_in = assert(io.open(tostring(nh_root / "sys/libnh/sysconf"), "rb"))
 local sysconf_data = sysconf_in:read "a"
 sysconf_in:close()
--- Disable GENERICUSERS so explicit names from Character Creation (play, player, games,
--- nethack, etc.) are never discarded by NetHack's plnamesuffix() into a second prompt.
-sysconf_data = sysconf_data:gsub("(\r?\n)GENERICUSERS=[^\r\n]*", "%1#GENERICUSERS=")
-sysconf_data = sysconf_data:gsub("^GENERICUSERS=[^\r\n]*", "#GENERICUSERS=")
 local sysconf_out = assert(io.open(tostring(out_dir / "sysconf"), "wb"))
 sysconf_out:write(sysconf_data)
 sysconf_out:close()

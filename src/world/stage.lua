@@ -1,4 +1,4 @@
--- Eye-level Blender mountain-gate stage renderer running natively through clibs/lit/lit.glsl
+-- Eye-level mountain-gate stage renderer running natively through clibs/lit/lit.glsl
 -- and asset/world/tod.dl (zero duplicate GPU targets, extensible per-role stage registry).
 local math_abs <const> = math.abs
 local math_cos <const> = math.cos
@@ -10,8 +10,6 @@ local math_sin <const> = math.sin
 local require <const> = require
 local table_create <const> = table.create
 
-local matquad <const> = require "soluna.material.quad"
-local matclip <const> = require "soluna.material.clip"
 local lit <const> = require "ext.material.lit"
 local tod_mod <const> = require "world.tod"
 
@@ -26,9 +24,6 @@ local EMI <const> = 5
 local DROP <const> = 6
 local LAMP <const> = 8
 local LIT <const> = 9
-local BRIGHT <const> = 10
-local BLUR_H <const> = 11
-local BLUR_V <const> = 12
 local GRADE <const> = 13
 
 local F_CHAR <const> = 4
@@ -123,9 +118,6 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	local fi <const> = math_floor(clock * IDLE_FPS) % IDLE_FRAMES + 1
 	local char_scale <const> = (params.use_2x == false or (params.use_2x == nil and vh < 320)) and 1 or CHAR_SCALE
 	local use_scale2 <const> = (char_scale == 2)
-	local cell_px <const> = (renderer._char_cell or 64) * char_scale
-	local foot_ox <const> = (renderer._char_foot_x or 32) * char_scale
-	local foot_oy <const> = (renderer._char_foot_y or 62) * char_scale
 	-- Natural visibility threshold matching actual rendered hero half-width (~24 px at 2x, ~14 px at 1x)
 	-- so flanking roles stay visible on compact 320x240 viewports instead of being culled whole.
 	local half_vis <const> = use_scale2 and 24 or 14
@@ -152,21 +144,15 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 			slot_n = slot_n + 1
 			local s = out_slots[slot_n]
 			if not s then
-				s = table_create(0, 12)
+				s = table_create(0, 8)
 				s.layers = table_create(12, 0)
 				out_slots[slot_n] = s
 			end
 			s.role_idx = i
-			s.rel = raw_rel
 			s.is_center = is_center
 			s.u = math_floor(u + 0.5)
 			s.v = math_floor(v + 0.5)
-			s.x = s.u - foot_ox
-			s.y = s.v - foot_oy
-			s.w = cell_px
-			s.h = cell_px
 			s.z_occ = z_occ
-			s.dir = dir
 			s.dim = not is_center
 			s.layer_n = collect_char_layers(renderer._sheets, dir, fi, s.layers)
 		end
@@ -204,7 +190,7 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 		end
 	end
 
-	-- 2. DROP pass: pre-computed Blender cast_sh & Contact/Eave AO + per-hero foot ovals
+	-- 2. DROP pass: pre-baked cast_sh & Contact/Eave AO + per-hero foot ovals
 	batch:pass(renderer._drop.pass)
 	batch:add(renderer._tex_drop)
 	renderer:_add_param(batch, PUT, 6, 0, 0, 0, 3) -- f6.w > 2.5 selects stage shadow/AO readback
@@ -279,18 +265,7 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	batch:add(push(PUT, LIT, 0, spr, 0, 0, 0, vw, vh))
 
 	-- 5. Half-res emissive lantern/window bloom
-	local hw <const>, hh <const> = renderer.hw, renderer.hh
-	batch:pass(renderer._bloom_a.pass)
-	batch:add(renderer._tex_bright)
-	batch:add(push(PUT, BRIGHT, 0, spr, 0, 0, 0, hw, hh))
-
-	batch:pass(renderer._bloom_b.pass)
-	batch:add(renderer._tex_blur_h)
-	batch:add(push(PUT, BLUR_H, 0, spr, 0, 0, 0, hw, hh))
-
-	batch:pass(renderer._bloom_a.pass)
-	batch:add(renderer._tex_blur_v)
-	batch:add(push(PUT, BLUR_V, 0, spr, 0, 0, 0, hw, hh))
+	renderer:_draw_bloom(batch)
 
 	-- 6. Final grade + bloom + Bayer dither (fog disabled: f1.w = 0)
 	batch:pass(renderer._final.pass)
@@ -302,17 +277,11 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	batch:add(push(PUT, GRADE, 0, spr, 0, 0, 0, vw, vh))
 
 	-- 7. Blit integer-scaled crisp pixel stage into Swapchain Pass 1!
-	batch:pass(1)
-	batch:add(matquad.quad(renderer.win_w, renderer.win_h, 0xff111a27), 0, 0)
-	batch:layer(renderer.scale, renderer.sx, renderer.sy)
-	batch:add(matclip.rect(vw, vh))
-	batch:add(renderer._final.sprite)
-	batch:add(matclip.rect())
-	batch:layer()
+	renderer:_blit_final(batch)
 
 	local dais_u <const> = math_floor(ox + def.origin_u + 0.5)
 	local dais_v <const> = math_floor(oy + def.origin_v - (hero_z * cos_p + hero_y * sin_p) * scale_px + 0.5)
-	return slot_n, dais_u, dais_v, target_origin_y
+	return slot_n, dais_u, dais_v
 end
 
 return stage_mod

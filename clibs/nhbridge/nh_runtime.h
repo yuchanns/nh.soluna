@@ -253,30 +253,23 @@ NHRT_API int32_t nhrt_visit_ext_cmds(nhrt_ext_cmd_cb cb, void *ud);
 
 /* Read-only character creation metadata directly from NetHack's role.c tables. */
 struct nhrt_role_info {
-	int32_t index;
 	const char *code;
 	const char *name_m;
-	const char *name_f;
 	uint32_t allow;
 };
 
 struct nhrt_race_info {
-	int32_t index;
 	const char *code;
 	const char *noun;
-	const char *adj;
 	uint32_t allow;
 };
 
 struct nhrt_gend_info {
-	int32_t index;
-	const char *code;
 	const char *adj;
 	uint32_t allow;
 };
 
 struct nhrt_align_info {
-	int32_t index;
 	const char *code;
 	const char *adj;
 	uint32_t allow;
@@ -304,11 +297,18 @@ struct nhrt_save_entry {
 	int64_t size;
 };
 
+enum nhrt_save_issue {
+	NHRT_SAVE_OK = 0,
+	NHRT_SAVE_DUPLICATE = 1,
+	NHRT_SAVE_NO_COMPRESS = 2,
+};
+
 struct nhrt_save_probe {
 	int32_t has_latest;
 	struct nhrt_save_entry latest;
 	int32_t has_conflict;
 	struct nhrt_save_entry conflict;
+	int32_t match_issue;
 };
 
 enum nhrt_name_status {
@@ -320,7 +320,7 @@ enum nhrt_name_status {
 
 NHRT_API void nhrt_get_creation_info(struct nhrt_creation_info *out);
 NHRT_API void nhrt_probe_saves(const char *playground_dir, const char *match_player, struct nhrt_save_probe *out);
-NHRT_API int32_t nhrt_validate_player_name(const char *player_name, int32_t *out_encoded_len, int32_t *out_max_encoded);
+NHRT_API int32_t nhrt_validate_player_name(const char *player_name);
 
 /* Reply functions matching active prompt kinds. */
 NHRT_API int nhrt_send_key(int32_t key);

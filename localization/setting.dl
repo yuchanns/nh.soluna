@@ -11,10 +11,6 @@ setting :
 		font :
 			"Fusion Pixel 12px Prop latin Regular"
 			"Fusion Pixel 12px Prop latin"
-		monofile : asset/font/FusionPixel12px-Latin.ttf
-		mono :
-			"Fusion Pixel 12px Prop latin Regular"
-			"Fusion Pixel 12px Prop latin"
 	schinese :
 		name : 简体中文
 		short : 中文
@@ -23,19 +19,11 @@ setting :
 		font :
 			"Fusion Pixel 12px Prop zh-Hans Regular"
 			"Fusion Pixel 12px Prop zh-Hans"
-		monofile : asset/font/FusionPixel12px-ZhHans.ttf
-		mono :
-			"Fusion Pixel 12px Prop zh-Hans Regular"
-			"Fusion Pixel 12px Prop zh-Hans"
 	japanese :
 		name : 日本語
 		short : 日本語
 		english_name : Japanese
 		fontfile : asset/font/FusionPixel12px-Ja.ttf
 		font :
-			"Fusion Pixel 12px Prop ja Regular"
-			"Fusion Pixel 12px Prop ja"
-		monofile : asset/font/FusionPixel12px-Ja.ttf
-		mono :
 			"Fusion Pixel 12px Prop ja Regular"
 			"Fusion Pixel 12px Prop ja"

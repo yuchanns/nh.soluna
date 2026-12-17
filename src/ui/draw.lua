@@ -96,22 +96,36 @@ function DrawCtx:_font_list(primary_font)
 	return list
 end
 
+function DrawCtx:_store_styled(font_id, raw, resolved, multi)
+	if self._styled_count >= 256 then
+		self._styled_cache = table_create(0, 4)
+		self._styled_count = 0
+	end
+	local sub = self._styled_cache[font_id]
+	if not sub then
+		sub = table_create(0, 16)
+		self._styled_cache[font_id] = sub
+	end
+	sub[raw] = { text = resolved, multi = multi }
+	self._styled_count = self._styled_count + 1
+end
+
 -- Resolves text against loaded fonts for `font_id` (cached per font/version).
--- Fast path for pure ASCII or full primary-font coverage returns (esc(text), false, false).
+-- Fast path for pure ASCII or full primary-font coverage returns (esc(text), false).
 -- Characters missing from `font_id` use `[sN]` style switches to another already-loaded font,
 -- or visible U+25A1 when no loaded font covers them (never rendering invisible blank text).
 function DrawCtx:resolve_text(font_id, text)
 	if not text or text == "" then
-		return "", false, false
+		return "", false
 	end
 	if not string_find(text, "[\x80-\xFF]") then
-		return self:esc(text), false, false
+		return self:esc(text), false
 	end
-	local sub = self._styled_cache[font_id]
+	local sub <const> = self._styled_cache[font_id]
 	if sub then
 		local hit <const> = sub[text]
 		if hit then
-			return hit.text, hit.multi, hit.missing
+			return hit.text, hit.multi
 		end
 	end
 
@@ -126,28 +140,16 @@ function DrawCtx:resolve_text(font_id, text)
 	end)
 	if not ok_scan or all_primary then
 		local esc_txt <const> = self:esc(text)
-		if self._styled_count >= 256 then
-			self._styled_cache = table_create(0, 4)
-			self._styled_count = 0
-			sub = nil
-		end
-		if not sub then
-			sub = table_create(0, 16)
-			self._styled_cache[font_id] = sub
-		end
-		sub[text] = { text = esc_txt, multi = false, missing = false }
-		self._styled_count = self._styled_count + 1
-		return esc_txt, false, false
+		self:_store_styled(font_id, text, esc_txt, false)
+		return esc_txt, false
 	end
 
 	local fonts <const> = self:_font_list(font_id)
 	local fn <const> = #fonts
-	local has_styles <const> = (mattext.styles ~= nil)
 	local parts <const> = table_create(16, 0)
 	local pn = 0
 	local cur_si = 0
 	local used_alt = false
-	local missing = false
 	local need_pack = nil
 
 	pcall(function()
@@ -155,7 +157,7 @@ function DrawCtx:resolve_text(font_id, text)
 			local target_si = nil
 			if lang.font_has_glyph(font_id, cp) then
 				target_si = 0
-			elseif has_styles then
+			else
 				for fi = 2, fn do
 					if lang.font_has_glyph(fonts[fi], cp) then
 						target_si = fi - 1
@@ -175,7 +177,6 @@ function DrawCtx:resolve_text(font_id, text)
 				pn = pn + 1
 				parts[pn] = (cp == 91) and "[[" or utf8_char(cp)
 			else
-				missing = true
 				if cur_si ~= 0 then
 					pn = pn + 1
 					parts[pn] = STYLE_TAGS[1]
@@ -191,22 +192,11 @@ function DrawCtx:resolve_text(font_id, text)
 	end)
 
 	local resolved <const> = table_concat(parts, "", 1, pn)
-	if self._styled_count >= 256 then
-		self._styled_cache = table_create(0, 4)
-		self._styled_count = 0
-		sub = nil
-	end
-	if not sub then
-		sub = table_create(0, 16)
-		self._styled_cache[font_id] = sub
-	end
-	sub[text] = { text = resolved, multi = used_alt, missing = missing }
-	self._styled_count = self._styled_count + 1
-
+	self:_store_styled(font_id, text, resolved, used_alt)
 	if need_pack and self._on_need_font_pack then
 		self._on_need_font_pack(need_pack)
 	end
-	return resolved, used_alt, missing
+	return resolved, used_alt
 end
 
 function DrawCtx:esc(s)
@@ -242,20 +232,20 @@ function DrawCtx:_layout_fn(font_id, size)
 	return lfn
 end
 
-function DrawCtx:_multi_layout_fn(font_id, size)
-	if not mattext.styles then
-		return self:_layout_fn(font_id, size)
+function DrawCtx:_make_styles(font_id, size, color)
+	local fonts <const> = self:_font_list(font_id)
+	local specs <const> = table_create(#fonts, 0)
+	for i = 1, #fonts do
+		specs[i] = { font = fonts[i], size = size, color = color }
 	end
+	return mattext.styles(self._fontcobj, specs)
+end
+
+function DrawCtx:_multi_layout_fn(font_id, size)
 	local bkey <const> = (font_id * 64 + size) * 4 + ALIGN_LT
 	local lfn = self._mlayout_cache[bkey]
 	if not lfn then
-		local fonts <const> = self:_font_list(font_id)
-		local specs <const> = table_create(#fonts, 0)
-		for i = 1, #fonts do
-			specs[i] = { font = fonts[i], size = size, color = theme.text }
-		end
-		local styles <const> = mattext.styles(self._fontcobj, specs)
-		local _, layout_fn = mattext.block(styles, "LT")
+		local _, layout_fn = mattext.block(self:_make_styles(font_id, size, theme.text), "LT")
 		lfn = layout_fn
 		self._mlayout_cache[bkey] = lfn
 	end
@@ -263,20 +253,11 @@ function DrawCtx:_multi_layout_fn(font_id, size)
 end
 
 function DrawCtx:_multi_block(font_id, size, color, align_code)
-	if not mattext.styles then
-		return self:block(font_id, size, color, align_code)
-	end
 	local a <const> = align_code or ALIGN_LT
 	local key <const> = (((font_id * 64 + size) * 4 + a) * 4294967296) + color
 	local blk = self._mblock_cache[key]
 	if not blk then
-		local fonts <const> = self:_font_list(font_id)
-		local specs <const> = table_create(#fonts, 0)
-		for i = 1, #fonts do
-			specs[i] = { font = fonts[i], size = size, color = color }
-		end
-		local styles <const> = mattext.styles(self._fontcobj, specs)
-		blk = mattext.block(styles, ALIGN_STR[a])
+		blk = mattext.block(self:_make_styles(font_id, size, color), ALIGN_STR[a])
 		self._mblock_cache[key] = blk
 	end
 	return blk

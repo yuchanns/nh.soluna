@@ -44,17 +44,26 @@ function Session:creation_info()
 	if not self._nh then
 		return nil
 	end
-	if not self._creation_info then
-		self._creation_info = self._nh.creation_info()
-	end
-	return self._creation_info
+	return self._nh.creation_info()
 end
 
 function Session:probe_saves(play_dir, match_player)
 	if not self._nh or not play_dir then
-		return nil, nil
+		return nil, nil, nil
 	end
-	return self._nh.probe_saves(play_dir, match_player)
+	local query <const> = self.debug and "wizard" or match_player
+	local latest <const>, match <const>, issue <const> = self._nh.probe_saves(play_dir, query)
+	if self.debug then
+		return match, match, issue
+	end
+	return latest, match, issue
+end
+
+function Session:_launch_args(target_player)
+	if self.debug then
+		return { "-D", "-u", "wizard" }
+	end
+	return { "-u", target_player }
 end
 
 function Session:_launch(loader, tracker, nh_args, options, overwrite_save)
@@ -96,31 +105,41 @@ function Session:_launch(loader, tracker, nh_args, options, overwrite_save)
 	return true
 end
 
+local function same_save_entry(a, b)
+	return a ~= nil and b ~= nil
+		and a.filename == b.filename
+		and a.size == b.size
+		and a.mtime == b.mtime
+		and a.mtime_ns == b.mtime_ns
+end
+
 function Session:start_new(loader, tracker, cfg)
 	if not self:ensure_loaded(loader, tracker) then
-		return false, nil, nil, nil
+		return false, nil, nil, nil, false
 	end
 	local target_player <const> = self.debug and "wizard" or (cfg.player or self.player_name)
 	if not self.debug then
 		local vok <const>, vreason <const> = self._nh.validate_name(target_player)
 		if not vok then
-			return false, nil, nil, vreason or "invalid"
+			return false, nil, nil, vreason or "invalid", false
 		end
 	end
-	local latest <const>, conflict <const> = self._nh.probe_saves(loader.play_dir, target_player)
-	local synced_latest = latest
-	if self.debug then
-		synced_latest = conflict
+	local synced_latest <const>, conflict <const>, issue <const> = self:probe_saves(loader.play_dir, target_player)
+	if issue then
+		return false, nil, synced_latest, issue, false
 	end
 	local overwrite_save = nil
 	if conflict then
-		if not (self.debug and cfg.confirm_overwrite) then
-			return false, conflict, synced_latest, nil
+		local expected <const> = self.debug and cfg.confirm_overwrite or nil
+		if not expected then
+			return false, conflict, synced_latest, nil, false
+		end
+		if not same_save_entry(expected, conflict) then
+			return false, conflict, synced_latest, nil, true
 		end
 		overwrite_save = conflict.filename
 	end
 
-	local nh_args <const> = self.debug and { "-D", "-u", "wizard" } or { "-u", target_player }
 	local tut_opt <const> = cfg.tutorial and "tutorial" or "!tutorial"
 	local opts <const> = BASE_OPTIONS
 		.. "," .. tut_opt
@@ -130,27 +149,28 @@ function Session:start_new(loader, tracker, cfg)
 		.. ",align:" .. cfg.align_nh
 		.. ",name:" .. target_player
 	self.player_name = target_player
-	local ok <const> = self:_launch(loader, tracker, nh_args, opts, overwrite_save)
-	return ok, nil, synced_latest, nil
+	local ok <const> = self:_launch(loader, tracker, self:_launch_args(target_player), opts, overwrite_save)
+	return ok, nil, synced_latest, nil, false
 end
 
 function Session:start_resume(loader, tracker, save_entry)
 	if not self:ensure_loaded(loader, tracker) then
-		return false, nil, false
+		return false, nil, nil, nil
 	end
 	local target_player <const> = self.debug and "wizard" or (save_entry and save_entry.player or self.player_name)
-	local latest <const>, match <const> = self._nh.probe_saves(loader.play_dir, target_player)
-	local synced_latest = latest
-	if self.debug then
-		synced_latest = match
+	local synced_latest <const>, match <const>, issue <const> = self:probe_saves(loader.play_dir, target_player)
+	if issue then
+		return false, synced_latest, issue, nil
 	end
-	if not match or (save_entry and save_entry.filename and match.filename ~= save_entry.filename) then
-		return false, synced_latest, true
+	if not match then
+		return false, synced_latest, "save_missing", nil
 	end
-	local nh_args <const> = self.debug and { "-D", "-u", "wizard" } or { "-u", target_player }
+	if save_entry and not same_save_entry(save_entry, match) then
+		return false, synced_latest, "save_changed", match
+	end
 	local opts <const> = BASE_OPTIONS .. ",!tutorial,name:" .. target_player
 	self.player_name = target_player
-	return self:_launch(loader, tracker, nh_args, opts), synced_latest, false
+	return self:_launch(loader, tracker, self:_launch_args(target_player), opts), synced_latest, nil, nil
 end
 
 function Session:refresh(force)
@@ -332,7 +352,6 @@ function session_mod.new(is_debug, player_name, on_snapshot)
 	self.idle_acc = 0
 	self._pending_ext_cmd = nil
 	self._nh = nil
-	self._creation_info = nil
 	self._ext_all = nil
 	self._on_snapshot = on_snapshot
 	return self

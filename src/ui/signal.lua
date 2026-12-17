@@ -32,16 +32,6 @@ local DRAIN = table_create(16, 0)
 local update_if_necessary
 local dispose_node
 
-local function is_equal(eq, a, b)
-	if eq == false then
-		return false
-	end
-	if eq then
-		return eq(a, b) == true
-	end
-	return a == b
-end
-
 local function add_sub(src, sub)
 	local subs <const> = src.subs
 	local n <const> = src.subs_n
@@ -256,7 +246,7 @@ update_if_necessary = function(comp)
 
 	if comp.kind == KIND_MEMO then
 		local next_val <const> = run_computation(comp)
-		if comp.ver == 0 or not is_equal(comp.eq, comp.val, next_val) then
+		if comp.ver == 0 or comp.val ~= next_val then
 			comp.val = next_val
 			comp.ver = comp.ver + 1
 		end
@@ -400,11 +390,10 @@ function S.root(fn)
 	return res, dispose
 end
 
-function S.signal(initial, equals)
-	local node <const> = table_create(0, 5)
+function S.signal(initial)
+	local node <const> = table_create(0, 4)
 	node.kind = KIND_SIGNAL
 	node.val = initial
-	node.eq = equals
 	node.subs = table_create(4, 0)
 	node.subs_n = 0
 	node.ver = 1
@@ -417,7 +406,7 @@ function S.signal(initial, equals)
 	end
 
 	local function write(next_val)
-		if is_equal(node.eq, node.val, next_val) then
+		if node.val == next_val then
 			return false
 		end
 		node.val = next_val
@@ -434,12 +423,11 @@ function S.signal(initial, equals)
 	return read, write
 end
 
-function S.memo(fn, equals)
-	local node <const> = table_create(0, 13)
+function S.memo(fn)
+	local node <const> = table_create(0, 12)
 	node.kind = KIND_MEMO
 	node.fn = fn
 	node.val = nil
-	node.eq = equals
 	node.state = STALE
 	node.ver = 0
 	node.deps = table_create(4, 0)
@@ -490,10 +478,6 @@ function S.effect(fn)
 	attach_child(ACTIVE_OWNER, node)
 
 	update_if_necessary(node)
-
-	return function()
-		dispose_node(node)
-	end
 end
 
 return S

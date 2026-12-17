@@ -98,9 +98,6 @@ function Renderer:load_assets()
 	self._atlas = pack.atlas
 	self._tile_spr = pack.tile_spr
 	self._sheets = pack.sheets
-	self._char_foot_x = pack.char_foot_x
-	self._char_foot_y = pack.char_foot_y
-	self._char_cell = pack.char_cell
 	self._stages = pack.stages
 	self._tod_data = tod_mod.load()
 
@@ -448,6 +445,33 @@ function Renderer:draw_stage(batch, params, clock, out_slots)
 	return stage_mod.draw(self, batch, params, clock, out_slots)
 end
 
+function Renderer:_draw_bloom(batch)
+	local spr <const> = self._dummy.sprite
+	local push <const> = lit.push
+	local hw <const>, hh <const> = self.hw, self.hh
+	batch:pass(self._bloom_a.pass)
+	batch:add(self._tex_bright)
+	batch:add(push(PUT, BRIGHT, 0, spr, 0, 0, 0, hw, hh))
+
+	batch:pass(self._bloom_b.pass)
+	batch:add(self._tex_blur_h)
+	batch:add(push(PUT, BLUR_H, 0, spr, 0, 0, 0, hw, hh))
+
+	batch:pass(self._bloom_a.pass)
+	batch:add(self._tex_blur_v)
+	batch:add(push(PUT, BLUR_V, 0, spr, 0, 0, 0, hw, hh))
+end
+
+function Renderer:_blit_final(batch)
+	batch:pass(1)
+	batch:add(matquad.quad(self.win_w, self.win_h, 0xff111a27), 0, 0)
+	batch:layer(self.scale, self.sx, self.sy)
+	batch:add(matclip.rect(self.vw, self.vh))
+	batch:add(self._final.sprite)
+	batch:add(matclip.rect())
+	batch:layer()
+end
+
 function Renderer:draw(batch, snap, dt, clock, hover_mx, hover_my)
 	if not self.ready or self.unsupported or not self._scene or not snap or not snap.world or not snap.world.ready then
 		return false
@@ -539,18 +563,7 @@ function Renderer:draw(batch, snap, dt, clock, hover_mx, hover_my)
 	batch:add(push(PUT, LIT, 0, spr, 0, 0, 0, vw, vh))
 
 	-- 5. Half-res emissive & water glint bloom
-	local hw <const>, hh <const> = self.hw, self.hh
-	batch:pass(self._bloom_a.pass)
-	batch:add(self._tex_bright)
-	batch:add(push(PUT, BRIGHT, 0, spr, 0, 0, 0, hw, hh))
-
-	batch:pass(self._bloom_b.pass)
-	batch:add(self._tex_blur_h)
-	batch:add(push(PUT, BLUR_H, 0, spr, 0, 0, 0, hw, hh))
-
-	batch:pass(self._bloom_a.pass)
-	batch:add(self._tex_blur_v)
-	batch:add(push(PUT, BLUR_V, 0, spr, 0, 0, 0, hw, hh))
+	self:_draw_bloom(batch)
 
 	-- 6. Quarter-res scenic 3-state Fog-of-War raster + anisotropic world-space blur
 	local fw <const>, fh <const> = self.fw, self.fh
@@ -578,13 +591,7 @@ function Renderer:draw(batch, snap, dt, clock, hover_mx, hover_my)
 	batch:add(push(PUT, GRADE, 0, spr, 0, 0, 0, vw, vh))
 
 	-- 8. Blit active integer-scaled viewport into Swapchain Pass 1 + entity overlay
-	batch:pass(1)
-	batch:add(matquad.quad(self.win_w, self.win_h, 0xff111a27), 0, 0)
-	batch:layer(self.scale, self.sx, self.sy)
-	batch:add(matclip.rect(vw, vh))
-	batch:add(self._final.sprite)
-	batch:add(matclip.rect())
-	batch:layer()
+	self:_blit_final(batch)
 
 	-- Recompute hovered tile AFTER camera update so highlight tracks pan & resize live
 	local hover_tx, hover_ty
@@ -621,9 +628,6 @@ function renderer_mod.new(win_w, win_h)
 	self._atlas = nil
 	self._tile_spr = nil
 	self._sheets = nil
-	self._char_foot_x = 32
-	self._char_foot_y = 62
-	self._char_cell = 64
 	self._stages = nil
 	self._tod_data = nil
 	self._tod = tod_mod.new_state()

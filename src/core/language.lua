@@ -337,9 +337,11 @@ function lang.init(initial_lang)
 		error("Missing localization catalog: localization/english.dl")
 	end
 	local en_cfg <const> = DATA.setting.english
-	local mono_id <const> = load_bundled_font(en_cfg.monofile, en_cfg.mono)
+	local boot_file <const> = en_cfg.monofile or en_cfg.fontfile
+	local boot_names <const> = en_cfg.mono or en_cfg.font
+	local mono_id <const> = load_bundled_font(boot_file, boot_names)
 	if not mono_id then
-		error("Missing bundled boot font: " .. tostring(en_cfg.monofile))
+		error("Missing bundled boot font: " .. tostring(boot_file))
 	end
 	FONT_IDS.mono = mono_id
 	FONT_IDS.english = mono_id

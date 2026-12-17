@@ -358,7 +358,7 @@ function Roles:build_launch_config(tutorial, confirm_overwrite)
 		gend_nh = gend.adj,
 		align_nh = align.adj,
 		tutorial = tutorial == true,
-		confirm_overwrite = confirm_overwrite == true,
+		confirm_overwrite = confirm_overwrite or nil,
 	}
 end
 

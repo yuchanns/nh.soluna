@@ -103,14 +103,17 @@ function app_mod.new(args)
 		if session.started then
 			return
 		end
-		local ok <const>, conflict <const>, latest <const>, name_err <const> = session:start_new(loader, tracker, cfg)
+		local ok <const>, conflict <const>, latest <const>, err <const>, changed <const> = session:start_new(loader, tracker, cfg)
 		if ok then
 			create:dispose()
 		elseif conflict then
 			create:sync_latest_save(latest)
-			create:show_conflict(conflict, cfg.tutorial)
-		elseif name_err then
-			create:show_name_error(name_err)
+			create:show_conflict(conflict, cfg.tutorial, changed)
+		elseif err then
+			if latest ~= nil or err == "duplicate" or err == "no_compress" then
+				create:sync_latest_save(latest)
+			end
+			create:show_notice(err, IS_DEBUG and "wizard" or cfg.player)
 		end
 	end
 
@@ -118,12 +121,15 @@ function app_mod.new(args)
 		if session.started then
 			return
 		end
-		local ok <const>, latest <const>, missing <const> = session:start_resume(loader, tracker, save_entry)
+		local ok <const>, latest <const>, reason <const>, updated <const> = session:start_resume(loader, tracker, save_entry)
 		if ok then
 			create:dispose()
-		elseif missing then
+		elseif reason == "save_changed" and updated then
 			create:sync_latest_save(latest)
-			create:show_save_missing()
+			create:show_conflict(updated, false, true)
+		elseif reason then
+			create:sync_latest_save(latest)
+			create:show_notice(reason, IS_DEBUG and "wizard" or (save_entry and save_entry.player or nil))
 		end
 	end
 
@@ -347,12 +353,12 @@ function app_mod.new(args)
 			if loader.extlua_ready and loader.nhdata_ready and world.ready and not session.start_error then
 				if session:ensure_loaded(loader, tracker) then
 					local info <const> = session:creation_info()
-					local latest_save <const>, wiz_save <const> = session:probe_saves(loader.play_dir, IS_DEBUG and "wizard" or nil)
-					local roles <const> = roles_mod.new(info, IS_DEBUG and nil or settings.player)
-					local initial_save = latest_save
+					local initial_save <const> = session:probe_saves(loader.play_dir)
+					local init_player = settings.player
 					if IS_DEBUG then
-						initial_save = wiz_save
+						init_player = nil
 					end
+					local roles <const> = roles_mod.new(info, init_player)
 					create:init_roles(roles, initial_save)
 					create_ready = true
 				end

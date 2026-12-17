@@ -335,11 +335,9 @@ static int lcreation_info(lua_State *L) {
 	lua_createtable(L, info.role_count, 0);
 	for (int32_t i = 0; i < info.role_count; i++) {
 		const struct nhrt_role_info *r = &info.roles[i];
-		lua_createtable(L, 0, 5);
-		lua_pushinteger(L, r->index); lua_setfield(L, -2, "index");
+		lua_createtable(L, 0, 3);
 		lua_pushstring(L, r->code); lua_setfield(L, -2, "code");
 		lua_pushstring(L, r->name_m); lua_setfield(L, -2, "name_m");
-		lua_pushstring(L, r->name_f); lua_setfield(L, -2, "name_f");
 		lua_pushinteger(L, (lua_Integer)r->allow); lua_setfield(L, -2, "allow");
 		lua_rawseti(L, -2, i + 1);
 	}
@@ -348,11 +346,9 @@ static int lcreation_info(lua_State *L) {
 	lua_createtable(L, info.race_count, 0);
 	for (int32_t i = 0; i < info.race_count; i++) {
 		const struct nhrt_race_info *rc = &info.races[i];
-		lua_createtable(L, 0, 5);
-		lua_pushinteger(L, rc->index); lua_setfield(L, -2, "index");
+		lua_createtable(L, 0, 3);
 		lua_pushstring(L, rc->code); lua_setfield(L, -2, "code");
 		lua_pushstring(L, rc->noun); lua_setfield(L, -2, "noun");
-		lua_pushstring(L, rc->adj); lua_setfield(L, -2, "adj");
 		lua_pushinteger(L, (lua_Integer)rc->allow); lua_setfield(L, -2, "allow");
 		lua_rawseti(L, -2, i + 1);
 	}
@@ -361,9 +357,7 @@ static int lcreation_info(lua_State *L) {
 	lua_createtable(L, info.gend_count, 0);
 	for (int32_t i = 0; i < info.gend_count; i++) {
 		const struct nhrt_gend_info *gd = &info.gends[i];
-		lua_createtable(L, 0, 4);
-		lua_pushinteger(L, gd->index); lua_setfield(L, -2, "index");
-		lua_pushstring(L, gd->code); lua_setfield(L, -2, "code");
+		lua_createtable(L, 0, 2);
 		lua_pushstring(L, gd->adj); lua_setfield(L, -2, "adj");
 		lua_pushinteger(L, (lua_Integer)gd->allow); lua_setfield(L, -2, "allow");
 		lua_rawseti(L, -2, i + 1);
@@ -373,8 +367,7 @@ static int lcreation_info(lua_State *L) {
 	lua_createtable(L, info.align_count, 0);
 	for (int32_t i = 0; i < info.align_count; i++) {
 		const struct nhrt_align_info *al = &info.aligns[i];
-		lua_createtable(L, 0, 4);
-		lua_pushinteger(L, al->index); lua_setfield(L, -2, "index");
+		lua_createtable(L, 0, 3);
 		lua_pushstring(L, al->code); lua_setfield(L, -2, "code");
 		lua_pushstring(L, al->adj); lua_setfield(L, -2, "adj");
 		lua_pushinteger(L, (lua_Integer)al->allow); lua_setfield(L, -2, "allow");
@@ -392,10 +385,11 @@ static int lcreation_info(lua_State *L) {
 }
 
 static void push_save_entry(lua_State *L, const struct nhrt_save_entry *entry) {
-	lua_createtable(L, 0, 4);
+	lua_createtable(L, 0, 5);
 	lua_pushstring(L, entry->filename); lua_setfield(L, -2, "filename");
 	lua_pushstring(L, entry->player); lua_setfield(L, -2, "player");
 	lua_pushinteger(L, (lua_Integer)entry->mtime); lua_setfield(L, -2, "mtime");
+	lua_pushinteger(L, (lua_Integer)entry->mtime_ns); lua_setfield(L, -2, "mtime_ns");
 	lua_pushinteger(L, (lua_Integer)entry->size); lua_setfield(L, -2, "size");
 }
 
@@ -414,12 +408,19 @@ static int lprobe_saves(lua_State *L) {
 	} else {
 		lua_pushnil(L);
 	}
-	return 2;
+	if (probe.match_issue == NHRT_SAVE_DUPLICATE) {
+		lua_pushliteral(L, "duplicate");
+	} else if (probe.match_issue == NHRT_SAVE_NO_COMPRESS) {
+		lua_pushliteral(L, "no_compress");
+	} else {
+		lua_pushnil(L);
+	}
+	return 3;
 }
 
 static int lvalidate_name(lua_State *L) {
 	const char *name = luaL_optstring(L, 1, "");
-	int32_t st = nhrt_validate_player_name(name, NULL, NULL);
+	int32_t st = nhrt_validate_player_name(name);
 	lua_pushboolean(L, st == NHRT_NAME_OK);
 	if (st == NHRT_NAME_OK) {
 		lua_pushnil(L);
