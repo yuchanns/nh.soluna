@@ -72,6 +72,14 @@ function app_mod.new(args)
 		end
 	end)
 
+	-- Stream missing CJK/Kana fallback font strictly on demand (never during ASCII boot)
+	-- without changing the user's active UI language.
+	draw_ctx:set_font_request_cb(function(pack_name)
+		if pack_name and not lang.is_ready(pack_name) and not loader:is_lang_loading(pack_name) then
+			loader:request_lang(pack_name)
+		end
+	end)
+
 	local function toggle_language()
 		if pending_lang then
 			pending_lang = nil
@@ -95,12 +103,14 @@ function app_mod.new(args)
 		if session.started then
 			return
 		end
-		local ok <const>, conflict <const>, latest <const> = session:start_new(loader, tracker, cfg)
+		local ok <const>, conflict <const>, latest <const>, name_err <const> = session:start_new(loader, tracker, cfg)
 		if ok then
 			create:dispose()
 		elseif conflict then
 			create:sync_latest_save(latest)
 			create:show_conflict(conflict, cfg.tutorial)
+		elseif name_err then
+			create:show_name_error(name_err)
 		end
 	end
 
@@ -183,7 +193,7 @@ function app_mod.new(args)
 	end
 
 	function callback.window_focus(focused)
-		if focused == 0 then
+		if not focused then
 			create:on_focus_lost()
 			play:on_focus_lost()
 		end

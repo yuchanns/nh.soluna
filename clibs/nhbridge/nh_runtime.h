@@ -311,8 +311,16 @@ struct nhrt_save_probe {
 	struct nhrt_save_entry conflict;
 };
 
+enum nhrt_name_status {
+	NHRT_NAME_OK = 0,
+	NHRT_NAME_EMPTY = 1,
+	NHRT_NAME_TOO_LONG = 2,
+	NHRT_NAME_INVALID = 3,
+};
+
 NHRT_API void nhrt_get_creation_info(struct nhrt_creation_info *out);
 NHRT_API void nhrt_probe_saves(const char *playground_dir, const char *match_player, struct nhrt_save_probe *out);
+NHRT_API int32_t nhrt_validate_player_name(const char *player_name, int32_t *out_encoded_len, int32_t *out_max_encoded);
 
 /* Reply functions matching active prompt kinds. */
 NHRT_API int nhrt_send_key(int32_t key);

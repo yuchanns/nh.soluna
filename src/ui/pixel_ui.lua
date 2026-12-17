@@ -295,25 +295,21 @@ function pui.choice_dots(batch, cx, y, total, active_pos)
 end
 
 function pui.shadow_text(batch, ctx, font_id, size, text, x, y, w, h, fg, shadow, align)
-	local esc <const> = ctx:esc(text)
+	local a <const> = align or ALIGN_CV
 	if shadow then
-		local sblk <const> = ctx:block(font_id, size, shadow, align or ALIGN_CV)
-		batch:add(sblk(esc, w, h), x, y + 1)
+		batch:add(ctx:make_text(font_id, size, shadow, a, text, w, h), x, y + 1)
 	end
-	local blk <const> = ctx:block(font_id, size, fg, align or ALIGN_CV)
-	batch:add(blk(esc, w, h), x, y)
+	batch:add(ctx:make_text(font_id, size, fg, a, text, w, h), x, y)
 end
 
 function pui.outlined_text(batch, ctx, font_id, size, text, x, y, w, h, fg, outline, align)
-	local esc <const> = ctx:esc(text)
-	local oblk <const> = ctx:block(font_id, size, outline or C_INK, align or ALIGN_CV)
-	local oobj <const> = oblk(esc, w, h)
+	local a <const> = align or ALIGN_CV
+	local oobj <const> = ctx:make_text(font_id, size, outline or C_INK, a, text, w, h)
 	batch:add(oobj, x - 1, y)
 	batch:add(oobj, x + 1, y)
 	batch:add(oobj, x, y - 1)
 	batch:add(oobj, x, y + 1)
-	local blk <const> = ctx:block(font_id, size, fg, align or ALIGN_CV)
-	batch:add(blk(esc, w, h), x, y)
+	batch:add(ctx:make_text(font_id, size, fg, a, text, w, h), x, y)
 end
 
 return pui

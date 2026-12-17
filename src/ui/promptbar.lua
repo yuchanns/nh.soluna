@@ -145,15 +145,13 @@ function PromptBar:draw(batch, ctx, hud, layout, snap, prompt, clock, mono_font,
 		local line <const> = msgs[start_idx + i - 1]
 		local lh <const> = msg_hs[i]
 		local is_last <const> = (i == mn) and not is_inline
-		local blk <const> = ctx:block(mono_font, fs, is_last and UI.text or UI.text_dim, ALIGN_LT)
-		batch:add(blk(ctx:esc(line), text_w, lh + 4), margin + 8, y)
+		batch:add(ctx:make_text(mono_font, fs, is_last and UI.text or UI.text_dim, ALIGN_LT, line, text_w, lh + 4), margin + 8, y)
 		y = y + lh + 2
 	end
 
 	if prompt_h > 0 then
 		batch:add(matquad.quad(box_w - 10, prompt_h, UI.prompt_bg), margin + 5, y)
-		local blk <const> = ctx:block(mono_font, fs, UI.accent, ALIGN_LT)
-		batch:add(blk(ctx:esc(prompt_text), text_w - 4, prompt_h), margin + 9, y + 3)
+		batch:add(ctx:make_text(mono_font, fs, UI.accent, ALIGN_LT, prompt_text, text_w - 4, prompt_h), margin + 9, y + 3)
 	end
 	batch:add(matclip.rect())
 

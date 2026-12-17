@@ -86,8 +86,6 @@ function Session:_launch(loader, tracker, nh_args, options, overwrite_save)
 		return false
 	end
 	self.started = true
-	self.in_game = false
-	self._pending_overwrite = overwrite_save
 	tracker:update("nhdata", {
 		label = lang.t("loading.ready"),
 		done = 1,
@@ -100,14 +98,20 @@ end
 
 function Session:start_new(loader, tracker, cfg)
 	if not self:ensure_loaded(loader, tracker) then
-		return false, nil, nil
+		return false, nil, nil, nil
 	end
 	local target_player <const> = self.debug and "wizard" or (cfg.player or self.player_name)
+	if not self.debug and self._nh.validate_name then
+		local vok <const>, vreason <const> = self._nh.validate_name(target_player)
+		if not vok then
+			return false, nil, nil, vreason or "invalid"
+		end
+	end
 	local latest <const>, conflict <const> = self._nh.probe_saves(loader.play_dir, target_player)
 	local overwrite_save = nil
 	if conflict then
 		if not (self.debug and cfg.confirm_overwrite) then
-			return false, conflict, latest
+			return false, conflict, latest, nil
 		end
 		overwrite_save = conflict.filename
 	end
@@ -123,7 +127,7 @@ function Session:start_new(loader, tracker, cfg)
 		.. ",name:" .. target_player
 	self.player_name = target_player
 	local ok <const> = self:_launch(loader, tracker, nh_args, opts, overwrite_save)
-	return ok, nil, latest
+	return ok, nil, latest, nil
 end
 
 function Session:start_resume(loader, tracker, save_entry)
@@ -147,14 +151,6 @@ function Session:refresh(force)
 	end
 	self.last_gen = gen
 	self.snap = self._nh.snapshot()
-	if self.snap then
-		if self.snap.in_game then
-			self.in_game = true
-			self._pending_overwrite = nil
-		elseif self.snap.exited then
-			self._pending_overwrite = nil
-		end
-	end
 
 	-- Auto-fulfill protocol-initiated extended commands (e.g. #wizmakemap, #wizkill)
 	-- directly in the nh layer without leaking pending state into UI dialogs.
@@ -312,18 +308,16 @@ end
 local session_mod <const> = {}
 
 function session_mod.new(is_debug, player_name, on_snapshot)
-	local self <const> = setmetatable(table_create(0, 14), Session)
+	local self <const> = setmetatable(table_create(0, 12), Session)
 	local name <const> = is_debug and "wizard" or tostring(player_name or "Player")
 	self.debug = is_debug == true
 	self.player_name = name
 	self.started = false
-	self.in_game = false
 	self.start_error = nil
 	self.snap = nil
 	self.last_gen = -1
 	self.paused = false
 	self.idle_acc = 0
-	self._pending_overwrite = nil
 	self._pending_ext_cmd = nil
 	self._nh = nil
 	self._creation_info = nil

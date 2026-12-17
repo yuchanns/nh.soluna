@@ -30,8 +30,13 @@ if lm.platform == "emcc" then
 end
 
 local pic_flags = lm.os ~= "windows" and { "-fPIC" } or {}
+local win_uchar_flags = {}
+if lm.os == "windows" and lm.platform ~= "emcc" then
+	win_uchar_flags = (lm.compiler == "msvc") and { "/J" } or { "-funsigned-char" }
+end
 local nhcore_flags = {}
 for i = 1, #pic_flags do nhcore_flags[#nhcore_flags + 1] = pic_flags[i] end
+for i = 1, #win_uchar_flags do nhcore_flags[#nhcore_flags + 1] = win_uchar_flags[i] end
 for i = 1, #force_include do nhcore_flags[#nhcore_flags + 1] = force_include[i] end
 
 lm:source_set "nhcore_src" {

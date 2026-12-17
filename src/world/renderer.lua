@@ -152,13 +152,16 @@ function Renderer:resize(win_w, win_h)
 	end
 	self.unsupported = false
 
-	local min_s <const> = math_max(1, math_floor((math_max(win_w, win_h) + MAX_W - 1) / MAX_W))
-	local s = min_s
+	-- Preserve minimum playable logical dimensions (320x240) across extreme aspect ratios
+	-- (e.g. 961x320, 1024x300, 1280x360, 375x1024) by capping integer scale before centering.
+	local max_s <const> = math_max(1, math_min(win_w // MIN_PLAY_W, win_h // MIN_PLAY_H))
+	local fit_s <const> = math_max(1, math_floor((math_max(win_w, win_h) + MAX_W - 1) / MAX_W))
+	local s = math_min(fit_s, max_s)
 	while (win_w // (s + 1)) >= 480 and (win_h // (s + 1)) >= 320 do
 		s = s + 1
 	end
-	local vw <const> = math_max(64, math_min(MAX_W, (win_w // s) & ~3))
-	local vh <const> = math_max(64, math_min(MAX_H, (win_h // s) & ~3))
+	local vw <const> = math_max(MIN_PLAY_W, math_min(MAX_W, (win_w // s) & ~3))
+	local vh <const> = math_max(MIN_PLAY_H, math_min(MAX_H, (win_h // s) & ~3))
 
 	local changed <const> = (vw ~= self.vw or vh ~= self.vh or s ~= self.scale)
 	self.scale = s

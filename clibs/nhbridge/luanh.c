@@ -419,6 +419,26 @@ static int lprobe_saves(lua_State *L) {
 	return 2;
 }
 
+static int lvalidate_name(lua_State *L) {
+	const char *name = luaL_optstring(L, 1, "");
+	int32_t enc_len = 0;
+	int32_t max_enc = 0;
+	int32_t st = nhrt_validate_player_name(name, &enc_len, &max_enc);
+	lua_pushboolean(L, st == NHRT_NAME_OK);
+	if (st == NHRT_NAME_OK) {
+		lua_pushnil(L);
+	} else if (st == NHRT_NAME_EMPTY) {
+		lua_pushliteral(L, "empty");
+	} else if (st == NHRT_NAME_TOO_LONG) {
+		lua_pushliteral(L, "too_long");
+	} else {
+		lua_pushliteral(L, "invalid");
+	}
+	lua_pushinteger(L, enc_len);
+	lua_pushinteger(L, max_enc);
+	return 4;
+}
+
 static int lsend_key(lua_State *L) {
 	int32_t key = (int32_t)luaL_checkinteger(L, 1);
 	lua_pushboolean(L, nhrt_send_key(key) > 0);
@@ -504,6 +524,7 @@ static int luaopen_ext_nh(lua_State *L) {
 		{ "ext_cmds", lext_cmds },
 		{ "creation_info", lcreation_info },
 		{ "probe_saves", lprobe_saves },
+		{ "validate_name", lvalidate_name },
 		{ "send_key", lsend_key },
 		{ "send_pos", lsend_pos },
 		{ "send_line", lsend_line },

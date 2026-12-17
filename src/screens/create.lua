@@ -129,13 +129,27 @@ function CreateScreen:sync_latest_save(latest_save)
 end
 
 function CreateScreen:show_conflict(save_entry, pending_tutorial)
+	S.begin_batch()
 	self._conflict_tutorial = pending_tutorial == true
+	self._set_name_err(nil)
 	self._set_conflict_save(save_entry or nil)
+	S.end_batch()
+end
+
+function CreateScreen:show_name_error(reason)
+	S.begin_batch()
+	self._conflict_tutorial = false
+	self._set_conflict_save(nil)
+	self._set_name_err(reason or "invalid")
+	S.end_batch()
 end
 
 function CreateScreen:clear_conflict()
+	S.begin_batch()
 	self._conflict_tutorial = false
 	self._set_conflict_save(nil)
+	self._set_name_err(nil)
+	S.end_batch()
 end
 
 function CreateScreen:on_lang_changed(ui_font, lang_busy)
@@ -148,6 +162,7 @@ function CreateScreen:on_lang_changed(ui_font, lang_busy)
 		end
 	end
 	self._set_lang_id(lang.current())
+	self._set_font_ver(lang.font_version())
 	if lang_busy ~= nil then
 		self._set_lang_busy(lang_busy == true)
 	end
@@ -266,7 +281,7 @@ function CreateScreen:_activate_hit(h)
 			self.on_resume(cs)
 		end
 	elseif h.kind == "conflict_alt" then
-		if self.is_debug then
+		if self._conflict_save() and self.is_debug then
 			if self.on_launch then
 				self.on_launch(roles:build_launch_config(self._conflict_tutorial, true))
 			end
@@ -341,7 +356,7 @@ function CreateScreen:on_key_down(keycode, was_down)
 		end
 	elseif keycode == input_mod.K_TAB then
 		self:set_editing(true)
-	elseif keycode == input_mod.K_ESCAPE and self._conflict_save() then
+	elseif keycode == input_mod.K_ESCAPE and self._banner_active() then
 		self:clear_conflict()
 	end
 end
@@ -422,10 +437,12 @@ local function draw_sky_title(self, rects, batch, ctx, ui_font, role_code)
 	local hide_desc <const> = self._stage_hide_desc
 	local title_sz <const> = self._stage_title_sz
 	local role_name <const> = lang.t(ROLE_NAME_KEY[role_code] or "cc.role.Wiz")
-	if role_name ~= self._title_w_str or title_sz ~= self._title_w_sz or ui_font ~= self._title_w_font then
+	local fver <const> = self._font_ver()
+	if role_name ~= self._title_w_str or title_sz ~= self._title_w_sz or ui_font ~= self._title_w_font or fver ~= self._title_w_ver then
 		self._title_w_str = role_name
 		self._title_w_sz = title_sz
 		self._title_w_font = ui_font
+		self._title_w_ver = fver
 		self._title_w = ctx:measure_width(ui_font, title_sz, role_name)
 	end
 	local text_w <const> = self._title_w
@@ -490,14 +507,16 @@ local function draw_name_field(self, rects, batch, ctx, ui_font, clock)
 	local box_hov <const> = pt_in(mx, my, box_r)
 	local dice_hov <const> = pt_in(mx, my, dice_r)
 	local editing <const> = self._editing_name()
-	local has_conflict <const> = (self._conflict_save() ~= nil)
+	local has_banner <const> = self._banner_active()
 
-	pui.trough(batch, br.x, br.y, br.w, br.h, editing or has_conflict, box_hov)
+	pui.trough(batch, br.x, br.y, br.w, br.h, editing or has_banner, box_hov)
 
 	local display_name <const> = self.roles.name
-	if display_name ~= self._name_w_str or ui_font ~= self._name_w_font then
+	local fver <const> = self._font_ver()
+	if display_name ~= self._name_w_str or ui_font ~= self._name_w_font or fver ~= self._name_w_ver then
 		self._name_w_str = display_name
 		self._name_w_font = ui_font
+		self._name_w_ver = fver
 		self._name_w = ctx:measure_width(ui_font, 12, display_name)
 	end
 	local text_w <const> = self._name_w
@@ -527,13 +546,13 @@ local function draw_name_field(self, rects, batch, ctx, ui_font, clock)
 end
 
 local function draw_conflict_bar(self, rects, batch, ctx, ui_font)
-	if not self._conflict_save() then
+	if not self._banner_active() then
 		return
 	end
+	local has_conflict <const> = (self._conflict_save() ~= nil)
 	local mx <const>, my <const> = self.hover_x, self.hover_y
 	local bar <const> = rects.conflict_bar
 	local mr <const> = rects.conflict_msg
-	local rr <const> = rects.conflict_resume
 	local ar <const> = rects.conflict_alt
 
 	pui.indigo_panel(batch, bar.x, bar.y, bar.w, bar.h, false, true)
@@ -544,10 +563,13 @@ local function draw_conflict_bar(self, rects, batch, ctx, ui_font)
 	pui.shadow_text(batch, ctx, ui_font, 10, msg, mr.x, mr.y, msg_w, mr.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
 	batch:add(matclip.rect())
 
-	local rhit <const> = hit_add(self, "conflict_resume", "conflict_resume", rr.x, rr.y, rr.w, rr.h)
-	local rhov <const> = pt_in(mx, my, rhit)
-	pui.indigo_panel(batch, rr.x, rr.y, rr.w, rr.h, false, rhov)
-	pui.shadow_text(batch, ctx, ui_font, 10, self._conflict_res_lbl, rr.x, rr.y, rr.w, rr.h, pui.GOLD_HI, pui.INK, ALIGN_CV)
+	if has_conflict then
+		local rr <const> = rects.conflict_resume
+		local rhit <const> = hit_add(self, "conflict_resume", "conflict_resume", rr.x, rr.y, rr.w, rr.h)
+		local rhov <const> = pt_in(mx, my, rhit)
+		pui.indigo_panel(batch, rr.x, rr.y, rr.w, rr.h, false, rhov)
+		pui.shadow_text(batch, ctx, ui_font, 10, self._conflict_res_lbl, rr.x, rr.y, rr.w, rr.h, pui.GOLD_HI, pui.INK, ALIGN_CV)
+	end
 
 	local ahit <const> = hit_add(self, "conflict_alt", "conflict_alt", ar.x, ar.y, ar.w, ar.h)
 	local ahov <const> = pt_in(mx, my, ahit)
@@ -675,6 +697,7 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 	self._set_sy(world.sy or 0)
 	self._set_lang_busy(lang_busy == true)
 	self._set_ui_font(ui_font)
+	self._set_font_ver(lang.font_version())
 	S.end_batch()
 
 	local vw <const> = self._vw()
@@ -875,7 +898,7 @@ local function ConflictBar(m)
 		padding = m.conflict_pad,
 		gap = m.conflict_gap,
 		Box { id = "conflict_msg", flex = 1, height = m.conflict_msg_h },
-		Box { id = "conflict_resume", width = m.conflict_res_w, height = m.conflict_btn_h },
+		Box { id = "conflict_resume", display = m.conflict_res_display, width = m.conflict_res_w, height = m.conflict_btn_h },
 		Box { id = "conflict_alt", width = m.conflict_alt_w, height = m.conflict_btn_h },
 	}
 end
@@ -957,16 +980,30 @@ local function setup_reactive_ui(self)
 		local sy <const>, set_sy <const> = S.signal(w0 and w0.sy or 0)
 		local has_save <const>, set_has_save <const> = S.signal(false)
 		local conflict_save <const>, set_conflict_save <const> = S.signal(nil)
+		local name_err <const>, set_name_err <const> = S.signal(nil)
 		local lang_id <const>, set_lang_id <const> = S.signal(lang.current())
 		local lang_busy <const>, set_lang_busy <const> = S.signal(false)
 		local ui_font <const>, set_ui_font <const> = S.signal(0)
+		local font_ver <const>, set_font_ver <const> = S.signal(lang.font_version())
 		local editing_name <const>, set_editing_name <const> = S.signal(false)
 
+		local banner_active <const> = S.memo(function()
+			return conflict_save() ~= nil or name_err() ~= nil
+		end)
 		local is_desktop <const> = S.memo(function() return vw() >= 600 end)
-		local ultra <const> = S.memo(function() return (not is_desktop()) and vh() < 290 end)
+		local ultra <const> = S.memo(function() return (not is_desktop()) and vh() < 300 end)
 		local compact_m <const> = S.memo(function() return (not is_desktop()) and vh() <= 388 end)
 		local short_m <const> = S.memo(function() return (not is_desktop()) and vh() < 500 end)
-		local hide_desc <const> = S.memo(function() return ultra() end)
+		local hide_desc <const> = S.memo(function()
+			if ultra() then
+				return true
+			end
+			local h <const> = vh()
+			if is_desktop() then
+				return banner_active() and h < 260
+			end
+			return banner_active() and h < 312
+		end)
 		local title_sz <const> = S.memo(function()
 			local h <const> = vh()
 			if is_desktop() then
@@ -982,6 +1019,7 @@ local function setup_reactive_ui(self)
 		end)
 
 		local function measure_w(text, pad, min_w)
+			local _ <const> = font_ver()
 			local font_id <const> = ui_font()
 			local ctx <const> = self._draw_ctx
 			if not ctx or font_id == 0 then
@@ -990,21 +1028,29 @@ local function setup_reactive_ui(self)
 			return math_max(min_w, ctx:measure_width(font_id, 10, text) + pad)
 		end
 
-		-- Cache conflict bar strings and measured width once per conflict/lang/font change.
+		-- Cache conflict / name-error banner strings and measured width once per change.
 		S.effect(function()
 			local _ <const> = lang_id()
+			local _fv <const> = font_ver()
 			local font_id <const> = ui_font()
 			local cs <const> = conflict_save()
+			local nerr <const> = name_err()
 			local ctx <const> = self._draw_ctx
-			if cs and ctx and font_id > 0 then
-				local res_lbl <const> = lang.t("cc.conflict_resume")
-				local alt_lbl <const> = lang.t(self.is_debug and "cc.conflict_overwrite" or "cc.conflict_rename")
+			if (cs or nerr) and ctx and font_id > 0 then
+				local res_lbl <const> = cs and lang.t("cc.conflict_resume") or ""
+				local alt_lbl <const> = lang.t((cs and self.is_debug) and "cc.conflict_overwrite" or "cc.conflict_rename")
 				local msg
-				if self.is_debug then
-					msg = lang.t("cc.save_conflict_debug")
+				if cs then
+					if self.is_debug then
+						msg = lang.t("cc.save_conflict_debug")
+					else
+						self._conflict_fmt_args.name = cs.player
+						msg = lang.t("cc.save_conflict", self._conflict_fmt_args)
+					end
+				elseif nerr == "too_long" then
+					msg = lang.t("cc.name_too_long")
 				else
-					self._conflict_fmt_args.name = cs.player
-					msg = lang.t("cc.save_conflict", self._conflict_fmt_args)
+					msg = lang.t("cc.name_invalid")
 				end
 				self._conflict_msg = msg
 				self._conflict_msg_w = ctx:measure_width(font_id, 10, msg) + 6
@@ -1075,7 +1121,8 @@ local function setup_reactive_ui(self)
 				if is_desktop() then return 4 end
 				return ultra() and 2 or (compact_m() and 3 or 8)
 			end),
-			conflict_display = S.memo(function() return conflict_save() and "flex" or "none" end),
+			conflict_display = S.memo(function() return banner_active() and "flex" or "none" end),
+			conflict_res_display = S.memo(function() return conflict_save() ~= nil and "flex" or "none" end),
 			conflict_w = S.memo(function() return is_desktop() and 588 or "100%" end),
 			conflict_max_w = S.memo(function() return is_desktop() and 588 or 350 end),
 			conflict_h = S.memo(function() return ultra() and 20 or 24 end),
@@ -1089,18 +1136,18 @@ local function setup_reactive_ui(self)
 				return measure_w(lang.t("cc.conflict_resume"), 12, 40)
 			end),
 			conflict_alt_w = S.memo(function()
-				if not conflict_save() then return 46 end
+				if not banner_active() then return 46 end
 				local _ <const> = lang_id()
-				local key <const> = self.is_debug and "cc.conflict_overwrite" or "cc.conflict_rename"
+				local key <const> = (conflict_save() and self.is_debug) and "cc.conflict_overwrite" or "cc.conflict_rename"
 				return measure_w(lang.t(key), 12, 40)
 			end),
 			car_h = S.memo(function() return ultra() and 18 or 22 end),
 			m_deck_pad = S.memo(function()
-				if ultra() then return conflict_save() and "3 10 4 10" or "4 10 5 10" end
+				if ultra() then return banner_active() and "3 10 4 10" or "4 10 5 10" end
 				return compact_m() and "7 12 8 12" or "10 16 14 16"
 			end),
 			m_deck_gap = S.memo(function()
-				if ultra() then return conflict_save() and 2 or 3 end
+				if ultra() then return banner_active() and 2 or 3 end
 				return compact_m() and 6 or 10
 			end),
 			m_label_gap = S.memo(function() return ultra() and 2 or (compact_m() and 3 or 5) end),
@@ -1117,14 +1164,14 @@ local function setup_reactive_ui(self)
 			local h <const> = vh()
 			local desktop <const> = is_desktop()
 			local hdesc <const> = hide_desc()
-			local conflict <const> = conflict_save()
+			local banner <const> = banner_active()
 
 			local title_bot <const> = hdesc
 				and (rects.role_title.y + rects.role_title.h)
 				or (rects.role_desc.y + rects.role_desc.h)
 			local top_bar_bot <const> = rects.top_bar.y + rects.top_bar.h
 			local flank_ceil <const> = math_max(title_bot, top_bar_bot)
-			local perm_bot <const> = (conflict and rects.conflict_bar.h > 0)
+			local perm_bot <const> = (banner and rects.conflict_bar.h > 0)
 				and rects.conflict_bar.y
 				or (desktop and rects.rosary_bar.y or rects.role_l.y)
 			local avail <const> = perm_bot - title_bot
@@ -1199,9 +1246,13 @@ local function setup_reactive_ui(self)
 		self._set_has_save = set_has_save
 		self._conflict_save = conflict_save
 		self._set_conflict_save = set_conflict_save
+		self._set_name_err = set_name_err
+		self._banner_active = banner_active
 		self._set_lang_id = set_lang_id
 		self._set_lang_busy = set_lang_busy
 		self._set_ui_font = set_ui_font
+		self._font_ver = font_ver
+		self._set_font_ver = set_font_ver
 		self._editing_name = editing_name
 		self._set_editing_name = set_editing_name
 		self._is_desktop = is_desktop

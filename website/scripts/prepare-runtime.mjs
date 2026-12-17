@@ -139,7 +139,7 @@ else if (!allowMissingWasm) {
   throw new Error(`Missing required WebAssembly runtime artifact: ${extluaSource}`)
 }
 
-// 2. Stage minimal English boot files only (extlua_lit.wasm, game entries, English/layout .dl, src/**/*.lua, boot mono font).
+// 2. Stage minimal English boot files only (extlua_lit.wasm, game entries, English .dl, src/**/*.lua, boot pixel font).
 const bootManifest = []
 
 const extluaLitSource = process.env.EXTLUA_LIT_WASM_PATH || path.join(repoRoot, 'bin/emcc/release/extlua_lit.wasm')
