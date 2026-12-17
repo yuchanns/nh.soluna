@@ -22,8 +22,15 @@ local function btn_width(ctx, font_id, font_sz, label, min_w, pad_x)
 	return math_max(min_w, ctx:measure_width(font_id, font_sz, label) + pad_x)
 end
 
-local function add_btn(batch, ctx, hud, rx, top_y, btn_h, id, label, bw, font_id, font_sz, gap)
+local function add_btn(batch, ctx, hud, rx, top_y, btn_h, id, label, bw, font_id, font_sz, gap, enabled)
 	local bx <const> = rx - bw
+	if enabled == false then
+		batch:add(matquad.quad(bw, btn_h, UI.panel), bx, top_y)
+		draw_border(batch, bx, top_y, bw, btn_h, UI.panel_border)
+		local blk <const> = ctx:block(font_id, font_sz, UI.text_muted, ALIGN_CV)
+		batch:add(blk(ctx:esc(label), bw, btn_h), bx, top_y)
+		return bx - gap
+	end
 	local rect <const> = hud:push_button(id, bx, top_y, bw, btn_h)
 	ctx:button(batch, rect, label, hud.hover_x, hud.hover_y, font_id, font_sz)
 	return bx - gap
@@ -121,14 +128,19 @@ function topbar.draw(batch, ctx, hud, layout, session, prompt, modal_kind, lang_
 
 	local btn_h <const> = compact_w and 22 or 24
 	local btn_y <const> = math_floor((tr.h - btn_h) * 0.5)
+	local no_modal <const> = modal_kind == nil
+	local can_cmd <const> = no_modal and prompt.command
+	local can_help <const> = no_modal and (prompt.command or prompt.targeting)
+	local can_dbg <const> = modal_kind == "debug" or can_cmd
+	local can_pause <const> = no_modal and pkind ~= "exited"
 	local rx = tr.w - pad
-	rx = add_btn(batch, ctx, hud, rx, btn_y, btn_h, "lang", lang_s, w_lang, ui_font, btn_fs, btn_gap)
+	rx = add_btn(batch, ctx, hud, rx, btn_y, btn_h, "lang", lang_s, w_lang, ui_font, btn_fs, btn_gap, true)
 	if dbg_s then
-		rx = add_btn(batch, ctx, hud, rx, btn_y, btn_h, "debug", dbg_s, w_dbg, ui_font, btn_fs, btn_gap)
+		rx = add_btn(batch, ctx, hud, rx, btn_y, btn_h, "debug", dbg_s, w_dbg, ui_font, btn_fs, btn_gap, can_dbg)
 	end
-	rx = add_btn(batch, ctx, hud, rx, btn_y, btn_h, "help", help_s, w_help, ui_font, btn_fs, btn_gap)
-	rx = add_btn(batch, ctx, hud, rx, btn_y, btn_h, "save", save_s, w_save, ui_font, btn_fs, btn_gap)
-	add_btn(batch, ctx, hud, rx, btn_y, btn_h, "pause", pause_s, w_pause, ui_font, btn_fs, btn_gap)
+	rx = add_btn(batch, ctx, hud, rx, btn_y, btn_h, "help", help_s, w_help, ui_font, btn_fs, btn_gap, can_help)
+	rx = add_btn(batch, ctx, hud, rx, btn_y, btn_h, "save", save_s, w_save, ui_font, btn_fs, btn_gap, can_cmd)
+	add_btn(batch, ctx, hud, rx, btn_y, btn_h, "pause", pause_s, w_pause, ui_font, btn_fs, btn_gap, can_pause)
 end
 
 return topbar

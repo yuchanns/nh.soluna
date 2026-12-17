@@ -150,7 +150,7 @@ static int lsnapshot(lua_State *L) {
 	lua_setfield(L, -2, "exit_msg");
 
 	/* Prompt descriptor */
-	lua_createtable(L, 0, 10);
+	lua_createtable(L, 0, 11);
 	lua_pushstring(L, prompt_kind_name(snap->prompt_kind));
 	lua_setfield(L, -2, "kind");
 	lua_pushinteger(L, snap->prompt_win);
@@ -160,6 +160,9 @@ static int lsnapshot(lua_State *L) {
 	lua_pushboolean(L, snap->prompt_kind == NHRT_PROMPT_POSKEY
 		&& snap->prompt_input_state == NHRT_INPUT_COMMAND);
 	lua_setfield(L, -2, "command");
+	lua_pushboolean(L, snap->prompt_kind == NHRT_PROMPT_POSKEY
+		&& snap->prompt_input_state == NHRT_INPUT_COMMAND_PREFIX);
+	lua_setfield(L, -2, "prefix");
 	lua_pushboolean(L, snap->prompt_kind == NHRT_PROMPT_POSKEY
 		&& snap->prompt_input_state == NHRT_INPUT_GETPOS);
 	lua_setfield(L, -2, "targeting");

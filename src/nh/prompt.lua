@@ -136,6 +136,7 @@ function Prompt:sync(snap, session, inp)
 	local pwin <const> = (p and p.win) or 0
 	local phow <const> = (p and p.how) or 0
 	local pcmd <const> = (p and p.command) == true
+	local pprefix <const> = (p and p.prefix) == true
 	local ptarget <const> = (p and p.targeting) == true
 	local pquery <const> = (p and p.query) or ""
 	local presp <const> = (p and p.resp) or ""
@@ -145,7 +146,7 @@ function Prompt:sync(snap, session, inp)
 	self.lines = p and p.lines or nil
 
 	if pkind == self.kind and pwin == self.win and phow == self.how
-		and pcmd == self.command and ptarget == self.targeting
+		and pcmd == self.command and pprefix == self.prefix and ptarget == self.targeting
 		and pquery == self.query and presp == self.resp and pdef == self.def then
 		return false
 	end
@@ -154,6 +155,7 @@ function Prompt:sync(snap, session, inp)
 	self.win = pwin
 	self.how = phow
 	self.command = pcmd
+	self.prefix = pprefix
 	self.targeting = ptarget
 	if pkind == "poskey" then
 		self.was_targeting = ptarget
@@ -282,11 +284,12 @@ end
 local prompt_mod <const> = {}
 
 function prompt_mod.new()
-	local self <const> = setmetatable(table_create(0, 17), Prompt)
+	local self <const> = setmetatable(table_create(0, 18), Prompt)
 	self.kind = "none"
 	self.win = 0
 	self.how = 0
 	self.command = false
+	self.prefix = false
 	self.targeting = false
 	self.was_targeting = false
 	self.query = ""

@@ -55,9 +55,9 @@ function PlayScreen:_handle_hud_button(id)
 		self:toggle_debug()
 	elseif id == "pause" then
 		self.session:toggle_pause(self.inp)
-	elseif id == "save" and self.prompt.kind == "poskey" then
+	elseif id == "save" and self.prompt.command then
 		self.session:send_key(string_byte("S"))
-	elseif id == "help" and self.prompt.kind == "poskey" then
+	elseif id == "help" and (self.prompt.command or self.prompt.targeting) then
 		self.session:send_key(string_byte("?"))
 	end
 end
@@ -105,9 +105,16 @@ function PlayScreen:on_key(keycode, down)
 		return
 	end
 	if not down then
+		if keycode == self.inp.last_key then
+			self._suppress_char = nil
+		end
 		self.inp:key_up(keycode)
 		return
 	end
+
+	-- Any new non-modifier key-down invalidates an unconsumed paired-char suppression
+	-- (e.g. Web keypad keydown that emitted no paired on_char).
+	self._suppress_char = nil
 
 	-- Record physical press before layer dispatch so an initial press landing during
 	-- transient 'none' is still recognized as an OS repeat after Pause or prompt changes.
@@ -143,10 +150,10 @@ function PlayScreen:on_key(keycode, down)
 	end
 
 	-- Layer 3: World exploration & getpos targeting keys
-	-- Allow Space pause/resume during exploration ('command' or non-targeting transient 'none');
-	-- during getpos targeting, pass Space through to NetHack.
+	-- Allow Space pause/resume during exploration ('command', 'prefix', or non-targeting
+	-- transient 'none'); during getpos targeting, pass Space through to NetHack.
 	if keycode == input_mod.K_SPACE
-		and (self.prompt.command or (self.prompt.kind == "none" and not self.prompt.was_targeting)) then
+		and (self.prompt.command or self.prompt.prefix or (self.prompt.kind == "none" and not self.prompt.was_targeting)) then
 		self._suppress_char = 32
 		self.session:toggle_pause(self.inp)
 		return
@@ -154,9 +161,14 @@ function PlayScreen:on_key(keycode, down)
 	if self.prompt.kind == "poskey" then
 		local dir_b <const> = self.inp:dir_byte(keycode)
 		if dir_b then
-			self.session:send_key(dir_b)
-			if self.prompt.command and not self.session.paused then
+			-- Arm hold before send_key (which synchronously refreshes to transient 'none');
+			-- Prompt:sync clears it immediately if NetHack enters targeting/prompt/modal.
+			local arm <const> = self.prompt.command and not self.session.paused
+			if arm then
 				self.inp:start_hold(keycode, dir_b)
+			end
+			if not self.session:send_key(dir_b) and arm then
+				self.inp:clear_hold()
 			end
 			return
 		end
@@ -203,10 +215,13 @@ function PlayScreen:on_char(codepoint)
 		if self.inp.last_repeat then
 			return
 		end
-		self.session:send_key(codepoint)
-		if self.prompt.command and not self.session.paused
-			and self.inp.last_key and self.inp:is_vi_dir(codepoint) then
+		local arm <const> = self.prompt.command and not self.session.paused
+			and self.inp.last_key ~= nil and self.inp:is_vi_dir(codepoint)
+		if arm then
 			self.inp:start_hold(self.inp.last_key, codepoint)
+		end
+		if not self.session:send_key(codepoint) and arm then
+			self.inp:clear_hold()
 		end
 	end
 end

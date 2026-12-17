@@ -161,6 +161,8 @@ static struct {
 	int32_t prompt_win;
 	int32_t prompt_how;
 	int32_t prompt_input_state;
+	int32_t parse_in_count;
+	long parse_count_val;
 	char prompt_query[NHRT_LINE_BUF];
 	char prompt_resp[64];
 	char prompt_def;
@@ -710,7 +712,19 @@ static void push_message_locked(int32_t attr, const char *str) {
 static void wait_for_reply_locked(int32_t kind) {
 	capture_world_locked();
 	G.prompt_kind = kind;
-	G.prompt_input_state = (int32_t)program_state.input_state;
+	int32_t istate = (int32_t)program_state.input_state;
+	if (kind == NHRT_PROMPT_POSKEY && istate == NHRT_INPUT_COMMAND) {
+		/* Distinguish idle top-level commands from mid-parse count/prefix reads
+		 * (get_count() under !num_pad or NHKF_COUNT, plus g/G/m/F prefixes). */
+		if (G.parse_in_count || iflags.menu_requested
+			|| svc.context.forcefight || gd.domove_attempting != 0) {
+			istate = NHRT_INPUT_COMMAND_PREFIX;
+		}
+	} else {
+		G.parse_in_count = 0;
+		G.parse_count_val = 0;
+	}
+	G.prompt_input_state = istate;
 	G.reply.ready = 0;
 	G.generation++;
 	nh_cond_broadcast(&G.cv);
@@ -1116,17 +1130,45 @@ static int nhw_nhgetch(void) {
 
 static int nhw_nh_poskey(coordxy *px, coordxy *py, int *pmod) {
 	int ret = 0;
+	int was_cmd = (program_state.input_state == commandInp);
 	nh_mutex_lock(&G.mu);
 	wait_for_reply_locked(NHRT_PROMPT_POSKEY);
 	if (G.stopping) {
+		G.parse_in_count = 0;
+		G.parse_count_val = 0;
 		ret = '\033';
 	} else if (G.reply.is_pos) {
 		if (px) *px = (coordxy)G.reply.pos_x;
 		if (py) *py = (coordxy)G.reply.pos_y;
 		if (pmod) *pmod = G.reply.pos_mod;
+		G.parse_in_count = 0;
+		G.parse_count_val = 0;
 		ret = 0;
 	} else {
 		ret = G.reply.key;
+		if (was_cmd) {
+			/* Mirror parse()/get_count() (cmd.c:5094-5182) exactly for both !num_pad and num_pad. */
+			int key = (unsigned char)ret;
+			if (!G.parse_in_count && gc.Cmd.num_pad) {
+				if (key == (unsigned char)gc.Cmd.spkeys[NHKF_COUNT]) {
+					G.parse_in_count = 1;
+					G.parse_count_val = 0;
+				}
+			} else if (digit(key)) {
+				long dgt = (long)(key - '0');
+				if (G.parse_count_val > (LARGEST_INT - dgt) / 10L) {
+					G.parse_count_val = LARGEST_INT;
+				} else {
+					G.parse_count_val = G.parse_count_val * 10L + dgt;
+				}
+				G.parse_in_count = 1;
+			} else if ((key == '\b' || key == '\177') && G.parse_in_count && G.parse_count_val > 0L) {
+				G.parse_count_val /= 10L;
+			} else {
+				G.parse_in_count = 0;
+				G.parse_count_val = 0;
+			}
+		}
 	}
 	nh_mutex_unlock(&G.mu);
 	return ret;
@@ -1414,6 +1456,8 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 	G.last_dlevel = -1;
 	G.message_count = 0;
 	G.clear_msgs_on_next = 0;
+	G.parse_in_count = 0;
+	G.parse_count_val = 0;
 	G.started = 1;
 	G.running = 1;
 	G.stopping = 0;

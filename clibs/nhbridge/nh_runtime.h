@@ -85,6 +85,7 @@ enum nhrt_input_state {
 	NHRT_INPUT_COMMAND = 1,
 	NHRT_INPUT_GETPOS = 2,
 	NHRT_INPUT_GETDIR = 3,
+	NHRT_INPUT_COMMAND_PREFIX = 4,
 };
 
 enum nhrt_hero_flag {

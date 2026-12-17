@@ -96,22 +96,19 @@ function Entities:draw(batch, world, view, hover_tx, hover_ty, curs_tx, curs_ty)
 					draw_outline(batch, px - r, py - r, ent_sz, ent_sz, 0xffe06c75)
 					local blk <const> = self:_get_block(ent_font, fg)
 					batch:add(blk(glyph, ent_sz, ent_sz), px - r, py - r)
-				elseif kind == 4 then
-					local v <const> = vis[ey * MAP_W + ex + 1] or 0
-					local r <const> = item_sz // 2
-					local bg <const> = (v == 2) and 0xd82c180a or 0xc422140c
-					local bd <const> = (v == 2) and 0xffffa644 or 0xd8e08a38
-					local fg <const> = color_for(e.color)
-					batch:add(matquad.quad(item_sz, item_sz, bg), px - r, py - r)
-					draw_outline(batch, px - r, py - r, item_sz, item_sz, bd)
-					local blk <const> = self:_get_block(item_font, fg)
-					batch:add(blk(glyph, item_sz, item_sz), px - r, py - r)
 				else
-					local v <const> = vis[ey * MAP_W + ex + 1] or 0
+					local seen <const> = vis[ey * MAP_W + ex + 1] == 2
 					local r <const> = item_sz // 2
-					local bg <const> = (v == 2) and 0xcc221c12 or 0x80181a24
-					local bd <const> = (v == 2) and 0xffe5c07b or 0x886b7488
-					local fg <const> = (v == 2) and color_for(e.color) or 0xff9aa5bc
+					local bg, bd, fg
+					if kind == 4 then
+						bg = seen and 0xd82c180a or 0xc422140c
+						bd = seen and 0xffffa644 or 0xd8e08a38
+						fg = color_for(e.color)
+					else
+						bg = seen and 0xcc221c12 or 0x80181a24
+						bd = seen and 0xffe5c07b or 0x886b7488
+						fg = seen and color_for(e.color) or 0xff9aa5bc
+					end
 					batch:add(matquad.quad(item_sz, item_sz, bg), px - r, py - r)
 					draw_outline(batch, px - r, py - r, item_sz, item_sz, bd)
 					local blk <const> = self:_get_block(item_font, fg)

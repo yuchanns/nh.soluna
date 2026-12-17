@@ -60,7 +60,7 @@ function DebugDialog:_execute(act, session, on_cycle_tod)
 		if on_cycle_tod then on_cycle_tod() end
 		return
 	end
-	if session:prompt_kind() ~= "poskey" then
+	if not session:is_command() then
 		return
 	end
 	if act.ctrl_byte then
@@ -77,7 +77,7 @@ function DebugDialog:toggle(prompt, session, inp, m)
 	if self.open then
 		self.open = false
 		self.scroll = 0
-	elseif prompt.kind == "poskey" then
+	elseif prompt.command then
 		self.open = true
 		self.scroll = 0
 		session:reset_idle()
