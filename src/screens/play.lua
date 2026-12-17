@@ -16,7 +16,21 @@ global <const> none
 local PlayScreen <const> = {}
 PlayScreen.__index = PlayScreen
 
+local function send_poskey_move(self, keycode, byte_val, arm)
+	-- Arm hold before send_key (which synchronously refreshes to transient 'none');
+	-- Prompt:sync clears it immediately if NetHack enters targeting/prompt/modal.
+	if arm then
+		self.inp:start_hold(keycode, byte_val)
+	end
+	if not self.session:send_key(byte_val) and arm then
+		self.inp:clear_hold()
+	end
+end
+
 function PlayScreen:sync_snapshot(snap)
+	if snap and snap.dir_serial then
+		self.inp:sync_dirs(snap.dir_serial, snap.dir_walk, snap.dir_run)
+	end
 	local changed <const> = self.prompt:sync(snap, self.session, self.inp)
 	self.dialogs:sync(self.prompt, self.session, self.ui_layout, self.draw_ctx, changed)
 	self.world:sync_world(snap)
@@ -120,6 +134,12 @@ function PlayScreen:on_key(keycode, down)
 	-- transient 'none' is still recognized as an OS repeat after Pause or prompt changes.
 	local was_down <const> = self.inp:key_down(keycode)
 
+	-- Pull an already-ready engine prompt when Lua is still holding a stale 'none' from
+	-- an earlier send_key before the next frame tick; skip on OS repeats to keep dedup intact.
+	if not was_down and self.prompt.kind == "none" then
+		self.session:refresh(false)
+	end
+
 	-- Layer 1: Active modal dialog (preserves native OS repeat for scrolling/editing)
 	local m_handled <const>, m_sup <const> = self.dialogs:on_key(keycode, self.ui_layout, self.draw_ctx, self.prompt, self.session, self.on_quit)
 	if m_handled then
@@ -161,15 +181,7 @@ function PlayScreen:on_key(keycode, down)
 	if self.prompt.kind == "poskey" then
 		local dir_b <const> = self.inp:dir_byte(keycode)
 		if dir_b then
-			-- Arm hold before send_key (which synchronously refreshes to transient 'none');
-			-- Prompt:sync clears it immediately if NetHack enters targeting/prompt/modal.
-			local arm <const> = self.prompt.command and not self.session.paused
-			if arm then
-				self.inp:start_hold(keycode, dir_b)
-			end
-			if not self.session:send_key(dir_b) and arm then
-				self.inp:clear_hold()
-			end
+			send_poskey_move(self, keycode, dir_b, self.prompt.command and not self.session.paused)
 			return
 		end
 		local ctrl_b <const> = self.inp:ctrl_byte(keycode)
@@ -183,6 +195,8 @@ function PlayScreen:on_key(keycode, down)
 			self.session:send_key(13)
 		elseif keycode == input_mod.K_TAB then
 			self.session:send_key(9)
+		elseif keycode == input_mod.K_BACKSPACE and self.prompt.erase_key then
+			self.session:send_key(self.prompt.erase_key)
 		elseif keycode == input_mod.K_SPACE and self.prompt.targeting then
 			self._suppress_char = 32
 			self.session:send_key(32)
@@ -200,6 +214,9 @@ function PlayScreen:on_char(codepoint)
 	if codepoint < 32 or codepoint > 126 then
 		return
 	end
+	if not self.inp.last_repeat and self.prompt.kind == "none" then
+		self.session:refresh(false)
+	end
 	local ch <const> = string_char(codepoint)
 
 	-- Layer 1: Active modal dialog (preserves native OS repeat for filtering/editing)
@@ -216,13 +233,8 @@ function PlayScreen:on_char(codepoint)
 			return
 		end
 		local arm <const> = self.prompt.command and not self.session.paused
-			and self.inp.last_key ~= nil and self.inp:is_vi_dir(codepoint)
-		if arm then
-			self.inp:start_hold(self.inp.last_key, codepoint)
-		end
-		if not self.session:send_key(codepoint) and arm then
-			self.inp:clear_hold()
-		end
+			and self.inp.last_key ~= nil and self.inp:is_dir_char(codepoint)
+		send_poskey_move(self, self.inp.last_key, codepoint, arm)
 	end
 end
 

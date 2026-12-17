@@ -41,35 +41,29 @@ local K_RCTRL      <const> = 345
 local K_RALT       <const> = 346
 local K_RSUPER     <const> = 347
 
--- Directional NetHack vi-keys mapped from arrow keys and numpad.
-local DIR_KEY_BYTE <const> = {
-	[K_LEFT]      = string_byte("h"),
-	[K_DOWN]      = string_byte("j"),
-	[K_UP]        = string_byte("k"),
-	[K_RIGHT]     = string_byte("l"),
-	[K_HOME]      = string_byte("y"),
-	[K_PAGE_UP]   = string_byte("u"),
-	[K_END]       = string_byte("b"),
-	[K_PAGE_DOWN] = string_byte("n"),
-	[K_KP_1]      = string_byte("b"),
-	[K_KP_2]      = string_byte("j"),
-	[K_KP_3]      = string_byte("n"),
-	[K_KP_4]      = string_byte("h"),
-	[K_KP_5]      = string_byte("."),
-	[K_KP_6]      = string_byte("l"),
-	[K_KP_7]      = string_byte("y"),
-	[K_KP_8]      = string_byte("k"),
-	[K_KP_9]      = string_byte("u"),
+-- Physical direction keys mapped to NetHack movementdir slots (1=W, 2=NW, 3=N, 4=NE, 5=E, 6=SE, 7=S, 8=SW; 0=wait '.').
+local KEY_DIR_SLOT <const> = {
+	[K_LEFT]      = 1,
+	[K_HOME]      = 2,
+	[K_UP]        = 3,
+	[K_PAGE_UP]   = 4,
+	[K_RIGHT]     = 5,
+	[K_PAGE_DOWN] = 6,
+	[K_DOWN]      = 7,
+	[K_END]       = 8,
+	[K_KP_4]      = 1,
+	[K_KP_7]      = 2,
+	[K_KP_8]      = 3,
+	[K_KP_9]      = 4,
+	[K_KP_6]      = 5,
+	[K_KP_3]      = 6,
+	[K_KP_2]      = 7,
+	[K_KP_1]      = 8,
+	[K_KP_5]      = 0,
 }
 
--- Vi-key direction/wait ASCII bytes handled by exploration repeat control (layout-independent via on_char).
-local VI_DIR_CHAR <const> = {
-	[string_byte("h")] = true, [string_byte("j")] = true, [string_byte("k")] = true, [string_byte("l")] = true,
-	[string_byte("y")] = true, [string_byte("u")] = true, [string_byte("b")] = true, [string_byte("n")] = true,
-	[string_byte("H")] = true, [string_byte("J")] = true, [string_byte("K")] = true, [string_byte("L")] = true,
-	[string_byte("Y")] = true, [string_byte("U")] = true, [string_byte("B")] = true, [string_byte("N")] = true,
-	[string_byte(".")] = true,
-}
+local DEFAULT_DIR_WALK <const> = "hykulnjb"
+local DEFAULT_DIR_RUN  <const> = "HYKULNJB"
 
 local Input <const> = {}
 Input.__index = Input
@@ -138,23 +132,57 @@ function Input:kp_char_byte(keycode)
 	return nil
 end
 
-function Input:is_vi_dir(codepoint)
-	return VI_DIR_CHAR[codepoint] == true
+function Input:sync_dirs(serial, walk_s, run_s)
+	if not serial or not walk_s or #walk_s < 8 or serial == self._dir_serial then
+		return false
+	end
+	self._dir_serial = serial
+	local walk <const> = self._dir_walk
+	local run <const> = self._dir_run
+	local chars <const> = self._dir_chars
+	for k in pairs(chars) do
+		chars[k] = nil
+	end
+	chars[46] = true -- '.' wait
+	local has_run <const> = run_s ~= nil and #run_s >= 8
+	for d = 1, 8 do
+		local wb <const> = string_byte(walk_s, d)
+		local rb <const> = has_run and string_byte(run_s, d) or wb
+		walk[d] = wb
+		run[d] = rb
+		if wb >= 33 and wb <= 126 then
+			chars[wb] = true
+		end
+		if rb >= 33 and rb <= 126 then
+			chars[rb] = true
+		end
+	end
+	return true
+end
+
+function Input:is_dir_char(codepoint)
+	return self._dir_chars[codepoint] == true
+end
+
+function Input:dir_slot_byte(slot, shift)
+	if slot == 0 then
+		return 46 -- '.'
+	end
+	if shift then
+		return self._dir_run[slot]
+	end
+	return self._dir_walk[slot]
 end
 
 function Input:dir_byte(keycode)
 	if self.ctrl or self.alt or self.super then
 		return nil
 	end
-	local b <const> = DIR_KEY_BYTE[keycode]
-	if not b then
+	local slot <const> = KEY_DIR_SLOT[keycode]
+	if not slot then
 		return nil
 	end
-	-- Shift + direction = run (uppercase vi-key), except '.'
-	if self.shift and b >= 97 and b <= 122 then
-		return b - 32
-	end
-	return b
+	return self:dir_slot_byte(slot, self.shift)
 end
 
 function Input:ctrl_byte(keycode)
@@ -209,7 +237,7 @@ local input <const> = {
 }
 
 function input.new()
-	local self <const> = setmetatable(table_create(0, 11), Input)
+	local self <const> = setmetatable(table_create(0, 15), Input)
 	self.shift = false
 	self.ctrl = false
 	self.alt = false
@@ -221,6 +249,11 @@ function input.new()
 	self.last_key = nil
 	self.last_repeat = false
 	self._down = table_create(0, 8)
+	self._dir_serial = -2
+	self._dir_walk = table_create(8, 0)
+	self._dir_run = table_create(8, 0)
+	self._dir_chars = table_create(0, 20)
+	self:sync_dirs(-1, DEFAULT_DIR_WALK, DEFAULT_DIR_RUN)
 	return self
 end
 

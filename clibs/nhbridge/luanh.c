@@ -148,9 +148,17 @@ static int lsnapshot(lua_State *L) {
 	lua_setfield(L, -2, "bell_count");
 	lua_pushstring(L, snap->exit_msg);
 	lua_setfield(L, -2, "exit_msg");
+	if (snap->dir_walk[0] != 0) {
+		lua_pushinteger(L, (lua_Integer)snap->dir_serial);
+		lua_setfield(L, -2, "dir_serial");
+		lua_pushlstring(L, (const char *)snap->dir_walk, NHRT_N_DIRS);
+		lua_setfield(L, -2, "dir_walk");
+		lua_pushlstring(L, (const char *)snap->dir_run, NHRT_N_DIRS);
+		lua_setfield(L, -2, "dir_run");
+	}
 
 	/* Prompt descriptor */
-	lua_createtable(L, 0, 11);
+	lua_createtable(L, 0, 12);
 	lua_pushstring(L, prompt_kind_name(snap->prompt_kind));
 	lua_setfield(L, -2, "kind");
 	lua_pushinteger(L, snap->prompt_win);
@@ -166,6 +174,10 @@ static int lsnapshot(lua_State *L) {
 	lua_pushboolean(L, snap->prompt_kind == NHRT_PROMPT_POSKEY
 		&& snap->prompt_input_state == NHRT_INPUT_GETPOS);
 	lua_setfield(L, -2, "targeting");
+	if (snap->prompt_erase_key != 0) {
+		lua_pushinteger(L, (lua_Integer)snap->prompt_erase_key);
+		lua_setfield(L, -2, "erase_key");
+	}
 	lua_pushstring(L, snap->prompt_query);
 	lua_setfield(L, -2, "query");
 	lua_pushstring(L, snap->prompt_resp);

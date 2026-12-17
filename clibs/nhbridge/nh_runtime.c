@@ -161,8 +161,14 @@ static struct {
 	int32_t prompt_win;
 	int32_t prompt_how;
 	int32_t prompt_input_state;
-	int32_t parse_in_count;
-	long parse_count_val;
+	uint8_t prompt_erase_key;
+	int32_t turn_cmd_read; /* engine-thread only: reset in nhw_get_nh_event() */
+	int32_t count_active;  /* engine-thread only: 1 inside parse()/get_count() */
+	long count_val;        /* engine-thread only: mirrors get_count() cnt for safe Backspace */
+	uint32_t dir_serial;
+	uint8_t dir_walk[NHRT_N_DIRS];
+	uint8_t dir_run[NHRT_N_DIRS];
+	int32_t dir_inited;
 	char prompt_query[NHRT_LINE_BUF];
 	char prompt_resp[64];
 	char prompt_def;
@@ -709,22 +715,45 @@ static void push_message_locked(int32_t attr, const char *str) {
 	G.generation++;
 }
 
+static void sync_dir_keys_locked(void) {
+	if (!gc.Cmd.dirchars) return;
+	uint32_t cur = (uint32_t)gc.Cmd.serialno;
+	if (G.dir_inited && G.dir_serial == cur) return;
+	for (int d = 0; d < NHRT_N_DIRS; d++) {
+		unsigned char w = (unsigned char)cmd_from_dir(d, MV_WALK);
+		if (!w) w = (unsigned char)gc.Cmd.dirchars[d];
+		unsigned char r = (unsigned char)cmd_from_dir(d, MV_RUN);
+		G.dir_walk[d] = w;
+		G.dir_run[d] = r ? r : w;
+	}
+	G.dir_serial = cur;
+	G.dir_inited = 1;
+}
+
 static void wait_for_reply_locked(int32_t kind) {
 	capture_world_locked();
+	sync_dir_keys_locked();
 	G.prompt_kind = kind;
 	int32_t istate = (int32_t)program_state.input_state;
+	uint8_t erase_key = 0;
 	if (kind == NHRT_PROMPT_POSKEY && istate == NHRT_INPUT_COMMAND) {
-		/* Distinguish idle top-level commands from mid-parse count/prefix reads
-		 * (get_count() under !num_pad or NHKF_COUNT, plus g/G/m/F prefixes). */
-		if (G.parse_in_count || iflags.menu_requested
-			|| svc.context.forcefight || gd.domove_attempting != 0) {
+		/* First commandInp after moveloop_core()'s get_nh_event() is an idle top-level
+		 * command; subsequent commandInp reads in the same turn are count or g/G/m/F prefixes. */
+		if (G.turn_cmd_read) {
 			istate = NHRT_INPUT_COMMAND_PREFIX;
 		}
+		if (G.count_active) {
+			erase_key = (G.count_val > 0L)
+				? (uint8_t)'\b'
+				: (uint8_t)(unsigned char)gc.Cmd.spkeys[NHKF_ESC];
+		}
+		G.turn_cmd_read = 1;
 	} else {
-		G.parse_in_count = 0;
-		G.parse_count_val = 0;
+		G.count_active = 0;
+		G.count_val = 0;
 	}
 	G.prompt_input_state = istate;
+	G.prompt_erase_key = erase_key;
 	G.reply.ready = 0;
 	G.generation++;
 	nh_cond_broadcast(&G.cv);
@@ -734,6 +763,7 @@ static void wait_for_reply_locked(int32_t kind) {
 	G.prompt_kind = NHRT_PROMPT_NONE;
 	G.prompt_win = 0;
 	G.prompt_input_state = NHRT_INPUT_OTHER;
+	G.prompt_erase_key = 0;
 	G.generation++;
 }
 
@@ -770,6 +800,9 @@ static void nhw_askname(void) {
 }
 
 static void nhw_get_nh_event(void) {
+	G.turn_cmd_read = 0;
+	G.count_active = 0;
+	G.count_val = 0;
 }
 
 static void nhw_exit_nhwindows(const char *str) {
@@ -1134,39 +1167,39 @@ static int nhw_nh_poskey(coordxy *px, coordxy *py, int *pmod) {
 	nh_mutex_lock(&G.mu);
 	wait_for_reply_locked(NHRT_PROMPT_POSKEY);
 	if (G.stopping) {
-		G.parse_in_count = 0;
-		G.parse_count_val = 0;
+		G.count_active = 0;
+		G.count_val = 0;
 		ret = '\033';
 	} else if (G.reply.is_pos) {
 		if (px) *px = (coordxy)G.reply.pos_x;
 		if (py) *py = (coordxy)G.reply.pos_y;
 		if (pmod) *pmod = G.reply.pos_mod;
-		G.parse_in_count = 0;
-		G.parse_count_val = 0;
+		G.count_active = 0;
+		G.count_val = 0;
 		ret = 0;
 	} else {
 		ret = G.reply.key;
 		if (was_cmd) {
-			/* Mirror parse()/get_count() (cmd.c:5094-5182) exactly for both !num_pad and num_pad. */
+			/* Track get_count() positive vs zero value only to choose safe Backspace ('\b' vs ESC). */
 			int key = (unsigned char)ret;
-			if (!G.parse_in_count && gc.Cmd.num_pad) {
+			if (!G.count_active && gc.Cmd.num_pad) {
 				if (key == (unsigned char)gc.Cmd.spkeys[NHKF_COUNT]) {
-					G.parse_in_count = 1;
-					G.parse_count_val = 0;
+					G.count_active = 1;
+					G.count_val = 0;
 				}
 			} else if (digit(key)) {
 				long dgt = (long)(key - '0');
-				if (G.parse_count_val > (LARGEST_INT - dgt) / 10L) {
-					G.parse_count_val = LARGEST_INT;
+				if (G.count_val > (LARGEST_INT - dgt) / 10L) {
+					G.count_val = LARGEST_INT;
 				} else {
-					G.parse_count_val = G.parse_count_val * 10L + dgt;
+					G.count_val = G.count_val * 10L + dgt;
 				}
-				G.parse_in_count = 1;
-			} else if ((key == '\b' || key == '\177') && G.parse_in_count && G.parse_count_val > 0L) {
-				G.parse_count_val /= 10L;
+				G.count_active = 1;
+			} else if ((key == '\b' || key == '\177') && G.count_active && G.count_val > 0L) {
+				G.count_val /= 10L;
 			} else {
-				G.parse_in_count = 0;
-				G.parse_count_val = 0;
+				G.count_active = 0;
+				G.count_val = 0;
 			}
 		}
 	}
@@ -1456,8 +1489,13 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 	G.last_dlevel = -1;
 	G.message_count = 0;
 	G.clear_msgs_on_next = 0;
-	G.parse_in_count = 0;
-	G.parse_count_val = 0;
+	G.turn_cmd_read = 0;
+	G.count_active = 0;
+	G.count_val = 0;
+	G.dir_serial = 0;
+	G.dir_inited = 0;
+	memset(G.dir_walk, 0, sizeof(G.dir_walk));
+	memset(G.dir_run, 0, sizeof(G.dir_run));
 	G.started = 1;
 	G.running = 1;
 	G.stopping = 0;
@@ -1554,6 +1592,10 @@ NHRT_API void nhrt_get_snapshot(struct nhrt_snapshot *out) {
 	out->prompt_win = G.prompt_win;
 	out->prompt_how = G.prompt_how;
 	out->prompt_input_state = G.prompt_input_state;
+	out->prompt_erase_key = G.prompt_erase_key;
+	out->dir_serial = G.dir_serial;
+	memcpy(out->dir_walk, G.dir_walk, sizeof(G.dir_walk));
+	memcpy(out->dir_run, G.dir_run, sizeof(G.dir_run));
 	copy_str(out->prompt_query, NHRT_LINE_BUF, G.prompt_query);
 	copy_str(out->prompt_resp, sizeof(out->prompt_resp), G.prompt_resp);
 	out->prompt_def = G.prompt_def;

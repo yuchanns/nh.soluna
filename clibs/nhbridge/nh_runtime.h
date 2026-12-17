@@ -17,6 +17,7 @@
 #define NHRT_MAX_HISTORY 256
 #define NHRT_LINE_BUF 256
 #define NHRT_MAX_ENTITIES (NHRT_ROWS * NHRT_COLS)
+#define NHRT_N_DIRS 8
 
 enum nhrt_terrain {
 	NHRT_TERRAIN_STONE = 0,
@@ -195,6 +196,10 @@ struct nhrt_snapshot {
 	int32_t prompt_win;
 	int32_t prompt_how;
 	int32_t prompt_input_state;
+	uint8_t prompt_erase_key;
+	uint32_t dir_serial;
+	uint8_t dir_walk[NHRT_N_DIRS];
+	uint8_t dir_run[NHRT_N_DIRS];
 	char prompt_query[NHRT_LINE_BUF];
 	char prompt_resp[64];
 	char prompt_def;

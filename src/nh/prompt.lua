@@ -16,15 +16,15 @@ local input_mod <const> = require "nh.input"
 global <const> none
 
 local KEY_PAD <const> = {
-	{ label = "NW", byte = string_byte("y") },
-	{ label = "N",  byte = string_byte("k") },
-	{ label = "NE", byte = string_byte("u") },
-	{ label = "W",  byte = string_byte("h") },
-	{ label = ".",  byte = string_byte(".") },
-	{ label = "E",  byte = string_byte("l") },
-	{ label = "SW", byte = string_byte("b") },
-	{ label = "S",  byte = string_byte("j") },
-	{ label = "SE", byte = string_byte("n") },
+	{ label = "NW", dir = 2, fallback = string_byte("y") },
+	{ label = "N",  dir = 3, fallback = string_byte("k") },
+	{ label = "NE", dir = 4, fallback = string_byte("u") },
+	{ label = "W",  dir = 1, fallback = string_byte("h") },
+	{ label = ".",  dir = 0, fallback = string_byte(".") },
+	{ label = "E",  dir = 5, fallback = string_byte("l") },
+	{ label = "SW", dir = 8, fallback = string_byte("b") },
+	{ label = "S",  dir = 7, fallback = string_byte("j") },
+	{ label = "SE", dir = 6, fallback = string_byte("n") },
 }
 
 local function push_opt(out, n, label, label_key, action, byte_val, primary, kind)
@@ -60,7 +60,7 @@ function Prompt:hint_key(paused)
 	return "hud.hint.live"
 end
 
-function Prompt:_rebuild_inline_options()
+function Prompt:_rebuild_inline_options(inp)
 	local out <const> = self.options
 	local k <const> = self.kind
 	local n = 0
@@ -95,7 +95,8 @@ function Prompt:_rebuild_inline_options()
 			self.is_dir = true
 			for i = 1, #KEY_PAD do
 				local d <const> = KEY_PAD[i]
-				n = push_opt(out, n, d.label, nil, "key", d.byte, false, "dir")
+				local b <const> = inp and inp:dir_slot_byte(d.dir, false) or d.fallback
+				n = push_opt(out, n, d.label, nil, "key", b, false, "dir")
 			end
 		elseif #q > 0 and string_find(q, "?*", 1, true) then
 			n = push_opt(out, n, "?", nil, "key", string_byte("?"), true, "char")
@@ -118,7 +119,8 @@ function Prompt:_rebuild_inline_options()
 		self.is_dir = true
 		for i = 1, #KEY_PAD do
 			local d <const> = KEY_PAD[i]
-			n = push_opt(out, n, d.label, nil, "key", d.byte, false, "dir")
+			local b <const> = inp and inp:dir_slot_byte(d.dir, false) or d.fallback
+			n = push_opt(out, n, d.label, nil, "key", b, false, "dir")
 		end
 		n = push_opt(out, n, nil, "prompt.continue", "key", 32, true, "wide")
 		n = push_opt(out, n, nil, "prompt.cancel", "key", 27, false, "cancel")
@@ -138,15 +140,18 @@ function Prompt:sync(snap, session, inp)
 	local pcmd <const> = (p and p.command) == true
 	local pprefix <const> = (p and p.prefix) == true
 	local ptarget <const> = (p and p.targeting) == true
+	local perase <const> = p and p.erase_key or nil
 	local pquery <const> = (p and p.query) or ""
 	local presp <const> = (p and p.resp) or ""
 	local pdef <const> = (p and p.def) or ""
+	local dser <const> = (snap and snap.dir_serial) or -1
 
 	self.items = p and p.items or nil
 	self.lines = p and p.lines or nil
 
 	if pkind == self.kind and pwin == self.win and phow == self.how
 		and pcmd == self.command and pprefix == self.prefix and ptarget == self.targeting
+		and perase == self.erase_key and dser == self._dir_serial
 		and pquery == self.query and presp == self.resp and pdef == self.def then
 		return false
 	end
@@ -157,6 +162,8 @@ function Prompt:sync(snap, session, inp)
 	self.command = pcmd
 	self.prefix = pprefix
 	self.targeting = ptarget
+	self.erase_key = perase
+	self._dir_serial = dser
 	if pkind == "poskey" then
 		self.was_targeting = ptarget
 	elseif pkind ~= "none" then
@@ -173,7 +180,7 @@ function Prompt:sync(snap, session, inp)
 		inp:clear_hold()
 	end
 
-	self:_rebuild_inline_options()
+	self:_rebuild_inline_options(inp)
 
 	if pkind == "exited" then
 		print("[NH-EXIT]")
@@ -284,7 +291,7 @@ end
 local prompt_mod <const> = {}
 
 function prompt_mod.new()
-	local self <const> = setmetatable(table_create(0, 18), Prompt)
+	local self <const> = setmetatable(table_create(0, 20), Prompt)
 	self.kind = "none"
 	self.win = 0
 	self.how = 0
@@ -292,6 +299,8 @@ function prompt_mod.new()
 	self.prefix = false
 	self.targeting = false
 	self.was_targeting = false
+	self.erase_key = nil
+	self._dir_serial = -1
 	self.query = ""
 	self.resp = ""
 	self.def = ""

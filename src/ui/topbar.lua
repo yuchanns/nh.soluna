@@ -24,7 +24,7 @@ end
 
 local function add_btn(batch, ctx, hud, rx, top_y, btn_h, id, label, bw, font_id, font_sz, gap, enabled)
 	local bx <const> = rx - bw
-	if enabled == false then
+	if not enabled then
 		batch:add(matquad.quad(bw, btn_h, UI.panel), bx, top_y)
 		draw_border(batch, bx, top_y, bw, btn_h, UI.panel_border)
 		local blk <const> = ctx:block(font_id, font_sz, UI.text_muted, ALIGN_CV)
