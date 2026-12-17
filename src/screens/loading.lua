@@ -1,4 +1,5 @@
--- Loading and unsupported-viewport screens powered by Soluna Yoga layouts (asset/layout/*.dl).
+-- Loading and unsupported-viewport screens powered by Soluna Yoga layouts (asset/layout/*.dl)
+-- and reactive signals (ui.signal) so layouts recalculate automatically on viewport changes.
 local math_floor <const> = math.floor
 local math_min <const> = math.min
 local require <const> = require
@@ -11,6 +12,7 @@ local matclip <const> = require "soluna.material.clip"
 local lang <const> = require "core.language"
 local theme <const> = require "ui.theme"
 local draw_mod <const> = require "ui.draw"
+local S <const> = require "ui.signal"
 
 global <const> none
 
@@ -31,31 +33,22 @@ function Screens:resize(w, h)
 	if not w or w <= 0 or not h or h <= 0 then
 		return
 	end
-	if self._w == w and self._h == h then
-		return
+	S.begin_batch()
+	self._set_w(w)
+	self._set_h(h)
+	S.end_batch()
+end
+
+function Screens:dispose()
+	if self._dispose then
+		self._dispose()
+		self._dispose = nil
 	end
-	self._w = w
-	self._h = h
-
-	local compact <const> = (w < 460 or h < 300)
-	local ldom <const> = self._load_dom
-	ldom.screen.width = w
-	ldom.screen.height = h
-	ldom.card.width = compact and "88%" or "50%"
-	ldom.card.minWidth = math_min(280, w - 16)
-	ldom.card.height = compact and 168 or 194
-	soluna_layout.calc(ldom)
-
-	local udom <const> = self._unsup_dom
-	udom.screen.width = w
-	udom.screen.height = h
-	udom.card.height = math_min(130, h - 24)
-	soluna_layout.calc(udom)
 end
 
 function Screens:draw_unsupported(batch, ctx)
 	local _, ui_font <const> = ctx:sync_fonts()
-	local w <const>, h <const> = self._w, self._h
+	local w <const>, h <const> = self._w(), self._h()
 	batch:add(matquad.quad(w, h, UI.bg), 0, 0)
 
 	local udom <const> = self._unsup_dom
@@ -77,7 +70,7 @@ end
 
 function Screens:draw_loading(batch, ctx, tracker, err_msg)
 	local mono_font <const>, ui_font <const> = ctx:sync_fonts()
-	local w <const>, h <const> = self._w, self._h
+	local w <const>, h <const> = self._w(), self._h()
 	batch:add(matquad.quad(w, h, UI.bg), 0, 0)
 
 	local ldom <const> = self._load_dom
@@ -86,7 +79,7 @@ function Screens:draw_loading(batch, ctx, tracker, err_msg)
 	local sx <const>, sy <const>, sw <const>, sh <const> = ldom.status:get()
 	local bx <const>, by <const>, bw <const>, bh <const> = ldom.bar:get()
 	local dx <const>, dy <const>, dw <const>, dh <const> = ldom.detail:get()
-	local compact <const> = (w < 460 or h < 300)
+	local compact <const> = self._compact()
 
 	batch:add(matquad.quad(cw, ch, UI.panel), cx, cy)
 	draw_border(batch, cx, cy, cw, ch, UI.panel_border)
@@ -128,12 +121,45 @@ end
 local screens_mod <const> = {}
 
 function screens_mod.new(w, h)
-	local self <const> = setmetatable(table_create(0, 6), Screens)
-	self._w = 0
-	self._h = 0
-	self._load_dom = soluna_layout.load("asset/layout/loading.dl")
-	self._unsup_dom = soluna_layout.load("asset/layout/unsupported.dl")
-	self:resize(w or 1280, h or 720)
+	local self <const> = setmetatable(table_create(0, 10), Screens)
+	local ldom <const> = soluna_layout.load("asset/layout/loading.dl")
+	local udom <const> = soluna_layout.load("asset/layout/unsupported.dl")
+	self._load_dom = ldom
+	self._unsup_dom = udom
+
+	local _, dispose <const> = S.root(function()
+		local rw <const>, set_w <const> = S.signal(w or 1280)
+		local rh <const>, set_h <const> = S.signal(h or 720)
+		local compact <const> = S.memo(function()
+			return rw() < 460 or rh() < 300
+		end)
+
+		self._w = rw
+		self._h = rh
+		self._set_w = set_w
+		self._set_h = set_h
+		self._compact = compact
+
+		S.effect(function()
+			local vw <const>, vh <const> = rw(), rh()
+			if vw <= 0 or vh <= 0 then
+				return
+			end
+			local is_compact <const> = compact()
+			ldom.screen.width = vw
+			ldom.screen.height = vh
+			ldom.card.width = is_compact and "88%" or "50%"
+			ldom.card.minWidth = math_min(280, vw - 16)
+			ldom.card.height = is_compact and 168 or 194
+			soluna_layout.calc(ldom)
+
+			udom.screen.width = vw
+			udom.screen.height = vh
+			udom.card.height = math_min(130, vh - 24)
+			soluna_layout.calc(udom)
+		end)
+	end)
+	self._dispose = dispose
 	return self
 end
 

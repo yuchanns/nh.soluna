@@ -1,7 +1,7 @@
 -- Character Creation Screen (Stage 2):
 -- Renders the live lit.glsl Blender mountain-gate stage + naturally spaced 8-dir hero carousel
 -- + locked Style C (Indigo-Gold Pixel Art) UI laid out via Soluna Yoga (asset/layout/create_*.dl)
--- across Desktop Landscape, Mobile Portrait, Mobile Landscape, and compact 320x240 viewports.
+-- and driven by fine-grained reactive signals (ui.signal) with zero manual dirty flags.
 local math_abs <const> = math.abs
 local math_exp <const> = math.exp
 local math_floor <const> = math.floor
@@ -19,6 +19,7 @@ local lang <const> = require "core.language"
 local input_mod <const> = require "nh.input"
 local draw_mod <const> = require "ui.draw"
 local pui <const> = require "ui.pixel_ui"
+local S <const> = require "ui.signal"
 
 global <const> none
 
@@ -96,7 +97,7 @@ local function hit_find(self, lx, ly)
 	return nil
 end
 
-local function set_ime_box(self, rect)
+local function apply_ime_rect(rect, scale, sx, sy)
 	if not soluna_app.set_ime_rect then
 		return
 	end
@@ -104,47 +105,41 @@ local function set_ime_box(self, rect)
 		pcall(soluna_app.set_ime_rect, nil)
 		return
 	end
-	local w <const> = self.world
-	local s <const> = w.scale or 1
 	pcall(soluna_app.set_ime_rect, {
-		x = w.sx + rect.x * s,
-		y = w.sy + rect.y * s,
-		width = rect.w * s,
-		height = rect.h * s,
+		x = sx + rect.x * scale,
+		y = sy + rect.y * scale,
+		width = rect.w * scale,
+		height = rect.h * scale,
 		text_color = 0xfff8faff,
 	})
 end
 
 function CreateScreen:set_editing(active)
-	local next_ed <const> = active == true
-	if self.editing_name == next_ed then
-		return
-	end
-	self.editing_name = next_ed
-	if next_ed then
-		set_ime_box(self, self._name_rect)
-	else
-		set_ime_box(self, nil)
-	end
+	self._set_editing_name(active == true)
 end
 
 function CreateScreen:sync_saves(saves)
 	self.saves = saves
 	self.latest_save = (saves and saves[1]) or nil
+	self._set_has_save(self.latest_save ~= nil)
 end
 
 function CreateScreen:on_lang_changed()
 	if self.roles then
 		self.roles:sync_default_name_on_lang()
 	end
-	self._lay_vw = -1
+	self._set_lang_id(lang.current())
 end
 
 function CreateScreen:on_resize()
-	self._lay_vw = -1
-	if self.editing_name then
-		set_ime_box(self, self._name_rect)
-	end
+	local w <const> = self.world
+	S.begin_batch()
+	self._set_vw(w.vw or 0)
+	self._set_vh(w.vh or 0)
+	self._set_scale(w.scale or 1)
+	self._set_sx(w.sx or 0)
+	self._set_sy(w.sy or 0)
+	S.end_batch()
 end
 
 function CreateScreen:on_focus_lost()
@@ -156,6 +151,14 @@ function CreateScreen:deactivate()
 	self._dragging = false
 	self:set_editing(false)
 	hit_clear(self)
+end
+
+function CreateScreen:dispose()
+	self:deactivate()
+	if self._dispose then
+		self._dispose()
+		self._dispose = nil
+	end
 end
 
 function CreateScreen:cycle_tod()
@@ -265,7 +268,7 @@ function CreateScreen:on_key_down(keycode, was_down)
 	if not roles then
 		return
 	end
-	if self.editing_name then
+	if self._editing_name() then
 		if keycode == input_mod.K_BACKSPACE then
 			roles:backspace_name()
 			return
@@ -296,7 +299,7 @@ function CreateScreen:on_char(codepoint)
 	if not roles then
 		return
 	end
-	if self.editing_name then
+	if self._editing_name() then
 		roles:append_name_cp(codepoint)
 		return
 	end
@@ -312,128 +315,6 @@ function CreateScreen:on_char(codepoint)
 	elseif codepoint == 114 or codepoint == 82 then -- r/R randomize
 		roles:randomize_all()
 	end
-end
-
--- Recompute Yoga Flexbox DOM strictly when viewport, save state, language, or font changes.
-local function sync_layout(self, ctx, ui_font, vw, vh, lang_busy)
-	local is_desktop <const> = (vw >= 600)
-	local has_save <const> = (self.latest_save ~= nil)
-	local cur_lang <const> = lang.current()
-	local busy <const> = (lang_busy == true)
-	if self._lay_vw == vw and self._lay_vh == vh
-		and self._lay_save == has_save
-		and self._lay_lang == cur_lang
-		and self._lay_busy == busy
-		and self._lay_font == ui_font
-	then
-		return self._active_dom, is_desktop
-	end
-
-	self._lay_vw = vw
-	self._lay_vh = vh
-	self._lay_save = has_save
-	self._lay_lang = cur_lang
-	self._lay_busy = busy
-	self._lay_font = ui_font
-
-	local dom <const> = is_desktop and self._dom_desktop or self._dom_mobile
-	self._active_dom = dom
-
-	dom.screen.width = vw
-	dom.screen.height = vh
-
-	-- Dynamic top pill widths measured from localized labels
-	dom.resume.display = has_save and "flex" or "none"
-	if has_save then
-		dom.resume.width = math_max(42, ctx:measure_width(ui_font, 10, lang.t("cc.resume")) + 14)
-	end
-	dom.random_btn.width = math_max(46, ctx:measure_width(ui_font, 10, lang.t("cc.random")) + 22)
-	local lang_txt <const> = busy and "..." or lang.short_label()
-	dom.lang_btn.width = math_max(32, ctx:measure_width(ui_font, 10, lang_txt) + 12)
-
-	if is_desktop then
-		local compact_h <const> = (vh < 380)
-		local narrow_d <const> = (vw < 620)
-		if narrow_d then
-			dom.screen.padding = (vh >= 420) and "11 6 12 6" or "11 6 8 6"
-		else
-			dom.screen.padding = (vh >= 420) and "11 14 12 14" or "11 14 8 14"
-		end
-		dom.title_wrap.top = compact_h and 25 or 35
-		dom.title_wrap.gap = compact_h and 2 or 4
-		dom.role_title.height = compact_h and 22 or 28
-		dom.role_desc.display = "flex"
-	else
-		local ultra_short <const> = (vh < 320)
-		local short_m <const> = (vh < 500)
-		if ultra_short then
-			dom.screen.padding = "8 8 6 8"
-		elseif vh >= 700 then
-			dom.screen.padding = "14 14 40 14"
-		elseif vh >= 600 then
-			dom.screen.padding = "14 14 22 14"
-		else
-			dom.screen.padding = "10 10 8 10"
-		end
-		local top_h <const> = ultra_short and 18 or 20
-		dom.top_bar.height = top_h
-		dom.resume.height = top_h
-		dom.random_btn.height = top_h
-		dom.lang_btn.height = top_h
-
-		dom.title_wrap.top = ultra_short and 9 or ((vh >= 600) and 68 or 34)
-		dom.title_wrap.gap = short_m and 2 or 4
-		dom.role_title.height = ultra_short and 16 or (short_m and 22 or 28)
-		dom.role_desc.display = ultra_short and "none" or "flex"
-
-		dom.bottom_section.gap = ultra_short and 3 or 8
-		dom.deck.padding = ultra_short and "7 12 8 12" or "10 16 14 16"
-		dom.deck.gap = ultra_short and 6 or 10
-
-		local lgap <const> = ultra_short and 3 or 5
-		dom.row_name.gap = lgap
-		dom.race_col.gap = lgap
-		dom.gender_col.gap = lgap
-		dom.align_col.gap = lgap
-
-		local bh <const> = ultra_short and 20 or 24
-		dom.name_box.height = bh
-		dom.name_input.height = bh
-		dom.name_dice.height = bh
-		dom.race_box.height = bh
-		dom.race_prev.height = bh
-		dom.race_next.height = bh
-		dom.gender_pair.height = bh
-		dom.gend_m.height = bh
-		dom.gend_f.height = bh
-		dom.align_box.height = bh
-		dom.align_prev.height = bh
-		dom.align_next.height = bh
-
-		local gw <const> = ultra_short and 25 or 29
-		dom.gend_m.width = gw
-		dom.gend_f.width = gw
-
-		local vdh <const> = ultra_short and 38 or 46
-		dom.vdiv1.height = vdh
-		dom.vdiv2.height = vdh
-
-		dom.row_actions.padding = ultra_short and "1 0 0 0" or "3 0 0 0"
-		local btn_h <const> = ultra_short and 22 or 26
-		dom.tutorial_btn.height = btn_h
-		dom.start_btn.height = btn_h
-	end
-
-	soluna_layout.calc(dom)
-
-	local nx <const>, ny <const>, nw <const>, nh <const> = elem_rect(dom.name_box)
-	local nr <const> = self._name_rect
-	nr.x, nr.y, nr.w, nr.h = nx, ny, nw, nh
-	if self.editing_name then
-		set_ime_box(self, nr)
-	end
-
-	return dom, is_desktop
 end
 
 local function draw_top_seals(self, dom, batch, ctx, ui_font, lang_busy)
@@ -534,8 +415,9 @@ local function draw_name_field(self, dom, batch, ctx, ui_font, clock)
 	local dice_r <const> = hit_add(self, "name_dice", "name_dice", dx, dy, dw, dh)
 	local box_hov <const> = pt_in(mx, my, box_r)
 	local dice_hov <const> = pt_in(mx, my, dice_r)
+	local editing <const> = self._editing_name()
 
-	pui.trough(batch, x, y, w, h, self.editing_name, box_hov)
+	pui.trough(batch, x, y, w, h, editing, box_hov)
 
 	local display_name <const> = self.roles.name
 	local text_w <const> = ctx:measure_width(ui_font, 12, display_name)
@@ -543,7 +425,7 @@ local function draw_name_field(self, dom, batch, ctx, ui_font, clock)
 	pui.shadow_text(batch, ctx, ui_font, 12, display_name, x + 6, y, w - 12, h, pui.TXT, pui.INK, ALIGN_CV)
 
 	-- Show subtle blinking caret ONLY while actively editing
-	if self.editing_name and (math_floor(clock * 2.2) % 2 == 0) then
+	if editing and (math_floor(clock * 2.2) % 2 == 0) then
 		local caret_x <const> = x + (w // 2) + (text_w // 2) + 2
 		local max_cx <const> = dx - 2
 		batch:add(quad(1, h - 10, pui.GOLD_HI), math_min(caret_x, max_cx), y + 5)
@@ -663,20 +545,23 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 		self.scroll_pos = ((self.scroll_pos + diff * k - 1.0) % n) + 1.0
 	end
 
-	local vw <const>, vh <const> = world.vw, world.vh
-	local dom <const>, is_desktop <const> = sync_layout(self, ctx, ui_font, vw, vh, lang_busy)
-	local compact_h <const> = (vh < 380)
-	local ultra_short <const> = (vh < 320)
-
-	-- Pick ideal vertical origin of the carved stone dais per viewport orientation
-	local origin_y
-	if is_desktop then
-		origin_y = (vh >= 420) and 326 or math_floor(vh * 0.69)
-	elseif ultra_short then
-		origin_y = math_floor(vh * 0.34)
-	else
-		origin_y = (vh >= 640) and math_floor(vh * 0.57) or math_floor(vh * 0.44)
+	-- Push current viewport/font/busy inputs into signals; unchanged steady frames are no-ops.
+	if not self._draw_ctx then
+		self._draw_ctx = ctx
 	end
+	S.begin_batch()
+	self._set_vw(world.vw)
+	self._set_vh(world.vh)
+	self._set_scale(world.scale or 1)
+	self._set_sx(world.sx or 0)
+	self._set_sy(world.sy or 0)
+	self._set_lang_busy(lang_busy == true)
+	self._set_ui_font(ui_font)
+	S.end_batch()
+
+	local vw <const> = self._vw()
+	local is_desktop <const> = self._is_desktop()
+	local dom <const> = self._active_dom()
 
 	local sp <const> = self._stage_params
 	sp.role_code = roles:current_role().code
@@ -684,7 +569,7 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 	sp.scroll_pos = self.scroll_pos
 	sp.center_dir = self.center_dir
 	sp.hour = self.stage_hour
-	sp.origin_y = origin_y
+	sp.origin_y = self._origin_y()
 
 	-- 1. Render real-time lit.glsl Blender mountain-gate stage + visible 2x heroes!
 	local slot_n <const>, dais_u <const>, dais_v <const> = world:draw_stage(batch, sp, clock, self._hero_slots)
@@ -727,7 +612,7 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 	end
 
 	-- Yoga-laid-out Floating Sky Title + Flavor line
-	draw_sky_title(dom, batch, ctx, ui_font, roles:current_role().code, compact_h or (vh < 500), ultra_short)
+	draw_sky_title(dom, batch, ctx, ui_font, roles:current_role().code, self._title_compact(), self._ultra_short())
 
 	-- Yoga-laid-out Top seals: left 续途 (when save exists) & right 随机 + 语言
 	draw_top_seals(self, dom, batch, ctx, ui_font, lang_busy)
@@ -744,11 +629,198 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 	batch:layer()
 end
 
+local function setup_reactive_ui(self)
+	local dom_desktop <const> = self._dom_desktop
+	local dom_mobile <const> = self._dom_mobile
+	local name_rect <const> = self._name_rect
+	local w0 <const> = self.world
+
+	local _, dispose <const> = S.root(function()
+		local vw <const>, set_vw <const> = S.signal(w0 and w0.vw or 0)
+		local vh <const>, set_vh <const> = S.signal(w0 and w0.vh or 0)
+		local scale <const>, set_scale <const> = S.signal(w0 and w0.scale or 1)
+		local sx <const>, set_sx <const> = S.signal(w0 and w0.sx or 0)
+		local sy <const>, set_sy <const> = S.signal(w0 and w0.sy or 0)
+		local has_save <const>, set_has_save <const> = S.signal(false)
+		local lang_id <const>, set_lang_id <const> = S.signal(lang.current())
+		local lang_busy <const>, set_lang_busy <const> = S.signal(false)
+		local ui_font <const>, set_ui_font <const> = S.signal(0)
+		local editing_name <const>, set_editing_name <const> = S.signal(false)
+		local layout_ver <const>, set_layout_ver <const> = S.signal(0)
+
+		local is_desktop <const> = S.memo(function()
+			return vw() >= 600
+		end)
+		local compact_h <const> = S.memo(function()
+			return vh() < 380
+		end)
+		local ultra_short <const> = S.memo(function()
+			return vh() < 320
+		end)
+		local title_compact <const> = S.memo(function()
+			return compact_h() or (vh() < 500)
+		end)
+		local active_dom <const> = S.memo(function()
+			return is_desktop() and dom_desktop or dom_mobile
+		end)
+		local origin_y <const> = S.memo(function()
+			local h <const> = vh()
+			if is_desktop() then
+				return (h >= 420) and 326 or math_floor(h * 0.69)
+			elseif ultra_short() then
+				return math_floor(h * 0.34)
+			else
+				return (h >= 640) and math_floor(h * 0.57) or math_floor(h * 0.44)
+			end
+		end)
+
+		self._vw = vw
+		self._set_vw = set_vw
+		self._set_vh = set_vh
+		self._set_scale = set_scale
+		self._set_sx = set_sx
+		self._set_sy = set_sy
+		self._set_has_save = set_has_save
+		self._set_lang_id = set_lang_id
+		self._set_lang_busy = set_lang_busy
+		self._set_ui_font = set_ui_font
+		self._editing_name = editing_name
+		self._set_editing_name = set_editing_name
+		self._is_desktop = is_desktop
+		self._ultra_short = ultra_short
+		self._title_compact = title_compact
+		self._active_dom = active_dom
+		self._origin_y = origin_y
+
+		-- Reactive Yoga Flexbox layout effect: runs strictly when tracked inputs change.
+		S.effect(function()
+			local w <const>, h <const> = vw(), vh()
+			local font_id <const> = ui_font()
+			local ctx <const> = self._draw_ctx
+			if not ctx or w <= 0 or h <= 0 or font_id == 0 then
+				return
+			end
+			local _ <const> = lang_id()
+			local busy <const> = lang_busy()
+			local save_ok <const> = has_save()
+			local desktop <const> = is_desktop()
+			local dom <const> = active_dom()
+
+			dom.screen.width = w
+			dom.screen.height = h
+
+			dom.resume.display = save_ok and "flex" or "none"
+			if save_ok then
+				dom.resume.width = math_max(42, ctx:measure_width(font_id, 10, lang.t("cc.resume")) + 14)
+			end
+			dom.random_btn.width = math_max(46, ctx:measure_width(font_id, 10, lang.t("cc.random")) + 22)
+			local lang_txt <const> = busy and "..." or lang.short_label()
+			dom.lang_btn.width = math_max(32, ctx:measure_width(font_id, 10, lang_txt) + 12)
+
+			if desktop then
+				local ch <const> = compact_h()
+				local narrow_d <const> = (w < 620)
+				if narrow_d then
+					dom.screen.padding = (h >= 420) and "11 6 12 6" or "11 6 8 6"
+				else
+					dom.screen.padding = (h >= 420) and "11 14 12 14" or "11 14 8 14"
+				end
+				dom.title_wrap.top = ch and 25 or 35
+				dom.title_wrap.gap = ch and 2 or 4
+				dom.role_title.height = ch and 22 or 28
+				dom.role_desc.display = "flex"
+			else
+				local us <const> = ultra_short()
+				local short_m <const> = (h < 500)
+				if us then
+					dom.screen.padding = "8 8 6 8"
+				elseif h >= 700 then
+					dom.screen.padding = "14 14 40 14"
+				elseif h >= 600 then
+					dom.screen.padding = "14 14 22 14"
+				else
+					dom.screen.padding = "10 10 8 10"
+				end
+				local top_h <const> = us and 18 or 20
+				dom.top_bar.height = top_h
+				dom.resume.height = top_h
+				dom.random_btn.height = top_h
+				dom.lang_btn.height = top_h
+
+				dom.title_wrap.top = us and 9 or ((h >= 600) and 68 or 34)
+				dom.title_wrap.gap = short_m and 2 or 4
+				dom.role_title.height = us and 16 or (short_m and 22 or 28)
+				dom.role_desc.display = us and "none" or "flex"
+
+				dom.bottom_section.gap = us and 3 or 8
+				dom.deck.padding = us and "7 12 8 12" or "10 16 14 16"
+				dom.deck.gap = us and 6 or 10
+
+				local lgap <const> = us and 3 or 5
+				dom.row_name.gap = lgap
+				dom.race_col.gap = lgap
+				dom.gender_col.gap = lgap
+				dom.align_col.gap = lgap
+
+				local bh <const> = us and 20 or 24
+				dom.name_box.height = bh
+				dom.name_input.height = bh
+				dom.name_dice.height = bh
+				dom.race_box.height = bh
+				dom.race_prev.height = bh
+				dom.race_next.height = bh
+				dom.gender_pair.height = bh
+				dom.gend_m.height = bh
+				dom.gend_f.height = bh
+				dom.align_box.height = bh
+				dom.align_prev.height = bh
+				dom.align_next.height = bh
+
+				local gw <const> = us and 25 or 29
+				dom.gend_m.width = gw
+				dom.gend_f.width = gw
+
+				local vdh <const> = us and 38 or 46
+				dom.vdiv1.height = vdh
+				dom.vdiv2.height = vdh
+
+				dom.row_actions.padding = us and "1 0 0 0" or "3 0 0 0"
+				local btn_h <const> = us and 22 or 26
+				dom.tutorial_btn.height = btn_h
+				dom.start_btn.height = btn_h
+			end
+
+			soluna_layout.calc(dom)
+
+			local nx <const>, ny <const>, nw <const>, nh <const> = elem_rect(dom.name_box)
+			name_rect.x, name_rect.y, name_rect.w, name_rect.h = nx, ny, nw, nh
+			set_layout_ver(S.untrack(layout_ver) + 1)
+		end)
+
+		-- Reactive IME candidate rect effect: dynamically tracks layout/scale ONLY while editing.
+		S.on_cleanup(function()
+			apply_ime_rect(nil)
+		end)
+		S.effect(function()
+			if not editing_name() then
+				apply_ime_rect(nil)
+				return
+			end
+			if layout_ver() > 0 then
+				apply_ime_rect(name_rect, scale(), sx(), sy())
+			end
+		end)
+	end)
+
+	self._dispose = dispose
+end
+
 local create_mod <const> = {}
 
 function create_mod.new(opts)
-	local self <const> = setmetatable(table_create(0, 28), CreateScreen)
+	local self <const> = setmetatable(table_create(0, 32), CreateScreen)
 	self.world = opts.world
+	self._draw_ctx = opts.draw_ctx
 	self.on_launch = opts.on_launch
 	self.on_resume = opts.on_resume
 	self.on_toggle_lang = opts.on_toggle_lang
@@ -758,7 +830,6 @@ function create_mod.new(opts)
 	self.stage_hour = DUSK_START_HOUR
 	self.scroll_pos = 13.0
 	self.center_dir = 1
-	self.editing_name = false
 	self.hover_x = -1
 	self.hover_y = -1
 	self._dragging = false
@@ -767,17 +838,11 @@ function create_mod.new(opts)
 	self._name_rect = { x = 0, y = 0, w = 0, h = 0 }
 	self._dom_desktop = soluna_layout.load("asset/layout/create_desktop.dl")
 	self._dom_mobile = soluna_layout.load("asset/layout/create_mobile.dl")
-	self._active_dom = nil
-	self._lay_vw = -1
-	self._lay_vh = -1
-	self._lay_save = nil
-	self._lay_lang = nil
-	self._lay_busy = nil
-	self._lay_font = nil
 	self._stage_params = table_create(0, 6)
 	self._hero_slots = table_create(16, 0)
 	self._hits = table_create(48, 0)
 	self._hit_n = 0
+	setup_reactive_ui(self)
 	return self
 end
 

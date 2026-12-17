@@ -108,6 +108,7 @@ function app_mod.new(args)
 
 	create = create_screen_mod.new({
 		world = world,
+		draw_ctx = draw_ctx,
 		on_launch = launch_new_game,
 		on_resume = resume_saved_game,
 		on_toggle_lang = toggle_language,
