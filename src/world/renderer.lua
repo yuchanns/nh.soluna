@@ -54,11 +54,8 @@ local ANIM_N <const> = 36
 local ANIM_FPS <const> = 12
 
 -- Shader pass modes matching clibs/lit/lit.glsl
-local DHI <const> = 1
-local DLO <const> = 2
-local ALB <const> = 3
-local NRM <const> = 4
-local EMI <const> = 5
+local G <const> = 1
+local G_NRM <const> = 2
 local DROP <const> = 6
 local LAMP <const> = 8
 local LIT <const> = 9
@@ -73,7 +70,8 @@ local F_CHAR <const> = 4
 local PUT <const> = 0
 local MAX <const> = 1
 local ADD <const> = 2
-local PASS_MODES <const> = { DHI, DLO, ALB, NRM, EMI }
+local GBUF <const> = 3
+local GNRM <const> = 4
 
 local function play_zoom_bounds(win_w, win_h)
 	local min_s <const> = math_max(PLAY_ZOOM_MIN, win_w / MAX_W, win_h / MAX_H)
@@ -170,14 +168,23 @@ function Renderer:load_assets()
 
 	if not self._dummy then
 		self._dummy = self:_new_target(4, 4)
-		-- _dhi/_dlo (MAX depth), _lamp (ADD), and _fog_a (MAX cells) require clear; all PUT
-		-- fullscreen or depth-gated passes use 'dontcare'. Separate _final preserves _nrm
-		-- alongside _dhi/_dlo/_alb/_emi/_drop so steady frames skip all 5 G-buffer + DROP passes.
-		self._dhi = self:_new_target(MAX_W, MAX_H)
-		self._dlo = self:_new_target(MAX_W, MAX_H)
-		self._alb = self:_new_target(MAX_W, MAX_H, "dontcare")
-		self._nrm = self:_new_target(MAX_W, MAX_H, "dontcare")
-		self._emi = self:_new_target(MAX_W, MAX_H, "dontcare")
+		-- G-buffer depth (0 = empty), _lamp (ADD), and _fog_a (MAX cells) require clear; depth-gated
+		-- G attachments and fullscreen PUT passes use 'dontcare'. Separate _final preserves the
+		-- G-buffer and _drop so steady frames skip the G-buffer and DROP passes.
+		local gpass <const>, gdep <const>, galb <const>, gnrm <const>, gemi <const> = soluna.target {
+			width = MAX_W,
+			height = MAX_H,
+			colors = 4,
+			color1 = "dontcare",
+			color2 = "dontcare",
+			color3 = "dontcare",
+			depth = 0,
+		}
+		self._gpass = gpass
+		self._dep = { sprite = gdep }
+		self._alb = { sprite = galb }
+		self._nrm = { sprite = gnrm }
+		self._emi = { sprite = gemi }
 		self._drop = self:_new_target(MAX_W, MAX_H, "dontcare")
 		self._lamp = self:_new_target(MAX_W, MAX_H)
 		self._lit_buf = self:_new_target(MAX_W, MAX_H, "dontcare")
@@ -187,15 +194,11 @@ function Renderer:load_assets()
 		self._fog_b = self:_new_target(MAX_FW, MAX_FH, "dontcare")
 		self._final = self:_new_target(MAX_W, MAX_H, "dontcare")
 
-		self._gtargets = { self._dhi, self._dlo, self._alb, self._nrm, self._emi }
 		self._tex_none = self:_texs {}
-		self._tex_d1 = self:_texs { self._dhi }
-		self._tex_d2 = self:_texs { self._dhi, self._dlo }
-		self._gtex = { self._tex_none, self._tex_d1, self._tex_d2, self._tex_d2, self._tex_d2 }
-		self._tex_drop = self:_texs { self._dhi, self._dlo, self._alb, self._emi, self._fog_a }
-		self._tex_lamp = self:_texs { self._dhi, self._dlo, self._alb, self._nrm, self._emi, self._fog_a }
-		self._tex_lit = self:_texs { self._dhi, self._dlo, self._alb, self._nrm, self._drop, self._emi, self._lamp }
-		self._tex_bright = self:_texs { self._lit_buf, self._emi, self._alb, self._dhi }
+		self._tex_drop = self:_texs { self._dep, self._alb, self._emi, self._fog_a }
+		self._tex_lamp = self:_texs { self._dep, self._alb, self._nrm, self._emi, self._fog_a }
+		self._tex_lit = self:_texs { self._dep, self._alb, self._nrm, self._drop, self._emi, self._lamp }
+		self._tex_bright = self:_texs { self._lit_buf, self._emi, self._alb, self._dep }
 		self._tex_blur_h = self:_texs { self._bloom_a }
 		self._tex_blur_v = self:_texs { self._bloom_b }
 		self._tex_fog_h = self:_texs { self._fog_a }
@@ -343,7 +346,7 @@ function Renderer:sync_world(snap)
 	end
 end
 
-function Renderer:_item_strings(it, fid)
+function Renderer:_item_string(it, fid)
 	local cache = it.cache
 	if cache then
 		local c <const> = cache[fid]
@@ -357,14 +360,7 @@ function Renderer:_item_strings(it, fid)
 	local spr <const> = self._tile_spr[fid]
 	local fl <const> = it.flags
 	local bx <const>, by <const>, z <const> = it.bx, it.by, it.z
-	local push <const> = lit.push
-	local c <const> = {
-		push(MAX, DHI, fl, spr, bx, by, z),
-		push(MAX, DLO, fl, spr, bx, by, z),
-		push(PUT, ALB, fl, spr, bx, by, z),
-		push(PUT, NRM, fl, spr, bx, by, z),
-		push(PUT, EMI, fl, spr, bx, by, z),
-	}
+	local c <const> = lit.push(GBUF, G, fl, spr, bx, by, z)
 	cache[fid] = c
 	return c
 end
@@ -380,15 +376,10 @@ local function flush_run(parts, run, run_n)
 	if run_n == 0 then
 		return 0
 	end
-	local c <const> = table_create(5, 0)
-	for k = 1, 5 do
-		local r <const> = run[k]
-		c[k] = table_concat(r, "", 1, run_n)
-		for j = 1, run_n do
-			r[j] = nil
-		end
+	parts[#parts + 1] = table_concat(run, "", 1, run_n)
+	for j = 1, run_n do
+		run[j] = nil
 	end
-	parts[#parts + 1] = c
 	return 0
 end
 
@@ -421,11 +412,8 @@ function Renderer:_rebuild_cull(index)
 					run_n = flush_run(parts, run, run_n)
 					parts[#parts + 1] = it
 				else
-					local c <const> = self:_item_strings(it, it.fids[1])
 					run_n = run_n + 1
-					for k = 1, 5 do
-						run[k][run_n] = c[k]
-					end
+					run[run_n] = self:_item_string(it, it.fids[1])
 				end
 			end
 		end
@@ -437,10 +425,9 @@ function Renderer:_rebuild_cull(index)
 		self._cull_ticks = {}
 	end
 
-	local cached = self._cull_ticks[index]
-	local strs <const> = self._strs
+	local cached <const> = self._cull_ticks[index]
 	if cached then
-		for k = 1, 5 do strs[k] = cached[k] end
+		self._gstr = cached
 		return
 	end
 	local parts <const> = self._cull_parts
@@ -448,22 +435,15 @@ function Renderer:_rebuild_cull(index)
 	local out <const> = self._cull_out
 	for i = 1, pn do
 		local p <const> = parts[i]
-		local c = p.fids and self:_item_strings(p, p.fids[(index + p.tick) % #p.fids + 1]) or p
-		for k = 1, 5 do out[k][i] = c[k] end
+		out[i] = p.fids and self:_item_string(p, p.fids[(index + p.tick) % #p.fids + 1]) or p
 	end
-	cached = table_create(5, 0)
-	local prev_n <const> = self._cull_out_n
-	for k = 1, 5 do
-		local ok <const> = out[k]
-		local s <const> = pn > 0 and table_concat(ok, "", 1, pn) or ""
-		for i = pn + 1, prev_n do
-			ok[i] = nil
-		end
-		cached[k] = s
-		strs[k] = s
+	for i = pn + 1, self._cull_out_n do
+		out[i] = nil
 	end
+	local str <const> = pn > 0 and table_concat(out, "", 1, pn) or ""
 	self._cull_out_n = pn
-	self._cull_ticks[index] = cached
+	self._cull_ticks[index] = str
+	self._gstr = str
 end
 
 function Renderer:_add_drop_shadows(batch, tt, char_fu, char_fv, char_gz)
@@ -663,7 +643,7 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 		self._fog_cached_vh = vh
 	end
 
-	-- 1..2. G-buffer (DHI, DLO, ALB, NRM, EMI) + DROP shadows/AO: cached across unchanged
+	-- 1..2. G-buffer + DROP shadows/AO: cached across unchanged
 	-- geometry, camera, viewport, wind tick, sun hour, fog visibility, and hero pose/position.
 	local scene_hit <const> = self._scene_cached
 		and self._scene_cached_ver == self._terrain_ver
@@ -683,20 +663,14 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 		and self._scene_cached_sw == hero.swords
 
 	if not scene_hit then
-		local gtargets <const> = self._gtargets
-		local gtex <const> = self._gtex
-		local strs <const> = self._strs
 		local clist <const> = hero.layers
-		for k = 1, 5 do
-			local mode <const> = PASS_MODES[k]
-			local slot <const> = k <= 2 and MAX or PUT
-			local pslot <const> = (mode == NRM) and 2 or 1
-			batch:pass(gtargets[k].pass)
-			batch:add(gtex[k])
-			batch:add(strs[k], ox, oy)
-			for i = 1, char_n do
-				batch:add(push(slot, mode, F_CHAR, clist[i][pslot], char_fu, char_fv, char_gz))
-			end
+		batch:pass(self._gpass)
+		batch:add(self._gstr, ox, oy)
+		for i = 1, char_n do
+			batch:add(push(GBUF, G, F_CHAR, clist[i][1], char_fu, char_fv, char_gz))
+		end
+		for i = 1, char_n do
+			batch:add(push(GNRM, G_NRM, F_CHAR, clist[i][2], char_fu, char_fv, char_gz))
 		end
 
 		batch:pass(self._drop.pass)
@@ -806,9 +780,9 @@ function renderer_mod.new(win_w, win_h)
 	self._fog = fog_mod.new()
 	self._hero = hero_mod.new()
 	self._entities = entities_mod.new()
-	self._strs = table_create(5, 0)
-	self._cull_run = { table_create(256, 0), table_create(256, 0), table_create(256, 0), table_create(256, 0), table_create(256, 0) }
-	self._cull_out = { table_create(64, 0), table_create(64, 0), table_create(64, 0), table_create(64, 0), table_create(64, 0) }
+	self._gstr = ""
+	self._cull_run = table_create(256, 0)
+	self._cull_out = table_create(64, 0)
 	self._cull_out_n = 0
 	self._cull_parts = nil
 	self._cull_ticks = nil

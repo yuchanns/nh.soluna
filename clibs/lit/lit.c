@@ -42,7 +42,7 @@ struct inst {
 	uint32_t mode;
 };
 
-static int ids[4];
+static int ids[6];
 static float prm[NPARAM * 4];
 
 static material_error
@@ -129,6 +129,24 @@ pipeline_add(sg_pipeline_desc *desc) {
 	};
 }
 
+static void
+pipeline_gbuf(sg_pipeline_desc *desc) {
+	layout(desc);
+	desc->color_count = 4;
+	desc->depth.compare = SG_COMPAREFUNC_GREATER_EQUAL;
+	desc->depth.write_enabled = true;
+}
+
+static void
+pipeline_gnrm(sg_pipeline_desc *desc) {
+	int i;
+	layout(desc);
+	desc->color_count = 4;
+	for (i = 0; i < 4; i++)
+		desc->colors[i].write_mask = (i == 2) ? SG_COLORMASK_RGBA : SG_COLORMASK_NONE;
+	desc->depth.compare = SG_COMPAREFUNC_EQUAL;
+}
+
 static const struct material_hook hooks_put[] = {
 	{ "shader", { .shader = lit_shader_desc } },
 	{ "pipeline", { .pipeline = pipeline_put } },
@@ -150,10 +168,24 @@ static const struct material_hook hooks_add[] = {
 	{ NULL, { NULL } },
 };
 
+static const struct material_hook hooks_gbuf[] = {
+	{ "shader", { .shader = gbuf_shader_desc } },
+	{ "pipeline", { .pipeline = pipeline_gbuf } },
+	{ "submit", { .submit = submit } },
+	{ NULL, { NULL } },
+};
+
+static const struct material_hook hooks_gnrm[] = {
+	{ "shader", { .shader = gbuf_shader_desc } },
+	{ "pipeline", { .pipeline = pipeline_gnrm } },
+	{ "submit", { .submit = submit } },
+	{ NULL, { NULL } },
+};
+
 static int
 lset_id(lua_State *L) {
 	int slot = (int)luaL_checkinteger(L, 1);
-	if (slot < 0 || slot >= 4)
+	if (slot < 0 || slot >= 6)
 		return luaL_argerror(L, 1, "slot out of range");
 	ids[slot] = (int)luaL_checkinteger(L, 2);
 	return 0;
@@ -163,7 +195,7 @@ static int
 lpush(lua_State *L) {
 	struct data d;
 	int slot = (int)luaL_checkinteger(L, 1);
-	if (slot < 0 || slot >= 3)
+	if (slot < 0 || slot >= 5)
 		return luaL_argerror(L, 1, "slot out of range");
 	d.mode = (uint16_t)luaL_checkinteger(L, 2);
 	d.flags = (uint16_t)luaL_checkinteger(L, 3);
@@ -201,7 +233,7 @@ ltex(lua_State *L) {
 	struct material_push_item item;
 	memset(&item, 0, sizeof(item));
 	item.sprite = (int)luaL_checkinteger(L, 1) - 1;
-	return material_push(L, ids[3], &item);
+	return material_push(L, ids[5], &item);
 }
 
 static int
@@ -231,6 +263,10 @@ luaopen_ext_material_lit(lua_State *L) {
 	lua_setfield(L, -2, "hooks_max");
 	material_push_hooks(L, hooks_add);
 	lua_setfield(L, -2, "hooks_add");
+	material_push_hooks(L, hooks_gbuf);
+	lua_setfield(L, -2, "hooks_gbuf");
+	material_push_hooks(L, hooks_gnrm);
+	lua_setfield(L, -2, "hooks_gnrm");
 	return 1;
 }
 

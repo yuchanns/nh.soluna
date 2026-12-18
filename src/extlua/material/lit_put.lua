@@ -14,7 +14,7 @@ if not textures then
 	lit.textures = textures
 end
 
-function lit.make(mctx, slot, hooks, label)
+function lit.make(mctx, slot, hooks, label, views)
 	lit.set_id(slot, mctx.id)
 	local size <const> = lit.instance_size
 	local inst <const> = render.buffer {
@@ -55,7 +55,7 @@ function lit.make(mctx, slot, hooks, label)
 		cobj:submit(ptr, n)
 	end
 	function m:draw(ptr, n, tv, pass)
-		for i = 1, 7 do
+		for i = 1, views do
 			bind:view(i, lit.view(textures[i]))
 		end
 		cobj:draw(ptr, 1, tv, pass)
@@ -71,4 +71,4 @@ function lit.make(mctx, slot, hooks, label)
 	return { cobj = m }
 end
 
-return lit.make(ctx, 0, lit.hooks_put, "lit-put")
+return lit.make(ctx, 0, lit.hooks_put, "lit-put", 7)

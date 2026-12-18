@@ -5,7 +5,7 @@ global <const> none
 
 local ctx <const> = ...
 
-lit.set_id(3, ctx.id)
+lit.set_id(5, ctx.id)
 
 local textures = lit.textures
 if not textures then
