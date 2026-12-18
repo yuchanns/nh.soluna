@@ -16,11 +16,8 @@ local tod_mod <const> = require "world.tod"
 global <const> none
 
 -- Shader pass modes & draw flags matching clibs/lit/lit.glsl
-local DHI <const> = 1
-local DLO <const> = 2
-local ALB <const> = 3
-local NRM <const> = 4
-local EMI <const> = 5
+local G <const> = 1
+local G_NRM <const> = 2
 local DROP <const> = 6
 local LAMP <const> = 8
 local LIT <const> = 9
@@ -35,7 +32,8 @@ local F_SCALE2 <const> = 1024
 local PUT <const> = 0
 local MAX <const> = 1
 local ADD <const> = 2
-local PASS_MODES <const> = { DHI, DLO, ALB, NRM, EMI }
+local GBUF <const> = 3
+local GNRM <const> = 4
 
 local IDLE_FRAMES <const> = 4
 local IDLE_FPS <const> = 5.5
@@ -192,18 +190,14 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 
 	local spr <const> = renderer._dummy.sprite
 	local push <const> = lit.push
-	local gtargets <const> = renderer._gtargets
-	local gtex <const> = renderer._gtex
 	local stage_flags <const> = F_STAGE | F_TILE
 
-	-- 1. G-buffer passes (DHI, DLO, ALB, NRM, EMI): 1 stage quad + visible 2x heroes!
-	for k = 1, 5 do
-		local mode <const> = PASS_MODES[k]
-		local slot <const> = k <= 2 and MAX or PUT
-		local pslot <const> = (mode == NRM) and 2 or 1
-		batch:pass(gtargets[k].pass)
-		batch:add(gtex[k])
-		batch:add(push(slot, mode, stage_flags, stage_spr, ox, oy, 0))
+	-- 1. G-buffer: 1 stage quad + visible 2x heroes, then hero normals
+	batch:pass(renderer._gpass)
+	batch:add(push(GBUF, G, stage_flags, stage_spr, ox, oy, 0))
+	for pslot = 1, 2 do
+		local slot <const> = pslot == 1 and GBUF or GNRM
+		local mode <const> = pslot == 1 and G or G_NRM
 		for si = 1, slot_n do
 			local hs <const> = out_slots[si]
 			local cfl <const> = F_CHAR | F_STAGE | (use_scale2 and F_SCALE2 or 0) | (hs.dim and F_DIM or 0)

@@ -45,15 +45,8 @@ void main() {
 }
 @end
 
-@fs fs
+@block fs_common
 layout(binding=0) uniform texture2D t0;
-layout(binding=1) uniform texture2D t1;
-layout(binding=2) uniform texture2D t2;
-layout(binding=3) uniform texture2D t3;
-layout(binding=4) uniform texture2D t4;
-layout(binding=5) uniform texture2D t5;
-layout(binding=6) uniform texture2D t6;
-layout(binding=7) uniform texture2D t7;
 layout(binding=0) uniform sampler smp;
 
 in vec2 uv;
@@ -69,13 +62,9 @@ flat in vec4 f5;
 flat in vec4 f6;
 flat in vec4 f7;
 flat in uint kind;
-out vec4 frag_color;
 
-const uint DHI = 1u;
-const uint DLO = 2u;
-const uint ALB = 3u;
-const uint NRM = 4u;
-const uint EMI = 5u;
+const uint G = 1u;
+const uint G_NRM = 2u;
 const uint DROP = 6u;
 const uint LAMP = 8u;
 const uint LIT = 9u;
@@ -166,30 +155,6 @@ float zof(int d) {
 	return float(d) / 65535.0 * 6.5 - 2.0;
 }
 
-int stored_raw(ivec2 p) {
-	int hi = byte(fetch(t1, p).r);
-	if (hi == 0) return 0;
-	return hi * 256 + byte(fetch(t2, p).r);
-}
-
-int stored_lim(ivec2 p, ivec2 lim) {
-	ivec2 q = clamp(p, ivec2(0), lim - 1);
-	int hi = byte(fetch(t1, q).r);
-	if (hi == 0) return 0;
-	return hi * 256 + byte(fetch(t2, q).r);
-}
-
-vec3 enc_hdr(vec3 c) {
-	vec3 x = max(c, vec3(0.0));
-	return sqrt(x / (1.0 + x));
-}
-
-vec3 dec_hdr(vec3 c) {
-	vec3 x = clamp(c, vec3(0.0), vec3(0.996));
-	vec3 s = x * x;
-	return s / max(vec3(1e-4), 1.0 - s);
-}
-
 vec3 rgb2hsv(vec3 c) {
 	float mx = max(c.r, max(c.g, c.b));
 	float mn = min(c.r, min(c.g, c.b));
@@ -204,6 +169,43 @@ vec3 rgb2hsv(vec3 c) {
 	}
 	float s = mx > 1e-6 ? d / mx : 0.0;
 	return vec3(h, s, mx);
+}
+
+@end
+
+@fs fs
+@include_block fs_common
+out vec4 frag_color;
+
+layout(binding=1) uniform texture2D t1;
+layout(binding=2) uniform texture2D t2;
+layout(binding=3) uniform texture2D t3;
+layout(binding=4) uniform texture2D t4;
+layout(binding=5) uniform texture2D t5;
+layout(binding=6) uniform texture2D t6;
+
+int stored_raw(ivec2 p) {
+	int hi = byte(fetch(t1, p).r);
+	if (hi == 0) return 0;
+	return hi * 256 + byte(fetch(t1, p).g);
+}
+
+int stored_lim(ivec2 p, ivec2 lim) {
+	ivec2 q = clamp(p, ivec2(0), lim - 1);
+	int hi = byte(fetch(t1, q).r);
+	if (hi == 0) return 0;
+	return hi * 256 + byte(fetch(t1, q).g);
+}
+
+vec3 enc_hdr(vec3 c) {
+	vec3 x = max(c, vec3(0.0));
+	return sqrt(x / (1.0 + x));
+}
+
+vec3 dec_hdr(vec3 c) {
+	vec3 x = clamp(c, vec3(0.0), vec3(0.996));
+	vec3 s = x * x;
+	return s / max(vec3(1e-4), 1.0 - s);
 }
 
 vec3 hsv2rgb(float h, float s, float v) {
@@ -290,45 +292,6 @@ vec4 mat_ramp(uint mat, int step) {
 	return vec4(0.0, 1.00, 0.000, 1.07);
 }
 
-void surface(uint m, out vec4 alb, out float z, out uint mat_id, out bool cov) {
-	ivec2 base = ivec2(qs.xy);
-	uint flags = kind >> 8;
-	mat_id = 0u;
-	if ((flags & F_CHAR) != 0u) {
-		ivec2 l = ivec2(floor(uv * qr.xy / max(qz, vec2(1.0))));
-		alb = fetch(t0, base + l);
-		if (alb.a <= 0.5) {
-			cov = false;
-			z = 0.0;
-			return;
-		}
-		cov = true;
-		if ((flags & F_STAGE) != 0u) {
-			z = qs.z + max(0.0, qr.w - (float(l.y) + 0.5)) * 0.00102 + 0.014;
-		} else {
-			z = qs.z + max(0.0, qr.w - (float(l.y) + 0.5)) / RISE + 0.032;
-		}
-		if (m == ALB) {
-			vec3 hsv = rgb2hsv(alb.rgb);
-			if (hsv.y < 0.25 && hsv.z < 0.45) mat_id = MAT_METAL;
-			else if (hsv.x < 40.0 && hsv.y > 0.15 && hsv.y < 0.55 && hsv.z > 0.70) mat_id = MAT_SKIN;
-			else mat_id = MAT_CLOTH;
-		}
-		return;
-	}
-	ivec2 l = ivec2(floor(uv));
-	alb = fetch(t0, base + l);
-	if (alb.a <= 0.5) {
-		cov = false;
-		z = 0.0;
-		return;
-	}
-	cov = true;
-	vec4 g = fetch(t0, base + l + ivec2(0, int(qz.y)));
-	z = float(byte(g.r) * 256 + byte(g.g) - 32768) / 8192.0 + qs.z;
-	mat_id = uint(byte(g.b)) & 15u;
-}
-
 vec3 mat_shadow_tint(uint mat, vec3 tod_tint) {
 	vec3 msh;
 	if (mat == MAT_WOOD) msh = vec3(0.58, 0.45, 0.41);
@@ -378,13 +341,13 @@ vec2 trace_2d_shadow_and_ao(ivec2 frag, float z, uint alb_a, uint emi_a, vec2 ra
 				float ray_z = z + dz;
 				if (zq_hi > z + 0.0219 && zq_hi >= ray_z - 0.0201 && zq_lo <= ray_z + 0.5601) {
 					if (!lo_ok) {
-						zq = zof(q_hi * 256 + byte(fetch(t2, q).r));
+						zq = zof(q_hi * 256 + byte(fetch(t1, q).g));
 						lo_ok = true;
 					}
 					if (zq > z + 0.022 && zq >= ray_z - 0.020 && zq <= ray_z + 0.56) {
 						if (!mat_ok) {
-							qa = uint(byte(fetch(t3, q).a));
-							qe = uint(byte(fetch(t4, q).a));
+							qa = uint(byte(fetch(t2, q).a));
+							qe = uint(byte(fetch(t3, q).a));
 							mat_ok = true;
 						}
 						uint qmat = qa & 15u;
@@ -431,10 +394,10 @@ vec2 trace_2d_shadow_and_ao(ivec2 frag, float z, uint alb_a, uint emi_a, vec2 ra
 			if (q.x < 0 || q.y < 0 || q.x >= lim.x || q.y >= lim.y) continue;
 			int q_hi = byte(fetch(t1, q).r);
 			if (q_hi == 0 || zof(q_hi * 256 + 255) <= z + 0.0149) continue;
-			float dz = zof(q_hi * 256 + byte(fetch(t2, q).r)) - z;
+			float dz = zof(q_hi * 256 + byte(fetch(t1, q).g)) - z;
 			if (dz <= 0.015) continue;
-			uint qa = uint(byte(fetch(t3, q).a));
-			uint qe = uint(byte(fetch(t4, q).a));
+			uint qa = uint(byte(fetch(t2, q).a));
+			uint qe = uint(byte(fetch(t3, q).a));
 			if ((qa & A_TREE) != 0u || (qe & E_CHAR) != 0u) continue;
 			bool q_low = (qa & A_LOW_PLANT) != 0u;
 			if (q_low) {
@@ -450,7 +413,7 @@ vec2 trace_2d_shadow_and_ao(ivec2 frag, float z, uint alb_a, uint emi_a, vec2 ra
 		for (int dy = 1; dy <= 5; dy++) {
 			ivec2 q = frag - ivec2(0, dy);
 			if (q.y < 0) continue;
-			uint qmat = uint(byte(fetch(t3, q).a)) & 15u;
+			uint qmat = uint(byte(fetch(t2, q).a)) & 15u;
 			if (qmat == MAT_ROOF) {
 				int dq = stored_raw(q);
 				if (dq != 0 && zof(dq) > z + 0.05) {
@@ -583,71 +546,11 @@ vec3 eval_stage_sky(ivec2 frag, float horizon_y, float center_x, float fog_day, 
 	return col;
 }
 
+
 void main() {
 	uint m = kind & 255u;
 	uint flags = kind >> 8;
 	ivec2 frag = ivec2(gl_FragCoord.xy);
-
-	// --- Pass 1..5: G-buffer (DHI, DLO, ALB, NRM, EMI) ---
-	if (m <= EMI) {
-		vec4 alb;
-		float z;
-		uint mat_id;
-		bool cov;
-		surface(m, alb, z, mat_id, cov);
-		if (!cov)
-			discard;
-		int d = depth(z);
-		if (m == DHI) {
-			frag_color = vec4(float(d >> 8) / 255.0, 0.0, 0.0, 1.0);
-			return;
-		}
-		if ((d >> 8) != byte(fetch(t1, frag).r))
-			discard;
-		if (m == DLO) {
-			frag_color = vec4(float(d & 255) / 255.0, 0.0, 0.0, 1.0);
-			return;
-		}
-		if ((d & 255) != byte(fetch(t2, frag).r))
-			discard;
-		ivec2 l = ((flags & F_CHAR) != 0u) ? ivec2(floor(uv * qr.xy / max(qz, vec2(1.0)))) : ivec2(floor(uv));
-		ivec2 base = ivec2(qs.xy);
-		if (m == ALB) {
-			uint hi = 0u;
-			if ((flags & F_STAGE) != 0u && (flags & F_CHAR) == 0u) {
-				hi = uint(byte(fetch(t0, base + l + ivec2(0, int(qz.y))).b)) & 240u;
-			} else {
-				if ((flags & F_GATE) != 0u) hi |= A_GATE;
-				if ((flags & F_TREE) != 0u) hi |= A_TREE;
-				if ((flags & F_LOW_PLANT) != 0u) hi |= A_LOW_PLANT;
-				if ((flags & F_FLOOR) != 0u) hi |= A_FLOOR;
-			}
-			frag_color = vec4(alb.rgb, float(mat_id | hi) / 255.0);
-		} else if (m == NRM) {
-			if ((flags & F_CHAR) != 0u) {
-				frag_color = vec4(fetch(t0, base + l).rgb, 168.0 / 255.0);
-			} else {
-				frag_color = fetch(t0, base + l + ivec2(int(qz.x), 0));
-			}
-		} else {
-			uint ef = 0u;
-			vec3 e = vec3(0.0);
-			if ((flags & F_CHAR) != 0u) {
-				ef |= E_CHAR;
-				if ((flags & F_DIM) != 0u) ef |= E_DIM;
-			} else if ((flags & F_STAGE) != 0u) {
-				vec4 e_raw = fetch(t0, base + l + ivec2(qz));
-				e = e_raw.rgb;
-				ef = uint(byte(e_raw.a)) & 7u;
-			} else {
-				if ((flags & F_CUSTOM) != 0u) ef |= E_CUSTOM;
-				if ((flags & F_STAIR_GVEG) != 0u) ef |= E_STAIR_GVEG;
-				e = fetch(t0, base + l + ivec2(qz)).rgb;
-			}
-			frag_color = vec4(e, float(ef) / 255.0);
-		}
-		return;
-	}
 
 	// --- Pass 6: DROP (height-proportional cast shadow + Contact AO + character foot oval) ---
 	if (m == DROP) {
@@ -658,7 +561,7 @@ void main() {
 		if (f6.w > 1.5) {
 			if (f6.z > 0.5) {
 				ivec2 fhi = max(ivec2(0), ivec2(qz) / 4 - 1);
-				if (fetch(t5, clamp(frag >> 2, ivec2(0), fhi)).g < 0.002) {
+				if (fetch(t4, clamp(frag >> 2, ivec2(0), fhi)).g < 0.002) {
 					frag_color = vec4(0.0, 0.0, 0.0, 1.0);
 					return;
 				}
@@ -668,8 +571,8 @@ void main() {
 				frag_color = vec4(0.0, 0.0, 0.0, 1.0);
 				return;
 			}
-			uint alb_a = uint(byte(fetch(t3, frag).a));
-			uint emi_a = uint(byte(fetch(t4, frag).a));
+			uint alb_a = uint(byte(fetch(t2, frag).a));
+			uint emi_a = uint(byte(fetch(t3, frag).a));
 			if (f6.w > 2.5) {
 				if ((emi_a & E_CHAR) != 0u) {
 					frag_color = vec4(0.0, 0.0, 0.0, 1.0);
@@ -691,8 +594,8 @@ void main() {
 		int d = stored_raw(frag);
 		if (d == 0)
 			discard;
-		uint alb_a = uint(byte(fetch(t3, frag).a));
-		uint emi_a = uint(byte(fetch(t4, frag).a));
+		uint alb_a = uint(byte(fetch(t2, frag).a));
+		uint emi_a = uint(byte(fetch(t3, frag).a));
 		float z = zof(d);
 		bool is_rec = ((alb_a & A_FLOOR) != 0u) || ((emi_a & E_STAIR_GVEG) != 0u);
 		if (!is_rec || (emi_a & E_CHAR) != 0u)
@@ -714,7 +617,7 @@ void main() {
 		ivec2 lim = (f4.x > 1.0 && f4.y > 1.0) ? ivec2(f4.xy) : ivec2(800, 800);
 		if (!is_stage_lamp) {
 			ivec2 fhi = max(ivec2(0), lim / 4 - 1);
-			if (fetch(t6, clamp(frag >> 2, ivec2(0), fhi)).g < 0.002)
+			if (fetch(t5, clamp(frag >> 2, ivec2(0), fhi)).g < 0.002)
 				discard;
 		}
 		int d = stored_raw(frag);
@@ -735,12 +638,12 @@ void main() {
 
 		vec2 emit_xy = f7.yz;
 		float ez = f7.w;
-		vec4 em_self = fetch(t5, frag);
+		vec4 em_self = fetch(t4, frag);
 		uint emi_a = uint(byte(em_self.a));
 		bool self_char = (emi_a & E_CHAR) != 0u;
 		bool self_emi = (em_self.r + em_self.g + em_self.b) > 0.10;
 
-		vec3 n = normalize(fetch(t4, frag).rgb * 2.0 - 1.0);
+		vec3 n = normalize(fetch(t3, frag).rgb * 2.0 - 1.0);
 		vec2 scr_d = emit_xy - p_xy;
 		vec3 ldir = is_stage_lamp
 			? normalize(vec3(scr_d.x * 0.015, -0.35, -scr_d.y * 0.015 + 0.35))
@@ -750,7 +653,7 @@ void main() {
 
 		float vis = 1.0;
 		float dist = length(scr_d);
-		uint self_alb_a = uint(byte(fetch(t3, frag).a));
+		uint self_alb_a = uint(byte(fetch(t2, frag).a));
 		bool self_rec = ((self_alb_a & A_FLOOR) != 0u) || ((emi_a & E_STAIR_GVEG) != 0u);
 		if (!is_stage_lamp && !self_char && !self_emi && dist > 6.0) {
 			int steps = clamp(int(dist * 0.55), 10, 40);
@@ -786,13 +689,13 @@ void main() {
 				float ray_z = mix(z, ez, t);
 				if (ray_z < z + 0.018 || zq_hi <= z + 0.0219 || zq_hi < ray_z - 0.0301 || zq_lo > ray_z + 0.5001) continue;
 				if (!lo_ok) {
-					zq = zof(q_hi * 256 + byte(fetch(t2, q).r));
+					zq = zof(q_hi * 256 + byte(fetch(t1, q).g));
 					lo_ok = true;
 				}
 				if (zq <= z + 0.022 || zq < ray_z - 0.030 || zq > ray_z + 0.50) continue;
 				if (!mat_ok) {
-					vec4 qem = fetch(t5, q);
-					qa = uint(byte(fetch(t3, q).a));
+					vec4 qem = fetch(t4, q);
+					qa = uint(byte(fetch(t2, q).a));
 					qe = uint(byte(qem.a));
 					q_skip = (qem.r + qem.g + qem.b > 0.12) || ((qa & A_LOW_PLANT) != 0u);
 					mat_ok = true;
@@ -840,9 +743,9 @@ void main() {
 
 		if (d != 0) {
 			float z = zof(d);
-			vec4 a = fetch(t3, frag);
-			vec4 nr = fetch(t4, frag);
-			vec4 em = fetch(t6, frag);
+			vec4 a = fetch(t2, frag);
+			vec4 nr = fetch(t3, frag);
+			vec4 em = fetch(t5, frag);
 			uint alb_a = uint(byte(a.a));
 			uint emi_a = uint(byte(em.a));
 			uint mat = alb_a & 15u;
@@ -852,11 +755,11 @@ void main() {
 
 			vec3 n = normalize(nr.rgb * 2.0 - 1.0);
 			vec3 sun = normalize(f1.xyz);
-			vec2 s0 = fetch(t5, frag).rg;
-			float sL = fetch(t5, clamp(frag + ivec2(-1, 0), ivec2(0), hi)).r;
-			float sR = fetch(t5, clamp(frag + ivec2(1, 0), ivec2(0), hi)).r;
-			float sU = fetch(t5, clamp(frag + ivec2(0, -1), ivec2(0), hi)).r;
-			float sD = fetch(t5, clamp(frag + ivec2(0, 1), ivec2(0), hi)).r;
+			vec2 s0 = fetch(t4, frag).rg;
+			float sL = fetch(t4, clamp(frag + ivec2(-1, 0), ivec2(0), hi)).r;
+			float sR = fetch(t4, clamp(frag + ivec2(1, 0), ivec2(0), hi)).r;
+			float sU = fetch(t4, clamp(frag + ivec2(0, -1), ivec2(0), hi)).r;
+			float sD = fetch(t4, clamp(frag + ivec2(0, 1), ivec2(0), hi)).r;
 			float s_avg = (s0.r * 2.0 + sL + sR + sU + sD) / 6.0;
 			float cast_sh = s_avg < 0.14 ? 0.0 : (s_avg < 0.54 ? 0.48 : 0.92);
 			float ao_sh = s0.g;
@@ -865,7 +768,7 @@ void main() {
 
 			vec3 warm_glow = vec3(0.0);
 			if (f3.w < 0.5) {
-				vec3 raw_glow = fetch(t7, frag).rgb * 4.0;
+				vec3 raw_glow = fetch(t6, frag).rgb * 4.0;
 				float max_c = 1.65;
 				warm_glow = max_c * (1.0 - exp(-raw_glow / max_c));
 			}
@@ -883,8 +786,8 @@ void main() {
 
 			if (step == 2 && (mat == MAT_ROOF || mat == MAT_METAL || (mat == MAT_STONE && (z >= 0.05 || is_cust_rk)))) {
 				ivec2 nb = clamp(frag + ivec2(-1, -1), ivec2(0), hi);
-				vec3 n_nb = normalize(fetch(t4, nb).rgb * 2.0 - 1.0);
-				uint m_nb = uint(byte(fetch(t3, nb).a)) & 15u;
+				vec3 n_nb = normalize(fetch(t3, nb).rgb * 2.0 - 1.0);
+				uint m_nb = uint(byte(fetch(t2, nb).a)) & 15u;
 				int d_nb = stored_lim(nb, lim);
 				float z_nb = d_nb != 0 ? zof(d_nb) : -10.0;
 				if (m_nb != mat || dot(n, n_nb) < 0.92 || z_nb < z - 0.08) {
@@ -1132,4 +1035,104 @@ void main() {
 }
 @end
 
+@fs gfs
+@include_block fs_common
+layout(location=0) out vec4 g_depth;
+layout(location=1) out vec4 g_alb;
+layout(location=2) out vec4 g_nrm;
+layout(location=3) out vec4 g_emi;
+
+void surface(out vec4 alb, out float z, out uint mat_id, out bool cov) {
+	ivec2 base = ivec2(qs.xy);
+	uint flags = kind >> 8;
+	mat_id = 0u;
+	if ((flags & F_CHAR) != 0u) {
+		ivec2 l = ivec2(floor(uv * qr.xy / max(qz, vec2(1.0))));
+		alb = fetch(t0, base + l);
+		if (alb.a <= 0.5) {
+			cov = false;
+			z = 0.0;
+			return;
+		}
+		cov = true;
+		if ((flags & F_STAGE) != 0u) {
+			z = qs.z + max(0.0, qr.w - (float(l.y) + 0.5)) * 0.00102 + 0.014;
+		} else {
+			z = qs.z + max(0.0, qr.w - (float(l.y) + 0.5)) / RISE + 0.032;
+		}
+		vec3 hsv = rgb2hsv(alb.rgb);
+		if (hsv.y < 0.25 && hsv.z < 0.45) mat_id = MAT_METAL;
+		else if (hsv.x < 40.0 && hsv.y > 0.15 && hsv.y < 0.55 && hsv.z > 0.70) mat_id = MAT_SKIN;
+		else mat_id = MAT_CLOTH;
+		return;
+	}
+	ivec2 l = ivec2(floor(uv));
+	alb = fetch(t0, base + l);
+	if (alb.a <= 0.5) {
+		cov = false;
+		z = 0.0;
+		return;
+	}
+	cov = true;
+	vec4 g = fetch(t0, base + l + ivec2(0, int(qz.y)));
+	z = float(byte(g.r) * 256 + byte(g.g) - 32768) / 8192.0 + qs.z;
+	mat_id = uint(byte(g.b)) & 15u;
+}
+
+
+// Single G-buffer pass into 4 attachments with hardware depth (GREATER_EQUAL keeps the highest
+// surface; equal heights resolve to the later draw). G_NRM redraws characters with their normal
+// sprite into the normal attachment only, gated by EQUAL depth.
+void main() {
+	uint m = kind & 255u;
+	uint flags = kind >> 8;
+	vec4 alb;
+	float z;
+	uint mat_id;
+	bool cov;
+	surface(alb, z, mat_id, cov);
+	if (!cov)
+		discard;
+	int d = depth(z);
+	gl_FragDepth = float(d) / 65536.0;
+	ivec2 l = ((flags & F_CHAR) != 0u) ? ivec2(floor(uv * qr.xy / max(qz, vec2(1.0)))) : ivec2(floor(uv));
+	ivec2 base = ivec2(qs.xy);
+	if (m == G_NRM) {
+		g_nrm = vec4(fetch(t0, base + l).rgb, 168.0 / 255.0);
+		return;
+	}
+	g_depth = vec4(float(d >> 8) / 255.0, float(d & 255) / 255.0, 0.0, 1.0);
+
+	uint hi = 0u;
+	if ((flags & F_STAGE) != 0u && (flags & F_CHAR) == 0u) {
+		hi = uint(byte(fetch(t0, base + l + ivec2(0, int(qz.y))).b)) & 240u;
+	} else {
+		if ((flags & F_GATE) != 0u) hi |= A_GATE;
+		if ((flags & F_TREE) != 0u) hi |= A_TREE;
+		if ((flags & F_LOW_PLANT) != 0u) hi |= A_LOW_PLANT;
+		if ((flags & F_FLOOR) != 0u) hi |= A_FLOOR;
+	}
+	g_alb = vec4(alb.rgb, float(mat_id | hi) / 255.0);
+
+	g_nrm = ((flags & F_CHAR) != 0u) ? vec4(0.0) : fetch(t0, base + l + ivec2(int(qz.x), 0));
+
+	uint ef = 0u;
+	vec3 e = vec3(0.0);
+	if ((flags & F_CHAR) != 0u) {
+		ef |= E_CHAR;
+		if ((flags & F_DIM) != 0u) ef |= E_DIM;
+	} else if ((flags & F_STAGE) != 0u) {
+		vec4 e_raw = fetch(t0, base + l + ivec2(qz));
+		e = e_raw.rgb;
+		ef = uint(byte(e_raw.a)) & 7u;
+	} else {
+		if ((flags & F_CUSTOM) != 0u) ef |= E_CUSTOM;
+		if ((flags & F_STAIR_GVEG) != 0u) ef |= E_STAIR_GVEG;
+		e = fetch(t0, base + l + ivec2(qz)).rgb;
+	}
+	g_emi = vec4(e, float(ef) / 255.0);
+}
+@end
+
 @program lit vs fs
+@program gbuf vs gfs

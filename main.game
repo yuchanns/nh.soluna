@@ -2,7 +2,7 @@ entry : src/main.lua
 service_path : "src/service/?.lua;/src/service/?.lua"
 extlua_entry : extlua_init
 extlua_preload : extlua_lit
-extlua_material : { lit_put lit_max lit_add lit_tex }
+extlua_material : { lit_put lit_max lit_add lit_gbuf lit_gnrm lit_tex }
 extlua_material_path : "src/extlua/material/?.lua;/src/extlua/material/?.lua"
 width : 1280
 height : 720

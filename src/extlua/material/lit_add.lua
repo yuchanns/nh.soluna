@@ -5,4 +5,4 @@ global <const> none
 
 local ctx <const> = ...
 
-return lit.make(ctx, 2, lit.hooks_add, "lit-add")
+return lit.make(ctx, 2, lit.hooks_add, "lit-add", 7)
