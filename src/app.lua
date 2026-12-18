@@ -230,19 +230,31 @@ function app_mod.new(args)
 		if create_active() then
 			create:on_pointer_down(x, y)
 		elseif play_active() then
-			play:on_pointer_down(x, y)
+			play:on_touch_begin(x, y)
 		end
 	end
 
 	function callback.touch_moved(x, y)
 		if create_active() then
 			create:on_mouse_move(x, y)
+		elseif play_active() then
+			play:on_touch_moved(x, y)
 		end
 	end
 
-	function callback.touch_end(_x, _y)
+	function callback.touch_end(x, y)
 		if create_active() then
 			create:on_pointer_up()
+		elseif play_active() then
+			play:on_touch_end(x, y)
+		end
+	end
+
+	function callback.touch_cancelled()
+		if create_active() then
+			create:on_pointer_up()
+		elseif play_active() then
+			play:on_touch_cancelled()
 		end
 	end
 

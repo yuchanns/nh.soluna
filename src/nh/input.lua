@@ -100,8 +100,12 @@ end
 function Input:clear_hold()
 	self.held_keycode = nil
 	self.held_byte = nil
-	self.held_timer = 0
-	self.held_repeated = false
+	self.held_elapsed = 0
+	self.held_steps = 0
+	self.held_wait_reply = false
+	self.held_prev_x = nil
+	self.held_prev_y = nil
+	self.held_bump_cd = 0
 end
 
 function Input:key_down(keycode)
@@ -151,27 +155,24 @@ function Input:sync_dirs(serial, walk_s, run_s)
 	self._dir_serial = serial
 	local walk <const> = self._dir_walk
 	local run <const> = self._dir_run
-	local chars <const> = self._dir_chars
-	for k in pairs(chars) do
-		chars[k] = nil
+	local wchars <const> = self._walk_chars
+	for k in pairs(wchars) do
+		wchars[k] = nil
 	end
-	chars[46] = true -- '.' wait
+	wchars[46] = true -- '.' wait
 	for d = 1, 8 do
 		local wb <const> = string_byte(walk_s, d)
 		local rb <const> = string_byte(run_s, d)
 		walk[d] = wb
 		run[d] = rb
 		if wb >= 33 and wb <= 126 then
-			chars[wb] = true
-		end
-		if rb >= 33 and rb <= 126 then
-			chars[rb] = true
+			wchars[wb] = true
 		end
 	end
 end
 
-function Input:is_dir_char(codepoint)
-	return self._dir_chars[codepoint] == true
+function Input:is_walk_char(codepoint)
+	return self._walk_chars[codepoint] == true
 end
 
 function Input:dir_slot_byte(slot, shift)
@@ -206,22 +207,48 @@ function Input:ctrl_byte(keycode)
 	return nil
 end
 
-function Input:start_hold(keycode, nh_byte)
+function Input:start_hold(keycode, nh_byte, hero_tx, hero_ty, keep_momentum)
+	local prev_steps <const> = keep_momentum and self.held_steps or 0
 	self.held_keycode = keycode
 	self.held_byte = nh_byte
-	self.held_timer = 0
-	self.held_repeated = false
+	self.held_elapsed = prev_steps >= 2 and 0.16 or 0
+	self.held_steps = prev_steps
+	self.held_wait_reply = true
+	self.held_prev_x = hero_tx
+	self.held_prev_y = hero_ty
+	self.held_bump_cd = 0
 end
 
-function Input:step_hold(dt, delay, interval)
+-- Distance-pipelined continuous step scheduler:
+-- Pre-fires the next step while hero still has `prefire_dist` tiles left to glide so
+-- consecutive tiles join at constant velocity with zero tile-center stops.
+function Input:step_hold(dt, hero_rem, hero_tx, hero_ty, min_delay, prefire_dist, bump_cd)
 	if not self.held_byte then
 		return nil
 	end
-	self.held_timer = self.held_timer + dt
-	local threshold <const> = self.held_repeated and interval or delay
-	if self.held_timer >= threshold then
-		self.held_timer = self.held_timer - threshold
-		self.held_repeated = true
+	self.held_elapsed = self.held_elapsed + dt
+	if self.held_wait_reply then
+		self.held_wait_reply = false
+		if hero_tx ~= nil and self.held_prev_x ~= nil
+			and (hero_tx ~= self.held_prev_x or hero_ty ~= self.held_prev_y) then
+			self.held_steps = self.held_steps + 1
+			self.held_bump_cd = 0
+		else
+			self.held_steps = 1
+			self.held_bump_cd = bump_cd
+		end
+	end
+	if self.held_bump_cd > 0 then
+		self.held_bump_cd = self.held_bump_cd - dt
+		return nil
+	end
+	if self.held_elapsed < min_delay then
+		return nil
+	end
+	if hero_rem <= prefire_dist then
+		self.held_wait_reply = true
+		self.held_prev_x = hero_tx
+		self.held_prev_y = hero_ty
 		return self.held_byte
 	end
 	return nil
@@ -248,22 +275,26 @@ local input <const> = {
 }
 
 function input.new()
-	local self <const> = setmetatable(table_create(0, 15), Input)
+	local self <const> = setmetatable(table_create(0, 20), Input)
 	self.shift = false
 	self.ctrl = false
 	self.alt = false
 	self.super = false
 	self.held_keycode = nil
 	self.held_byte = nil
-	self.held_timer = 0
-	self.held_repeated = false
+	self.held_elapsed = 0
+	self.held_steps = 0
+	self.held_wait_reply = false
+	self.held_prev_x = nil
+	self.held_prev_y = nil
+	self.held_bump_cd = 0
 	self.last_key = nil
 	self.last_repeat = false
 	self._down = table_create(0, 8)
 	self._dir_serial = -2
 	self._dir_walk = table_create(8, 0)
 	self._dir_run = table_create(8, 0)
-	self._dir_chars = table_create(0, 20)
+	self._walk_chars = table_create(0, 10)
 	self:sync_dirs(-1, DEFAULT_DIR_WALK, DEFAULT_DIR_RUN)
 	return self
 end

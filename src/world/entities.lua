@@ -1,4 +1,4 @@
--- Displayed entity badges (monsters, pets, items, traps), hovered-tile highlight, and getpos cursor.
+-- Displayed entity badges (monsters, pets, items, traps) and isometric getpos targeting diamond.
 local math_floor <const> = math.floor
 local require <const> = require
 local setmetatable <const> = setmetatable
@@ -29,6 +29,32 @@ local function draw_outline(batch, x, y, w, h, col)
 	batch:add(matquad.quad(1, h, col), x + w - 1, y)
 end
 
+-- Exact 2:1 isometric pixel-art diamond aligned with coords.HALF / HALF_Y tile edges.
+local function draw_iso_diamond(batch, cx, cy, ry, fill_col, rim_col, shadow_col)
+	for dy = -ry, ry do
+		local ady <const> = dy < 0 and -dy or dy
+		local sp <const> = (ry - ady) * 2
+		local y <const> = cy + dy
+		if fill_col and sp > 2 then
+			batch:add(matquad.quad(sp * 2 - 4, 1, fill_col), cx - sp + 2, y)
+		end
+		if shadow_col then
+			if ady == ry then
+				batch:add(matquad.quad(4, 1, shadow_col), cx - 2, y + (dy < 0 and -1 or 1))
+			else
+				batch:add(matquad.quad(2, 1, shadow_col), cx - sp - 2, y)
+				batch:add(matquad.quad(2, 1, shadow_col), cx + sp, y)
+			end
+		end
+		if ady == ry then
+			batch:add(matquad.quad(4, 1, rim_col), cx - 2, y)
+		else
+			batch:add(matquad.quad(2, 1, rim_col), cx - sp, y)
+			batch:add(matquad.quad(2, 1, rim_col), cx + sp - 2, y)
+		end
+	end
+end
+
 local Entities <const> = {}
 Entities.__index = Entities
 
@@ -47,20 +73,10 @@ function Entities:_get_block(size, color)
 	return blk
 end
 
-function Entities:draw(batch, world, view, hover_tx, hover_ty, curs_tx, curs_ty)
+function Entities:draw(batch, world, view, curs_tx, curs_ty)
 	local sx <const>, sy <const>, scale <const> = view.sx, view.sy, view.scale
 	local cx <const>, cy <const> = view.cam_x, view.cam_y
 	local vw_px <const>, vh_px <const> = view.vw * scale, view.vh * scale
-
-	if hover_tx and hover_ty and not (hover_tx == curs_tx and hover_ty == curs_ty) then
-		local su <const>, sv <const> = project(hover_tx, hover_ty, 0.02)
-		local px <const> = sx + math_floor((su - cx) * scale)
-		local py <const> = sy + math_floor((sv - cy) * scale)
-		local hw <const> = 14 * scale
-		local hh <const> = 7 * scale
-		batch:add(matquad.quad(hw * 2, hh * 2, 0x38e5c07b), px - hw, py - hh)
-		draw_outline(batch, px - hw, py - hh, hw * 2, hh * 2, 0xcce5c07b)
-	end
 
 	local entities <const> = world.entities
 	if entities and #entities > 0 then
@@ -118,17 +134,14 @@ function Entities:draw(batch, world, view, hover_tx, hover_ty, curs_tx, curs_ty)
 		end
 	end
 
-	-- Keyboard targeting cursor (; look / browse_map / travel), drawn above fog & entities.
+	-- Isometric tile-aligned targeting cursor (; look / browse_map / travel), drawn above fog & entities.
 	if curs_tx and curs_ty then
 		local su <const>, sv <const> = project(curs_tx, curs_ty, 0.04)
-		local px <const> = sx + math_floor((su - cx) * scale)
-		local py <const> = sy + math_floor((sv - cy) * scale)
-		local hw <const> = 16 * scale
-		local hh <const> = 8 * scale
-		batch:add(matquad.quad(hw * 2, hh * 2, 0x3861e8ff), px - hw, py - hh)
-		draw_outline(batch, px - hw - 1, py - hh - 1, hw * 2 + 2, hh * 2 + 2, 0xff0a1420)
-		draw_outline(batch, px - hw, py - hh, hw * 2, hh * 2, 0xff7ae8ff)
-		draw_outline(batch, px - hw + 1, py - hh + 1, hw * 2 - 2, hh * 2 - 2, 0xffe0fbff)
+		local lu <const> = math_floor(su + 0.5) - cx
+		local lv <const> = math_floor(sv + 0.5) - cy
+		batch:layer(scale, sx, sy)
+		draw_iso_diamond(batch, lu, lv, 15, 0x3861e8ff, 0xff7ae8ff, 0xd00a1420)
+		batch:layer()
 	end
 end
 

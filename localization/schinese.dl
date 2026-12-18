@@ -1,6 +1,5 @@
 schinese :
 	app.title : "nh.soluna"
-	hud.running : "实时 2Hz"
 	hud.paused : "已暂停"
 	hud.modal : "交互中"
 	hud.exited : "已结束"

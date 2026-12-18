@@ -1,7 +1,10 @@
--- Smooth 8-direction Jianxiu hero interpolation, elevation, and swordbox layer assembly.
+-- Smooth 8-direction Jianxiu hero interpolation, multi-tile waypoint queue,
+-- gait-phase-preserving walk/run transitions, elevation, and swordbox layer assembly.
 local math_abs <const> = math.abs
 local math_atan <const> = math.atan
 local math_floor <const> = math.floor
+local math_max <const> = math.max
+local math_min <const> = math.min
 local math_pi <const> = math.pi
 local math_sqrt <const> = math.sqrt
 local require <const> = require
@@ -23,6 +26,14 @@ local ACTIONS <const> = {
 
 local OCTANT <const> = { [0] = 3, 2, 1, 8, 7, 6, 5, 4 }
 
+local MAX_Q <const> = 128
+local WALK_SPEED <const> = 2.8
+local RUN_SPEED <const> = 4.8
+local RUN_ACCEL <const> = 10.0
+local RUN_DECEL <const> = 14.0
+local RUN_ACT_THRESH <const> = 3.6
+local HOLD_GRACE <const> = 0.045
+
 local function face_dir(dx, dy, fallback)
 	local su <const> = 35.5 * (dx - dy)
 	local sv <const> = 17.75 * (dx + dy) * 2
@@ -35,55 +46,197 @@ end
 local Hero <const> = {}
 Hero.__index = Hero
 
+function Hero:_clear_queue()
+	self._qhead = 1
+	self._qtail = 0
+	self._qcount = 0
+	self._qtail_dist = 0.0
+	self._multi_run = false
+end
+
+function Hero:_push_waypoint(wx, wy)
+	if self._qcount >= MAX_Q then
+		self:_clear_queue()
+		self.x, self.y = wx, wy
+		return true
+	end
+	if self._qcount > 0 then
+		local prev_t <const> = self._qtail
+		local dx <const>, dy <const> = wx - self._qx[prev_t], wy - self._qy[prev_t]
+		self._qtail_dist = self._qtail_dist + math_sqrt(dx * dx + dy * dy)
+	end
+	local tail <const> = (self._qtail % MAX_Q) + 1
+	self._qtail = tail
+	self._qx[tail] = wx
+	self._qy[tail] = wy
+	self._qcount = self._qcount + 1
+	return false
+end
+
+function Hero:remaining_dist()
+	if self._qcount == 0 then
+		return 0.0
+	end
+	local head <const> = self._qhead
+	local dx <const>, dy <const> = self._qx[head] - self.x, self._qy[head] - self.y
+	return math_sqrt(dx * dx + dy * dy) + self._qtail_dist
+end
+
 function Hero:sync(hero_data, level_changed)
 	if not hero_data then
 		return false
 	end
-	local tx <const>, ty <const> = hero_data.x or 0, hero_data.y or 0
-	if level_changed or not self.has_pos then
-		self.x, self.y = tx, ty
-		self.tx, self.ty = tx, ty
+	local hx <const>, hy <const> = hero_data.x or 0, hero_data.y or 0
+	local snap_seq <const> = hero_data.snap_seq
+	local snapped <const> = level_changed
+		or not self.has_pos
+		or (snap_seq ~= nil and self._snap_seq ~= nil and snap_seq ~= self._snap_seq)
+
+	if snapped then
+		self:_clear_queue()
+		self.x, self.y = hx, hy
+		self.tx, self.ty = hx, hy
 		self.has_pos = true
+		self._snap_seq = snap_seq
+		self.speed = WALK_SPEED
+		self._hold_grace = 0
 		return true
 	end
-	if tx ~= self.tx or ty ~= self.ty then
-		local dx <const>, dy <const> = tx - self.tx, ty - self.ty
-		self.dir = face_dir(dx, dy, self.dir)
-		local snap = false
-		if math_abs(dx) > 2 or math_abs(dy) > 2 then
-			self.x, self.y = tx, ty
-			snap = true
+
+	self._snap_seq = snap_seq
+
+	local steps <const> = hero_data.steps
+	if steps and #steps >= 2 then
+		local prev_x, prev_y = self.tx, self.ty
+		local added = 0
+		for i = 1, #steps - 1, 2 do
+			local sx <const>, sy <const> = steps[i], steps[i + 1]
+			if sx ~= prev_x or sy ~= prev_y then
+				if self:_push_waypoint(sx, sy) then
+					self.x, self.y = hx, hy
+					self.tx, self.ty = hx, hy
+					self.speed = WALK_SPEED
+					self._hold_grace = 0
+					return true
+				end
+				prev_x, prev_y = sx, sy
+				added = added + 1
+			end
 		end
-		self.tx, self.ty = tx, ty
-		self._move_grace = 0.16
-		return snap
+		if hx ~= prev_x or hy ~= prev_y then
+			if math_abs(hx - prev_x) > 1 or math_abs(hy - prev_y) > 1 then
+				self:_clear_queue()
+				self.x, self.y = hx, hy
+				self.tx, self.ty = hx, hy
+				self.speed = WALK_SPEED
+				self._hold_grace = 0
+				return true
+			end
+			if self:_push_waypoint(hx, hy) then
+				self.x, self.y = hx, hy
+				self.tx, self.ty = hx, hy
+				self.speed = WALK_SPEED
+				self._hold_grace = 0
+				return true
+			end
+			added = added + 1
+		end
+		if added >= 2 then
+			self._multi_run = true
+			if self.speed < RUN_SPEED then
+				self.speed = RUN_SPEED
+			end
+		end
+		self.tx, self.ty = hx, hy
+		return false
+	end
+
+	if hx ~= self.tx or hy ~= self.ty then
+		local dx <const>, dy <const> = hx - self.tx, hy - self.ty
+		if math_abs(dx) > 2 or math_abs(dy) > 2 then
+			self:_clear_queue()
+			self.x, self.y = hx, hy
+			self.tx, self.ty = hx, hy
+			self.speed = WALK_SPEED
+			return true
+		end
+		self.tx, self.ty = hx, hy
+		if self:_push_waypoint(hx, hy) then
+			self.speed = WALK_SPEED
+			self._hold_grace = 0
+			return true
+		end
 	end
 	return false
 end
 
-function Hero:update(dt)
-	local dx <const> = self.tx - self.x
-	local dy <const> = self.ty - self.y
-	local dist <const> = math_sqrt(dx * dx + dy * dy)
+function Hero:update(dt, key_held, want_run)
+	local want_sprint <const> = want_run == true or self._multi_run
 	local moving = false
-	if dist > 0.01 then
-		local step <const> = 9.0 * dt
-		if step >= dist then
-			self.x, self.y = self.tx, self.ty
+
+	if self._qcount > 0 then
+		if want_sprint then
+			self.speed = math_min(RUN_SPEED, self.speed + RUN_ACCEL * dt)
 		else
-			self.x = self.x + dx / dist * step
-			self.y = self.y + dy / dist * step
+			self.speed = math_max(WALK_SPEED, self.speed - RUN_DECEL * dt)
+		end
+
+		local budget = self.speed * dt
+		local qx <const> = self._qx
+		local qy <const> = self._qy
+		while self._qcount > 0 and budget > 0 do
+			local head <const> = self._qhead
+			local wx <const>, wy <const> = qx[head], qy[head]
+			local dx <const>, dy <const> = wx - self.x, wy - self.y
+			local dist <const> = math_sqrt(dx * dx + dy * dy)
+			if dist > 1e-6 then
+				self.dir = face_dir(dx, dy, self.dir)
+			end
+			if budget >= dist then
+				self.x, self.y = wx, wy
+				local next_head <const> = (head % MAX_Q) + 1
+				self._qhead = next_head
+				self._qcount = self._qcount - 1
+				if self._qcount == 0 then
+					self._qtail_dist = 0.0
+				else
+					local ndx <const>, ndy <const> = qx[next_head] - wx, qy[next_head] - wy
+					self._qtail_dist = math_max(0.0, self._qtail_dist - math_sqrt(ndx * ndx + ndy * ndy))
+				end
+				budget = budget - dist
+			else
+				local inv <const> = budget / dist
+				self.x = self.x + dx * inv
+				self.y = self.y + dy * inv
+				budget = 0
+			end
 		end
 		moving = true
+		if self._qcount == 0 then
+			self._multi_run = false
+		end
+		self._hold_grace = key_held and HOLD_GRACE or 0
+	else
+		self._multi_run = false
+		if key_held and self._hold_grace > 0 then
+			self._hold_grace = self._hold_grace - dt
+			moving = true
+		else
+			self._hold_grace = 0
+			self.speed = WALK_SPEED
+		end
 	end
-	if self._move_grace > 0 then
-		self._move_grace = self._move_grace - dt
-		moving = true
-	end
-	local next_act <const> = moving and "walk" or "idle"
+
+	local next_act <const> = moving and ((self._multi_run or self.speed >= RUN_ACT_THRESH) and "run" or "walk") or "idle"
 	if next_act ~= self.action then
+		local prev <const> = self.action
+		if (prev == "walk" and next_act == "run") or (prev == "run" and next_act == "walk") then
+			local phase <const> = (self._anim_t * ACTIONS[prev].fps) % 8.0
+			self._anim_t = phase / ACTIONS[next_act].fps
+		else
+			self._anim_t = 0
+		end
 		self.action = next_act
-		self._anim_t = 0
 	else
 		self._anim_t = self._anim_t + dt
 	end
@@ -124,13 +277,13 @@ function Hero:collect_layers(sheets, cells, cam_x, cam_y)
 			list[ln] = pair
 		end
 	end
-	return ln, fu, fv, gz_dep
+	return ln, fu, fv, gz_dep, fi
 end
 
 local hero_mod <const> = {}
 
 function hero_mod.new()
-	local self <const> = setmetatable(table_create(0, 12), Hero)
+	local self <const> = setmetatable(table_create(0, 22), Hero)
 	self.has_pos = false
 	self.x = 0
 	self.y = 0
@@ -138,9 +291,18 @@ function hero_mod.new()
 	self.ty = 0
 	self.dir = 1
 	self.action = "idle"
+	self.speed = WALK_SPEED
 	self.swords = 3
 	self._anim_t = 0
-	self._move_grace = 0
+	self._hold_grace = 0
+	self._multi_run = false
+	self._snap_seq = nil
+	self._qx = table_create(MAX_Q, 0)
+	self._qy = table_create(MAX_Q, 0)
+	self._qhead = 1
+	self._qtail = 0
+	self._qcount = 0
+	self._qtail_dist = 0.0
 	self.layers = table_create(12, 0)
 	return self
 end

@@ -1,6 +1,5 @@
 english :
 	app.title : "nh.soluna"
-	hud.running : "LIVE 2Hz"
 	hud.paused : "PAUSED"
 	hud.modal : "PROMPT"
 	hud.exited : "ENDED"

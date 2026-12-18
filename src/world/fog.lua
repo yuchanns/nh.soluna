@@ -46,6 +46,9 @@ function Fog:rebuild(world, dummy_sprite)
 	local buf <const> = self._buf
 	local push <const> = lit.push
 	local n = 0
+	local has_exp = false
+	local exp_u0, exp_u1 = 1e9, -1e9
+	local exp_v0, exp_v1 = 1e9, -1e9
 
 	for y = -FOG_PAD, MAP_H - 1 + FOG_PAD do
 		local in_y <const> = (y >= 0 and y < MAP_H)
@@ -102,6 +105,13 @@ function Fog:rebuild(world, dummy_sprite)
 
 			if fl ~= 0 then
 				local su <const>, sv <const> = project(x, y, 0)
+				if (fl & F_FOG_EXP) ~= 0 then
+					has_exp = true
+					if su < exp_u0 then exp_u0 = su end
+					if su > exp_u1 then exp_u1 = su end
+					if sv < exp_v0 then exp_v0 = sv end
+					if sv > exp_v1 then exp_v1 = sv end
+				end
 				n = n + 1
 				if is_tall then
 					buf[n] = push(MAX, FOG_CELL, fl | F_FOG_TALL, dummy_sprite, su * 0.25 - 11.0, sv * 0.25 - 15.0, 0, 22, 21)
@@ -115,15 +125,25 @@ function Fog:rebuild(world, dummy_sprite)
 		buf[i] = nil
 	end
 	self.str = n > 0 and table_concat(buf, "", 1, n) or ""
+	self.has_exp = has_exp
+	self.exp_u0 = exp_u0
+	self.exp_u1 = exp_u1
+	self.exp_v0 = exp_v0
+	self.exp_v1 = exp_v1
 end
 
 local fog_mod <const> = {}
 
 function fog_mod.new()
-	local self <const> = setmetatable(table_create(0, 3), Fog)
+	local self <const> = setmetatable(table_create(0, 8), Fog)
 	self._buf = table_create(2400, 0)
 	self.str = ""
 	self.vis_ver = -1
+	self.has_exp = false
+	self.exp_u0 = 0
+	self.exp_u1 = 0
+	self.exp_v0 = 0
+	self.exp_v1 = 0
 	return self
 end
 

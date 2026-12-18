@@ -134,9 +134,17 @@ static void push_menu_item_cb(const struct nhrt_menu_item_view *item, void *ud) 
 	lua_rawseti(L, ctx->tbl_idx, item->index + 1);
 }
 
+struct lsnap_ud {
+	struct nhrt_snapshot snap;
+	uint32_t last_step_seq;
+	uint32_t last_snap_seq;
+	uint32_t overflow_snaps;
+};
+
 static int lsnapshot(lua_State *L) {
-	struct nhrt_snapshot *snap = (struct nhrt_snapshot *)lua_touserdata(L, lua_upvalueindex(1));
-	if (!snap) return luaL_error(L, "snapshot buffer unavailable");
+	struct lsnap_ud *ud = (struct lsnap_ud *)lua_touserdata(L, lua_upvalueindex(1));
+	if (!ud) return luaL_error(L, "snapshot buffer unavailable");
+	struct nhrt_snapshot *snap = &ud->snap;
 	nhrt_get_snapshot(snap);
 
 	lua_createtable(L, 0, 17);
@@ -248,7 +256,7 @@ static int lsnapshot(lua_State *L) {
 		lua_setfield(L, -2, "dlevel");
 
 		/* Hero state */
-		lua_createtable(L, 0, 12);
+		lua_createtable(L, 0, 15);
 		lua_pushinteger(L, w->hero_x); lua_setfield(L, -2, "x");
 		lua_pushinteger(L, w->hero_y); lua_setfield(L, -2, "y");
 		lua_pushinteger(L, w->hp); lua_setfield(L, -2, "hp");
@@ -261,6 +269,28 @@ static int lsnapshot(lua_State *L) {
 		lua_pushinteger(L, w->moves); lua_setfield(L, -2, "moves");
 		lua_pushinteger(L, w->hungry); lua_setfield(L, -2, "hungry");
 		lua_pushinteger(L, (lua_Integer)w->hero_flags); lua_setfield(L, -2, "flags");
+		if (w->hero_snap_seq != ud->last_snap_seq || w->hero_step_seq < ud->last_step_seq) {
+			ud->last_snap_seq = w->hero_snap_seq;
+			ud->last_step_seq = w->hero_step_seq;
+		} else if (w->hero_step_seq > ud->last_step_seq) {
+			uint32_t delta = w->hero_step_seq - ud->last_step_seq;
+			if (delta > NHRT_HERO_STEP_RING) {
+				ud->overflow_snaps++;
+			} else if (delta >= 2) {
+				lua_createtable(L, (int)(delta * 2), 0);
+				int out_i = 1;
+				for (uint32_t seq = ud->last_step_seq + 1; seq <= w->hero_step_seq; seq++) {
+					uint32_t slot = seq & (NHRT_HERO_STEP_RING - 1);
+					lua_pushinteger(L, w->hero_step_x[slot]);
+					lua_rawseti(L, -2, out_i++);
+					lua_pushinteger(L, w->hero_step_y[slot]);
+					lua_rawseti(L, -2, out_i++);
+				}
+				lua_setfield(L, -2, "steps");
+			}
+			ud->last_step_seq = w->hero_step_seq;
+		}
+		lua_pushinteger(L, (lua_Integer)(w->hero_snap_seq + ud->overflow_snaps)); lua_setfield(L, -2, "snap_seq");
 		lua_setfield(L, -2, "hero");
 
 		/* Flat 1680-int packed terrain & visibility arrays (1-indexed: y * 80 + x + 1) */
@@ -593,8 +623,8 @@ static int luaopen_ext_nh(lua_State *L) {
 		{ NULL, NULL },
 	};
 	luaL_newlib(L, l);
-	void *snap_ud = lua_newuserdatauv(L, sizeof(struct nhrt_snapshot), 0);
-	memset(snap_ud, 0, sizeof(struct nhrt_snapshot));
+	void *snap_ud = lua_newuserdatauv(L, sizeof(struct lsnap_ud), 0);
+	memset(snap_ud, 0, sizeof(struct lsnap_ud));
 	lua_pushcclosure(L, lsnapshot, 1);
 	lua_setfield(L, -2, "snapshot");
 	lua_pushinteger(L, NHRT_COLS);

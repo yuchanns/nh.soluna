@@ -214,9 +214,11 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 		end
 	end
 
-	-- 2. DROP pass: pre-baked cast_sh & Contact/Eave AO + per-hero foot ovals
+	-- 2. DROP pass: zero-init active viewport (for dontcare _drop), then pre-baked stage shadow/AO + foot ovals
 	batch:pass(renderer._drop.pass)
 	batch:add(renderer._tex_drop)
+	renderer:_add_param(batch, PUT, 6, 0, 0, 0, 4) -- f6.w > 3.5 clears active stage rect without full-target clear
+	batch:add(push(PUT, DROP, 0, spr, 0, 0, 0, vw, vh))
 	renderer:_add_param(batch, PUT, 6, 0, 0, 0, 3) -- f6.w > 2.5 selects stage shadow/AO readback
 	batch:add(push(PUT, DROP, stage_flags, stage_spr, ox, oy, 0))
 	for si = 1, slot_n do

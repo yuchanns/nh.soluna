@@ -162,10 +162,22 @@ static struct {
 	 * and preserves last-seen door state while an object/monster covers it).
 	 * General per-level terrain memory uses NetHack's native svl.lastseentyp[][]. */
 	uint8_t door_mem[NHRT_ROWS][NHRT_COLS];
+	int32_t hero_track_valid;
+	int32_t hero_track_dnum;
+	int32_t hero_track_dlevel;
+	int32_t hero_track_x;
+	int32_t hero_track_y;
+	uint32_t hero_step_seq;
+	uint32_t hero_snap_seq;
+	int16_t hero_step_x[NHRT_HERO_STEP_RING];
+	int16_t hero_step_y[NHRT_HERO_STEP_RING];
 
-	/* Status lines */
+	/* Double-buffered status lines (staging buffer prevents blank mid-turn flashes) */
 	char status[NHRT_STATUS_ROWS][NHRT_LINE_BUF];
 	int32_t status_rows;
+	char status_buf[NHRT_STATUS_ROWS][NHRT_LINE_BUF];
+	int32_t status_buf_rows;
+	int32_t status_buf_dirty;
 	int32_t status_curs_y;
 
 	/* Current turn messages + persistent history ring */
@@ -511,12 +523,60 @@ static inline void push_entity_locked(struct nhrt_world *w, int32_t *ent_n,
 	}
 }
 
+static void record_hero_step_locked(void) {
+	if (!G.in_game || u.uz.dlevel <= 0 || !isok(u.ux, u.uy)) {
+		return;
+	}
+	int32_t dnum = (int32_t)u.uz.dnum;
+	int32_t dlevel = (int32_t)u.uz.dlevel;
+	int32_t hx = (int32_t)u.ux;
+	int32_t hy = (int32_t)u.uy;
+	if (!G.hero_track_valid || dnum != G.hero_track_dnum || dlevel != G.hero_track_dlevel) {
+		G.hero_track_valid = 1;
+		G.hero_track_dnum = dnum;
+		G.hero_track_dlevel = dlevel;
+		G.hero_track_x = hx;
+		G.hero_track_y = hy;
+		G.hero_snap_seq++;
+		return;
+	}
+	int32_t dx = hx - G.hero_track_x;
+	int32_t dy = hy - G.hero_track_y;
+	if (dx == 0 && dy == 0) {
+		return;
+	}
+	G.hero_track_x = hx;
+	G.hero_track_y = hy;
+	if (dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1) {
+		uint32_t seq = ++G.hero_step_seq;
+		uint32_t slot = seq & (NHRT_HERO_STEP_RING - 1);
+		G.hero_step_x[slot] = (int16_t)hx;
+		G.hero_step_y[slot] = (int16_t)hy;
+	} else {
+		G.hero_snap_seq++;
+	}
+}
+
+static void commit_status_locked(void) {
+	if (!G.status_buf_dirty) {
+		return;
+	}
+	memcpy(G.status, G.status_buf, sizeof(G.status));
+	G.status_rows = G.status_buf_rows;
+	G.status_buf_dirty = 0;
+}
+
 static void capture_world_locked(void) {
 	struct nhrt_world *w = &G.world;
 	if (!G.map_drawn || u.uz.dlevel <= 0 || !isok(u.ux, u.uy)) {
 		w->ready = 0;
 		return;
 	}
+	record_hero_step_locked();
+	w->hero_step_seq = G.hero_step_seq;
+	w->hero_snap_seq = G.hero_snap_seq;
+	memcpy(w->hero_step_x, G.hero_step_x, sizeof(w->hero_step_x));
+	memcpy(w->hero_step_y, G.hero_step_y, sizeof(w->hero_step_y));
 
 	w->ready = 1;
 	w->dnum = (int32_t)u.uz.dnum;
@@ -816,6 +876,7 @@ static void sync_dir_keys_locked(void) {
 }
 
 static void wait_for_reply_locked(int32_t kind) {
+	commit_status_locked();
 	capture_world_locked();
 	sync_dir_keys_locked();
 	G.prompt_kind = kind;
@@ -977,9 +1038,12 @@ static void nhw_clear_nhwindow(winid w) {
 		/* Keep recent messages visible as a rolling log across 2 Hz turns. */
 		G.clear_msgs_on_next = 0;
 	} else if (w == G.win_status || w == WIN_STATUS) {
-		memset(G.status, 0, sizeof(G.status));
-		G.status_rows = 0;
+		memset(G.status_buf, 0, sizeof(G.status_buf));
+		G.status_buf_rows = 0;
 		G.status_curs_y = 0;
+		G.status_buf_dirty = 1;
+		nh_mutex_unlock(&G.mu);
+		return;
 	} else {
 		win_clear_contents(get_win_locked(w));
 	}
@@ -999,6 +1063,11 @@ static void nhw_display_nhwindow(winid w, boolean blocking) {
 	} else if (blocking && (w == G.win_map || w == WIN_MAP)) {
 		G.prompt_win = w;
 		wait_for_reply_locked(NHRT_PROMPT_KEY);
+	} else if (w == G.win_status || w == WIN_STATUS) {
+		if (G.status_buf_dirty) {
+			commit_status_locked();
+			G.generation++;
+		}
 	} else {
 		G.generation++;
 	}
@@ -1021,6 +1090,7 @@ static void nhw_destroy_nhwindow(winid w) {
 static void nhw_curs(winid w, int x, int y) {
 	nh_mutex_lock(&G.mu);
 	if (w == G.win_map || w == WIN_MAP) {
+		record_hero_step_locked();
 		G.curs_x = x;
 		G.curs_y = y;
 	} else if (w == G.win_status || w == WIN_STATUS) {
@@ -1043,11 +1113,11 @@ static void nhw_putstr(winid w, int attr, const char *str) {
 	} else if (w == G.win_status || w == WIN_STATUS) {
 		int row = G.status_curs_y;
 		if (row >= 0 && row < NHRT_STATUS_ROWS) {
-			copy_utf8_clean(G.status[row], NHRT_LINE_BUF, str);
-			if (row + 1 > G.status_rows) G.status_rows = row + 1;
+			copy_utf8_clean(G.status_buf[row], NHRT_LINE_BUF, str);
+			if (row + 1 > G.status_buf_rows) G.status_buf_rows = row + 1;
 			G.status_curs_y = row + 1;
+			G.status_buf_dirty = 1;
 		}
-		G.generation++;
 	} else if (w == G.win_map || w == WIN_MAP) {
 		int y = G.curs_y;
 		int x = G.curs_x;
@@ -1212,6 +1282,7 @@ static char nhw_message_menu(char let, int how, const char *mesg) {
 
 static void nhw_mark_synch(void) {
 	nh_mutex_lock(&G.mu);
+	commit_status_locked();
 	capture_world_locked();
 	G.generation++;
 	nh_mutex_unlock(&G.mu);
@@ -1222,7 +1293,13 @@ static void nhw_wait_synch(void) {
 }
 
 #ifdef CLIPPING
-static void nhw_cliparound(int x, int y) { (void)x; (void)y; }
+static void nhw_cliparound(int x, int y) {
+	(void)x;
+	(void)y;
+	nh_mutex_lock(&G.mu);
+	record_hero_step_locked();
+	nh_mutex_unlock(&G.mu);
+}
 #endif
 #ifdef POSITIONBAR
 static void nhw_update_positionbar(char *posbar) { (void)posbar; }
@@ -1234,6 +1311,7 @@ static void nhw_print_glyph(winid w, coordxy x, coordxy y,
 	if ((w == G.win_map || w == WIN_MAP) && g && x >= 0 && x < NHRT_COLS && y >= 0 && y < NHRT_ROWS) {
 		nh_mutex_lock(&G.mu);
 		G.map_drawn = 1;
+		record_hero_step_locked();
 		struct nhrt_cell *c = &G.cells[y][x];
 		c->glyph = g->glyph;
 		c->ch = g->ttychar;
@@ -1659,9 +1737,25 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 	}
 
 	clear_map_locked();
+	memset(&G.world, 0, sizeof(G.world));
 	memset(G.door_mem, 0, sizeof(G.door_mem));
 	G.door_dnum = -1;
 	G.door_dlevel = -1;
+	G.hero_track_valid = 0;
+	G.hero_track_dnum = -1;
+	G.hero_track_dlevel = -1;
+	G.hero_track_x = 0;
+	G.hero_track_y = 0;
+	G.hero_step_seq = 0;
+	G.hero_snap_seq++;
+	memset(G.hero_step_x, 0, sizeof(G.hero_step_x));
+	memset(G.hero_step_y, 0, sizeof(G.hero_step_y));
+	memset(G.status, 0, sizeof(G.status));
+	G.status_rows = 0;
+	memset(G.status_buf, 0, sizeof(G.status_buf));
+	G.status_buf_rows = 0;
+	G.status_buf_dirty = 0;
+	G.status_curs_y = 0;
 	G.last_terrain_hash = 0;
 	G.last_vis_hash = 0;
 	G.last_dnum = -1;

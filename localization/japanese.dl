@@ -1,6 +1,5 @@
 japanese :
 	app.title : "nh.soluna"
-	hud.running : "稼働 2Hz"
 	hud.paused : "一時停止"
 	hud.modal : "選択中"
 	hud.exited : "終了"
