@@ -360,23 +360,10 @@ function promptbar_mod.new(layout, ctx, session, prompt, blink_sig, top_h_sig, b
 		}
 	end
 
-	local active_dispose = nil
-	S.on_cleanup(function()
-		if active_dispose then
-			active_dispose()
-			active_dispose = nil
-		end
-	end)
+	-- S.effect automatically disposes the previous mounted V.mount child root (and frees Yoga nodes)
+	-- before re-mounting on capacity growth or parent scope cleanup.
 	S.effect(function()
-		local cap <const> = cap_sig()
-		if active_dispose then
-			active_dispose()
-			active_dispose = nil
-		end
-		local tree <const>, disp <const> = S.root(function()
-			return V.mount(build_view(cap), { ready = ready, on_layout = on_layout })
-		end)
-		active_dispose = disp
+		local tree <const> = V.mount(build_view(cap_sig()), { ready = ready, on_layout = on_layout })
 		self._rects = tree.rects
 	end)
 

@@ -61,6 +61,14 @@ local ALIGN_KEY <const> = roles_mod.ALIGN_KEY
 
 local EMPTY_TITLE <const> = { name = "", desc = "", text_w = 0 }
 local EMPTY_NOTICE <const> = { msg = "", msg_w = 0, btn_lbl = "" }
+local EMPTY_DECK <const> = {
+	role_idx = 1,
+	name_label = "",
+	race_label = "", race_val = "", valid_race_n = 0, race_pos = 1,
+	gend_label = "", gend_idx = 1, m_ok = true, f_ok = true,
+	align_label = "", align_val = "", valid_align_n = 0, align_pos = 1,
+	left_action = "", start_action = "",
+}
 
 local CreateScreen <const> = {}
 CreateScreen.__index = CreateScreen
@@ -180,14 +188,15 @@ function CreateScreen:_hit_test(lx, ly)
 		end
 	end
 
-	-- Bottom deck controls (shared Yoga rects)
+	-- Bottom deck controls (shared Yoga rects + reactive deck view)
+	local dv <const> = self._deck_view()
 	if pt_in(lx, ly, r.name_input) then
 		return "name_box", nil
 	end
 	if pt_in(lx, ly, r.name_dice) then
 		return "name_dice", nil
 	end
-	if roles and roles.valid_race_n > 1 then
+	if dv.valid_race_n > 1 then
 		if pt_in(lx, ly, r.race_prev) then
 			return "race_step", -1
 		end
@@ -201,7 +210,7 @@ function CreateScreen:_hit_test(lx, ly)
 	if pt_in(lx, ly, r.gend_f) then
 		return "gend", 2
 	end
-	if roles and roles.valid_align_n > 1 then
+	if dv.valid_align_n > 1 then
 		if pt_in(lx, ly, r.align_prev) then
 			return "align_step", -1
 		end
@@ -225,7 +234,7 @@ function CreateScreen:_hit_test(lx, ly)
 			return "role_step", 1
 		end
 	end
-	if self._stage_show_turn_arrows then
+	if self._stage_ctrl().show_turn then
 		if pt_in(lx, ly, r.turn_l) then
 			return "turn", -1
 		end
@@ -259,7 +268,7 @@ function CreateScreen:on_mouse_move(mx, my)
 	local lx <const>, ly <const> = self:_to_logical(mx, my)
 	self.hover_x = lx
 	self.hover_y = ly
-	if self.savelist.open then
+	if self.savelist.is_open_sig() then
 		self.savelist:on_mouse_move(lx, ly)
 		return
 	end
@@ -273,7 +282,7 @@ function CreateScreen:on_mouse_move(mx, my)
 end
 
 function CreateScreen:on_mouse_scroll(dy)
-	if self.savelist.open then
+	if self.savelist.is_open_sig() then
 		self.savelist:on_mouse_scroll(dy)
 		return
 	end
@@ -347,7 +356,7 @@ function CreateScreen:on_pointer_down(mx, my)
 		self.hover_y = ly
 	end
 	local lx <const>, ly <const> = self.hover_x, self.hover_y
-	if self.savelist.open then
+	if self.savelist.is_open_sig() then
 		self.savelist:on_pointer_down(lx, ly)
 		return
 	end
@@ -365,13 +374,13 @@ end
 function CreateScreen:on_pointer_up(cancelled)
 	self._dragging = false
 	self._drag_x0 = nil
-	if self.savelist.open then
+	if self.savelist.is_open_sig() then
 		self.savelist:on_pointer_up(cancelled)
 	end
 end
 
 function CreateScreen:on_key_down(keycode, was_down)
-	if self.savelist.open then
+	if self.savelist.is_open_sig() then
 		self.savelist:on_key_down(keycode, was_down)
 		return
 	end
@@ -410,7 +419,7 @@ function CreateScreen:on_key_down(keycode, was_down)
 end
 
 function CreateScreen:on_char(val)
-	if self.savelist.open then
+	if self.savelist.is_open_sig() then
 		return
 	end
 	local roles <const> = self.roles
@@ -454,27 +463,27 @@ function CreateScreen:on_char(val)
 	end
 end
 
-local function draw_top_seals(self, rects, batch, ctx, ui_font, lang_busy)
+local function draw_top_seals(self, rects, batch, ctx, ui_font)
 	local mx <const>, my <const> = self.hover_x, self.hover_y
+	local tv <const> = self._top_view()
 
 	if self._has_save() then
 		local tr <const> = rects.top_tutorial
 		local hov <const> = pt_in(mx, my, tr)
 		pui.indigo_panel(batch, tr.x, tr.y, tr.w, tr.h, false, hov)
-		pui.shadow_text(batch, ctx, ui_font, 10, lang.t("cc.tutorial"), tr.x, tr.y, tr.w, tr.h, hov and pui.GOLD_HI or pui.SUB, pui.INK, ALIGN_CV)
+		pui.shadow_text(batch, ctx, ui_font, 10, tv.tutorial, tr.x, tr.y, tr.w, tr.h, hov and pui.GOLD_HI or pui.SUB, pui.INK, ALIGN_CV)
 	end
 
 	local br <const> = rects.random_btn
 	local rhov <const> = pt_in(mx, my, br)
 	pui.indigo_panel(batch, br.x, br.y, br.w, br.h, false, rhov)
 	pui.dice(batch, br.x + 5, br.y + (br.h - 9) // 2, rhov)
-	pui.shadow_text(batch, ctx, ui_font, 10, lang.t("cc.random"), br.x + 15, br.y, br.w - 17, br.h, pui.GOLD_HI, pui.INK, ALIGN_CV)
+	pui.shadow_text(batch, ctx, ui_font, 10, tv.random, br.x + 15, br.y, br.w - 17, br.h, pui.GOLD_HI, pui.INK, ALIGN_CV)
 
-	local lang_txt <const> = lang_busy and "..." or lang.short_label()
 	local lr <const> = rects.lang_btn
 	local lhov <const> = pt_in(mx, my, lr)
 	pui.indigo_panel(batch, lr.x, lr.y, lr.w, lr.h, false, lhov)
-	pui.shadow_text(batch, ctx, ui_font, 10, lang_txt, lr.x, lr.y, lr.w, lr.h, lhov and pui.GOLD_HI or pui.TXT, pui.INK, ALIGN_CV)
+	pui.shadow_text(batch, ctx, ui_font, 10, tv.lang_lbl, lr.x, lr.y, lr.w, lr.h, lhov and pui.GOLD_HI or pui.TXT, pui.INK, ALIGN_CV)
 end
 
 local function draw_sky_title(self, rects, batch, ctx, ui_font)
@@ -527,10 +536,10 @@ local function draw_cycle_field(self, batch, ctx, ui_font, lr, br, pr, nr, dr, l
 	pui.choice_dots(batch, dr.x + (dr.w // 2), dr.y, count, active_pos)
 end
 
-local function draw_name_field(self, rects, batch, ctx, ui_font, clock)
+local function draw_name_field(self, rects, dv, batch, ctx, ui_font, clock)
 	local mx <const>, my <const> = self.hover_x, self.hover_y
 	local lr <const> = rects.name_label
-	pui.shadow_text(batch, ctx, ui_font, 10, lang.t("cc.name"), lr.x, lr.y, lr.w, lr.h, pui.SUB, pui.INK, ALIGN_CV)
+	pui.shadow_text(batch, ctx, ui_font, 10, dv.name_label, lr.x, lr.y, lr.w, lr.h, pui.SUB, pui.INK, ALIGN_CV)
 
 	local br <const> = rects.name_box
 	local ir <const> = rects.name_input
@@ -590,9 +599,10 @@ local function draw_notice_bar(self, rects, batch, ctx, ui_font)
 	pui.shadow_text(batch, ctx, ui_font, 10, nv.btn_lbl, ar.x, ar.y, ar.w, ar.h, ahov and pui.GOLD_HI or pui.TXT, pui.INK, ALIGN_CV)
 end
 
--- Unified deck renderer reading every widget rect from the single responsive Yoga tree.
+-- Unified deck renderer reading every widget rect and state from reactive memos.
 local function draw_deck(self, rects, is_desktop, batch, ctx, ui_font, clock)
 	local roles <const> = self.roles
+	local dv <const> = self._deck_view()
 	local mx <const>, my <const> = self.hover_x, self.hover_y
 
 	draw_notice_bar(self, rects, batch, ctx, ui_font)
@@ -616,7 +626,7 @@ local function draw_deck(self, rects, is_desktop, batch, ctx, ui_font, clock)
 		local r_step <const> = b1.w
 		local ros_cx <const> = (b1.x + bn.x + bn.w) // 2
 		local ros_cy <const> = b1.y + (b1.h // 2)
-		pui.rosary(batch, ros_cx, ros_cy, rn, roles.role_idx, r_step)
+		pui.rosary(batch, ros_cx, ros_cy, rn, dv.role_idx, r_step)
 	end
 
 	local dk <const> = rects.deck
@@ -634,38 +644,31 @@ local function draw_deck(self, rects, is_desktop, batch, ctx, ui_font, clock)
 	pui.divider_v(batch, d3.x, d3.y, d3.y + d3.h)
 
 	-- 1. Name
-	draw_name_field(self, rects, batch, ctx, ui_font, clock)
+	draw_name_field(self, rects, dv, batch, ctx, ui_font, clock)
 
 	-- 2. Race
-	local race <const> = roles:current_race()
 	draw_cycle_field(self, batch, ctx, ui_font,
 		rects.race_label, rects.race_box, rects.race_prev, rects.race_next, rects.race_dots,
-		lang.t("cc.race"), lang.t(RACE_KEY[race.code] or "cc.race.Hum"),
-		roles.valid_race_n, roles.race_pos)
+		dv.race_label, dv.race_val, dv.valid_race_n, dv.race_pos)
 
 	-- 3. Gender (hand-pixelled ♂ / ♀ seals)
 	local gl <const> = rects.gender_label
-	pui.shadow_text(batch, ctx, ui_font, 10, lang.t("cc.gender"), gl.x, gl.y, gl.w, gl.h, pui.SUB, pui.INK, ALIGN_CV)
-	local m_ok <const> = roles:is_gend_allowed(1)
-	local f_ok <const> = roles:is_gend_allowed(2)
+	pui.shadow_text(batch, ctx, ui_font, 10, dv.gend_label, gl.x, gl.y, gl.w, gl.h, pui.SUB, pui.INK, ALIGN_CV)
 	local mrc <const> = rects.gend_m
 	local frc <const> = rects.gend_f
-	pui.gender_seal(batch, mrc.x, mrc.y, mrc.w, mrc.h, false, roles.gend_idx == 1, m_ok, m_ok and pt_in(mx, my, mrc))
-	pui.gender_seal(batch, frc.x, frc.y, frc.w, frc.h, true, roles.gend_idx == 2, f_ok, f_ok and pt_in(mx, my, frc))
+	pui.gender_seal(batch, mrc.x, mrc.y, mrc.w, mrc.h, false, dv.gend_idx == 1, dv.m_ok, dv.m_ok and pt_in(mx, my, mrc))
+	pui.gender_seal(batch, frc.x, frc.y, frc.w, frc.h, true, dv.gend_idx == 2, dv.f_ok, dv.f_ok and pt_in(mx, my, frc))
 
 	-- 4. Alignment
-	local align <const> = roles:current_align()
 	draw_cycle_field(self, batch, ctx, ui_font,
 		rects.align_label, rects.align_box, rects.align_prev, rects.align_next, rects.align_dots,
-		lang.t("cc.align"), lang.t(ALIGN_KEY[align.code] or "cc.align.Neu"),
-		roles.valid_align_n, roles.align_pos)
+		dv.align_label, dv.align_val, dv.valid_align_n, dv.align_pos)
 
 	-- 5. Action plaques
-	local has_save <const> = self._has_save()
 	local lrc <const> = rects.action_left_btn
 	local src <const> = rects.start_btn
-	pui.hex_plaque(batch, ctx, ui_font, 12, lrc.x, lrc.y, lrc.w, lrc.h, lang.t(has_save and "cc.resume" or "cc.tutorial"), false, pt_in(mx, my, lrc))
-	pui.hex_plaque(batch, ctx, ui_font, 12, src.x, src.y, src.w, src.h, lang.t("cc.start"), true, pt_in(mx, my, src))
+	pui.hex_plaque(batch, ctx, ui_font, 12, lrc.x, lrc.y, lrc.w, lrc.h, dv.left_action, false, pt_in(mx, my, lrc))
+	pui.hex_plaque(batch, ctx, ui_font, 12, src.x, src.y, src.w, src.h, dv.start_action, true, pt_in(mx, my, src))
 end
 
 function CreateScreen:draw(batch, ctx, dt, clock, ui_font)
@@ -697,13 +700,12 @@ function CreateScreen:draw(batch, ctx, dt, clock, ui_font)
 		self.scroll_vel = v1
 	end
 
-	local lang_busy <const> = self._lang_busy()
 	local vw <const> = world.vw_sig()
 	local vh <const> = world.vh_sig()
 	local is_desktop <const> = self._is_desktop()
 	local rects <const> = self._rects
 	local use_2x <const> = self._stage_use_2x
-	local modal_open <const> = self.savelist.open
+	local modal_open <const> = self.savelist.is_open_sig()
 
 	local sp <const> = self._stage_params
 	sp.role_code = roles:current_role().code
@@ -716,7 +718,7 @@ function CreateScreen:draw(batch, ctx, dt, clock, ui_font)
 	sp.show_flanks = self._stage_show_flanks
 
 	-- 1. Render real-time lit mountain-gate stage + visible heroes
-	local slot_n <const>, dais_u <const>, dais_v <const> = world:draw_stage(batch, sp, clock, self._hero_slots)
+	local slot_n <const>, dais_u <const> = world:draw_stage(batch, sp, clock, self._hero_slots)
 	self._hero_slot_n = slot_n
 
 	-- 2. Draw pixel UI on the exact same integer pixel layer
@@ -729,10 +731,10 @@ function CreateScreen:draw(batch, ctx, dt, clock, ui_font)
 	local mx <const>, my <const> = self.hover_x, self.hover_y
 
 	-- Dais turn arrows (drawn directly from cached Yoga rects)
-	if self._stage_show_turn_arrows then
+	local sc <const> = self._stage_ctrl()
+	if sc.show_turn then
 		local tl <const> = rects.turn_l
 		local tr <const> = rects.turn_r
-		local sc <const> = self._stage_ctrl()
 		local cx <const> = (tl.x + tr.x + tr.w) // 2
 		local cy <const> = tl.y + 6
 		pui.curved_turn_arrows(batch, cx, cy, sc.turn_rx, sc.turn_ry, pt_in(mx, my, tl), pt_in(mx, my, tr))
@@ -764,7 +766,7 @@ function CreateScreen:draw(batch, ctx, dt, clock, ui_font)
 	end
 
 	draw_sky_title(self, rects, batch, ctx, ui_font)
-	draw_top_seals(self, rects, batch, ctx, ui_font, lang_busy)
+	draw_top_seals(self, rects, batch, ctx, ui_font)
 	draw_deck(self, rects, is_desktop, batch, ctx, ui_font, clock)
 
 	if modal_open then
@@ -1047,6 +1049,41 @@ local function setup_reactive_ui(self)
 			}
 		end)
 
+		local top_view <const> = S.memo(function()
+			return {
+				tutorial = lang.t("cc.tutorial"),
+				random = lang.t("cc.random"),
+				lang_lbl = lang_busy() and "..." or lang.short_label(),
+			}
+		end)
+
+		local deck_view <const> = S.memo(function()
+			local r <const> = roles_sig()
+			if not r then
+				return EMPTY_DECK
+			end
+			local race <const> = r:current_race()
+			local align <const> = r:current_align()
+			return {
+				role_idx = r.role_idx_sig(),
+				name_label = lang.t("cc.name"),
+				race_label = lang.t("cc.race"),
+				race_val = lang.t(RACE_KEY[race.code] or "cc.race.Hum"),
+				valid_race_n = r.valid_race_n_sig(),
+				race_pos = r.race_pos_sig(),
+				gend_label = lang.t("cc.gender"),
+				gend_idx = r.gend_idx_sig(),
+				m_ok = r:is_gend_allowed(1),
+				f_ok = r:is_gend_allowed(2),
+				align_label = lang.t("cc.align"),
+				align_val = lang.t(ALIGN_KEY[align.code] or "cc.align.Neu"),
+				valid_align_n = r.valid_align_n_sig(),
+				align_pos = r.align_pos_sig(),
+				left_action = lang.t(has_save() and "cc.resume" or "cc.tutorial"),
+				start_action = lang.t("cc.start"),
+			}
+		end)
+
 		local role_count <const> = S.memo(function()
 			local r <const> = roles_sig()
 			return r and math_min(MAX_BEADS, r:role_count()) or 0
@@ -1077,14 +1114,13 @@ local function setup_reactive_ui(self)
 			top_tut_display = S.memo(function() return has_save() and "flex" or "none" end),
 			top_tut_w = S.memo(function()
 				if not has_save() then return 48 end
-				return measure_w(lang.t("cc.tutorial"), 14, 42)
+				return measure_w(top_view().tutorial, 14, 42)
 			end),
 			random_w = S.memo(function()
-				return measure_w(lang.t("cc.random"), 22, 46)
+				return measure_w(top_view().random, 22, 46)
 			end),
 			lang_w = S.memo(function()
-				local txt <const> = lang_busy() and "..." or lang.short_label()
-				return measure_w(txt, 12, 32)
+				return measure_w(top_view().lang_lbl, 12, 32)
 			end),
 			title_top = S.memo(function()
 				local h <const> = vh()
@@ -1246,7 +1282,6 @@ local function setup_reactive_ui(self)
 			self._stage_title_sz = title_sz()
 			self._stage_show_flanks = show_flanks
 			self._stage_show_flank_name = show_flanks and (avail >= 88) and ((oy + 6) <= (perm_bot - 2))
-			self._stage_show_turn_arrows = show_turn
 
 			local tl_x <const> = dais_u - turn_rx - 10
 			local tl_y <const> = dais_v - 4
@@ -1350,6 +1385,8 @@ local function setup_reactive_ui(self)
 
 		self._rects = rects
 		self._stage_ctrl = stage_ctrl_sig
+		self._top_view = top_view
+		self._deck_view = deck_view
 		self._has_save = has_save
 		self._set_has_save = set_has_save
 		self._notice = notice
@@ -1412,7 +1449,6 @@ function create_mod.new(opts)
 	self._stage_title_sz = 24
 	self._stage_show_flanks = true
 	self._stage_show_flank_name = true
-	self._stage_show_turn_arrows = true
 	self._rects = nil
 	self._stage_params = table_create(0, 9)
 	self._hero_slots = table_create(16, 0)

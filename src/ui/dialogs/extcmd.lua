@@ -53,7 +53,7 @@ for i = 1, MAX_ROWS do
 end
 
 local EMPTY_LIST <const> = {}
-local EMPTY_PAGE <const> = { scroll = 0, count = 0, max_scroll = 0, selected = 0, row_hs = {}, items = EMPTY_LIST, total = 0 }
+local EMPTY_PAGE <const> = { scroll = 0, count = 0, max_scroll = 0, row_hs = {}, items = EMPTY_LIST, total = 0 }
 
 local function row_height(ctx, mono_font, fs, min_row_h, cmd, dims)
 	local name_w <const> = dims.name_w
@@ -117,8 +117,9 @@ function ExtCmdDialog:on_key(keycode, _prompt, session, _on_quit, is_repeat)
 			S.end_batch()
 		end
 	elseif keycode == input_mod.K_UP then
-		if p.selected > 1 then
-			local next_sel <const> = p.selected - 1
+		local cur_sel <const> = self._selected()
+		if cur_sel > 1 then
+			local next_sel <const> = cur_sel - 1
 			S.begin_batch()
 			self._set_selected(next_sel)
 			if next_sel <= p.scroll then
@@ -127,8 +128,9 @@ function ExtCmdDialog:on_key(keycode, _prompt, session, _on_quit, is_repeat)
 			S.end_batch()
 		end
 	elseif keycode == input_mod.K_DOWN then
-		if p.selected < p.total then
-			local next_sel <const> = p.selected + 1
+		local cur_sel <const> = self._selected()
+		if cur_sel < p.total then
+			local next_sel <const> = cur_sel + 1
 			S.begin_batch()
 			self._set_selected(next_sel)
 			if next_sel > p.scroll + p.count then
@@ -144,7 +146,8 @@ function ExtCmdDialog:on_key(keycode, _prompt, session, _on_quit, is_repeat)
 		if keycode == input_mod.K_ESCAPE then
 			session:send_ext_cmd(-1)
 		elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
-			local sel <const> = p.selected >= 1 and p.items[p.selected] or nil
+			local cur_sel <const> = self._selected()
+			local sel <const> = cur_sel >= 1 and p.items[cur_sel] or nil
 			if sel then
 				session:send_ext_cmd(sel.index)
 			end
@@ -216,6 +219,7 @@ function ExtCmdDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 		batch:add(e_blk(ctx:esc(copy.empty), re.w, re.h), re.x, re.y)
 	else
 		local fs <const> = m.fs()
+		local cur_sel <const> = self._selected()
 		local n_blk <const> = ctx:block(mono_font, fs, UI.accent, ALIGN_LT)
 		local d_blk <const> = ctx:block(mono_font, fs - 1, UI.text_dim, ALIGN_LT)
 		for i = 1, p.count do
@@ -225,7 +229,7 @@ function ExtCmdDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 			local rr <const> = r[ROW_IDS[i]]
 			local rn <const> = r[NAME_IDS[i]]
 			local rd <const> = r[DESC_IDS[i]]
-			if idx == p.selected then
+			if idx == cur_sel then
 				batch:add(matquad.quad(rr.w, rr.h - 1, UI.row_selected), rr.x, rr.y)
 			elseif pt_in(hover_x, hover_y, rr) then
 				batch:add(matquad.quad(rr.w, rr.h - 1, UI.row_hover), rr.x, rr.y)
@@ -331,18 +335,25 @@ function mod.new(layout, ctx, session, prompt, blink_sig, shared, is_active)
 			scroll_sig(), total, m.body_h(), row_hs, items,
 			row_height, ctx, mono_font, m.fs(), m.row_h(), dims())
 		local cnt <const> = math_min(MAX_ROWS, cnt_raw)
-		local vis_lo <const> = sc + 1
-		local vis_hi <const> = math_min(total, sc + math_max(1, cnt))
-		local sel <const> = math_max(vis_lo, math_min(vis_hi, selected_sig()))
 		return {
 			scroll = sc,
 			count = cnt,
 			max_scroll = max_sc,
-			selected = sel,
 			row_hs = row_hs,
 			items = items,
 			total = total,
 		}
+	end)
+
+	-- Keep selection clamping in its own memo so Up/Down within the same page never re-measures row heights.
+	local selected <const> = S.memo(function()
+		local p <const> = page()
+		if p.total == 0 then
+			return 0
+		end
+		local vis_lo <const> = p.scroll + 1
+		local vis_hi <const> = math_min(p.total, p.scroll + math_max(1, p.count))
+		return math_max(vis_lo, math_min(vis_hi, selected_sig()))
 	end)
 
 	local copy <const> = S.memo(function()
@@ -411,6 +422,7 @@ function mod.new(layout, ctx, session, prompt, blink_sig, shared, is_active)
 
 	self._m = m
 	self._page = page
+	self._selected = selected
 	self._copy = copy
 	self._query_text = query_text
 	self._cancel_btn = cancel_btn

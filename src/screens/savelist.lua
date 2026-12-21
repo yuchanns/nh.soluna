@@ -347,12 +347,12 @@ function SaveList:_clear_press()
 	self._press_slot_id = nil
 end
 
-function SaveList:_apply_scroll(raw_sc, list_override)
+function SaveList:_apply_scroll(raw_sc, raw_sel, list_override)
 	local list <const> = list_override or self._saves_sig()
 	local n <const> = #list
 	if n == 0 then
-		self.selected = 1
 		S.begin_batch()
+		self._set_selected(1)
 		self._set_scroll(0)
 		self._set_confirm(nil)
 		S.end_batch()
@@ -368,10 +368,11 @@ function SaveList:_apply_scroll(raw_sc, list_override)
 	end
 	local first_vis <const> = sc + 1
 	local last_vis <const> = math_min(n, sc + vis)
-	if self.selected < first_vis then
-		self.selected = first_vis
-	elseif self.selected > last_vis then
-		self.selected = last_vis
+	local sel = raw_sel ~= nil and raw_sel or self.selected_sig()
+	if sel < first_vis then
+		sel = first_vis
+	elseif sel > last_vis then
+		sel = last_vis
 	end
 	local cid = self._confirm_sig()
 	if cid then
@@ -388,20 +389,26 @@ function SaveList:_apply_scroll(raw_sc, list_override)
 		end
 	end
 	S.begin_batch()
+	self._set_selected(sel)
 	self._set_scroll(sc)
 	self._set_confirm(cid)
 	S.end_batch()
 end
 
-function SaveList:_ensure_selected_visible()
+function SaveList:_select_and_reveal(next_sel, clear_confirm)
 	local vis <const> = math_max(1, self._vis_sig())
 	local sc = self._scroll_sig()
-	if self.selected < sc + 1 then
-		sc = self.selected - 1
-	elseif self.selected > sc + vis then
-		sc = self.selected - vis
+	if next_sel < sc + 1 then
+		sc = next_sel - 1
+	elseif next_sel > sc + vis then
+		sc = next_sel - vis
 	end
-	self:_apply_scroll(sc)
+	S.begin_batch()
+	if clear_confirm then
+		self._set_confirm(nil)
+	end
+	self:_apply_scroll(sc, next_sel)
+	S.end_batch()
 end
 
 function SaveList:sync_saves(list)
@@ -411,36 +418,27 @@ function SaveList:sync_saves(list)
 		copy[i] = list[i]
 	end
 	if n == 0 then
-		self.open = false
-		self.selected = 1
 		self:_clear_press()
 		S.begin_batch()
 		self._set_saves(copy)
 		self._set_is_open(false)
+		self._set_selected(1)
 		self._set_confirm(nil)
 		self._set_scroll(0)
 		S.end_batch()
 		return
 	end
-	if self.selected > n then
-		self.selected = n
-	elseif self.selected < 1 then
-		self.selected = 1
-	end
-	S.begin_batch()
+	-- Reactive scroll/selection clamp effect runs once on saves_sig update when open.
 	self._set_saves(copy)
-	self:_apply_scroll(self._scroll_sig(), copy)
-	S.end_batch()
 end
 
 function SaveList:open_modal()
 	if #self._saves_sig() == 0 then
 		return
 	end
-	self.open = true
-	self.selected = 1
 	self:_clear_press()
 	S.begin_batch()
+	self._set_selected(1)
 	self._set_scroll(0)
 	self._set_confirm(nil)
 	self._set_is_open(true)
@@ -448,7 +446,6 @@ function SaveList:open_modal()
 end
 
 function SaveList:close()
-	self.open = false
 	S.begin_batch()
 	self._set_is_open(false)
 	self._set_confirm(nil)
@@ -474,7 +471,7 @@ function SaveList:on_mouse_move(lx, ly)
 end
 
 function SaveList:on_mouse_scroll(dy)
-	if not self.open or dy == 0 then
+	if not self.is_open_sig() or dy == 0 then
 		return
 	end
 	local delta <const> = dy > 0 and -1 or 1
@@ -502,8 +499,10 @@ function SaveList:_activate_hit(kind, arg)
 	elseif kind == "trash" then
 		local slot <const> = list[arg]
 		if slot then
-			self.selected = arg
+			S.begin_batch()
+			self._set_selected(arg)
 			self._set_confirm(slot.id)
+			S.end_batch()
 		end
 	elseif kind == "del_ok" then
 		local slot <const> = list[arg]
@@ -515,15 +514,17 @@ function SaveList:_activate_hit(kind, arg)
 		self._set_confirm(nil)
 	elseif kind == "row" then
 		local cid <const> = self._confirm_sig()
+		S.begin_batch()
 		if cid and list[arg] and list[arg].id ~= cid then
 			self._set_confirm(nil)
 		end
-		self.selected = arg
+		self._set_selected(arg)
+		S.end_batch()
 	end
 end
 
 function SaveList:on_pointer_down(lx, ly)
-	if not self.open then
+	if not self.is_open_sig() then
 		return
 	end
 	if lx and ly then
@@ -547,7 +548,7 @@ function SaveList:on_pointer_down(lx, ly)
 end
 
 function SaveList:on_pointer_up(cancelled)
-	if not self.open then
+	if not self.is_open_sig() then
 		self:_clear_press()
 		return
 	end
@@ -576,7 +577,7 @@ function SaveList:on_pointer_up(cancelled)
 end
 
 function SaveList:on_key_down(keycode, was_down)
-	if not self.open then
+	if not self.is_open_sig() then
 		return false
 	end
 	local list <const> = self._saves_sig()
@@ -586,6 +587,7 @@ function SaveList:on_key_down(keycode, was_down)
 		return true
 	end
 	local cid <const> = self._confirm_sig()
+	local sel <const> = self.selected_sig()
 	if keycode == input_mod.K_ESCAPE then
 		if not was_down then
 			if cid then
@@ -597,54 +599,42 @@ function SaveList:on_key_down(keycode, was_down)
 		return true
 	end
 	if keycode == input_mod.K_UP then
-		if self.selected > 1 then
-			self._set_confirm(nil)
-			self.selected = self.selected - 1
-			self:_ensure_selected_visible()
+		if sel > 1 then
+			self:_select_and_reveal(sel - 1, true)
 		end
 		return true
 	end
 	if keycode == input_mod.K_DOWN then
-		if self.selected < n then
-			self._set_confirm(nil)
-			self.selected = self.selected + 1
-			self:_ensure_selected_visible()
+		if sel < n then
+			self:_select_and_reveal(sel + 1, true)
 		end
 		return true
 	end
 	if keycode == input_mod.K_PAGE_UP then
 		local vis <const> = math_max(1, self._vis_sig())
-		self._set_confirm(nil)
-		self.selected = math_max(1, self.selected - vis)
-		self:_ensure_selected_visible()
+		self:_select_and_reveal(math_max(1, sel - vis), true)
 		return true
 	end
 	if keycode == input_mod.K_PAGE_DOWN then
 		local vis <const> = math_max(1, self._vis_sig())
-		self._set_confirm(nil)
-		self.selected = math_min(n, self.selected + vis)
-		self:_ensure_selected_visible()
+		self:_select_and_reveal(math_min(n, sel + vis), true)
 		return true
 	end
 	if keycode == input_mod.K_HOME then
 		if not was_down then
-			self._set_confirm(nil)
-			self.selected = 1
-			self:_ensure_selected_visible()
+			self:_select_and_reveal(1, true)
 		end
 		return true
 	end
 	if keycode == input_mod.K_END then
 		if not was_down then
-			self._set_confirm(nil)
-			self.selected = n
-			self:_ensure_selected_visible()
+			self:_select_and_reveal(n, true)
 		end
 		return true
 	end
 	if keycode == input_mod.K_DELETE or keycode == input_mod.K_BACKSPACE then
 		if not was_down then
-			local slot <const> = list[self.selected]
+			local slot <const> = list[sel]
 			if slot then
 				if cid == slot.id then
 					self._set_confirm(nil)
@@ -657,7 +647,7 @@ function SaveList:on_key_down(keycode, was_down)
 	end
 	if keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER or keycode == input_mod.K_SPACE then
 		if not was_down then
-			local slot <const> = list[self.selected]
+			local slot <const> = list[sel]
 			if slot then
 				if cid == slot.id then
 					self._set_confirm(nil)
@@ -702,6 +692,7 @@ local function setup_reactive_ui(self)
 		local ui_font <const> = ctx.ui_font
 		local saves_sig <const>, set_saves <const> = S.signal(EMPTY_SAVES)
 		local is_open <const>, set_is_open <const> = S.signal(false)
+		local selected_sig <const>, set_selected <const> = S.signal(1)
 		local scroll_sig <const>, set_scroll <const> = S.signal(0)
 		local confirm_sig <const>, set_confirm <const> = S.signal(nil)
 
@@ -907,18 +898,14 @@ local function setup_reactive_ui(self)
 			end),
 		}
 
-		S.effect(function()
-			local _v <const> = vis_n()
-			if is_open() then
-				self:_apply_scroll(S.untrack(scroll_sig))
-			end
-		end)
-
 		local tree <const> = V.mount(SaveListView(vw, vh, m, row_m), { ready = ready })
 		self._rects = tree.rects
 		self._saves_sig = saves_sig
 		self._set_saves = set_saves
+		self.is_open_sig = is_open
 		self._set_is_open = set_is_open
+		self.selected_sig = selected_sig
+		self._set_selected = set_selected
 		self._scroll_sig = scroll_sig
 		self._set_scroll = set_scroll
 		self._confirm_sig = confirm_sig
@@ -931,11 +918,24 @@ local function setup_reactive_ui(self)
 		self._copy_sig = copy_sig
 		self._cards_view = cards_view
 		self._portrait_sig = portrait_sig
+
+		-- Clamp scroll/selection/confirm strictly when open state, save list, or visible count changes
+		-- (untracking confirm_sig/scroll_sig/selected_sig so Delete/Esc never re-run scroll clamping).
+		S.effect(function()
+			local open_now <const> = is_open()
+			local list <const> = saves_sig()
+			local _v <const> = vis_n()
+			if open_now then
+				S.untrack(function()
+					self:_apply_scroll(scroll_sig(), selected_sig(), list)
+				end)
+			end
+		end)
 	end)
 end
 
 function SaveList:draw(batch, ctx, vw, vh, ui_font)
-	if not self.open then
+	if not self.is_open_sig() then
 		return
 	end
 	local list <const> = self._saves_sig()
@@ -962,6 +962,7 @@ function SaveList:draw(batch, ctx, vw, vh, ui_font)
 	local cards <const> = self._cards_view().cards
 	local portrait <const> = self._portrait_sig()
 	local sc <const> = self._scroll_sig()
+	local sel <const> = self.selected_sig()
 	local cid <const> = self._confirm_sig()
 
 	-- Scrim dims the live mountain-gate stage behind the modal
@@ -990,7 +991,7 @@ function SaveList:draw(batch, ctx, vw, vh, ui_font)
 		local card <const> = cards[idx]
 		local r_row <const> = r[ROW_IDS[row]]
 		if card and r_row then
-			local is_sel <const> = (idx == self.selected)
+			local is_sel <const> = (idx == sel)
 			local is_hov <const> = pt_in(mx, my, r_row)
 			local confirming <const> = (cid == card.id)
 
@@ -1094,8 +1095,6 @@ function savelist_mod.new(opts)
 	self._draw_ctx = opts.draw_ctx
 	self.on_resume = opts.on_resume
 	self.on_delete = opts.on_delete
-	self.open = false
-	self.selected = 1
 	self.hover_x = -1
 	self.hover_y = -1
 	self._drag_y0 = nil
