@@ -1,11 +1,11 @@
 -- Floating message log & inline prompt card.
--- Pure view & hit-target layout consuming pre-parsed inline options from nh.prompt
--- (zero bracket/regex parsing here) with cached native mattext heights.
-local math_floor <const> = math.floor
+-- Declarative reactive Yoga tree (ui.view + ui.signal) with wrapped inline action buttons
+-- and direct cached-rect hit-testing (zero per-frame measurement or hit tables).
 local math_max <const> = math.max
 local math_min <const> = math.min
 local require <const> = require
 local setmetatable <const> = setmetatable
+local string_format <const> = string.format
 local table_create <const> = table.create
 
 local matquad <const> = require "soluna.material.quad"
@@ -13,157 +13,118 @@ local matclip <const> = require "soluna.material.clip"
 local lang <const> = require "core.language"
 local theme <const> = require "ui.theme"
 local draw_mod <const> = require "ui.draw"
+local S <const> = require "ui.signal"
+local V <const> = require "ui.view"
 
 global <const> none
+
+local Box <const> = V.Box
+local Column <const> = V.Column
+local Row <const> = V.Row
 
 local UI <const> = theme
 local ALIGN_LT <const> = draw_mod.ALIGN_LT
 local draw_border <const> = draw_mod.border
+local pt_in <const> = draw_mod.pt_in
+
+local MAX_MSGS <const> = 3
+local MAX_BTNS <const> = 16
+
+local MSG_IDS <const> = table_create(MAX_MSGS, 0)
+for i = 1, MAX_MSGS do
+	MSG_IDS[i] = "msg_" .. i
+end
+
+local BTN_IDS <const> = table_create(MAX_BTNS, 0)
+for i = 1, MAX_BTNS do
+	BTN_IDS[i] = "pbtn_" .. i
+end
+
+local HIDDEN_VM <const> = {
+	visible = false,
+	is_inline = false,
+	is_line = false,
+	fs = 14,
+	bfs = 12,
+	btn_h = 26,
+	btn_gap = 6,
+	outer_pad = "44 12 0 12",
+	max_box_h = 44,
+	msg_count = 0,
+	msgs = {},
+	msg_hs = {},
+	prompt_text = nil,
+	prompt_h = 0,
+	btn_count = 0,
+	btns = {},
+}
 
 local PromptBar <const> = {}
 PromptBar.__index = PromptBar
 
-function PromptBar:_line_text(query, line_buf, blink)
-	if self._lp_q ~= query or self._lp_buf ~= line_buf or self._lp_b ~= blink then
-		self._lp_q = query
-		self._lp_buf = line_buf
-		self._lp_b = blink
-		self._lp_str = query .. " " .. line_buf .. (blink and "_" or " ")
-	end
-	return self._lp_str
+function PromptBar:is_over(x, y)
+	local vm <const> = self._vm()
+	return vm.visible and pt_in(x, y, self._rects.card)
 end
 
-function PromptBar:_layout_buttons(ctx, prompt, x0, y0, max_w, compact, ui_font, bfs)
-	local n <const> = prompt.option_count or 0
-	if n == 0 then
-		return 0, 0
+function PromptBar:hit_test_button(x, y)
+	local vm <const> = self._vm()
+	if not vm.visible or vm.btn_count == 0 then
+		return nil, nil
 	end
-	local opts <const> = prompt.options
-	local rects <const> = self._btn_layout
-	local btn_h <const> = compact and 24 or 26
-	local gap <const> = compact and 4 or 6
-
-	local cx = x0
-	local cy = y0
-	for i = 1, n do
-		local opt <const> = opts[i]
-		local lbl <const> = opt.label or (opt.label_key and lang.t(opt.label_key)) or ""
-		local min_w <const> = (opt.kind == "dir") and (compact and 28 or 34)
-			or (opt.kind == "char") and (compact and 30 or 36)
-			or (opt.kind == "wide") and (compact and 56 or 72)
-			or (compact and 42 or 54)
-		local bw <const> = math_min(max_w, math_max(min_w, ctx:measure_width(ui_font, bfs, lbl) + 12))
-		if cx > x0 and (cx + bw) > (x0 + max_w) then
-			cx = x0
-			cy = cy + btn_h + gap
+	local r <const> = self._rects
+	local btns <const> = vm.btns
+	for i = 1, vm.btn_count do
+		local rb <const> = r[BTN_IDS[i]]
+		if pt_in(x, y, rb) then
+			local b <const> = btns[i]
+			return b.action, b.byte
 		end
-		local r = rects[i]
-		if not r then
-			r = table_create(0, 7)
-			rects[i] = r
-		end
-		r.label = lbl
-		r.action = opt.action
-		r.byte = opt.byte
-		r.primary = opt.primary
-		r.x = cx
-		r.y = cy
-		r.w = bw
-		r.h = btn_h
-		cx = cx + bw + gap
 	end
-	return n, (cy - y0) + btn_h
+	return nil, nil
 end
 
-function PromptBar:draw(batch, ctx, hud, layout, snap, prompt, clock, mono_font, ui_font)
-	local compact_w <const> = layout.compact_w
-	local compact_h <const> = layout.compact_h
-	local pkind <const> = prompt.kind
-	local is_inline <const> = prompt:is_inline()
-	local msgs <const> = snap.messages
-	local mcount <const> = msgs and #msgs or 0
-	if not is_inline and mcount == 0 then
+function PromptBar:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
+	local vm <const> = self._vm()
+	if not vm.visible then
+		return false
+	end
+	local r <const> = self._rects
+	local rc <const> = r.card
+	if not rc or rc.w <= 0 or rc.h <= 0 then
 		return false
 	end
 
-	local margin <const> = compact_w and 6 or 12
-	local box_w <const> = layout.w - margin * 2
-	local text_w <const> = box_w - 16
-	local fs <const> = compact_w and 12 or 14
-	local bfs <const> = (compact_w or compact_h) and 11 or 12
-	local max_msgs <const> = is_inline and (compact_h and 1 or 2) or (compact_h and 1 or (compact_w and 2 or 3))
-	local show_msgs <const> = math_min(mcount, max_msgs)
-	local start_idx = math_max(1, mcount - show_msgs + 1)
-	local max_box_h <const> = math_max(44, layout.bot_rect.y - layout.top_rect.h - 12)
+	batch:add(matquad.quad(rc.w, rc.h, UI.hud_panel_bg), rc.x, rc.y)
+	draw_border(batch, rc.x, rc.y, rc.w, rc.h, vm.is_inline and UI.accent or UI.hud_border)
 
-	local msg_h = 0
-	local msg_hs <const> = self._msg_hs
-	local mn = 0
-	for i = start_idx, mcount do
-		mn = mn + 1
-		local h <const> = ctx:measure_height(mono_font, fs, msgs[i], text_w, 120)
-		msg_hs[mn] = h
-		msg_h = msg_h + h + 2
-	end
-
-	local prompt_text = nil
-	local prompt_h = 0
-	if pkind == "yn" or pkind == "msgmenu" then
-		prompt_text = prompt.query
-	elseif pkind == "line" then
-		prompt_text = self:_line_text(prompt.query, prompt.line_buf, (math_floor(clock * 2) % 2 == 0))
-	end
-	if prompt_text and prompt_text ~= "" then
-		prompt_h = ctx:measure_height(mono_font, fs, prompt_text, text_w - 4, 140) + 6
-	end
-
-	local btn_y_rel <const> = 6 + msg_h + (prompt_h > 0 and (prompt_h + 4) or 0)
-	local pbtn_n, pbtn_h = 0, 0
-	if is_inline then
-		pbtn_n, pbtn_h = self:_layout_buttons(ctx, prompt, margin + 8, layout.top_rect.h + 6 + btn_y_rel, text_w, compact_w or compact_h, ui_font, bfs)
-	end
-
-	local content_h <const> = btn_y_rel + (pbtn_h > 0 and (pbtn_h + 6) or 4)
-	if content_h > max_box_h and is_inline and mn > 0 then
-		msg_h = 0
-		mn = 0
-		start_idx = mcount + 1
-		local y_rel2 <const> = 6 + (prompt_h > 0 and (prompt_h + 4) or 0)
-		pbtn_n, pbtn_h = self:_layout_buttons(ctx, prompt, margin + 8, layout.top_rect.h + 6 + y_rel2, text_w, compact_w or compact_h, ui_font, bfs)
-	end
-
-	local box_h <const> = math_min(max_box_h, (6 + msg_h + (prompt_h > 0 and (prompt_h + 4) or 0) + (pbtn_h > 0 and (pbtn_h + 6) or 4)))
-	local box_y <const> = layout.top_rect.h + 6
-	hud:set_msg_rect(margin, box_y, box_w, box_h)
-
-	batch:add(matquad.quad(box_w, box_h, UI.hud_panel_bg), margin, box_y)
-	draw_border(batch, margin, box_y, box_w, box_h, is_inline and UI.accent or UI.hud_border)
-
-	local y = box_y + 5
-	batch:add(matclip.rect(box_w - 12, box_h - 8), margin + 6, box_y + 4)
+	local fs <const> = vm.fs
+	local mn <const> = vm.msg_count
+	batch:add(matclip.rect(rc.w - 12, rc.h - 8), rc.x + 6, rc.y + 4)
 	for i = 1, mn do
-		local line <const> = msgs[start_idx + i - 1]
-		local lh <const> = msg_hs[i]
-		local is_last <const> = (i == mn) and not is_inline
-		batch:add(ctx:make_text(mono_font, fs, is_last and UI.text or UI.text_dim, ALIGN_LT, line, text_w, lh + 4), margin + 8, y)
-		y = y + lh + 2
+		local rm <const> = r[MSG_IDS[i]]
+		local is_last <const> = (i == mn) and not vm.is_inline
+		batch:add(ctx:make_text(mono_font, fs, is_last and UI.text or UI.text_dim, ALIGN_LT, vm.msgs[i], rm.w, rm.h + 4), rm.x, rm.y)
 	end
 
-	if prompt_h > 0 then
-		batch:add(matquad.quad(box_w - 10, prompt_h, UI.prompt_bg), margin + 5, y)
-		batch:add(ctx:make_text(mono_font, fs, UI.accent, ALIGN_LT, prompt_text, text_w - 4, prompt_h), margin + 9, y + 3)
+	if vm.prompt_h > 0 then
+		local rp <const> = r.prompt_box
+		local ptext <const> = vm.is_line and self._line_text() or vm.prompt_text
+		batch:add(matquad.quad(rp.w + 6, rp.h, UI.prompt_bg), rp.x - 3, rp.y)
+		batch:add(ctx:make_text(mono_font, fs, UI.accent, ALIGN_LT, ptext, rp.w - 2, rp.h), rp.x + 1, rp.y + 3)
 	end
 	batch:add(matclip.rect())
 
-	if pbtn_n > 0 then
-		local rects <const> = self._btn_layout
-		for i = 1, pbtn_n do
-			local r <const> = rects[i]
-			local hit_rect <const> = hud:push_prompt_btn(r.action, r.byte, r.x, r.y, r.w, r.h)
-			if r.primary then
-				ctx:button(batch, hit_rect, r.label, hud.hover_x, hud.hover_y, ui_font, bfs, UI.btn_prim_bg, UI.btn_prim_fg)
+	if vm.btn_count > 0 then
+		local bfs <const> = vm.bfs
+		local btns <const> = vm.btns
+		for i = 1, vm.btn_count do
+			local b <const> = btns[i]
+			local rb <const> = r[BTN_IDS[i]]
+			if b.primary then
+				ctx:button(batch, rb, b.label, hover_x, hover_y, ui_font, bfs, UI.btn_prim_bg, UI.btn_prim_fg)
 			else
-				ctx:button(batch, hit_rect, r.label, hud.hover_x, hud.hover_y, ui_font, bfs)
+				ctx:button(batch, rb, b.label, hover_x, hover_y, ui_font, bfs)
 			end
 		end
 	end
@@ -172,14 +133,207 @@ end
 
 local promptbar_mod <const> = {}
 
-function promptbar_mod.new()
-	local self <const> = setmetatable(table_create(0, 6), PromptBar)
-	self._msg_hs = table_create(4, 0)
-	self._btn_layout = table_create(16, 0)
-	self._lp_q = nil
-	self._lp_buf = nil
-	self._lp_b = nil
-	self._lp_str = ""
+function promptbar_mod.new(layout, ctx, session, prompt, blink_sig, top_h_sig, bot_h_sig)
+	local self <const> = setmetatable(table_create(0, 4), PromptBar)
+	local vw <const> = layout.vw_sig
+	local vh <const> = layout.vh_sig
+	local compact_w <const> = layout.compact_w
+	local compact_h <const> = layout.compact_h
+
+	-- Cursor blink text lives in its own memo so 2 Hz blinks never trigger layout recalculation.
+	local line_text <const> = S.memo(function()
+		local ps <const> = prompt.state_sig()
+		if not ps or ps.kind ~= "line" then
+			return ""
+		end
+		return ps.query .. " " .. prompt.line_buf_sig() .. (blink_sig() and "_" or " ")
+	end)
+
+	local vm <const> = S.memo(function()
+		local ps <const> = prompt.state_sig()
+		local snap <const> = session.snap_sig()
+		local pkind <const> = ps and ps.kind or "none"
+		local is_inline <const> = ps and ps.is_inline == true or false
+		local snap_msgs <const> = snap and snap.messages or nil
+		local mcount <const> = snap_msgs and #snap_msgs or 0
+		if not is_inline and mcount == 0 then
+			return HIDDEN_VM
+		end
+
+		local w <const> = vw()
+		local h <const> = vh()
+		local cw <const> = compact_w()
+		local ch <const> = compact_h()
+		local compact <const> = cw or ch
+		local top_h <const> = top_h_sig()
+		local bot_h <const> = bot_h_sig()
+		local margin <const> = cw and 6 or 12
+		local box_w <const> = math_max(60, w - margin * 2)
+		local text_w <const> = math_max(32, box_w - 16)
+		local fs <const> = cw and 12 or 14
+		local bfs <const> = compact and 11 or 12
+		local max_msgs <const> = is_inline and (ch and 1 or 2) or (ch and 1 or (cw and 2 or 3))
+		local show_msgs <const> = math_min(MAX_MSGS, math_min(mcount, max_msgs))
+		local start_idx <const> = math_max(1, mcount - show_msgs + 1)
+		local max_box_h <const> = math_max(44, (h - bot_h) - top_h - 12)
+
+		local msgs <const> = table_create(MAX_MSGS, 0)
+		local msg_hs <const> = table_create(MAX_MSGS, 0)
+		local mn = 0
+		local msg_h = 0
+		for i = start_idx, mcount do
+			mn = mn + 1
+			local line <const> = snap_msgs[i]
+			local lh <const> = ctx:mono_text_height(line, fs, text_w, 120)
+			msgs[mn] = line
+			msg_hs[mn] = lh
+			msg_h = msg_h + lh + 2
+		end
+
+		local is_line <const> = pkind == "line"
+		local prompt_text = nil
+		local measure_prompt = nil
+		if pkind == "yn" or pkind == "msgmenu" then
+			prompt_text = ps.query
+			measure_prompt = prompt_text
+		elseif is_line then
+			measure_prompt = ps.query .. " " .. prompt.line_buf_sig() .. "_"
+		end
+		local prompt_h = 0
+		if measure_prompt and measure_prompt ~= "" then
+			prompt_h = ctx:mono_text_height(measure_prompt, fs, text_w - 4, 140) + 6
+		end
+
+		local btn_h <const> = compact and 24 or 26
+		local btn_gap <const> = compact and 4 or 6
+		local btn_count = 0
+		local btns <const> = table_create(MAX_BTNS, 0)
+		local pbtn_h = 0
+		if is_inline and ps.option_count > 0 then
+			local opts <const> = ps.options
+			local n <const> = math_min(MAX_BTNS, ps.option_count)
+			local cx = 0
+			local rows = 1
+			for i = 1, n do
+				local opt <const> = opts[i]
+				local lbl <const> = opt.label or (opt.label_key and lang.t(opt.label_key)) or ""
+				local min_w <const> = (opt.kind == "dir") and (compact and 28 or 34)
+					or (opt.kind == "char") and (compact and 30 or 36)
+					or (opt.kind == "wide") and (compact and 56 or 72)
+					or (compact and 42 or 54)
+				local bw <const> = math_min(text_w, math_max(min_w, ctx:ui_text_width(lbl, bfs) + 12))
+				if cx > 0 and (cx + bw) > text_w then
+					cx = 0
+					rows = rows + 1
+				end
+				cx = cx + bw + btn_gap
+				btn_count = btn_count + 1
+				btns[btn_count] = {
+					label = lbl,
+					w = bw,
+					action = opt.action,
+					byte = opt.byte,
+					primary = opt.primary,
+				}
+			end
+			pbtn_h = rows * btn_h + (rows - 1) * btn_gap
+		end
+
+		local content_h <const> = 10 + msg_h + (prompt_h > 0 and (prompt_h + 4) or 0) + (pbtn_h > 0 and (pbtn_h + 6) or 0)
+		if content_h > max_box_h and is_inline and mn > 0 then
+			mn = 0
+		end
+
+		return {
+			visible = true,
+			is_inline = is_inline,
+			is_line = is_line,
+			fs = fs,
+			bfs = bfs,
+			btn_h = btn_h,
+			btn_gap = btn_gap,
+			outer_pad = string_format("%d %d 0 %d", top_h + 6, margin, margin),
+			max_box_h = max_box_h,
+			msg_count = mn,
+			msgs = msgs,
+			msg_hs = msg_hs,
+			prompt_text = prompt_text,
+			prompt_h = prompt_h,
+			btn_count = btn_count,
+			btns = btns,
+		}
+	end)
+
+	local ready <const> = S.memo(function()
+		return vm().visible and vw() > 0 and vh() > 0 and ctx.mono_font() > 0 and ctx.ui_font() > 0
+	end)
+
+	local card_children <const> = table_create(MAX_MSGS + 2, 0)
+	for i = 1, MAX_MSGS do
+		local idx <const> = i
+		card_children[i] = Box {
+			id = MSG_IDS[i],
+			width = "100%",
+			height = S.memo(function()
+				local v <const> = vm()
+				return idx <= v.msg_count and v.msg_hs[idx] or 0
+			end),
+			display = S.memo(function() return idx <= vm().msg_count and "flex" or "none" end),
+		}
+	end
+	card_children[MAX_MSGS + 1] = Box {
+		id = "prompt_box",
+		width = "100%",
+		height = S.memo(function() return vm().prompt_h end),
+		margin = "2 0 2 0",
+		display = S.memo(function() return vm().prompt_h > 0 and "flex" or "none" end),
+	}
+
+	local btn_row_props <const> = {
+		id = "btns",
+		width = "100%",
+		wrap = "wrap",
+		gap = S.memo(function() return vm().btn_gap end),
+		margin = "2 0 1 0",
+		display = S.memo(function() return vm().btn_count > 0 and "flex" or "none" end),
+	}
+	for i = 1, MAX_BTNS do
+		local idx <const> = i
+		btn_row_props[i] = Box {
+			id = BTN_IDS[i],
+			width = S.memo(function()
+				local v <const> = vm()
+				return idx <= v.btn_count and v.btns[idx].w or 0
+			end),
+			height = S.memo(function() return vm().btn_h end),
+			display = S.memo(function() return idx <= vm().btn_count and "flex" or "none" end),
+		}
+	end
+	card_children[MAX_MSGS + 2] = Row(btn_row_props)
+
+	local card_props <const> = {
+		id = "card",
+		width = "100%",
+		maxHeight = S.memo(function() return vm().max_box_h end),
+		padding = "5 8 5 8",
+		gap = 2,
+		overflow = "hidden",
+	}
+	for i = 1, #card_children do
+		card_props[i] = card_children[i]
+	end
+
+	local view <const> = Column {
+		width = vw,
+		height = vh,
+		padding = S.memo(function() return vm().outer_pad end),
+		Column(card_props),
+	}
+
+	local tree <const> = V.mount(view, { ready = ready })
+	self._vm = vm
+	self._line_text = line_text
+	self._rects = tree.rects
 	return self
 end
 

@@ -10,6 +10,7 @@ local string_sub <const> = string.sub
 local table_create <const> = table.create
 
 local input_mod <const> = require "nh.input"
+local S <const> = require "ui.signal"
 
 global <const> none
 
@@ -64,6 +65,7 @@ function Prompt:step_busy(dt)
 	else
 		self.busy_time = self.busy_time + dt
 	end
+	self._set_ui_cmd(self:is_ui_command())
 end
 
 -- Steady UI command predicate: absorbs brief (< 0.20s) worker-thread turn transitions
@@ -152,6 +154,39 @@ function Prompt:_rebuild_inline_options(inp)
 	self.option_count = n
 end
 
+local function publish_state(self)
+	local opts_copy <const> = table_create(self.option_count, 0)
+	for i = 1, self.option_count do
+		local o <const> = self.options[i]
+		opts_copy[i] = {
+			label = o.label,
+			label_key = o.label_key,
+			action = o.action,
+			byte = o.byte,
+			primary = o.primary,
+			kind = o.kind,
+		}
+	end
+	S.begin_batch()
+	self._set_state({
+		kind = self.kind,
+		win = self.win,
+		how = self.how,
+		command = self.command,
+		prefix = self.prefix,
+		targeting = self.targeting,
+		is_inline = self:is_inline(),
+		query = self.query,
+		items = self.items,
+		lines = self.lines,
+		options = opts_copy,
+		option_count = self.option_count,
+	})
+	self._set_ui_cmd(self:is_ui_command())
+	self._set_line_buf(self.line_buf)
+	S.end_batch()
+end
+
 function Prompt:sync(snap, inp)
 	local p <const> = snap and snap.prompt or nil
 	local pkind <const> = (p and p.kind) or "none"
@@ -166,14 +201,20 @@ function Prompt:sync(snap, inp)
 	local presp <const> = (p and p.resp) or ""
 	local pdef <const> = (p and p.def) or ""
 	local dser <const> = (snap and snap.dir_serial) or -1
+	local pitems <const> = p and p.items or nil
+	local plines <const> = p and p.lines or nil
+	local items_changed <const> = (pitems ~= self.items) or (plines ~= self.lines)
 
-	self.items = p and p.items or nil
-	self.lines = p and p.lines or nil
+	self.items = pitems
+	self.lines = plines
 
 	if pkind == self.kind and pwin == self.win and phow == self.how
 		and pcmd == self.command and pprefix == self.prefix and ptarget == self.targeting
 		and pdir == self.is_dir and perase == self.erase_key and dser == self._dir_serial
 		and pquery == self.query and presp == self.resp and pdef == self.def then
+		if items_changed then
+			publish_state(self)
+		end
 		return false
 	end
 
@@ -209,6 +250,7 @@ function Prompt:sync(snap, inp)
 	end
 
 	self:_rebuild_inline_options(inp)
+	publish_state(self)
 	return true
 end
 
@@ -229,6 +271,7 @@ function Prompt:on_key(keycode, session, inp, is_repeat)
 		if keycode == input_mod.K_BACKSPACE then
 			if #self.line_buf > 0 then
 				self.line_buf = string_sub(self.line_buf, 1, -2)
+				self._set_line_buf(self.line_buf)
 			end
 		elseif not is_repeat then
 			if keycode == input_mod.K_ESCAPE then
@@ -291,6 +334,7 @@ function Prompt:on_char(codepoint, ch, session, is_repeat)
 	if k == "line" then
 		if #self.line_buf < 120 then
 			self.line_buf = self.line_buf .. ch
+			self._set_line_buf(self.line_buf)
 		end
 		return true
 	end
@@ -335,14 +379,25 @@ end
 
 function Prompt:reset()
 	init_prompt_state(self)
+	publish_state(self)
 end
 
 local prompt_mod <const> = {}
 
 function prompt_mod.new()
-	local self <const> = setmetatable(table_create(0, 21), Prompt)
+	local self <const> = setmetatable(table_create(0, 27), Prompt)
 	self.options = table_create(12, 0)
+	local state_sig <const>, set_state <const> = S.signal(nil)
+	local ui_cmd_sig <const>, set_ui_cmd <const> = S.signal(false)
+	local line_buf_sig <const>, set_line_buf <const> = S.signal("")
+	self.state_sig = state_sig
+	self.ui_cmd_sig = ui_cmd_sig
+	self.line_buf_sig = line_buf_sig
+	self._set_state = set_state
+	self._set_ui_cmd = set_ui_cmd
+	self._set_line_buf = set_line_buf
 	init_prompt_state(self)
+	publish_state(self)
 	return self
 end
 

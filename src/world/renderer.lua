@@ -208,6 +208,7 @@ function Renderer:load_assets()
 	end
 
 	self.ready = true
+	self._set_ready(true)
 	return true
 end
 
@@ -816,16 +817,19 @@ function renderer_mod.new(win_w, win_h)
 	local scale_sig <const>, set_scale <const> = S.signal(1)
 	local sx_sig <const>, set_sx <const> = S.signal(0)
 	local sy_sig <const>, set_sy <const> = S.signal(0)
+	local ready_sig <const>, set_ready <const> = S.signal(false)
 	self.vw_sig = vw_sig
 	self.vh_sig = vh_sig
 	self.scale_sig = scale_sig
 	self.sx_sig = sx_sig
 	self.sy_sig = sy_sig
+	self.ready_sig = ready_sig
 	self._set_vw = set_vw
 	self._set_vh = set_vh
 	self._set_scale = set_scale
 	self._set_sx = set_sx
 	self._set_sy = set_sy
+	self._set_ready = set_ready
 	self.cam_x = 0
 	self.cam_y = 0
 	self.hour = 15.0

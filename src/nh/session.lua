@@ -8,6 +8,7 @@ local tostring <const> = tostring
 
 local lang <const> = require "core.language"
 local saves <const> = require "core.saves"
+local S <const> = require "ui.signal"
 
 global <const> none
 
@@ -32,7 +33,7 @@ function Session:ensure_loaded(loader, tracker)
 		print("[nh.soluna] " .. tostring(lerr))
 		self.start_error = lang.t("error.start_failed", { code = tostring(lerr) })
 		tracker:update("extlua", {
-			label = lang.t("loading.failed"),
+			label_key = "loading.failed",
 			ready = false,
 			error = self.start_error,
 		})
@@ -75,7 +76,7 @@ function Session:_launch(loader, tracker, nh_args, options, run_meta)
 		return false
 	end
 	tracker:update("nhdata", {
-		label = lang.t("loading.starting"),
+		label_key = "loading.starting",
 		done = 1,
 		total = 1,
 		ready = false,
@@ -88,7 +89,7 @@ function Session:_launch(loader, tracker, nh_args, options, run_meta)
 	if not ok then
 		self.start_error = lang.t("error.start_failed", { code = rc })
 		tracker:update("nhdata", {
-			label = lang.t("loading.failed"),
+			label_key = "loading.failed",
 			ready = false,
 			error = self.start_error,
 		})
@@ -97,7 +98,7 @@ function Session:_launch(loader, tracker, nh_args, options, run_meta)
 	self.started = true
 	self.active_run = run_meta
 	tracker:update("nhdata", {
-		label = lang.t("loading.ready"),
+		label_key = "loading.ready",
 		done = 1,
 		total = 1,
 		ready = true,
@@ -204,6 +205,10 @@ function Session:finalize_exit(loader)
 	self._pending_ext_cmd = nil
 	self._ext_all = nil
 	self.active_run = nil
+	S.begin_batch()
+	self._set_snap(nil)
+	self._set_paused(false)
+	S.end_batch()
 	return captured, consumed_id
 end
 
@@ -272,6 +277,7 @@ function Session:refresh(force)
 	if self._on_snapshot then
 		self._on_snapshot(self.snap)
 	end
+	self._set_snap(self.snap)
 	return true
 end
 
@@ -295,6 +301,7 @@ function Session:toggle_pause(inp)
 	if inp then
 		inp:clear_hold()
 	end
+	self._set_paused(self.paused)
 end
 
 function Session:ext_cmds()
@@ -412,6 +419,12 @@ function session_mod.new(is_debug, player_name, on_snapshot)
 	self._nh = nil
 	self._ext_all = nil
 	self._on_snapshot = on_snapshot
+	local snap_sig <const>, set_snap <const> = S.signal(nil)
+	local paused_sig <const>, set_paused <const> = S.signal(false)
+	self.snap_sig = snap_sig
+	self.paused_sig = paused_sig
+	self._set_snap = set_snap
+	self._set_paused = set_paused
 	return self
 end
 

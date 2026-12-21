@@ -229,6 +229,7 @@ function Roles:set_role(idx)
 	end
 	self.role_idx = wrapped
 	self:_rebuild_valid()
+	self._set_role_idx(wrapped)
 	return true
 end
 
@@ -315,7 +316,10 @@ function Roles:randomize_all()
 		self.align_pos = math_random(1, self.valid_align_n)
 		self.align_idx = self.valid_aligns[self.align_pos]
 	end
+	S.begin_batch()
+	self._set_role_idx(self.role_idx)
 	self:roll_name()
+	S.end_batch()
 end
 
 function Roles:backspace_name()
@@ -415,15 +419,17 @@ function roles_mod.new(info, initial_player)
 		init_custom = clean_init
 	end
 	local _, dispose <const> = S.root(function()
+		local role_idx_sig <const>, set_role_idx <const> = S.signal(self.role_idx)
 		local custom_name <const>, set_custom_name <const> = S.signal(init_custom)
 		local display_name <const> = S.memo(function()
 			local cn <const> = custom_name()
 			if cn ~= nil then
 				return cn
 			end
-			local _ <const> = lang.current()
 			return lang.t("cc.default_name")
 		end)
+		self.role_idx_sig = role_idx_sig
+		self._set_role_idx = set_role_idx
 		self._set_custom_name = set_custom_name
 		self._display_name = display_name
 	end)

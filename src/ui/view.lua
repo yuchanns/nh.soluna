@@ -110,7 +110,7 @@ function V.mount(spec, opts)
 	local dirty_seq = 0
 	local layout_seq = 0
 
-	local _, dispose <const> = S.root(function()
+	S.root(function()
 		local dirty_sig <const>, set_dirty_sig <const> = S.signal(0)
 		local layout_ver <const>, set_layout_ver <const> = S.signal(0)
 		tree.layout_ver = layout_ver
@@ -172,7 +172,6 @@ function V.mount(spec, opts)
 			end)
 		end)
 	end)
-	tree.dispose = dispose
 
 	return tree
 end

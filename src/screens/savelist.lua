@@ -1,8 +1,7 @@
 -- Style C indigo-gold Save List modal over the live mountain-gate stage.
 -- Built as a declarative reactive Yoga component tree (ui.view + ui.signal) with cached
--- integer rects, uniform front-facing cached hero bust portraits, indigo `下山` (`sl.depart`)
--- action plaques, crimson reserved strictly for inline delete confirmation, and a fixed
--- cross-viewport card standard (Row 1: identity, Row 2: stats left + timestamp bottom-right).
+-- integer rects for every row and in-row field, signal-derived card view models, one-time
+-- portrait sprite caching on world ready, and shared draw/hit coordinates.
 local math_abs <const> = math.abs
 local math_floor <const> = math.floor
 local math_max <const> = math.max
@@ -32,7 +31,6 @@ local Column <const> = V.Column
 local Row <const> = V.Row
 
 local quad <const> = matquad.quad
-local ALIGN_CV <const> = draw_mod.ALIGN_CV
 local ALIGN_LV <const> = draw_mod.ALIGN_LV
 local ALIGN_RV <const> = draw_mod.ALIGN_RV
 local draw_border <const> = draw_mod.border
@@ -44,9 +42,51 @@ local ALIGN_KEY <const> = roles_mod.ALIGN_KEY
 
 local MAX_VIS_ROWS <const> = 14
 local ROW_IDS <const> = table_create(MAX_VIS_ROWS, 0)
+local R_PT <const> = table_create(MAX_VIS_ROWS, 0)
+local R_INFO <const> = table_create(MAX_VIS_ROWS, 0)
+local R_NAME <const> = table_create(MAX_VIS_ROWS, 0)
+local R_ROLE <const> = table_create(MAX_VIS_ROWS, 0)
+local R_STATS <const> = table_create(MAX_VIS_ROWS, 0)
+local R_DLVL <const> = table_create(MAX_VIS_ROWS, 0)
+local R_HP <const> = table_create(MAX_VIS_ROWS, 0)
+local R_TURNS <const> = table_create(MAX_VIS_ROWS, 0)
+local R_META <const> = table_create(MAX_VIS_ROWS, 0)
+local R_TIME <const> = table_create(MAX_VIS_ROWS, 0)
+local R_DEP <const> = table_create(MAX_VIS_ROWS, 0)
+local R_TRASH <const> = table_create(MAX_VIS_ROWS, 0)
+local R_DMSG <const> = table_create(MAX_VIS_ROWS, 0)
+local R_DWARN <const> = table_create(MAX_VIS_ROWS, 0)
+local R_DNAME <const> = table_create(MAX_VIS_ROWS, 0)
+local R_DROLE <const> = table_create(MAX_VIS_ROWS, 0)
+local R_DOK <const> = table_create(MAX_VIS_ROWS, 0)
+local R_DCAN <const> = table_create(MAX_VIS_ROWS, 0)
+
 for i = 1, MAX_VIS_ROWS do
+	local p <const> = "r" .. i .. "_"
 	ROW_IDS[i] = "row_" .. i
+	R_PT[i] = p .. "pt"
+	R_INFO[i] = p .. "info"
+	R_NAME[i] = p .. "name"
+	R_ROLE[i] = p .. "role"
+	R_STATS[i] = p .. "stats"
+	R_DLVL[i] = p .. "dlvl"
+	R_HP[i] = p .. "hp"
+	R_TURNS[i] = p .. "turns"
+	R_META[i] = p .. "meta"
+	R_TIME[i] = p .. "time"
+	R_DEP[i] = p .. "dep"
+	R_TRASH[i] = p .. "trash"
+	R_DMSG[i] = p .. "dmsg"
+	R_DWARN[i] = p .. "dwarn"
+	R_DNAME[i] = p .. "dname"
+	R_DROLE[i] = p .. "drole"
+	R_DOK[i] = p .. "dok"
+	R_DCAN[i] = p .. "dcan"
 end
+
+local EMPTY_SAVES <const> = {}
+local EMPTY_CARDS <const> = { cards = {}, time_col_w = 0 }
+local EMPTY_PORTRAIT <const> = { sprites = {}, n = 0 }
 
 local C_SCRIM         <const> = 0x99060916
 local C_CARD_BG       <const> = 0xe8101730
@@ -109,94 +149,111 @@ local function format_timestamp(ts, today_yday, today_year, yest_yday, yest_year
 	return string_format("%02d-%02d %02d:%02d", t.month, t.day, t.hour, t.min)
 end
 
--- Declarative reactive Yoga tree shared across desktop and mobile viewports.
--- Row 1 inside `list` also hosts the two row-inner templates (normal card & inline delete confirm)
--- positioned absolutely over the row bounds so every visible slot reuses exact Yoga-computed offsets.
-local function CardTemplate(m)
-	return Row {
-		position = "absolute",
-		left = 0,
-		top = 0,
-		right = 0,
-		bottom = 0,
-		padding = "0 7 0 7",
-		alignItems = "center",
-		gap = 8,
-		Box { id = "card_portrait", width = m.portrait_sz, height = m.portrait_sz },
-		Column {
-			id = "card_info",
-			flex = 1,
-			height = m.row_h,
-			justify = "center",
-			gap = m.info_gap,
-			Box { id = "card_r1", width = "100%", height = m.line_h },
+-- Declarative per-row Yoga layout: both normal card and inline delete confirmation
+-- lay out every field via Yoga so draw() and hit-testing share the exact same rects.
+local function RowNode(i, m, r)
+	return Box {
+		id = ROW_IDS[i],
+		width = "100%",
+		height = m.row_h,
+		display = r.disp,
+		Row {
+			position = "absolute",
+			left = 0,
+			top = 0,
+			right = 0,
+			bottom = 0,
+			padding = "0 7 0 7",
+			alignItems = "center",
+			gap = 8,
+			display = r.card_disp,
+			Box { id = R_PT[i], width = m.portrait_sz, height = m.portrait_sz },
+			Column {
+				id = R_INFO[i],
+				flex = 1,
+				height = m.row_h,
+				justify = "center",
+				gap = m.info_gap,
+				overflow = "hidden",
+				Row {
+					width = "100%",
+					height = m.line_h,
+					alignItems = "center",
+					gap = 8,
+					Box { id = R_NAME[i], width = r.name_w, maxWidth = "100%", flex = "0 1 auto", height = m.line_h },
+					Box { id = R_ROLE[i], flex = 1, height = m.line_h },
+				},
+				Row {
+					width = "100%",
+					height = m.line_h,
+					alignItems = "center",
+					gap = 6,
+					Row {
+						id = R_STATS[i],
+						flex = 1,
+						height = m.line_h,
+						alignItems = "center",
+						gap = 8,
+						overflow = "hidden",
+						Box { id = R_DLVL[i], width = r.dlvl_w, height = m.line_h },
+						Box { id = R_HP[i], width = r.hp_w, height = m.line_h },
+						Box { id = R_TURNS[i], width = r.turns_w, height = m.line_h },
+						Box { id = R_META[i], flex = 1, height = m.line_h, display = m.meta_disp },
+					},
+					Box { id = R_TIME[i], width = m.time_col_w, height = m.line_h },
+				},
+			},
 			Row {
-				id = "card_r2",
-				width = "100%",
-				height = m.line_h,
 				alignItems = "center",
-				gap = 6,
-				Box { id = "card_stats", flex = 1, height = m.line_h },
-				Box { id = "card_time", width = m.time_col_w, height = m.line_h },
+				gap = 5,
+				Box { id = R_DEP[i], width = m.depart_w, height = m.btn_h },
+				Box { id = R_TRASH[i], width = m.btn_h, height = m.btn_h },
 			},
 		},
 		Row {
+			position = "absolute",
+			left = 0,
+			top = 0,
+			right = 0,
+			bottom = 0,
+			padding = "0 8 0 10",
 			alignItems = "center",
-			gap = 5,
-			Box { id = "card_depart", width = m.depart_w, height = m.btn_h },
-			Box { id = "card_trash", width = m.btn_h, height = m.btn_h },
+			gap = 8,
+			display = r.conf_disp,
+			Column {
+				id = R_DMSG[i],
+				flex = 1,
+				height = m.row_h,
+				justify = "center",
+				overflow = "hidden",
+				Box { id = R_DWARN[i], width = "100%", height = m.del_line_h },
+				Row {
+					width = "100%",
+					height = m.del_line_h,
+					alignItems = "center",
+					gap = 8,
+					Box { id = R_DNAME[i], width = r.del_name_w, maxWidth = "100%", flex = "0 1 auto", height = m.del_line_h },
+					Box { id = R_DROLE[i], flex = 1, height = m.del_line_h },
+				},
+			},
+			Row {
+				alignItems = "center",
+				gap = 6,
+				Box { id = R_DOK[i], width = m.del_ok_w, height = m.btn_h },
+				Box { id = R_DCAN[i], width = m.del_can_w, height = m.btn_h },
+			},
 		},
 	}
 end
 
-local function ConfirmTemplate(m)
-	return Row {
-		position = "absolute",
-		left = 0,
-		top = 0,
-		right = 0,
-		bottom = 0,
-		padding = "0 8 0 10",
-		alignItems = "center",
-		gap = 8,
-		Column {
-			id = "del_msg",
-			flex = 1,
-			height = m.row_h,
-			justify = "center",
-			Box { id = "del_warn", width = "100%", height = m.del_line_h },
-			Box { id = "del_who", width = "100%", height = m.del_line_h },
-		},
-		Row {
-			alignItems = "center",
-			gap = 6,
-			Box { id = "del_ok", width = m.del_ok_w, height = m.btn_h },
-			Box { id = "del_cancel", width = m.del_can_w, height = m.btn_h },
-		},
-	}
-end
-
-local function SaveListView(vw, vh, m)
+local function SaveListView(vw, vh, m, row_m)
 	local list_spec <const> = {
 		id = "list",
 		flex = 1,
 		gap = m.row_gap,
 	}
-	list_spec[1] = Box {
-		id = ROW_IDS[1],
-		width = "100%",
-		height = m.row_h,
-		display = m.row_disp[1],
-		CardTemplate(m),
-		ConfirmTemplate(m),
-	}
-	for i = 2, MAX_VIS_ROWS do
-		list_spec[i] = Box {
-			id = ROW_IDS[i],
-			width = "100%",
-			height = m.row_h,
-			display = m.row_disp[i],
-		}
+	for i = 1, MAX_VIS_ROWS do
+		list_spec[i] = RowNode(i, m, row_m[i])
 	end
 
 	return Column {
@@ -253,25 +310,25 @@ function SaveList:_hit_test(lx, ly)
 		return "close", nil
 	end
 	local vis_n <const> = self._vis_sig()
-	local r1_base <const> = r[ROW_IDS[1]]
-	if vis_n > 0 and r1_base then
-		local list <const> = self.saves
+	if vis_n > 0 then
+		local list <const> = self._saves_sig()
+		local sc <const> = self._scroll_sig()
+		local cid <const> = self._confirm_sig()
 		for row = 1, vis_n do
-			local idx <const> = self.scroll + row
+			local idx <const> = sc + row
 			local slot <const> = list[idx]
 			local r_row <const> = r[ROW_IDS[row]]
 			if slot and r_row and pt_in(lx, ly, r_row) then
-				local ry <const> = ly - (r_row.y - r1_base.y)
-				if self.confirm_id == slot.id then
-					if pt_in(lx, ry, r.del_ok) then
+				if cid == slot.id then
+					if pt_in(lx, ly, r[R_DOK[row]]) then
 						return "del_ok", idx
-					elseif pt_in(lx, ry, r.del_cancel) then
+					elseif pt_in(lx, ly, r[R_DCAN[row]]) then
 						return "del_cancel", idx
 					end
 				else
-					if pt_in(lx, ry, r.card_depart) then
+					if pt_in(lx, ly, r[R_DEP[row]]) then
 						return "load", idx
-					elseif pt_in(lx, ry, r.card_trash) then
+					elseif pt_in(lx, ly, r[R_TRASH[row]]) then
 						return "trash", idx
 					end
 				end
@@ -280,65 +337,6 @@ function SaveList:_hit_test(lx, ly)
 		end
 	end
 	return "panel", nil
-end
-
-function SaveList:_rebuild_cache(ctx)
-	local list <const> = self.saves
-	local n <const> = #list
-	local now <const> = os_time()
-	local td <const> = os_date("*t", now)
-	local yd <const> = os_date("*t", now - 86400)
-	local today_yday <const> = td and td.yday or 0
-	local today_year <const> = td and td.year or 0
-	local yest_yday <const> = yd and yd.yday or 0
-	local yest_year <const> = yd and yd.year or 0
-
-	self._fmt_count.n = n
-	self._hdr_count = lang.t("sl.count", self._fmt_count)
-
-	local cache <const> = self._cards
-	local fmt_n <const> = self._fmt_n
-	local max_time_w = 0
-	local fid <const> = ctx and ctx.ui_font() or 0
-	local can_measure <const> = ctx ~= nil and fid ~= nil and fid > 0
-	for i = 1, n do
-		local s <const> = list[i]
-		local c = cache[i]
-		if not c then
-			c = table_create(0, 13)
-			cache[i] = c
-		end
-		c.name = s.name
-		c.role = lang.t(ROLE_KEY[s.role] or "cc.role.Wiz")
-		fmt_n.n = s.dlvl
-		c.dlvl = lang.t("sl.dlvl", fmt_n)
-		c.hp = string_format("%d/%d", s.hp, s.hpmax)
-		fmt_n.n = s.turns
-		c.turns = lang.t("sl.turns", fmt_n)
-		local race_s <const> = lang.t(RACE_KEY[s.race] or "cc.race.Hum")
-		local gend_s <const> = lang.t(s.gend == 2 and "cc.gender.Fem" or "cc.gender.Mal")
-		local align_s <const> = lang.t(ALIGN_KEY[s.align] or "cc.align.Neu")
-		c.meta = race_s .. "/" .. gend_s .. "/" .. align_s
-		c.time = format_timestamp(s.saved_at, today_yday, today_year, yest_yday, yest_year)
-		if can_measure then
-			c.name_w = ctx:ui_text_width(c.name, 12)
-			c.role_w = ctx:ui_text_width(c.role, 10)
-			c.dlvl_w = ctx:ui_text_width(c.dlvl, 10)
-			c.hp_w = ctx:ui_text_width(c.hp, 10)
-			c.turns_w = ctx:ui_text_width(c.turns, 10)
-			c.time_w = (c.time ~= "") and ctx:ui_text_width(c.time, 10) or 0
-		else
-			c.name_w, c.role_w, c.dlvl_w, c.hp_w, c.turns_w = 48, 36, 34, 34, 38
-			c.time_w = (c.time ~= "") and 54 or 0
-		end
-		if c.time_w > max_time_w then
-			max_time_w = c.time_w
-		end
-	end
-	for i = n + 1, #cache do
-		cache[i] = nil
-	end
-	return max_time_w > 0 and (max_time_w + 4) or 0
 end
 
 function SaveList:_clear_press()
@@ -350,119 +348,125 @@ function SaveList:_clear_press()
 end
 
 function SaveList:_clamp_scroll()
-	local n <const> = #self.saves
+	local list <const> = self._saves_sig()
+	local n <const> = #list
 	if n == 0 then
+		S.begin_batch()
 		self.selected = 1
-		self.scroll = 0
-		self.confirm_id = nil
+		self._set_scroll(0)
+		self._set_confirm(nil)
+		S.end_batch()
 		return
 	end
-	local vis <const> = math_max(1, self._vis_n)
+	local vis <const> = math_max(1, self._vis_sig())
 	local max_sc <const> = math_max(0, n - vis)
-	if self.scroll > max_sc then
-		self.scroll = max_sc
-	elseif self.scroll < 0 then
-		self.scroll = 0
+	local sc = self._scroll_sig()
+	if sc > max_sc then
+		sc = max_sc
+	elseif sc < 0 then
+		sc = 0
 	end
-	local first_vis <const> = self.scroll + 1
-	local last_vis <const> = math_min(n, self.scroll + vis)
+	local first_vis <const> = sc + 1
+	local last_vis <const> = math_min(n, sc + vis)
 	if self.selected < first_vis then
 		self.selected = first_vis
 	elseif self.selected > last_vis then
 		self.selected = last_vis
 	end
-	if self.confirm_id then
+	local cid = self._confirm_sig()
+	if cid then
 		local visible = false
 		for i = first_vis, last_vis do
-			local s <const> = self.saves[i]
-			if s and s.id == self.confirm_id then
+			local s <const> = list[i]
+			if s and s.id == cid then
 				visible = true
 				break
 			end
 		end
 		if not visible then
-			self.confirm_id = nil
+			cid = nil
 		end
 	end
+	S.begin_batch()
+	self._set_scroll(sc)
+	self._set_confirm(cid)
+	S.end_batch()
 end
 
 function SaveList:_ensure_selected_visible()
-	local vis <const> = math_max(1, self._vis_n)
-	if self.selected < self.scroll + 1 then
-		self.scroll = self.selected - 1
-	elseif self.selected > self.scroll + vis then
-		self.scroll = self.selected - vis
+	local vis <const> = math_max(1, self._vis_sig())
+	local sc = self._scroll_sig()
+	if self.selected < sc + 1 then
+		sc = self.selected - 1
+	elseif self.selected > sc + vis then
+		sc = self.selected - vis
 	end
+	self._set_scroll(sc)
 	self:_clamp_scroll()
 end
 
-function SaveList:dispose()
-	if self._dispose then
-		self._dispose()
-		self._dispose = nil
-	end
-end
-
 function SaveList:sync_saves(list)
-	self.saves = list or {}
-	local n <const> = #self.saves
-	self._saves_ver = self._saves_ver + 1
+	local n <const> = list and #list or 0
+	local copy <const> = table_create(n, 0)
+	for i = 1, n do
+		copy[i] = list[i]
+	end
 	S.begin_batch()
-	self._set_save_count(n)
-	self._set_saves_ver(self._saves_ver)
+	self._set_saves(copy)
 	if n == 0 then
 		self.open = false
 		self._set_is_open(false)
-		self.confirm_id = nil
+		self._set_confirm(nil)
 		self.selected = 1
-		self.scroll = 0
+		self._set_scroll(0)
 		self:_clear_press()
 		S.end_batch()
 		return
 	end
-	S.end_batch()
 	if self.selected > n then
 		self.selected = n
 	elseif self.selected < 1 then
 		self.selected = 1
 	end
+	S.end_batch()
 	self:_clamp_scroll()
 end
 
 function SaveList:open_modal()
-	if #self.saves == 0 then
+	if #self._saves_sig() == 0 then
 		return
 	end
 	self.open = true
 	self.selected = 1
-	self.scroll = 0
-	self.confirm_id = nil
 	self:_clear_press()
-	self._open_seq = self._open_seq + 1
 	S.begin_batch()
-	self._set_open_seq(self._open_seq)
+	self._set_scroll(0)
+	self._set_confirm(nil)
 	self._set_is_open(true)
 	S.end_batch()
 end
 
 function SaveList:close()
 	self.open = false
+	S.begin_batch()
 	self._set_is_open(false)
-	self.confirm_id = nil
+	self._set_confirm(nil)
+	S.end_batch()
 	self:_clear_press()
 end
 
 function SaveList:on_mouse_move(lx, ly)
 	self.hover_x = lx
 	self.hover_y = ly
-	if self._drag_y0 and self._row_step > 0 then
+	local step <const> = self._row_step_sig()
+	if self._drag_y0 and step > 0 then
 		local dy <const> = ly - self._drag_y0
 		if math_abs(dy) >= 12 then
 			self._drag_moved = true
 		end
-		if math_abs(dy) >= self._row_step then
-			local steps <const> = (dy > 0) and -1 or 1
-			self.scroll = self.scroll + steps
+		if math_abs(dy) >= step then
+			local delta <const> = (dy > 0) and -1 or 1
+			self._set_scroll(self._scroll_sig() + delta)
 			self:_clamp_scroll()
 			self._drag_y0 = ly
 		end
@@ -473,8 +477,8 @@ function SaveList:on_mouse_scroll(dy)
 	if not self.open or dy == 0 then
 		return
 	end
-	local step <const> = dy > 0 and -1 or 1
-	self.scroll = self.scroll + step
+	local delta <const> = dy > 0 and -1 or 1
+	self._set_scroll(self._scroll_sig() + delta)
 	self:_clamp_scroll()
 end
 
@@ -482,36 +486,38 @@ function SaveList:_slot_id_for_arg(arg)
 	if not arg then
 		return nil
 	end
-	local s <const> = self.saves[arg]
+	local s <const> = self._saves_sig()[arg]
 	return s and s.id or nil
 end
 
 function SaveList:_activate_hit(kind, arg)
+	local list <const> = self._saves_sig()
 	if kind == "close" then
 		self:close()
 	elseif kind == "load" then
-		local slot <const> = self.saves[arg]
+		local slot <const> = list[arg]
 		if slot and self.on_resume then
-			self.confirm_id = nil
+			self._set_confirm(nil)
 			self.on_resume(slot)
 		end
 	elseif kind == "trash" then
-		local slot <const> = self.saves[arg]
+		local slot <const> = list[arg]
 		if slot then
 			self.selected = arg
-			self.confirm_id = slot.id
+			self._set_confirm(slot.id)
 		end
 	elseif kind == "del_ok" then
-		local slot <const> = self.saves[arg]
-		if slot and self.confirm_id == slot.id and self.on_delete then
-			self.confirm_id = nil
+		local slot <const> = list[arg]
+		if slot and self._confirm_sig() == slot.id and self.on_delete then
+			self._set_confirm(nil)
 			self.on_delete(slot)
 		end
 	elseif kind == "del_cancel" then
-		self.confirm_id = nil
+		self._set_confirm(nil)
 	elseif kind == "row" then
-		if self.confirm_id and self.saves[arg] and self.saves[arg].id ~= self.confirm_id then
-			self.confirm_id = nil
+		local cid <const> = self._confirm_sig()
+		if cid and list[arg] and list[arg].id ~= cid then
+			self._set_confirm(nil)
 		end
 		self.selected = arg
 	end
@@ -574,15 +580,17 @@ function SaveList:on_key_down(keycode, was_down)
 	if not self.open then
 		return false
 	end
-	local n <const> = #self.saves
+	local list <const> = self._saves_sig()
+	local n <const> = #list
 	if n == 0 then
 		self:close()
 		return true
 	end
+	local cid <const> = self._confirm_sig()
 	if keycode == input_mod.K_ESCAPE then
 		if not was_down then
-			if self.confirm_id then
-				self.confirm_id = nil
+			if cid then
+				self._set_confirm(nil)
 			else
 				self:close()
 			end
@@ -591,7 +599,7 @@ function SaveList:on_key_down(keycode, was_down)
 	end
 	if keycode == input_mod.K_UP then
 		if self.selected > 1 then
-			self.confirm_id = nil
+			self._set_confirm(nil)
 			self.selected = self.selected - 1
 			self:_ensure_selected_visible()
 		end
@@ -599,29 +607,29 @@ function SaveList:on_key_down(keycode, was_down)
 	end
 	if keycode == input_mod.K_DOWN then
 		if self.selected < n then
-			self.confirm_id = nil
+			self._set_confirm(nil)
 			self.selected = self.selected + 1
 			self:_ensure_selected_visible()
 		end
 		return true
 	end
 	if keycode == input_mod.K_PAGEUP then
-		local vis <const> = math_max(1, self._vis_n)
-		self.confirm_id = nil
+		local vis <const> = math_max(1, self._vis_sig())
+		self._set_confirm(nil)
 		self.selected = math_max(1, self.selected - vis)
 		self:_ensure_selected_visible()
 		return true
 	end
 	if keycode == input_mod.K_PAGEDOWN then
-		local vis <const> = math_max(1, self._vis_n)
-		self.confirm_id = nil
+		local vis <const> = math_max(1, self._vis_sig())
+		self._set_confirm(nil)
 		self.selected = math_min(n, self.selected + vis)
 		self:_ensure_selected_visible()
 		return true
 	end
 	if keycode == input_mod.K_HOME then
 		if not was_down then
-			self.confirm_id = nil
+			self._set_confirm(nil)
 			self.selected = 1
 			self:_ensure_selected_visible()
 		end
@@ -629,7 +637,7 @@ function SaveList:on_key_down(keycode, was_down)
 	end
 	if keycode == input_mod.K_END then
 		if not was_down then
-			self.confirm_id = nil
+			self._set_confirm(nil)
 			self.selected = n
 			self:_ensure_selected_visible()
 		end
@@ -637,28 +645,24 @@ function SaveList:on_key_down(keycode, was_down)
 	end
 	if keycode == input_mod.K_DELETE or keycode == input_mod.K_BACKSPACE then
 		if not was_down then
-			local slot <const> = self.saves[self.selected]
+			local slot <const> = list[self.selected]
 			if slot then
-				if self.confirm_id == slot.id then
-					self.confirm_id = nil
-				else
-					self.confirm_id = slot.id
-				end
+				self._set_confirm((cid == slot.id) and nil or slot.id)
 			end
 		end
 		return true
 	end
 	if keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER or keycode == input_mod.K_SPACE then
 		if not was_down then
-			local slot <const> = self.saves[self.selected]
+			local slot <const> = list[self.selected]
 			if slot then
-				if self.confirm_id == slot.id then
-					self.confirm_id = nil
+				if cid == slot.id then
+					self._set_confirm(nil)
 					if self.on_delete then
 						self.on_delete(slot)
 					end
 				elseif self.on_resume then
-					self.confirm_id = nil
+					self._set_confirm(nil)
 					self.on_resume(slot)
 				end
 			end
@@ -668,39 +672,15 @@ function SaveList:on_key_down(keycode, was_down)
 	return true
 end
 
--- Cache flat front-facing (dir=1, frame=1) hero bust sprite handles once per sheet set.
-function SaveList:_ensure_portrait_sprites()
-	local sheets <const> = self.world and self.world._sheets or nil
-	if sheets == self._portrait_sheets then
-		return self._portrait_n
-	end
-	self._portrait_sheets = sheets
-	local sprs <const> = self._portrait_sprites
-	if not sheets then
-		self._portrait_n = 0
-		return 0
-	end
-	local pairs_buf <const> = table_create(12, 0)
-	local ln <const> = stage_mod.collect_char_layers(sheets, 1, 1, pairs_buf)
-	for i = 1, ln do
-		sprs[i] = pairs_buf[i][1]
-	end
-	for i = ln + 1, #sprs do
-		sprs[i] = nil
-	end
-	self._portrait_n = ln
-	return ln
-end
-
 -- Uniform front-facing (dir=1) cached hero bust portrait inside a crisp clipped frame.
-function SaveList:_draw_portrait(batch, x, y, size)
+local function draw_portrait(batch, x, y, size, portrait)
 	batch:add(quad(size, size, C_PORTRAIT_BG), x, y)
 	draw_border(batch, x, y, size, size, C_PORTRAIT_RIM)
-	local ln <const> = self:_ensure_portrait_sprites()
+	local ln <const> = portrait.n
 	if ln == 0 then
 		return
 	end
-	local sprs <const> = self._portrait_sprites
+	local sprs <const> = portrait.sprites
 	local cx <const> = x + (size // 2)
 	local foot_y <const> = y + size + (size >= 34 and 12 or 14)
 	batch:add(matclip.rect(size - 2, size - 2), x + 1, y + 1)
@@ -713,20 +693,22 @@ end
 local function setup_reactive_ui(self)
 	local w0 <const> = self.world
 	local ctx <const> = self._draw_ctx
-	local _, dispose <const> = S.root(function()
+	S.root(function()
 		local vw <const> = w0.vw_sig
 		local vh <const> = w0.vh_sig
 		local ui_font <const> = ctx.ui_font
-		local save_count <const>, set_save_count <const> = S.signal(0)
-		local saves_ver <const>, set_saves_ver <const> = S.signal(0)
+		local saves_sig <const>, set_saves <const> = S.signal(EMPTY_SAVES)
 		local is_open <const>, set_is_open <const> = S.signal(false)
-		local open_seq <const>, set_open_seq <const> = S.signal(0)
+		local scroll_sig <const>, set_scroll <const> = S.signal(0)
+		local confirm_sig <const>, set_confirm <const> = S.signal(nil)
 
+		local save_count <const> = S.memo(function() return #saves_sig() end)
 		local is_desktop <const> = S.memo(function() return vw() >= 520 end)
 		local compact <const> = S.memo(function() return vh() < 300 end)
 		local hdr_h <const> = S.memo(function() return compact() and 28 or 34 end)
 		local row_h <const> = S.memo(function() return compact() and 44 or (is_desktop() and 52 or 54) end)
 		local row_gap <const> = S.memo(function() return compact() and 5 or 6 end)
+		local row_step <const> = S.memo(function() return row_h() + row_gap() end)
 		local list_top_pad <const> = S.memo(function() return compact() and 6 or 10 end)
 		local list_bot_pad <const> = S.memo(function() return compact() and 8 or 10 end)
 		local vis_n <const> = S.memo(function()
@@ -744,10 +726,7 @@ local function setup_reactive_ui(self)
 		end)
 		local has_scroll <const> = S.memo(function() return save_count() > vis_n() end)
 		local ready <const> = S.memo(function()
-			local w <const> = vw()
-			local h <const> = vh()
-			local f <const> = ui_font()
-			return w > 0 and h > 0 and f > 0
+			return vw() > 0 and vh() > 0 and ui_font() > 0
 		end)
 
 		local function measure_w(text, size, pad, min_w)
@@ -755,25 +734,133 @@ local function setup_reactive_ui(self)
 			return tw > 0 and math_max(min_w, tw + pad) or min_w
 		end
 
-		-- Reactive card cache + timestamp column width: automatically rebuilds when open
-		-- and any of saves, open_seq (relative day label), language, or font changes.
-		local time_col_w <const> = S.memo(function()
-			if not is_open() then
-				return 0
+		-- Cache front-facing hero bust sprites ONCE when world assets finish loading.
+		local portrait_sig <const> = S.memo(function()
+			if not w0.ready_sig() or not w0._sheets then
+				return EMPTY_PORTRAIT
 			end
-			local _sv <const> = saves_ver()
-			local _os <const> = open_seq()
-			local _lg <const> = lang.current()
-			local _fv <const> = lang.font_version()
-			local _fid <const> = ui_font()
-			return self:_rebuild_cache(ctx)
+			local pairs_buf <const> = table_create(12, 0)
+			local ln <const> = stage_mod.collect_char_layers(w0._sheets, 1, 1, pairs_buf)
+			local sprs <const> = table_create(ln, 0)
+			for i = 1, ln do
+				sprs[i] = pairs_buf[i][1]
+			end
+			return { sprites = sprs, n = ln }
 		end)
 
-		local row_disp <const> = table_create(MAX_VIS_ROWS, 0)
+		local copy_sig <const> = S.memo(function()
+			return {
+				title = lang.t("sl.title"),
+				hdr_count = lang.t("sl.count", { n = save_count() }),
+				depart = lang.t("sl.depart"),
+				del_warn = lang.t("sl.del_warn"),
+				del_ok = lang.t("sl.del_ok"),
+				del_cancel = lang.t("sl.del_cancel"),
+			}
+		end)
+
+		-- Pure derived card view models + timestamp column width.
+		-- Re-runs naturally when is_open toggles false -> true (refreshing Today/Yesterday),
+		-- saves_sig updates, language switches, or loaded font set changes.
+		local cards_view <const> = S.memo(function()
+			if not is_open() then
+				return EMPTY_CARDS
+			end
+			local list <const> = saves_sig()
+			local n <const> = #list
+			if n == 0 then
+				return EMPTY_CARDS
+			end
+			local now <const> = os_time()
+			local td <const> = os_date("*t", now)
+			local yd <const> = os_date("*t", now - 86400)
+			local today_yday <const> = td and td.yday or 0
+			local today_year <const> = td and td.year or 0
+			local yest_yday <const> = yd and yd.yday or 0
+			local yest_year <const> = yd and yd.year or 0
+
+			local cards <const> = table_create(n, 0)
+			local fmt_n <const> = { n = 0 }
+			local max_time_w = 0
+			for i = 1, n do
+				local s <const> = list[i]
+				local name <const> = s.name
+				local role <const> = lang.t(ROLE_KEY[s.role] or "cc.role.Wiz")
+				fmt_n.n = s.dlvl
+				local dlvl <const> = lang.t("sl.dlvl", fmt_n)
+				local hp <const> = string_format("%d/%d", s.hp, s.hpmax)
+				fmt_n.n = s.turns
+				local turns <const> = lang.t("sl.turns", fmt_n)
+				local race_s <const> = lang.t(RACE_KEY[s.race] or "cc.race.Hum")
+				local gend_s <const> = lang.t(s.gend == 2 and "cc.gender.Fem" or "cc.gender.Mal")
+				local align_s <const> = lang.t(ALIGN_KEY[s.align] or "cc.align.Neu")
+				local time_s <const> = format_timestamp(s.saved_at, today_yday, today_year, yest_yday, yest_year)
+				local time_w <const> = (time_s ~= "") and ctx:ui_text_width(time_s, 10) or 0
+				if time_w > max_time_w then
+					max_time_w = time_w
+				end
+				cards[i] = {
+					id = s.id,
+					name = name,
+					role = role,
+					dlvl = dlvl,
+					hp = hp,
+					turns = turns,
+					meta = race_s .. "/" .. gend_s .. "/" .. align_s,
+					time = time_s,
+					name_w = ctx:ui_text_width(name, 12),
+					del_name_w = ctx:ui_text_width(name, 10),
+					dlvl_w = ctx:ui_text_width(dlvl, 10),
+					hp_w = ctx:ui_text_width(hp, 10),
+					turns_w = ctx:ui_text_width(turns, 10),
+				}
+			end
+			return {
+				cards = cards,
+				time_col_w = max_time_w > 0 and (max_time_w + 4) or 0,
+			}
+		end)
+
+		local time_col_w <const> = S.memo(function() return cards_view().time_col_w end)
+
+		local row_m <const> = table_create(MAX_VIS_ROWS, 0)
 		for i = 1, MAX_VIS_ROWS do
-			row_disp[i] = S.memo(function()
-				return i <= vis_n() and "flex" or "none"
+			local card_i <const> = S.memo(function()
+				if i > vis_n() then
+					return nil
+				end
+				return cards_view().cards[scroll_sig() + i]
 			end)
+			local is_conf <const> = S.memo(function()
+				local c <const> = card_i()
+				local cid <const> = confirm_sig()
+				return c ~= nil and cid ~= nil and c.id == cid
+			end)
+			row_m[i] = {
+				disp = S.memo(function() return i <= vis_n() and "flex" or "none" end),
+				card_disp = S.memo(function() return (card_i() ~= nil and not is_conf()) and "flex" or "none" end),
+				conf_disp = S.memo(function() return is_conf() and "flex" or "none" end),
+				name_w = S.memo(function()
+					local c <const> = card_i()
+					return c and math_max(20, c.name_w + 4) or 20
+				end),
+				del_name_w = S.memo(function()
+					local c <const> = card_i()
+					return c and math_max(16, c.del_name_w + 4) or 16
+				end),
+				dlvl_w = S.memo(function()
+					local c <const> = card_i()
+					return c and (c.dlvl_w + 4) or 24
+				end),
+				hp_w = S.memo(function()
+					local c <const> = card_i()
+					return c and (c.hp_w + 4) or 24
+				end),
+				turns_w = S.memo(function()
+					local c <const> = card_i()
+					return c and (c.turns_w + 4) or 24
+				end),
+			}
 		end
 
 		local m <const> = {
@@ -791,7 +878,7 @@ local function setup_reactive_ui(self)
 			hdr_h = hdr_h,
 			title_w = S.memo(function()
 				local fs <const> = compact() and 12 or 14
-				return measure_w(lang.t("sl.title"), fs, 4, 36)
+				return measure_w(copy_sig().title, fs, 4, 36)
 			end),
 			close_sz = S.memo(function() return compact() and 16 or 18 end),
 			body_margin = S.memo(function() return compact() and "6 0 0 0" or "10 0 0 0" end),
@@ -799,52 +886,58 @@ local function setup_reactive_ui(self)
 			sb_display = S.memo(function() return has_scroll() and "flex" or "none" end),
 			row_h = row_h,
 			row_gap = row_gap,
-			row_disp = row_disp,
 			portrait_sz = S.memo(function() return compact() and 32 or 38 end),
 			info_gap = S.memo(function() return compact() and 2 or 3 end),
 			line_h = S.memo(function() return compact() and 16 or 18 end),
+			meta_disp = S.memo(function() return is_desktop() and "flex" or "none" end),
 			time_col_w = time_col_w,
 			btn_h = S.memo(function() return compact() and 22 or 24 end),
 			depart_w = S.memo(function()
-				return measure_w(lang.t("sl.depart"), 10, 26, is_desktop() and 60 or 54)
+				return measure_w(copy_sig().depart, 10, 26, is_desktop() and 60 or 54)
 			end),
 			del_line_h = S.memo(function() return (row_h() - 8) // 2 end),
 			del_ok_w = S.memo(function()
-				return measure_w(lang.t("sl.del_ok"), 10, 26, is_desktop() and 66 or 56)
+				return measure_w(copy_sig().del_ok, 10, 26, is_desktop() and 66 or 56)
 			end),
 			del_can_w = S.memo(function()
-				return measure_w(lang.t("sl.del_cancel"), 10, 24, is_desktop() and 50 or 44)
+				return measure_w(copy_sig().del_cancel, 10, 24, is_desktop() and 50 or 44)
 			end),
 		}
 
 		S.effect(function()
-			self._vis_n = math_max(1, vis_n())
-			self._row_step = row_h() + row_gap()
-			self._is_desktop = is_desktop()
-			self._compact = compact()
-			self._has_scroll = has_scroll()
-			self:_clamp_scroll()
+			local _v <const> = vis_n()
+			if is_open() then
+				self:_clamp_scroll()
+			end
 		end)
 
-		local tree <const> = V.mount(SaveListView(vw, vh, m), { ready = ready })
+		local tree <const> = V.mount(SaveListView(vw, vh, m, row_m), { ready = ready })
 		self._rects = tree.rects
-		self._set_save_count = set_save_count
-		self._set_saves_ver = set_saves_ver
+		self._saves_sig = saves_sig
+		self._set_saves = set_saves
 		self._set_is_open = set_is_open
-		self._set_open_seq = set_open_seq
+		self._scroll_sig = scroll_sig
+		self._set_scroll = set_scroll
+		self._confirm_sig = confirm_sig
+		self._set_confirm = set_confirm
 		self._vis_sig = vis_n
+		self._row_step_sig = row_step
+		self._is_desktop = is_desktop
+		self._compact = compact
+		self._has_scroll = has_scroll
+		self._copy_sig = copy_sig
+		self._cards_view = cards_view
+		self._portrait_sig = portrait_sig
 	end)
-	self._dispose = dispose
 end
 
 function SaveList:draw(batch, ctx, vw, vh, ui_font)
 	if not self.open then
 		return
 	end
-	local list <const> = self.saves
+	local list <const> = self._saves_sig()
 	local n <const> = #list
 	if n == 0 then
-		self:close()
 		return
 	end
 
@@ -854,28 +947,34 @@ function SaveList:draw(batch, ctx, vw, vh, ui_font)
 		return
 	end
 
-	local mx <const>, my <const> = self.hover_x, self.hover_y
-	local is_desktop <const> = self._is_desktop
-	local compact <const> = self._compact
 	local vis_n <const> = self._vis_sig()
 	if vis_n <= 0 then
 		return
 	end
 
+	local mx <const>, my <const> = self.hover_x, self.hover_y
+	local is_desktop <const> = self._is_desktop()
+	local compact <const> = self._compact()
+	local copy <const> = self._copy_sig()
+	local cards <const> = self._cards_view().cards
+	local portrait <const> = self._portrait_sig()
+	local sc <const> = self._scroll_sig()
+	local cid <const> = self._confirm_sig()
+
 	-- Scrim dims the live mountain-gate stage behind the modal
 	batch:add(quad(vw, vh, C_SCRIM), 0, 0)
 
-	-- Panel frame (clicks outside panel close modal)
+	-- Panel frame
 	pui.indigo_panel(batch, r_panel.x, r_panel.y, r_panel.w, r_panel.h, true, false)
 
-	-- Header bar (Yoga-laid-out title, count, close button, and divider)
+	-- Header bar
 	local r_title <const> = r.hdr_title
 	local r_count <const> = r.hdr_count
 	local r_close <const> = r.close_btn
 	local r_div <const> = r.hdr_div
-	pui.shadow_text(batch, ctx, ui_font, compact and 12 or 14, lang.t("sl.title"), r_title.x, r_title.y, r_title.w, r_title.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
+	pui.shadow_text(batch, ctx, ui_font, compact and 12 or 14, copy.title, r_title.x, r_title.y, r_title.w, r_title.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
 	if r_count.w >= 40 then
-		pui.shadow_text(batch, ctx, ui_font, 10, self._hdr_count, r_count.x, r_count.y, r_count.w, r_count.h, pui.SUB, pui.INK, ALIGN_LV)
+		pui.shadow_text(batch, ctx, ui_font, 10, copy.hdr_count, r_count.x, r_count.y, r_count.w, r_count.h, pui.SUB, pui.INK, ALIGN_LV)
 	end
 
 	local chov <const> = pt_in(mx, my, r_close)
@@ -883,54 +982,36 @@ function SaveList:draw(batch, ctx, vw, vh, ui_font)
 	draw_pts(batch, r_close.x + (r_close.w - 7) // 2, r_close.y + (r_close.h - 7) // 2, CLOSE_PTS, CLOSE_N, chov and pui.GOLD_HI or pui.TXT)
 	pui.divider_h(batch, r_panel.x + 8, r_panel.x + r_panel.w - 8, r_div.y)
 
-	local depart_lbl <const> = lang.t("sl.depart")
-	local del_warn <const> = lang.t("sl.del_warn")
-	local del_ok_lbl <const> = lang.t("sl.del_ok")
-	local del_cancel_lbl <const> = lang.t("sl.del_cancel")
-
-	-- Row template rects (relative to row_1.y; shifted by dy for each visible row)
-	local r1_base <const> = r[ROW_IDS[1]]
-	local r_pt <const> = r.card_portrait
-	local r_info <const> = r.card_info
-	local r_cr1 <const> = r.card_r1
-	local r_stats <const> = r.card_stats
-	local r_time <const> = r.card_time
-	local r_dep <const> = r.card_depart
-	local r_trash <const> = r.card_trash
-	local r_dmsg <const> = r.del_msg
-	local r_dwarn <const> = r.del_warn
-	local r_dwho <const> = r.del_who
-	local r_dok <const> = r.del_ok
-	local r_dcan <const> = r.del_cancel
-
 	for row = 1, vis_n do
-		local idx <const> = self.scroll + row
-		local slot <const> = list[idx]
-		local card <const> = self._cards[idx]
+		local idx <const> = sc + row
+		local card <const> = cards[idx]
 		local r_row <const> = r[ROW_IDS[row]]
-		if slot and card and r_row then
-			local dy <const> = r_row.y - r1_base.y
+		if card and r_row then
 			local is_sel <const> = (idx == self.selected)
 			local is_hov <const> = pt_in(mx, my, r_row)
-			local ry_hov <const> = my - dy
-			local confirming <const> = (self.confirm_id == slot.id)
+			local confirming <const> = (cid == card.id)
 
 			if confirming then
 				batch:add(quad(r_row.w, r_row.h, C_DEL_BG), r_row.x, r_row.y)
 				draw_border(batch, r_row.x, r_row.y, r_row.w, r_row.h, C_DEL_RIM)
 
+				local r_dmsg <const> = r[R_DMSG[row]]
+				local r_dwarn <const> = r[R_DWARN[row]]
+				local r_dname <const> = r[R_DNAME[row]]
+				local r_drole <const> = r[R_DROLE[row]]
+				local r_dok <const> = r[R_DOK[row]]
+				local r_dcan <const> = r[R_DCAN[row]]
+
 				batch:add(matclip.rect(r_dmsg.w, r_row.h - 4), r_dmsg.x, r_row.y + 2)
-				pui.shadow_text(batch, ctx, ui_font, 11, del_warn, r_dwarn.x, r_dwarn.y + dy, r_dwarn.w, r_dwarn.h, C_DEL_TXT, pui.INK, ALIGN_LV)
-				local who_y <const> = r_dwho.y + dy
-				pui.shadow_text(batch, ctx, ui_font, 10, card.name, r_dwho.x, who_y, math_min(r_dwho.w, card.name_w + 4), r_dwho.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
-				local rx <const> = r_dwho.x + card.name_w + 8
-				if rx + 16 < r_dwho.x + r_dwho.w then
-					pui.shadow_text(batch, ctx, ui_font, 10, card.role, rx, who_y, r_dwho.x + r_dwho.w - rx, r_dwho.h, pui.SUB, pui.INK, ALIGN_LV)
+				pui.shadow_text(batch, ctx, ui_font, 11, copy.del_warn, r_dwarn.x, r_dwarn.y, r_dwarn.w, r_dwarn.h, C_DEL_TXT, pui.INK, ALIGN_LV)
+				pui.shadow_text(batch, ctx, ui_font, 10, card.name, r_dname.x, r_dname.y, r_dname.w, r_dname.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
+				if r_drole.w >= 16 then
+					pui.shadow_text(batch, ctx, ui_font, 10, card.role, r_drole.x, r_drole.y, r_drole.w, r_drole.h, pui.SUB, pui.INK, ALIGN_LV)
 				end
 				batch:add(matclip.rect())
 
-				pui.hex_plaque(batch, ctx, ui_font, 10, r_dok.x, r_dok.y + dy, r_dok.w, r_dok.h, del_ok_lbl, true, is_hov and pt_in(mx, ry_hov, r_dok))
-				pui.hex_plaque(batch, ctx, ui_font, 10, r_dcan.x, r_dcan.y + dy, r_dcan.w, r_dcan.h, del_cancel_lbl, false, is_hov and pt_in(mx, ry_hov, r_dcan))
+				pui.hex_plaque(batch, ctx, ui_font, 10, r_dok.x, r_dok.y, r_dok.w, r_dok.h, copy.del_ok, true, is_hov and pt_in(mx, my, r_dok))
+				pui.hex_plaque(batch, ctx, ui_font, 10, r_dcan.x, r_dcan.y, r_dcan.w, r_dcan.h, copy.del_cancel, false, is_hov and pt_in(mx, my, r_dcan))
 			else
 				local bg <const> = is_sel and C_CARD_SEL or (is_hov and C_CARD_HOV or C_CARD_BG)
 				local rim <const> = is_sel and C_CARD_SEL_RIM or (is_hov and pui.GOLD_DK or C_CARD_RIM)
@@ -940,53 +1021,47 @@ function SaveList:draw(batch, ctx, vw, vh, ui_font)
 					batch:add(quad(2, r_row.h - 4, pui.GOLD_HI), r_row.x + 2, r_row.y + 2)
 				end
 
-				-- Left: front-facing cached hero bust portrait
-				self:_draw_portrait(batch, r_pt.x, r_pt.y + dy, r_pt.w)
+				local r_pt <const> = r[R_PT[row]]
+				local r_info <const> = r[R_INFO[row]]
+				local r_name <const> = r[R_NAME[row]]
+				local r_role <const> = r[R_ROLE[row]]
+				local r_stats <const> = r[R_STATS[row]]
+				local r_dlvl <const> = r[R_DLVL[row]]
+				local r_hp <const> = r[R_HP[row]]
+				local r_turns <const> = r[R_TURNS[row]]
+				local r_meta <const> = r[R_META[row]]
+				local r_time <const> = r[R_TIME[row]]
+				local r_dep <const> = r[R_DEP[row]]
+				local r_trash <const> = r[R_TRASH[row]]
 
-				-- Right: unified indigo `下山` (`sl.depart`) hex plaque + trash icon button
-				local dep_y <const> = r_dep.y + dy
-				pui.hex_plaque(batch, ctx, ui_font, 10, r_dep.x, dep_y, r_dep.w, r_dep.h, depart_lbl, false, is_hov and pt_in(mx, ry_hov, r_dep))
+				draw_portrait(batch, r_pt.x, r_pt.y, r_pt.w, portrait)
 
-				local trash_y <const> = r_trash.y + dy
-				local thov <const> = is_hov and pt_in(mx, ry_hov, r_trash)
-				batch:add(quad(r_trash.w, r_trash.h, thov and C_TRASH_HOV_BG or C_TRASH_BG), r_trash.x, trash_y)
-				draw_border(batch, r_trash.x, trash_y, r_trash.w, r_trash.h, thov and C_TRASH_HOV_RIM or pui.TRIM)
-				draw_pts(batch, r_trash.x + (r_trash.w - 9) // 2, trash_y + (r_trash.h - 9) // 2, TRASH_PTS, TRASH_N, thov and C_DEL_TXT or pui.SUB)
+				pui.hex_plaque(batch, ctx, ui_font, 10, r_dep.x, r_dep.y, r_dep.w, r_dep.h, copy.depart, false, is_hov and pt_in(mx, my, r_dep))
 
-				-- Middle: fixed cross-viewport standard
-				-- Row 1: character identity (Name + Role)
-				-- Row 2: stats left (Dlvl + HP + Turns + desktop Meta) + timestamp fixed bottom-right
+				local thov <const> = is_hov and pt_in(mx, my, r_trash)
+				batch:add(quad(r_trash.w, r_trash.h, thov and C_TRASH_HOV_BG or C_TRASH_BG), r_trash.x, r_trash.y)
+				draw_border(batch, r_trash.x, r_trash.y, r_trash.w, r_trash.h, thov and C_TRASH_HOV_RIM or pui.TRIM)
+				draw_pts(batch, r_trash.x + (r_trash.w - 9) // 2, r_trash.y + (r_trash.h - 9) // 2, TRASH_PTS, TRASH_N, thov and C_DEL_TXT or pui.SUB)
+
 				batch:add(matclip.rect(r_info.w, r_row.h - 6), r_info.x, r_row.y + 3)
-
-				local r1_y <const> = r_cr1.y + dy
-				local r1_end <const> = r_cr1.x + r_cr1.w
-				local nw <const> = math_min(card.name_w + 4, math_max(20, r_cr1.w))
-				pui.shadow_text(batch, ctx, ui_font, 12, card.name, r_cr1.x, r1_y, nw, r_cr1.h, is_sel and pui.GOLD_HI or pui.TXT, pui.INK, ALIGN_LV)
-
-				local rx <const> = r_cr1.x + card.name_w + 8
-				if rx + 16 < r1_end then
-					local rw <const> = math_min(card.role_w + 4, r1_end - rx)
-					pui.shadow_text(batch, ctx, ui_font, 10, card.role, rx, r1_y + 1, rw, r_cr1.h, pui.SUB, pui.INK, ALIGN_LV)
+				pui.shadow_text(batch, ctx, ui_font, 12, card.name, r_name.x, r_name.y, r_name.w, r_name.h, is_sel and pui.GOLD_HI or pui.TXT, pui.INK, ALIGN_LV)
+				if r_role.w >= 16 then
+					pui.shadow_text(batch, ctx, ui_font, 10, card.role, r_role.x, r_role.y + 1, r_role.w, r_role.h, pui.SUB, pui.INK, ALIGN_LV)
 				end
 
-				local r2_y <const> = r_stats.y + dy
-				local sx = r_stats.x
 				local s_end <const> = r_stats.x + r_stats.w
-				pui.shadow_text(batch, ctx, ui_font, 10, card.dlvl, sx, r2_y, math_min(card.dlvl_w + 4, r_stats.w), r_stats.h, C_STAT, pui.INK, ALIGN_LV)
-				sx = sx + card.dlvl_w + 8
-				if sx + card.hp_w <= s_end then
-					pui.shadow_text(batch, ctx, ui_font, 10, card.hp, sx, r2_y, card.hp_w + 4, r_stats.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
-					sx = sx + card.hp_w + 8
+				pui.shadow_text(batch, ctx, ui_font, 10, card.dlvl, r_dlvl.x, r_dlvl.y, math_min(r_dlvl.w, r_stats.w), r_dlvl.h, C_STAT, pui.INK, ALIGN_LV)
+				if r_hp.x + r_hp.w <= s_end + 2 then
+					pui.shadow_text(batch, ctx, ui_font, 10, card.hp, r_hp.x, r_hp.y, r_hp.w, r_hp.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
 				end
-				if sx + card.turns_w <= s_end then
-					pui.shadow_text(batch, ctx, ui_font, 10, card.turns, sx, r2_y, card.turns_w + 4, r_stats.h, C_STAT, pui.INK, ALIGN_LV)
-					sx = sx + card.turns_w + 10
+				if r_turns.x + r_turns.w <= s_end + 2 then
+					pui.shadow_text(batch, ctx, ui_font, 10, card.turns, r_turns.x, r_turns.y, r_turns.w, r_turns.h, C_STAT, pui.INK, ALIGN_LV)
 				end
-				if is_desktop and sx + 30 < s_end then
-					pui.shadow_text(batch, ctx, ui_font, 10, card.meta, sx, r2_y, s_end - sx, r_stats.h, pui.SUB, pui.INK, ALIGN_LV)
+				if is_desktop and r_meta.w >= 30 and r_meta.x + 30 <= s_end then
+					pui.shadow_text(batch, ctx, ui_font, 10, card.meta, r_meta.x, r_meta.y, math_min(r_meta.w, s_end - r_meta.x), r_meta.h, pui.SUB, pui.INK, ALIGN_LV)
 				end
 				if card.time ~= "" and r_time.w > 0 then
-					pui.shadow_text(batch, ctx, ui_font, 10, card.time, r_time.x, r_time.y + dy, r_time.w, r_time.h, C_TIME, pui.INK, ALIGN_RV)
+					pui.shadow_text(batch, ctx, ui_font, 10, card.time, r_time.x, r_time.y, r_time.w, r_time.h, C_TIME, pui.INK, ALIGN_RV)
 				end
 				batch:add(matclip.rect())
 			end
@@ -994,14 +1069,14 @@ function SaveList:draw(batch, ctx, vw, vh, ui_font)
 	end
 
 	-- Scrollbar (exact Yoga rect alongside list)
-	if self._has_scroll then
+	if self._has_scroll() then
 		local r_sb <const> = r.scrollbar
 		if r_sb and r_sb.w > 0 and r_sb.h > 0 then
 			batch:add(quad(r_sb.w, r_sb.h, C_SCROLL_TRACK), r_sb.x, r_sb.y)
 			draw_border(batch, r_sb.x, r_sb.y, r_sb.w, r_sb.h, pui.TRIM)
 			local thumb_h <const> = math_max(18, math_floor(r_sb.h * (vis_n / n)))
 			local max_sc <const> = math_max(1, n - vis_n)
-			local thumb_y <const> = r_sb.y + math_floor((r_sb.h - thumb_h) * (self.scroll / max_sc))
+			local thumb_y <const> = r_sb.y + math_floor((r_sb.h - thumb_h) * (sc / max_sc))
 			local sb_hov <const> = pt_in(mx, my, r_sb)
 			batch:add(quad(r_sb.w - 2, thumb_h - 2, sb_hov and C_SCROLL_HOV or C_SCROLL_THUMB), r_sb.x + 1, thumb_y + 1)
 		end
@@ -1011,37 +1086,20 @@ end
 local savelist_mod <const> = {}
 
 function savelist_mod.new(opts)
-	local self <const> = setmetatable(table_create(0, 36), SaveList)
+	local self <const> = setmetatable(table_create(0, 32), SaveList)
 	self.world = opts.world
 	self._draw_ctx = opts.draw_ctx
 	self.on_resume = opts.on_resume
 	self.on_delete = opts.on_delete
-	self.saves = {}
 	self.open = false
 	self.selected = 1
-	self.scroll = 0
-	self.confirm_id = nil
 	self.hover_x = -1
 	self.hover_y = -1
-	self._vis_n = 1
-	self._row_step = 58
-	self._is_desktop = true
-	self._compact = false
-	self._has_scroll = false
 	self._drag_y0 = nil
 	self._drag_moved = false
 	self._press_kind = nil
 	self._press_arg = nil
 	self._press_slot_id = nil
-	self._cards = table_create(8, 0)
-	self._portrait_sheets = nil
-	self._portrait_sprites = table_create(12, 0)
-	self._portrait_n = 0
-	self._saves_ver = 0
-	self._open_seq = 0
-	self._hdr_count = ""
-	self._fmt_count = { n = 0 }
-	self._fmt_n = { n = 0 }
 	setup_reactive_ui(self)
 	return self
 end

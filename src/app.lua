@@ -41,7 +41,7 @@ function app_mod.new(args)
 	local draw_ctx <const> = draw_mod.new()
 	local ui_layout <const> = layout_mod.new(args.width, args.height)
 	local world <const> = world_mod.new(args.width, args.height)
-	local loading_screen <const> = loading_screen_mod.new(ui_layout)
+	local loading_screen <const> = loading_screen_mod.new(ui_layout, tracker)
 	local lang_busy_sig <const>, set_lang_busy <const> = S.signal(false)
 
 	local create
@@ -55,12 +55,7 @@ function app_mod.new(args)
 	end)
 
 	local function apply_lang_switch(name)
-		if lang.switch(name) then
-			loader:refresh_labels()
-			if play then
-				play:on_resize()
-			end
-		end
+		lang.switch(name)
 	end
 
 	loader = loader_mod.new(tracker, function(name, ok)
@@ -190,6 +185,7 @@ function app_mod.new(args)
 		session = session,
 		ui_layout = ui_layout,
 		draw_ctx = draw_ctx,
+		lang_busy = lang_busy_sig,
 		on_toggle_lang = toggle_language,
 		on_return_to_create = return_to_create,
 	})
@@ -207,7 +203,7 @@ function app_mod.new(args)
 			print("[nh.soluna] " .. tostring(err))
 			session.start_error = tostring(err)
 			tracker:update("world", {
-				label = lang.t("loading.failed"),
+				label_key = "loading.failed",
 				ready = false,
 				error = session.start_error,
 			})
@@ -238,7 +234,6 @@ function app_mod.new(args)
 			end
 			play:deactivate()
 		end
-		play:on_resize()
 	end
 
 	function callback.window_focus(focused)
@@ -379,7 +374,8 @@ function app_mod.new(args)
 		end
 		clock = clock + dt
 
-		local mono_font <const>, ui_font <const> = draw_ctx:sync_fonts()
+		local mono_font <const> = draw_ctx.mono_font()
+		local ui_font <const> = draw_ctx.ui_font()
 		if world.unsupported then
 			create:deactivate()
 			play:deactivate()
@@ -429,14 +425,14 @@ function app_mod.new(args)
 			end
 			if not create_ready then
 				play:deactivate()
-				loading_screen:draw_loading(batch, draw_ctx, tracker, session.start_error or loader.error)
+				loading_screen:draw_loading(batch, draw_ctx, session.start_error or loader.error)
 				return
 			end
 		end
 
 		if session.start_error then
 			play:deactivate()
-			loading_screen:draw_loading(batch, draw_ctx, tracker, session.start_error)
+			loading_screen:draw_loading(batch, draw_ctx, session.start_error)
 			return
 		end
 		if not session.started then
@@ -452,11 +448,11 @@ function app_mod.new(args)
 		end
 
 		if not session.snap then
-			loading_screen:draw_loading(batch, draw_ctx, tracker, session.start_error or loader.error)
+			loading_screen:draw_loading(batch, draw_ctx, session.start_error or loader.error)
 			return
 		end
 
-		play:draw(batch, draw_ctx, dt, clock, lang_busy_sig(), mono_font, ui_font)
+		play:draw(batch, draw_ctx, dt, clock, mono_font, ui_font)
 	end
 
 	return callback

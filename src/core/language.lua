@@ -452,7 +452,7 @@ function lang.toggle_target()
 end
 
 function lang.short_label(name)
-	local key <const> = name or CURRENT
+	local key <const> = name or current_sig()
 	local cfg <const> = DATA.setting and DATA.setting[key]
 	if cfg and type(cfg.short) == "string" then
 		return cfg.short
@@ -461,12 +461,14 @@ function lang.short_label(name)
 end
 
 function lang.mono_font_id(name)
-	local key <const> = name or CURRENT
+	local key <const> = name or current_sig()
+	local _ <const> = font_ver_sig()
 	return MONO_IDS[key] or FONT_IDS.mono
 end
 
 function lang.ui_font_id(name)
-	local key <const> = name or CURRENT
+	local key <const> = name or current_sig()
+	local _ <const> = font_ver_sig()
 	local cached <const> = FONT_IDS[key]
 	if cached then
 		return cached, true
@@ -477,6 +479,7 @@ end
 lang.font_version = font_ver_sig
 
 function lang.loaded_fonts()
+	local _ <const> = font_ver_sig()
 	return LOADED_FONTS
 end
 
@@ -514,7 +517,7 @@ function lang.suggest_font_pack(cp)
 end
 
 function lang.is_ready(name)
-	local key <const> = name or CURRENT
+	local key <const> = name or current_sig()
 	return DATA[key] ~= nil and FONT_IDS[key] ~= nil
 end
 
@@ -555,6 +558,7 @@ function lang.switch(name)
 end
 
 function lang.t(key, args)
+	local _ <const> = current_sig()
 	return localization.convert(key, args)
 end
 

@@ -170,10 +170,10 @@ local function stage_playground(src_dir, play_dir)
 	return true
 end
 
-local function stage_label(id, ready, err)
-	if err then return lang.t("loading.failed") end
-	if ready then return lang.t("loading.ready") end
-	return lang.t("loading." .. id)
+local function stage_label_key(id, ready, err)
+	if err then return "loading.failed" end
+	if ready then return "loading.ready" end
+	return "loading." .. id
 end
 
 function Loader:request_core()
@@ -212,30 +212,20 @@ function Loader:is_lang_loading(name)
 	return self.lang_loading[name] == true
 end
 
-function Loader:refresh_labels()
-	local tr <const> = self.tracker
-	for i = 1, #tr do
-		local st <const> = tr[i]
-		if st.id == "extlua" or st.id == "nhdata" or st.id == "world" then
-			st.label = stage_label(st.id, st.ready, st.error)
-		end
-	end
-end
-
 function Loader:_stage(src_dir)
 	self.play_dir, self.save_dir = resolve_dirs()
 	local ok <const>, err <const> = stage_playground(src_dir, self.play_dir)
 	if not ok then
 		self.error = err
 		self.tracker:update("nhdata", {
-			label = stage_label("nhdata", false, err),
+			label_key = stage_label_key("nhdata", false, err),
 			ready = false,
 			error = err,
 		})
 	else
 		self.nhdata_ready = true
 		self.tracker:update("nhdata", {
-			label = lang.t("loading.ready"),
+			label_key = "loading.ready",
 			done = 1,
 			total = 1,
 			ready = true,
@@ -297,9 +287,9 @@ function Loader:_on_progress(info)
 		end
 		return
 	end
-	local err <const> = info.error and (info.error ~= "" and info.error or lang.t("loading.failed")) or nil
+	local err <const> = info.error and (info.error ~= "" and info.error or true) or nil
 	self.tracker:update(id, {
-		label = stage_label(id, info.ready, err),
+		label_key = stage_label_key(id, info.ready, err),
 		current = info.current,
 		done = info.done,
 		total = info.total,
@@ -331,9 +321,9 @@ function loader.new(tracker, on_lang_result)
 	self._on_lang_result = on_lang_result
 
 	if is_web then
-		tracker:update("extlua", { label = lang.t("loading.extlua"), done = 0, total = 0, ready = false })
-		tracker:update("nhdata", { label = lang.t("loading.nhdata"), done = 0, total = 0, ready = false })
-		tracker:update("world",  { label = lang.t("loading.world"),  done = 0, total = 0, ready = false })
+		tracker:update("extlua", { label_key = "loading.extlua", done = 0, total = 0, ready = false })
+		tracker:update("nhdata", { label_key = "loading.nhdata", done = 0, total = 0, ready = false })
+		tracker:update("world",  { label_key = "loading.world",  done = 0, total = 0, ready = false })
 		ltask.dispatch {
 			_resource_progress = function(info)
 				self:_on_progress(info)

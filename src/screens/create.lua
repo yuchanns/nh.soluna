@@ -1,7 +1,7 @@
 -- Character Creation Screen (Stage 2):
 -- Renders the live lit.glsl mountain-gate stage + naturally spaced 8-dir hero carousel
 -- + indigo-gold pixel-art UI built as a pure Lua declarative reactive Yoga component tree
--- (ui.view + ui.signal) with cached integer rectangles.
+-- (ui.view + ui.signal) where draw and hit-testing share the exact same Yoga rects.
 local math_abs <const> = math.abs
 local math_exp <const> = math.exp
 local math_floor <const> = math.floor
@@ -41,6 +41,11 @@ local DUSK_START_HOUR <const> = 18.5
 local STAGE_TOD_SPEED <const> = 0.08 -- calm live 24h cycle (~5 min full day while lingering)
 local SWIPE_THRESHOLD <const> = 28
 local CHAR_BACKSPACE <const> = 8
+local MAX_BEADS <const> = 16
+local BEAD_IDS <const> = table_create(MAX_BEADS, 0)
+for i = 1, MAX_BEADS do
+	BEAD_IDS[i] = "bead_" .. i
+end
 
 -- Pre-indexed localization keys for zero steady-frame string concatenations.
 local ROLE_NAME_KEY <const> = roles_mod.ROLE_KEY
@@ -54,42 +59,11 @@ local ROLE_DESC_KEY <const> = {
 local RACE_KEY <const> = roles_mod.RACE_KEY
 local ALIGN_KEY <const> = roles_mod.ALIGN_KEY
 
+local EMPTY_TITLE <const> = { name = "", desc = "", text_w = 0 }
+local EMPTY_NOTICE <const> = { msg = "", msg_w = 0, btn_lbl = "" }
+
 local CreateScreen <const> = {}
 CreateScreen.__index = CreateScreen
-
-local function hit_clear(self)
-	self._hit_n = 0
-end
-
-local function hit_add(self, kind, x, y, w, h, arg)
-	local n <const> = self._hit_n + 1
-	self._hit_n = n
-	local r = self._hits[n]
-	if not r then
-		r = table_create(0, 6)
-		self._hits[n] = r
-	end
-	r.kind = kind
-	r.x = x
-	r.y = y
-	r.w = w
-	r.h = h
-	r.arg = arg
-	return r
-end
-
-local function hit_find(self, lx, ly)
-	if not lx or not ly then
-		return nil
-	end
-	for i = self._hit_n, 1, -1 do
-		local r <const> = self._hits[i]
-		if pt_in(lx, ly, r) then
-			return r
-		end
-	end
-	return nil
-end
 
 local function apply_ime_rect(rect, scale, sx, sy)
 	if not soluna_app.set_ime_rect then
@@ -113,9 +87,14 @@ function CreateScreen:set_editing(active)
 end
 
 function CreateScreen:sync_saves(list)
-	self.saves = list or {}
-	self._set_has_save(#self.saves > 0)
-	self.savelist:sync_saves(self.saves)
+	local n <const> = list and #list or 0
+	local copy <const> = table_create(n, 0)
+	for i = 1, n do
+		copy[i] = list[i]
+	end
+	self.saves = copy
+	self._set_has_save(n > 0)
+	self.savelist:sync_saves(copy)
 end
 
 function CreateScreen:show_notice(reason)
@@ -139,7 +118,6 @@ function CreateScreen:deactivate()
 	self:set_editing(false)
 	self:clear_notice()
 	self.savelist:close()
-	hit_clear(self)
 end
 
 function CreateScreen:cycle_tod()
@@ -159,6 +137,126 @@ function CreateScreen:_to_logical(mx, my)
 	local w <const> = self.world
 	local s <const> = w.scale or 1
 	return (mx - w.sx) / s, (my - w.sy) / s
+end
+
+-- Hit-tests mounted Yoga rects (static UI), layout-derived stage controls, and animated hero slots
+-- directly — zero per-frame hit-table clearing or copying.
+function CreateScreen:_hit_test(lx, ly)
+	if not lx or not ly or not self._rects then
+		return nil, nil
+	end
+	local r <const> = self._rects
+	local roles <const> = self.roles
+	local is_desktop <const> = self._is_desktop()
+	local has_save <const> = self._has_save()
+
+	-- Top bar
+	if has_save and pt_in(lx, ly, r.top_tutorial) then
+		return "tutorial", nil
+	end
+	if pt_in(lx, ly, r.random_btn) then
+		return "random_all", nil
+	end
+	if pt_in(lx, ly, r.lang_btn) then
+		return "lang", nil
+	end
+
+	-- Notice bar
+	if self._notice() ~= nil and pt_in(lx, ly, r.notice_ok) then
+		return "notice_ok", nil
+	end
+
+	-- Mobile carousel arrows + Yoga rosary beads
+	if not is_desktop then
+		if pt_in(lx, ly, r.role_l) then
+			return "role_step", -1
+		end
+		if pt_in(lx, ly, r.role_r) then
+			return "role_step", 1
+		end
+	end
+	if roles then
+		local rn <const> = math_min(MAX_BEADS, roles:role_count())
+		for i = 1, rn do
+			if pt_in(lx, ly, r[BEAD_IDS[i]]) then
+				return "role_pick", i
+			end
+		end
+	end
+
+	-- Bottom deck controls (shared Yoga rects)
+	if pt_in(lx, ly, r.name_input) then
+		return "name_box", nil
+	end
+	if pt_in(lx, ly, r.name_dice) then
+		return "name_dice", nil
+	end
+	if roles and roles.valid_race_n > 1 then
+		if pt_in(lx, ly, r.race_prev) then
+			return "race_step", -1
+		end
+		if pt_in(lx, ly, r.race_next) then
+			return "race_step", 1
+		end
+	end
+	if pt_in(lx, ly, r.gend_m) then
+		return "gend", 1
+	end
+	if pt_in(lx, ly, r.gend_f) then
+		return "gend", 2
+	end
+	if roles and roles.valid_align_n > 1 then
+		if pt_in(lx, ly, r.align_prev) then
+			return "align_step", -1
+		end
+		if pt_in(lx, ly, r.align_next) then
+			return "align_step", 1
+		end
+	end
+	if pt_in(lx, ly, r.action_left_btn) then
+		return has_save and "resume" or "tutorial", nil
+	end
+	if pt_in(lx, ly, r.start_btn) then
+		return "start", nil
+	end
+
+	-- Layout-derived stage arrows (computed once per Yoga layout, not per frame)
+	if is_desktop then
+		if pt_in(lx, ly, self._desk_arrow_l) then
+			return "role_step", -1
+		end
+		if pt_in(lx, ly, self._desk_arrow_r) then
+			return "role_step", 1
+		end
+	end
+	if self._stage_show_turn_arrows then
+		if pt_in(lx, ly, self._turn_l) then
+			return "turn", -1
+		end
+		if pt_in(lx, ly, self._turn_r) then
+			return "turn", 1
+		end
+	end
+
+	-- Animated flanking hero slots on the stage
+	local slot_n <const> = self._hero_slot_n
+	if slot_n > 0 then
+		local vw <const> = self.world.vw_sig()
+		local use_2x <const> = self._stage_use_2x
+		local hit_hw <const> = use_2x and 30 or 18
+		local hit_h <const> = use_2x and 110 or 56
+		for i = slot_n, 1, -1 do
+			local hs <const> = self._hero_slots[i]
+			if not hs.is_center then
+				local hx0 <const> = math_max(0, hs.u - hit_hw)
+				local hx1 <const> = math_min(vw, hs.u + hit_hw)
+				if hx1 > hx0 and lx >= hx0 and lx < hx1 and ly >= (hs.v - hit_h) and ly < (hs.v + 8) then
+					return "role_pick", hs.role_idx
+				end
+			end
+		end
+	end
+	return nil, nil
 end
 
 function CreateScreen:on_mouse_move(mx, my)
@@ -189,54 +287,54 @@ function CreateScreen:on_mouse_scroll(dy)
 	self.roles:step_role(dy > 0 and -1 or 1)
 end
 
-function CreateScreen:_activate_hit(h)
+function CreateScreen:_activate_hit(kind, arg)
 	local roles <const> = self.roles
-	if h.kind == "name_box" then
+	if kind == "name_box" then
 		self:set_editing(true)
 		return true
 	end
 	self:set_editing(false)
 
-	if h.kind == "role_step" then
-		roles:step_role(h.arg)
-	elseif h.kind == "role_pick" then
-		roles:set_role(h.arg)
-	elseif h.kind == "turn" then
-		self.center_dir = ((self.center_dir - 1 + h.arg) % 8) + 1
-	elseif h.kind == "name_dice" then
+	if kind == "role_step" then
+		roles:step_role(arg)
+	elseif kind == "role_pick" then
+		roles:set_role(arg)
+	elseif kind == "turn" then
+		self.center_dir = ((self.center_dir - 1 + arg) % 8) + 1
+	elseif kind == "name_dice" then
 		roles:roll_name()
 		self:clear_notice()
-	elseif h.kind == "race_step" then
-		roles:step_race(h.arg)
-	elseif h.kind == "align_step" then
-		roles:step_align(h.arg)
-	elseif h.kind == "gend" then
-		roles:set_gend(h.arg)
-	elseif h.kind == "random_all" then
+	elseif kind == "race_step" then
+		roles:step_race(arg)
+	elseif kind == "align_step" then
+		roles:step_align(arg)
+	elseif kind == "gend" then
+		roles:set_gend(arg)
+	elseif kind == "random_all" then
 		roles:randomize_all()
 		self:clear_notice()
-	elseif h.kind == "lang" then
+	elseif kind == "lang" then
 		if self.on_toggle_lang then
 			self.on_toggle_lang()
 		end
-	elseif h.kind == "resume" then
+	elseif kind == "resume" then
 		if #self.saves > 0 then
 			self:clear_notice()
 			self.savelist.hover_x = self.hover_x
 			self.savelist.hover_y = self.hover_y
 			self.savelist:open_modal()
 		end
-	elseif h.kind == "notice_ok" then
+	elseif kind == "notice_ok" then
 		local n <const> = self._notice()
 		self:clear_notice()
 		if n == "too_long" or n == "invalid" then
 			self:set_editing(true)
 		end
-	elseif h.kind == "tutorial" then
+	elseif kind == "tutorial" then
 		if self.on_launch then
 			self.on_launch(roles:build_launch_config(true))
 		end
-	elseif h.kind == "start" then
+	elseif kind == "start" then
 		if self.on_launch then
 			self.on_launch(roles:build_launch_config(false))
 		end
@@ -257,10 +355,10 @@ function CreateScreen:on_pointer_down(mx, my)
 		self.savelist:on_pointer_down(lx, ly)
 		return
 	end
-	local h <const> = hit_find(self, lx, ly)
-	if h then
+	local kind <const>, arg <const> = self:_hit_test(lx, ly)
+	if kind then
 		self._dragging = false
-		self:_activate_hit(h)
+		self:_activate_hit(kind, arg)
 		return
 	end
 	self:set_editing(false)
@@ -363,51 +461,37 @@ end
 local function draw_top_seals(self, rects, batch, ctx, ui_font, lang_busy)
 	local mx <const>, my <const> = self.hover_x, self.hover_y
 
-	-- Top-left: Guide (moved here from bottom deck when any local save exists)
-	if #self.saves > 0 then
+	if self._has_save() then
 		local tr <const> = rects.top_tutorial
-		local r <const> = hit_add(self, "tutorial", tr.x, tr.y, tr.w, tr.h)
-		local hov <const> = pt_in(mx, my, r)
+		local hov <const> = pt_in(mx, my, tr)
 		pui.indigo_panel(batch, tr.x, tr.y, tr.w, tr.h, false, hov)
 		pui.shadow_text(batch, ctx, ui_font, 10, lang.t("cc.tutorial"), tr.x, tr.y, tr.w, tr.h, hov and pui.GOLD_HI or pui.SUB, pui.INK, ALIGN_CV)
 	end
 
-	-- Top-right: Randomize + Language switch pill
 	local br <const> = rects.random_btn
-	local rhit <const> = hit_add(self, "random_all", br.x, br.y, br.w, br.h)
-	local rhov <const> = pt_in(mx, my, rhit)
+	local rhov <const> = pt_in(mx, my, br)
 	pui.indigo_panel(batch, br.x, br.y, br.w, br.h, false, rhov)
 	pui.dice(batch, br.x + 5, br.y + (br.h - 9) // 2, rhov)
 	pui.shadow_text(batch, ctx, ui_font, 10, lang.t("cc.random"), br.x + 15, br.y, br.w - 17, br.h, pui.GOLD_HI, pui.INK, ALIGN_CV)
 
 	local lang_txt <const> = lang_busy and "..." or lang.short_label()
 	local lr <const> = rects.lang_btn
-	local lhit <const> = hit_add(self, "lang", lr.x, lr.y, lr.w, lr.h)
-	local lhov <const> = pt_in(mx, my, lhit)
+	local lhov <const> = pt_in(mx, my, lr)
 	pui.indigo_panel(batch, lr.x, lr.y, lr.w, lr.h, false, lhov)
 	pui.shadow_text(batch, ctx, ui_font, 10, lang_txt, lr.x, lr.y, lr.w, lr.h, lhov and pui.GOLD_HI or pui.TXT, pui.INK, ALIGN_CV)
 end
 
-local function draw_sky_title(self, rects, batch, ctx, ui_font, role_code)
+local function draw_sky_title(self, rects, batch, ctx, ui_font)
 	local tr <const> = rects.role_title
 	local hide_desc <const> = self._stage_hide_desc
 	local title_sz <const> = self._stage_title_sz
-	local role_name <const> = lang.t(ROLE_NAME_KEY[role_code] or "cc.role.Wiz")
-	local fver <const> = lang.font_version()
-	if role_name ~= self._title_w_str or title_sz ~= self._title_w_sz or ui_font ~= self._title_w_font or fver ~= self._title_w_ver then
-		self._title_w_str = role_name
-		self._title_w_sz = title_sz
-		self._title_w_font = ui_font
-		self._title_w_ver = fver
-		self._title_w = ctx:measure_width(ui_font, title_sz, role_name)
-	end
-	local text_w <const> = self._title_w
+	local ti <const> = self._role_title()
 	local cx <const> = tr.x + (tr.w // 2)
 	local cy <const> = tr.y + (tr.h // 2)
 
-	pui.outlined_text(batch, ctx, ui_font, title_sz, role_name, tr.x, tr.y, tr.w, tr.h, pui.GOLD_HI, pui.INK, ALIGN_CV)
+	pui.outlined_text(batch, ctx, ui_font, title_sz, ti.name, tr.x, tr.y, tr.w, tr.h, pui.GOLD_HI, pui.INK, ALIGN_CV)
 
-	local half_t <const> = (text_w // 2) + (hide_desc and 8 or 12)
+	local half_t <const> = (ti.text_w // 2) + (hide_desc and 8 or 12)
 	local line_len <const> = math_max(hide_desc and 10 or 18, math_min(64, (tr.w // 2) - half_t - 8))
 	if not hide_desc and line_len >= 16 then
 		for s = -1, 1, 2 do
@@ -424,25 +508,22 @@ local function draw_sky_title(self, rects, batch, ctx, ui_font, role_code)
 
 	if not hide_desc then
 		local dr <const> = rects.role_desc
-		local desc <const> = lang.t(ROLE_DESC_KEY[role_code] or "cc.desc.Wiz")
-		pui.outlined_text(batch, ctx, ui_font, 10, desc, dr.x, dr.y, dr.w, dr.h, pui.TXT, pui.INK, ALIGN_CV)
+		pui.outlined_text(batch, ctx, ui_font, 10, ti.desc, dr.x, dr.y, dr.w, dr.h, pui.TXT, pui.INK, ALIGN_CV)
 	end
 end
 
-local function draw_cycle_field(self, batch, ctx, ui_font, lr, br, pr, nr, dr, label_txt, val_txt, count, active_pos, kind)
+local function draw_cycle_field(self, batch, ctx, ui_font, lr, br, pr, nr, dr, label_txt, val_txt, count, active_pos)
 	local mx <const>, my <const> = self.hover_x, self.hover_y
 	pui.shadow_text(batch, ctx, ui_font, 10, label_txt, lr.x, lr.y, lr.w, lr.h, pui.SUB, pui.INK, ALIGN_CV)
 
 	local x <const>, y <const>, w <const>, h <const> = br.x, br.y, br.w, br.h
 	local cy <const> = y + (h // 2)
-	local box_hov <const> = (count > 1) and (mx and my and mx >= x and mx < x + w and my >= y and my < y + h)
+	local box_hov <const> = (count > 1) and pt_in(mx, my, br)
 	pui.trough(batch, x, y, w, h, false, box_hov)
 
 	if count > 1 then
-		local lhit <const> = hit_add(self, kind, pr.x, pr.y, pr.w, pr.h, -1)
-		local rhit <const> = hit_add(self, kind, nr.x, nr.y, nr.w, nr.h, 1)
-		local lhov <const> = pt_in(mx, my, lhit)
-		local rhov <const> = pt_in(mx, my, rhit)
+		local lhov <const> = pt_in(mx, my, pr)
+		local rhov <const> = pt_in(mx, my, nr)
 		pui.tri(batch, x + 7, cy, "left", lhov and pui.TXT or pui.GOLD_HI, pui.INK)
 		pui.tri(batch, x + w - 7, cy, "right", rhov and pui.TXT or pui.GOLD_HI, pui.INK)
 	end
@@ -458,10 +539,8 @@ local function draw_name_field(self, rects, batch, ctx, ui_font, clock)
 	local br <const> = rects.name_box
 	local ir <const> = rects.name_input
 	local dr <const> = rects.name_dice
-	local box_r <const> = hit_add(self, "name_box", ir.x, ir.y, ir.w, ir.h)
-	local dice_r <const> = hit_add(self, "name_dice", dr.x, dr.y, dr.w, dr.h)
-	local box_hov <const> = pt_in(mx, my, box_r)
-	local dice_hov <const> = pt_in(mx, my, dice_r)
+	local box_hov <const> = pt_in(mx, my, ir)
+	local dice_hov <const> = pt_in(mx, my, dr)
 	local editing <const> = self._editing_name()
 	local has_notice <const> = (self._notice() ~= nil)
 
@@ -501,19 +580,18 @@ local function draw_notice_bar(self, rects, batch, ctx, ui_font)
 	local bar <const> = rects.notice_bar
 	local mr <const> = rects.notice_msg
 	local ar <const> = rects.notice_ok
+	local nv <const> = self._notice_view()
 
 	pui.indigo_panel(batch, bar.x, bar.y, bar.w, bar.h, false, true)
 
-	local msg <const> = self._notice_msg
-	local msg_w <const> = math_max(mr.w, self._notice_msg_w)
+	local msg_w <const> = math_max(mr.w, nv.msg_w)
 	batch:add(matclip.rect(mr.w, mr.h), mr.x, mr.y)
-	pui.shadow_text(batch, ctx, ui_font, 10, msg, mr.x, mr.y, msg_w, mr.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
+	pui.shadow_text(batch, ctx, ui_font, 10, nv.msg, mr.x, mr.y, msg_w, mr.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
 	batch:add(matclip.rect())
 
-	local ahit <const> = hit_add(self, "notice_ok", ar.x, ar.y, ar.w, ar.h)
-	local ahov <const> = pt_in(mx, my, ahit)
+	local ahov <const> = pt_in(mx, my, ar)
 	pui.indigo_panel(batch, ar.x, ar.y, ar.w, ar.h, false, ahov)
-	pui.shadow_text(batch, ctx, ui_font, 10, self._notice_btn_lbl, ar.x, ar.y, ar.w, ar.h, ahov and pui.GOLD_HI or pui.TXT, pui.INK, ALIGN_CV)
+	pui.shadow_text(batch, ctx, ui_font, 10, nv.btn_lbl, ar.x, ar.y, ar.w, ar.h, ahov and pui.GOLD_HI or pui.TXT, pui.INK, ALIGN_CV)
 end
 
 -- Unified deck renderer reading every widget rect from the single responsive Yoga tree.
@@ -523,32 +601,31 @@ local function draw_deck(self, rects, is_desktop, batch, ctx, ui_font, clock)
 
 	draw_notice_bar(self, rects, batch, ctx, ui_font)
 
-	-- Mobile carousel arrows flanking rosary dots
 	if not is_desktop then
 		local alr <const> = rects.role_l
 		local arr <const> = rects.role_r
-		local al <const> = hit_add(self, "role_step", alr.x, alr.y, alr.w, alr.h, -1)
-		local ar <const> = hit_add(self, "role_step", arr.x, arr.y, arr.w, arr.h, 1)
-		local al_hov <const> = pt_in(mx, my, al)
-		local ar_hov <const> = pt_in(mx, my, ar)
+		local al_hov <const> = pt_in(mx, my, alr)
+		local ar_hov <const> = pt_in(mx, my, arr)
 		pui.indigo_panel(batch, alr.x, alr.y, alr.w, alr.h, false, al_hov)
 		pui.tri(batch, alr.x + (alr.w // 2), alr.y + (alr.h // 2), "left", al_hov and pui.TXT or pui.GOLD_HI, pui.INK)
 		pui.indigo_panel(batch, arr.x, arr.y, arr.w, arr.h, false, ar_hov)
 		pui.tri(batch, arr.x + (arr.w // 2), arr.y + (arr.h // 2), "right", ar_hov and pui.TXT or pui.GOLD_HI, pui.INK)
 	end
 
-	-- Rosary beads centered in rosary_bar
-	local rbr <const> = rects.rosary_bar
-	local ros_cx <const> = rbr.x + (rbr.w // 2)
-	local ros_cy <const> = rbr.y + (rbr.h // 2)
-	local r_step <const> = (rbr.w >= 200) and 11 or ((rbr.w >= 150) and 10 or 9)
-	pui.rosary(batch, ros_cx, ros_cy, roles:role_count(), roles.role_idx, r_step)
+	-- Rosary beads positioned directly by Yoga inside rosary_bar
+	local rn <const> = math_min(MAX_BEADS, roles:role_count())
+	local b1 <const> = rects[BEAD_IDS[1]]
+	local bn <const> = rects[BEAD_IDS[rn]]
+	if b1 and bn and b1.w > 0 then
+		local r_step <const> = b1.w
+		local ros_cx <const> = (b1.x + bn.x + bn.w) // 2
+		local ros_cy <const> = b1.y + (b1.h // 2)
+		pui.rosary(batch, ros_cx, ros_cy, rn, roles.role_idx, r_step)
+	end
 
-	-- Indigo-gold outer deck panel
 	local dk <const> = rects.deck
 	pui.indigo_panel(batch, dk.x, dk.y, dk.w, dk.h, true, false)
 
-	-- Decorative dividers positioned by Yoga (div1/div4 flip vertical <-> horizontal)
 	local d1 <const>, d2 <const>, d3 <const>, d4 <const> = rects.div1, rects.div2, rects.div3, rects.div4
 	if is_desktop then
 		pui.divider_v(batch, d1.x, d1.y, d1.y + d1.h)
@@ -568,7 +645,7 @@ local function draw_deck(self, rects, is_desktop, batch, ctx, ui_font, clock)
 	draw_cycle_field(self, batch, ctx, ui_font,
 		rects.race_label, rects.race_box, rects.race_prev, rects.race_next, rects.race_dots,
 		lang.t("cc.race"), lang.t(RACE_KEY[race.code] or "cc.race.Hum"),
-		roles.valid_race_n, roles.race_pos, "race_step")
+		roles.valid_race_n, roles.race_pos)
 
 	-- 3. Gender (hand-pixelled ♂ / ♀ seals)
 	local gl <const> = rects.gender_label
@@ -577,28 +654,22 @@ local function draw_deck(self, rects, is_desktop, batch, ctx, ui_font, clock)
 	local f_ok <const> = roles:is_gend_allowed(2)
 	local mrc <const> = rects.gend_m
 	local frc <const> = rects.gend_f
-	local mr <const> = hit_add(self, "gend", mrc.x, mrc.y, mrc.w, mrc.h, 1)
-	local fr <const> = hit_add(self, "gend", frc.x, frc.y, frc.w, frc.h, 2)
-	pui.gender_seal(batch, mrc.x, mrc.y, mrc.w, mrc.h, false, roles.gend_idx == 1, m_ok, m_ok and pt_in(mx, my, mr))
-	pui.gender_seal(batch, frc.x, frc.y, frc.w, frc.h, true, roles.gend_idx == 2, f_ok, f_ok and pt_in(mx, my, fr))
+	pui.gender_seal(batch, mrc.x, mrc.y, mrc.w, mrc.h, false, roles.gend_idx == 1, m_ok, m_ok and pt_in(mx, my, mrc))
+	pui.gender_seal(batch, frc.x, frc.y, frc.w, frc.h, true, roles.gend_idx == 2, f_ok, f_ok and pt_in(mx, my, frc))
 
 	-- 4. Alignment
 	local align <const> = roles:current_align()
 	draw_cycle_field(self, batch, ctx, ui_font,
 		rects.align_label, rects.align_box, rects.align_prev, rects.align_next, rects.align_dots,
 		lang.t("cc.align"), lang.t(ALIGN_KEY[align.code] or "cc.align.Neu"),
-		roles.valid_align_n, roles.align_pos, "align_step")
+		roles.valid_align_n, roles.align_pos)
 
-	-- 5. Equal-height hexagonal action plaques: Resume (when save exists) or Guide + Begin
-	local has_save <const> = #self.saves > 0
+	-- 5. Action plaques
+	local has_save <const> = self._has_save()
 	local lrc <const> = rects.action_left_btn
 	local src <const> = rects.start_btn
-	local lr <const> = hit_add(self, has_save and "resume" or "tutorial", lrc.x, lrc.y, lrc.w, lrc.h)
-	local sr <const> = hit_add(self, "start", src.x, src.y, src.w, src.h)
-	pui.hex_plaque(batch, ctx, ui_font, 12, lrc.x, lrc.y, lrc.w, lrc.h, lang.t(has_save and "cc.resume" or "cc.tutorial"), false, pt_in(mx, my, lr))
-	pui.hex_plaque(batch, ctx, ui_font, 12, src.x, src.y, src.w, src.h, lang.t("cc.start"), true, pt_in(mx, my, sr))
-
-	return ros_cx, ros_cy, r_step
+	pui.hex_plaque(batch, ctx, ui_font, 12, lrc.x, lrc.y, lrc.w, lrc.h, lang.t(has_save and "cc.resume" or "cc.tutorial"), false, pt_in(mx, my, lrc))
+	pui.hex_plaque(batch, ctx, ui_font, 12, src.x, src.y, src.w, src.h, lang.t("cc.start"), true, pt_in(mx, my, src))
 end
 
 function CreateScreen:draw(batch, ctx, dt, clock, ui_font)
@@ -650,38 +721,29 @@ function CreateScreen:draw(batch, ctx, dt, clock, ui_font)
 
 	-- 1. Render real-time lit mountain-gate stage + visible heroes
 	local slot_n <const>, dais_u <const>, dais_v <const> = world:draw_stage(batch, sp, clock, self._hero_slots)
+	self._hero_slot_n = slot_n
 
 	-- 2. Draw pixel UI on the exact same integer pixel layer
-	hit_clear(self)
 	batch:layer(world.scale, world.sx, world.sy)
 
-	-- Suppress underlying CreateScreen hover highlights while Save List modal is open
 	local saved_hx <const>, saved_hy <const> = self.hover_x, self.hover_y
 	if modal_open then
 		self.hover_x, self.hover_y = -9999, -9999
 	end
 	local mx <const>, my <const> = self.hover_x, self.hover_y
 
-	-- World-anchored hero hit zones + flanking names beneath boots + steady dais turn arrows
-	local show_flank_name <const> = self._stage_show_flank_name
-	local hit_hw <const> = use_2x and 30 or 18
-	local hit_h <const> = use_2x and 110 or 56
+	-- Dais turn arrows (layout-derived rects)
 	if self._stage_show_turn_arrows then
 		local rx <const> = use_2x and (is_desktop and 68 or 54) or 34
 		local ry <const> = use_2x and (is_desktop and 15 or 13) or 8
-		local tl <const> = hit_add(self, "turn", dais_u - rx - 10, dais_v - 4, 34, 24, -1)
-		local tr <const> = hit_add(self, "turn", dais_u + rx - 24, dais_v - 4, 34, 24, 1)
-		pui.curved_turn_arrows(batch, dais_u, dais_v + 2, rx, ry, pt_in(mx, my, tl), pt_in(mx, my, tr))
+		pui.curved_turn_arrows(batch, dais_u, dais_v + 2, rx, ry, pt_in(mx, my, self._turn_l), pt_in(mx, my, self._turn_r))
 	end
-	for i = 1, slot_n do
-		local hs <const> = self._hero_slots[i]
-		if not hs.is_center then
-			local hx0 <const> = math_max(0, hs.u - hit_hw)
-			local hx1 <const> = math_min(vw, hs.u + hit_hw)
-			if hx1 > hx0 then
-				hit_add(self, "role_pick", hx0, hs.v - hit_h, hx1 - hx0, hit_h + 8, hs.role_idx)
-			end
-			if show_flank_name and hs.u >= 20 and hs.u <= (vw - 20) and math_abs(hs.u - dais_u) <= 180 then
+
+	-- Flanking hero names beneath boots
+	if self._stage_show_flank_name then
+		for i = 1, slot_n do
+			local hs <const> = self._hero_slots[i]
+			if not hs.is_center and hs.u >= 20 and hs.u <= (vw - 20) and math_abs(hs.u - dais_u) <= 180 then
 				local fcode <const> = roles.roles[hs.role_idx].code
 				local fname <const> = lang.t(ROLE_NAME_KEY[fcode] or "cc.role.Wiz")
 				local tx <const> = math_max(1, math_min(vw - 93, hs.u - 46))
@@ -690,12 +752,10 @@ function CreateScreen:draw(batch, ctx, dt, clock, ui_font)
 		end
 	end
 
-	-- Desktop stage-flanking carousel arrows outside the visible heroes
+	-- Desktop stage-flanking carousel arrows (layout-derived rects)
 	if is_desktop then
-		local arrow_dx <const> = math_min(236, math_max(185, (vw // 2) - 56))
-		local ay <const> = dais_v - (use_2x and 48 or 26)
-		local al <const> = hit_add(self, "role_step", dais_u - arrow_dx - 11, ay, 22, 22, -1)
-		local ar <const> = hit_add(self, "role_step", dais_u + arrow_dx - 11, ay, 22, 22, 1)
+		local al <const> = self._desk_arrow_l
+		local ar <const> = self._desk_arrow_r
 		local alh <const> = pt_in(mx, my, al)
 		local arh <const> = pt_in(mx, my, ar)
 		pui.indigo_panel(batch, al.x, al.y, al.w, al.h, false, alh)
@@ -704,20 +764,9 @@ function CreateScreen:draw(batch, ctx, dt, clock, ui_font)
 		pui.tri(batch, ar.x + 11, ar.y + 11, "right", arh and pui.TXT or pui.GOLD_HI, pui.INK)
 	end
 
-	-- Floating sky title + flavor line
-	draw_sky_title(self, rects, batch, ctx, ui_font, roles:current_role().code)
-
-	-- Top seals: left Guide (when save exists) & right Randomize + Language
+	draw_sky_title(self, rects, batch, ctx, ui_font)
 	draw_top_seals(self, rects, batch, ctx, ui_font, lang_busy)
-
-	-- Unified responsive bottom deck + notice banner when active
-	local ros_cx <const>, ros_cy <const>, r_step <const> = draw_deck(self, rects, is_desktop, batch, ctx, ui_font, clock)
-
-	-- Individual clickable rosary beads
-	local rx0 <const> = ros_cx - ((n - 1) * r_step) // 2
-	for i = 1, n do
-		hit_add(self, "role_pick", rx0 + (i - 1) * r_step - 4, ros_cy - 5, 9, 11, i)
-	end
+	draw_deck(self, rects, is_desktop, batch, ctx, ui_font, clock)
 
 	if modal_open then
 		self.hover_x, self.hover_y = saved_hx, saved_hy
@@ -727,9 +776,6 @@ function CreateScreen:draw(batch, ctx, dt, clock, ui_font)
 	batch:layer()
 end
 
--- Single responsive pure-Lua declarative Yoga component tree shared across Desktop & Mobile.
--- Only nodes actually read by draw/hit/metrics/IME carry an `id`; all edge-valued dynamic
--- props preserve identical word counts across breakpoints so luayoga.c resets every edge cleanly.
 local function NameField(m)
 	return Column {
 		alignItems = "center",
@@ -845,6 +891,25 @@ local function NoticeBar(m)
 	}
 end
 
+local function RosaryBar(m)
+	local spec <const> = {
+		id = "rosary_bar",
+		flex = 1,
+		height = m.car_bar_h,
+		justify = "center",
+		alignItems = "center",
+	}
+	for i = 1, MAX_BEADS do
+		spec[i] = Box {
+			id = BEAD_IDS[i],
+			width = m.bead_step,
+			height = 11,
+			display = m.bead_disp[i],
+		}
+	end
+	return Row(spec)
+end
+
 local function ResponsiveDeck(m)
 	return Column {
 		width = "100%",
@@ -857,7 +922,7 @@ local function ResponsiveDeck(m)
 			padding = m.car_pad,
 			height = m.car_bar_h,
 			Box { id = "role_l", display = m.mobile_display, width = m.car_h, height = m.car_h },
-			Box { id = "rosary_bar", flex = 1, height = m.car_bar_h },
+			RosaryBar(m),
 			Box { id = "role_r", display = m.mobile_display, width = m.car_h, height = m.car_h },
 		},
 		Box {
@@ -892,7 +957,7 @@ local function setup_reactive_ui(self)
 	local ctx <const> = self._draw_ctx
 	local lang_busy <const> = self._lang_busy
 
-	local _, dispose <const> = S.root(function()
+	S.root(function()
 		local vw <const> = w0.vw_sig
 		local vh <const> = w0.vh_sig
 		local scale <const> = w0.scale_sig
@@ -904,9 +969,7 @@ local function setup_reactive_ui(self)
 		local editing_name <const>, set_editing_name <const> = S.signal(false)
 		local roles_sig <const>, set_roles <const> = S.signal(nil)
 
-		local notice_active <const> = S.memo(function()
-			return notice() ~= nil
-		end)
+		local notice_active <const> = S.memo(function() return notice() ~= nil end)
 		local is_desktop <const> = S.memo(function() return vw() >= 600 end)
 		local ultra <const> = S.memo(function() return (not is_desktop()) and vh() < 300 end)
 		local compact_m <const> = S.memo(function() return (not is_desktop()) and vh() <= 388 end)
@@ -932,10 +995,7 @@ local function setup_reactive_ui(self)
 			return short_m() and 18 or 24
 		end)
 		local ready <const> = S.memo(function()
-			local w <const> = vw()
-			local h <const> = vh()
-			local f <const> = ui_font()
-			return w > 0 and h > 0 and f > 0
+			return vw() > 0 and vh() > 0 and ui_font() > 0
 		end)
 
 		local function measure_w(text, pad, min_w)
@@ -951,27 +1011,51 @@ local function setup_reactive_ui(self)
 			return ctx:ui_text_width(r:display_name(), 12)
 		end)
 
-		-- Cache inline notice string and measured width once per change.
-		S.effect(function()
-			local n <const> = notice()
-			if n then
-				local msg
-				if n == "too_long" then
-					msg = lang.t("cc.name_too_long")
-				elseif n == "save_missing" then
-					msg = lang.t("cc.save_missing")
-				else
-					msg = lang.t("cc.name_invalid")
-				end
-				self._notice_msg = msg
-				self._notice_msg_w = ctx:ui_text_width(msg, 10) + 6
-				self._notice_btn_lbl = lang.t("prompt.ok")
-			else
-				self._notice_msg = ""
-				self._notice_msg_w = 0
+		-- Reactive role title, width, and description derived from role selection + title_sz + language/font.
+		local role_title <const> = S.memo(function()
+			local r <const> = roles_sig()
+			if not r then
+				return EMPTY_TITLE
 			end
+			local idx <const> = r.role_idx_sig()
+			local role <const> = r.roles[idx]
+			local code <const> = role and role.code or "Wiz"
+			local rname <const> = lang.t(ROLE_NAME_KEY[code] or "cc.role.Wiz")
+			return {
+				name = rname,
+				desc = lang.t(ROLE_DESC_KEY[code] or "cc.desc.Wiz"),
+				text_w = ctx:ui_text_width(rname, title_sz()),
+			}
 		end)
 
+		local notice_view <const> = S.memo(function()
+			local n <const> = notice()
+			if not n then
+				return EMPTY_NOTICE
+			end
+			local msg
+			if n == "too_long" then
+				msg = lang.t("cc.name_too_long")
+			elseif n == "save_missing" then
+				msg = lang.t("cc.save_missing")
+			else
+				msg = lang.t("cc.name_invalid")
+			end
+			return {
+				msg = msg,
+				msg_w = ctx:ui_text_width(msg, 10) + 6,
+				btn_lbl = lang.t("prompt.ok"),
+			}
+		end)
+
+		local role_count <const> = S.memo(function()
+			local r <const> = roles_sig()
+			return r and math_min(MAX_BEADS, r:role_count()) or 0
+		end)
+		local bead_disp <const> = table_create(MAX_BEADS, 0)
+		for i = 1, MAX_BEADS do
+			bead_disp[i] = S.memo(function() return i <= role_count() and "flex" or "none" end)
+		end
 		local car_h <const> = S.memo(function() return ultra() and 18 or 22 end)
 		local m <const> = {
 			screen_pad = S.memo(function()
@@ -1040,12 +1124,17 @@ local function setup_reactive_ui(self)
 				if not notice() then return 46 end
 				return measure_w(lang.t("prompt.ok"), 12, 40)
 			end),
-			-- Unified responsive deck metrics (Desktop single-row <-> Mobile 3-row, zero node rebuilds)
 			mobile_display = S.memo(function() return is_desktop() and "none" or "flex" end),
 			car_h = car_h,
 			car_w = S.memo(function() return is_desktop() and 160 or "100%" end),
 			car_pad = S.memo(function() return is_desktop() and "0 0" or "0 7" end),
-			car_bar_h = S.memo(function() return is_desktop() and 10 or car_h() end),
+			car_bar_h = S.memo(function() return is_desktop() and 11 or car_h() end),
+			bead_step = S.memo(function()
+				if is_desktop() then return 10 end
+				local w <const> = vw()
+				return (w >= 260) and 10 or 9
+			end),
+			bead_disp = bead_disp,
 			deck_dir = S.memo(function() return is_desktop() and "row" or "column" end),
 			deck_w = S.memo(function() return is_desktop() and 588 or "100%" end),
 			deck_max_w = S.memo(function() return is_desktop() and 588 or 350 end),
@@ -1100,10 +1189,10 @@ local function setup_reactive_ui(self)
 			end),
 		}
 
-		-- Derive stage scale, vertical origin, and flank visibility strictly from actual Yoga bounds
-		-- (accounting for visible notice_bar, top_bar clearance, flanking +12 px rise, center +5 px drop).
+		-- Derive stage scale, vertical origin, flank visibility, and static stage-arrow rects
+		-- strictly once per Yoga layout pass (zero per-frame coordinate arithmetic).
 		local function update_stage_metrics(rects)
-			local h <const> = vh()
+			local w <const>, h <const> = vw(), vh()
 			local desktop <const> = is_desktop()
 			local hdesc <const> = hide_desc()
 			local banner <const> = notice_active()
@@ -1149,6 +1238,17 @@ local function setup_reactive_ui(self)
 			self._stage_show_flank_name = show_flanks and (avail >= 88) and ((oy + 6) <= (perm_bot - 2))
 			local turn_ry <const> = use_2x and (desktop and 15 or 13) or 8
 			self._stage_show_turn_arrows = ((oy + center_drop + 2 + turn_ry) <= perm_bot)
+
+			local dais_u <const> = w // 2
+			local dais_v <const> = oy + center_drop
+			local turn_rx <const> = use_2x and (desktop and 68 or 54) or 34
+			self._turn_l.x, self._turn_l.y, self._turn_l.w, self._turn_l.h = dais_u - turn_rx - 10, dais_v - 4, 34, 24
+			self._turn_r.x, self._turn_r.y, self._turn_r.w, self._turn_r.h = dais_u + turn_rx - 24, dais_v - 4, 34, 24
+
+			local arrow_dx <const> = math_min(236, math_max(185, (w // 2) - 56))
+			local ay <const> = dais_v - (use_2x and 48 or 26)
+			self._desk_arrow_l.x, self._desk_arrow_l.y, self._desk_arrow_l.w, self._desk_arrow_l.h = dais_u - arrow_dx - 11, ay, 22, 22
+			self._desk_arrow_r.x, self._desk_arrow_r.y, self._desk_arrow_r.w, self._desk_arrow_r.h = dais_u + arrow_dx - 11, ay, 22, 22
 		end
 
 		local tree <const> = V.mount(Column {
@@ -1173,14 +1273,17 @@ local function setup_reactive_ui(self)
 		local layout_ver <const> = tree.layout_ver
 
 		self._rects = rects
+		self._has_save = has_save
 		self._set_has_save = set_has_save
 		self._notice = notice
 		self._set_notice = set_notice
+		self._notice_view = notice_view
 		self._editing_name = editing_name
 		self._set_editing_name = set_editing_name
 		self._is_desktop = is_desktop
 		self._set_roles = set_roles
 		self._name_w = name_w
+		self._role_title = role_title
 
 		-- Reactive IME candidate rect effect: tracks layout/scale strictly while editing.
 		S.on_cleanup(function()
@@ -1196,20 +1299,6 @@ local function setup_reactive_ui(self)
 			end
 		end)
 	end)
-	self._dispose = dispose
-end
-
-function CreateScreen:dispose()
-	if self.savelist then
-		self.savelist:dispose()
-	end
-	if self.roles then
-		self.roles:dispose()
-	end
-	if self._dispose then
-		self._dispose()
-		self._dispose = nil
-	end
 end
 
 local create_mod <const> = {}
@@ -1240,9 +1329,6 @@ function create_mod.new(opts)
 	self._dragging = false
 	self._drag_x0 = nil
 	self._suppress_bs_char = false
-	self._notice_msg = ""
-	self._notice_msg_w = 0
-	self._notice_btn_lbl = ""
 	self._stage_use_2x = true
 	self._stage_origin_y = 244
 	self._stage_hide_desc = false
@@ -1250,16 +1336,22 @@ function create_mod.new(opts)
 	self._stage_show_flanks = true
 	self._stage_show_flank_name = true
 	self._stage_show_turn_arrows = true
+	self._turn_l = { x = 0, y = 0, w = 0, h = 0 }
+	self._turn_r = { x = 0, y = 0, w = 0, h = 0 }
+	self._desk_arrow_l = { x = 0, y = 0, w = 0, h = 0 }
+	self._desk_arrow_r = { x = 0, y = 0, w = 0, h = 0 }
 	self._rects = nil
 	self._stage_params = table_create(0, 9)
 	self._hero_slots = table_create(16, 0)
-	self._hits = table_create(48, 0)
-	self._hit_n = 0
+	self._hero_slot_n = 0
 	setup_reactive_ui(self)
 	return self
 end
 
 function CreateScreen:init_roles(roles_obj, initial_saves)
+	if self.roles and self.roles ~= roles_obj then
+		self.roles:dispose()
+	end
 	self.roles = roles_obj
 	self._set_roles(roles_obj)
 	self.scroll_pos = roles_obj.role_idx

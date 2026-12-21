@@ -1,9 +1,8 @@
 -- NetHack menu dialog (PICK_NONE / PICK_ONE / PICK_ANY).
--- Self-contained owner of layout spec, menu prefix cache, wrapped row heights, selection
--- state, scroll, keyboard/char/mouse/touch rules, and non-overlapping footer buttons.
-local math_floor <const> = math.floor
+-- Declarative reactive Yoga tree (ui.view + ui.signal) driven directly by prompt.state_sig.
 local math_max <const> = math.max
 local math_min <const> = math.min
+local pairs <const> = pairs
 local require <const> = require
 local setmetatable <const> = setmetatable
 local table_create <const> = table.create
@@ -15,8 +14,13 @@ local input_mod <const> = require "nh.input"
 local palette <const> = require "nh.palette"
 local theme <const> = require "ui.theme"
 local draw_mod <const> = require "ui.draw"
+local S <const> = require "ui.signal"
+local V <const> = require "ui.view"
 
 global <const> none
+
+local Box <const> = V.Box
+local Row <const> = V.Row
 
 local UI <const> = theme
 local PICK_NONE <const> = palette.PICK_NONE
@@ -25,18 +29,41 @@ local PICK_ANY <const> = palette.PICK_ANY
 local ALIGN_LT <const> = draw_mod.ALIGN_LT
 local pt_in <const> = draw_mod.pt_in
 
+local MAX_ROWS <const> = 28
 local SPEC <const> = {
 	max_w = 720,
 	max_h = 560,
 	row_h = 26,
 	compact_row_h = 22,
 	extra_top = 0,
-	hint_key = "hud.hint.modal_menu",
+	body_pad = "6 10 6 10",
+	body_pad_x = 20,
+	body_pad_y = 12,
 }
 
-local MenuDialog <const> = {}
+local ROW_IDS <const> = table_create(MAX_ROWS, 0)
+local PFX_IDS <const> = table_create(MAX_ROWS, 0)
+local TXT_IDS <const> = table_create(MAX_ROWS, 0)
+for i = 1, MAX_ROWS do
+	ROW_IDS[i] = "row_" .. i
+	PFX_IDS[i] = "r" .. i .. "_pfx"
+	TXT_IDS[i] = "r" .. i .. "_txt"
+end
+
+local EMPTY_PAGE <const> = { scroll = 0, count = 0, max_scroll = 0, row_hs = {}, items = nil, total = 0 }
+local EMPTY_SEL <const> = { map = {}, count = 0 }
+
+local function item_height(ctx, mono_font, fs, min_row_h, item, list_w)
+	local has_pfx <const> = item.selectable and item.ch and item.ch ~= ""
+	local text_w <const> = list_w - (has_pfx and 50 or 14)
+	local h <const> = ctx:measure_height(mono_font, fs, item.text or "", text_w, 120)
+	return math_max(min_row_h, h + 4)
+end
+
+local MenuDialog <const> = {
+	HINT_KEY = "hud.hint.modal_menu",
+}
 MenuDialog.__index = MenuDialog
-MenuDialog.SPEC = SPEC
 
 function MenuDialog:_prefix(ch, selected)
 	local tbl <const> = selected and self._pfx_sel or self._pfx_def
@@ -48,64 +75,14 @@ function MenuDialog:_prefix(ch, selected)
 	return s
 end
 
-function MenuDialog:_item_height(ctx, mono_font, fs, m, item, list_w)
-	local has_pfx <const> = item.selectable and item.ch and item.ch ~= ""
-	local text_w <const> = list_w - (has_pfx and 50 or 14)
-	local h <const> = ctx:measure_height(mono_font, fs, item.text or "", text_w, 120)
-	return math_max(m.row_h, h + 4)
-end
-
--- Computes exact variable-height page fit for current scroll & max_scroll (shared by scroll & draw).
-function MenuDialog:_measure_page(m, ctx, items)
-	local total <const> = items and #items or 0
-	if total == 0 then
-		self._page_count = 0
-		self._max_scroll = 0
-		return 0, 0
-	end
-	local scroll <const>, count <const>, max_scroll <const> = draw_mod.measure_page(
-		self.scroll, total, m.body_h, self._row_hs, items,
-		MenuDialog._item_height, self, ctx, lang.mono_font_id(), m.compact and 12 or 14, m, m.w - 20)
-	self.scroll = scroll
-	self._page_count = count
-	self._max_scroll = max_scroll
-	return count, max_scroll
-end
-
-function MenuDialog:sync(prompt, _session, m, ctx, changed)
-	local items <const> = prompt.items
-	local total <const> = items and #items or 0
-	if changed then
-		self.scroll = 0
-		self.selected = {}
-		local cnt = 0
-		if items then
-			local sel <const> = self.selected
-			for i = 1, total do
-				local item <const> = items[i]
-				if item.selected then
-					sel[item.index] = true
-					cnt = cnt + 1
-				end
-			end
-		end
-		self.selected_count = cnt
-	end
-	self:_measure_page(m, ctx, items)
-end
-
-function MenuDialog:on_resize(m, ctx, prompt)
-	self:_measure_page(m, ctx, prompt.items)
-end
-
-function MenuDialog:on_scroll(delta, m, ctx, prompt)
-	self.scroll = self.scroll + delta
-	self:_measure_page(m, ctx, prompt.items)
+function MenuDialog:on_scroll(delta)
+	local p <const> = self._page()
+	self._set_scroll(math_max(0, math_min(p.max_scroll, p.scroll + delta)))
 end
 
 function MenuDialog:_first_selected(items)
 	if not items then return nil end
-	local sel <const> = self.selected
+	local sel <const> = self._sel().map
 	for i = 1, #items do
 		local item <const> = items[i]
 		if item.selectable and sel[item.index] then
@@ -116,14 +93,21 @@ function MenuDialog:_first_selected(items)
 end
 
 function MenuDialog:_toggle_item(id)
-	local sel <const> = self.selected
-	if sel[id] then
-		sel[id] = nil
-		self.selected_count = math_max(0, self.selected_count - 1)
-	else
-		sel[id] = true
-		self.selected_count = self.selected_count + 1
+	local cur <const> = self._sel()
+	local old_map <const> = cur.map
+	local next_map <const> = table_create(0, cur.count + 2)
+	for k, v in pairs(old_map) do
+		next_map[k] = v
 	end
+	local next_cnt
+	if next_map[id] then
+		next_map[id] = nil
+		next_cnt = math_max(0, cur.count - 1)
+	else
+		next_map[id] = true
+		next_cnt = cur.count + 1
+	end
+	self._set_sel({ map = next_map, count = next_cnt })
 end
 
 function MenuDialog:_choose(id, selectable, prompt, session)
@@ -143,10 +127,11 @@ end
 function MenuDialog:_confirm(prompt, session)
 	local how <const> = prompt.how
 	if how == PICK_ANY then
+		local cur <const> = self._sel()
 		local items <const> = prompt.items
-		local chosen <const> = table_create(self.selected_count, 0)
+		local chosen <const> = table_create(cur.count, 0)
 		if items then
-			local sel <const> = self.selected
+			local sel <const> = cur.map
 			for i = 1, #items do
 				local item <const> = items[i]
 				if sel[item.index] then
@@ -165,38 +150,22 @@ function MenuDialog:_confirm(prompt, session)
 	end
 end
 
-function MenuDialog:on_action(id, m, ctx, prompt, session)
-	local step <const> = math_max(1, self._page_count - 1)
-	if id == "page_up" then
-		self:on_scroll(-step, m, ctx, prompt)
-	elseif id == "page_down" then
-		self:on_scroll(step, m, ctx, prompt)
-	elseif id == "confirm" then
-		self:_confirm(prompt, session)
-	elseif id == "cancel" or id == "close" then
-		session:send_menu(nil)
-	end
-end
-
-function MenuDialog:on_row(row, prompt, session)
-	self:_choose(row.id, row.selectable, prompt, session)
-end
-
-function MenuDialog:on_key(keycode, m, ctx, prompt, session, _on_quit, is_repeat)
-	local step <const> = math_max(1, self._page_count - 1)
+function MenuDialog:on_key(keycode, prompt, session, _on_quit, is_repeat)
+	local p <const> = self._page()
+	local step <const> = math_max(1, p.count - 1)
 	if keycode == input_mod.K_UP then
-		self:on_scroll(-1, m, ctx, prompt)
+		self:on_scroll(-1)
 	elseif keycode == input_mod.K_DOWN then
-		self:on_scroll(1, m, ctx, prompt)
+		self:on_scroll(1)
 	elseif keycode == input_mod.K_PAGE_UP then
-		self:on_scroll(-step, m, ctx, prompt)
+		self:on_scroll(-step)
 	elseif keycode == input_mod.K_PAGE_DOWN then
-		self:on_scroll(step, m, ctx, prompt)
+		self:on_scroll(step)
 	elseif keycode == input_mod.K_SPACE then
 		if not is_repeat then
 			if prompt.how == PICK_ONE then
-				if self.scroll < self._max_scroll then
-					self:on_scroll(step, m, ctx, prompt)
+				if p.scroll < p.max_scroll then
+					self:on_scroll(step)
 				else
 					self:_confirm(prompt, session)
 				end
@@ -215,7 +184,7 @@ function MenuDialog:on_key(keycode, m, ctx, prompt, session, _on_quit, is_repeat
 	return true, nil
 end
 
-function MenuDialog:on_char(_codepoint, ch, _m, _ctx, prompt, session, _on_cycle_tod, is_repeat)
+function MenuDialog:on_char(_codepoint, ch, prompt, session, _on_cycle_tod, is_repeat)
 	if is_repeat then
 		return true
 	end
@@ -236,64 +205,71 @@ function MenuDialog:on_char(_codepoint, ch, _m, _ctx, prompt, session, _on_cycle
 	return true
 end
 
-function MenuDialog:_confirm_text(count, short)
-	local lc <const> = lang.current()
-	if self._cf_cnt ~= count or self._cf_lang ~= lc then
-		self._cf_cnt = count
-		self._cf_lang = lc
-		self._cf_long = nil
-		self._cf_short = nil
+function MenuDialog:handle_click(x, y, prompt, session)
+	local r <const> = self._rects
+	local sc_hit <const> = self._shared.hit_scroll(x, y, r, self._scroll_ui.has_scroll())
+	if sc_hit then
+		local step <const> = math_max(1, self._page().count - 1)
+		self:on_scroll(sc_hit == "page_up" and -step or step)
+		return true
 	end
-	if short then
-		local s = self._cf_short
-		if not s then
-			local args <const> = self._cf_args
-			args.count = count
-			s = lang.t("modal.multi_confirm_s", args)
-			self._cf_short = s
+	local fb <const> = self._footer_btns()
+	if fb.show_confirm and pt_in(x, y, r.confirm) then
+		self:_confirm(prompt, session)
+		return true
+	end
+	if pt_in(x, y, r.cancel) then
+		session:send_menu(nil)
+		return true
+	end
+	local p <const> = self._page()
+	local items <const> = p.items
+	if items then
+		for i = 1, p.count do
+			local rr <const> = r[ROW_IDS[i]]
+			if pt_in(x, y, rr) then
+				local item <const> = items[p.scroll + i]
+				if item then
+					self:_choose(item.index, item.selectable, prompt, session)
+				end
+				return true
+			end
 		end
-		return s
 	end
-	local s = self._cf_long
-	if not s then
-		local args <const> = self._cf_args
-		args.count = count
-		s = lang.t("modal.multi_confirm", args)
-		self._cf_long = s
-	end
-	return s
+	return false
 end
 
-function MenuDialog:draw(host, batch, ctx, layout, m, hover_x, hover_y, prompt, _session, _clock, mono_font, ui_font)
-	local items <const> = prompt.items
-	local total <const> = items and #items or 0
-	local how <const> = prompt.how
-	local title <const> = (prompt.query ~= "") and prompt.query or lang.t("modal.default_title")
-	host:draw_frame(batch, ctx, layout.w, layout.h, m, title, ui_font)
+function MenuDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
+	local r <const> = self._rects
+	if not r.modal or r.modal.w <= 0 then
+		return
+	end
+	local m <const> = self._m
+	local shared <const> = self._shared
+	shared.draw_frame(batch, ctx, m.vw(), m.vh(), r, self._title(), m.title_fs(), ui_font)
 
-	local vis_count <const> = self._page_count
-	local row_hs <const> = self._row_hs
-	local scroll <const> = self.scroll
-	local sel_map <const> = self.selected
-	local list_x <const> = m.x + 10
-	local list_w <const> = m.w - 20
-	local fs <const> = m.compact and 12 or 14
+	local p <const> = self._page()
+	local items <const> = p.items
+	local sel_map <const> = self._sel().map
+	local r_body <const> = r.body
+	local fs <const> = m.fs()
 
-	batch:add(matclip.rect(list_w, m.body_h), list_x, m.body_y)
-	if items and vis_count > 0 then
-		local ry = m.body_y
-		for i = 1, vis_count do
-			local item <const> = items[scroll + i]
+	batch:add(matclip.rect(r_body.w, r_body.h), r_body.x, r_body.y)
+	if items and p.count > 0 then
+		local k_blk <const> = ctx:block(mono_font, fs, UI.accent, ALIGN_LT)
+		for i = 1, p.count do
+			local item <const> = items[p.scroll + i]
 			if not item then break end
-			local rh <const> = row_hs[i] or m.row_h
-			local rect <const> = host:push_row(list_x, ry, list_w, rh, item.index, item.selectable)
-			local hovered <const> = item.selectable and pt_in(hover_x, hover_y, rect)
+			local rr <const> = r[ROW_IDS[i]]
+			local rp <const> = r[PFX_IDS[i]]
+			local rt <const> = r[TXT_IDS[i]]
+			local hovered <const> = item.selectable and pt_in(hover_x, hover_y, rr)
 			local is_sel <const> = sel_map[item.index] == true
 
 			if is_sel then
-				batch:add(matquad.quad(list_w, rh - 1, UI.row_selected), list_x, ry)
+				batch:add(matquad.quad(rr.w, rr.h - 1, UI.row_selected), rr.x, rr.y)
 			elseif hovered then
-				batch:add(matquad.quad(list_w, rh - 1, UI.row_hover), list_x, ry)
+				batch:add(matquad.quad(rr.w, rr.h - 1, UI.row_hover), rr.x, rr.y)
 			end
 
 			local fg = UI.text
@@ -303,73 +279,214 @@ function MenuDialog:draw(host, batch, ctx, layout, m, hover_x, hover_y, prompt, 
 				fg = UI.cursor_frame
 			end
 
-			local text_x = list_x + 8
-			local ty <const> = ry + 3
-			if item.selectable and item.ch and item.ch ~= "" then
-				local k_blk <const> = ctx:block(mono_font, fs, UI.accent, ALIGN_LT)
-				batch:add(k_blk(self:_prefix(item.ch, is_sel), 38, rh), text_x, ty)
-				text_x = text_x + 36
+			if item.selectable and item.ch and item.ch ~= "" and rp.w > 0 then
+				batch:add(k_blk(self:_prefix(item.ch, is_sel), rp.w + 2, rp.h), rp.x, rp.y)
 			end
-
-			batch:add(ctx:make_text(mono_font, fs, fg, ALIGN_LT, item.text or "", list_w - (text_x - list_x) - 6, rh), text_x, ty)
-			ry = ry + rh
+			batch:add(ctx:make_text(mono_font, fs, fg, ALIGN_LT, item.text or "", rt.w, rt.h), rt.x, rt.y)
 		end
 	end
 	batch:add(matclip.rect())
 
-	local fy <const> = m.y + m.h - m.footer_h
-	batch:add(matquad.quad(m.w - 2, 1, UI.panel_border), m.x + 1, fy)
-	local btn_h <const> = m.compact and 24 or 28
-	local btn_y <const> = fy + math_floor((m.footer_h - btn_h) * 0.5)
-	local bfs <const> = m.compact and 11 or 12
-
-	-- Lay out right-aligned buttons first using exact measured widths; switch to short labels
-	-- whenever full labels would crowd scroll controls (zero wrapping or overlap at 320px/540px).
-	local has_scroll <const> = (total > 0 and (scroll > 0 or vis_count < total))
-	local scroll_reserve <const> = has_scroll and (m.compact and 112 or 175) or 16
-	local avail_btn_w <const> = m.w - scroll_reserve - 16
-
-	local close_full <const> = lang.t((how == PICK_NONE) and "modal.close" or "modal.cancel")
-	local close_short <const> = lang.t((how == PICK_NONE) and "modal.close_s" or "modal.cancel_s")
-	local cf_full <const> = (how == PICK_ANY) and self:_confirm_text(self.selected_count, false) or nil
-	local full_need <const> = host:button_width(ctx, ui_font, bfs, close_full, 68)
-		+ (cf_full and (host:button_width(ctx, ui_font, bfs, cf_full, 90) + 6) or 0)
-	local use_short <const> = (full_need > avail_btn_w)
-
-	local rx = m.x + m.w - 8
-	if how == PICK_ANY then
-		local cf_lbl <const> = use_short and self:_confirm_text(self.selected_count, true) or cf_full
-		local cw <const> = host:button_width(ctx, ui_font, bfs, cf_lbl, 60)
-		local c_rect <const> = host:push_action("confirm", rx - cw, btn_y, cw, btn_h)
-		ctx:button(batch, c_rect, cf_lbl, hover_x, hover_y, ui_font, bfs, UI.live_bg, UI.live_fg)
-		rx = rx - cw - 6
+	local fb <const> = self._footer_btns()
+	local bfs <const> = m.bfs()
+	shared.draw_footer_chrome(batch, ctx, r, hover_x, hover_y, self._scroll_ui.has_scroll(), self._scroll_ui.scroll_info(), mono_font, ui_font)
+	if fb.show_confirm then
+		ctx:button(batch, r.confirm, fb.confirm_lbl, hover_x, hover_y, ui_font, bfs, UI.live_bg, UI.live_fg)
 	end
-	local close_lbl <const> = use_short and close_short or close_full
-	local close_w <const> = host:button_width(ctx, ui_font, bfs, close_lbl, 52)
-	local x_rect <const> = host:push_action("cancel", rx - close_w, btn_y, close_w, btn_h)
-	ctx:button(batch, x_rect, close_lbl, hover_x, hover_y, ui_font, bfs)
-	local right_limit_x <const> = rx - close_w
-
-	host:draw_scroll_controls(batch, ctx, hover_x, hover_y, m, scroll, vis_count, total, ui_font, btn_y, btn_h, fy, right_limit_x)
+	ctx:button(batch, r.cancel, fb.close_lbl, hover_x, hover_y, ui_font, bfs)
 end
 
 local mod <const> = {}
 
-function mod.new()
-	local self <const> = setmetatable(table_create(0, 14), MenuDialog)
-	self.scroll = 0
-	self._page_count = 0
-	self._max_scroll = 0
-	self._row_hs = table_create(32, 0)
-	self.selected = {}
-	self.selected_count = 0
+function mod.new(layout, ctx, prompt, shared, is_active)
+	local self <const> = setmetatable(table_create(0, 12), MenuDialog)
+	local scroll_sig <const>, set_scroll <const> = S.signal(0)
+	local sel_sig <const>, set_sel <const> = S.signal(EMPTY_SEL)
+	self._set_scroll = set_scroll
+	self._sel = sel_sig
+	self._set_sel = set_sel
+	self._shared = shared
 	self._pfx_sel = table_create(0, 64)
 	self._pfx_def = table_create(0, 64)
-	self._cf_cnt = -1
-	self._cf_lang = nil
-	self._cf_long = nil
-	self._cf_short = nil
-	self._cf_args = { count = 0 }
+
+	local m <const> = shared.make_frame_metrics(layout, SPEC)
+
+	-- Reset scroll and seed pre-selected items whenever a new menu prompt arrives.
+	local last_items = nil
+	local last_win = -1
+	local last_how = -1
+	local last_query = nil
+	S.effect(function()
+		local ps <const> = prompt.state_sig()
+		if not ps or ps.kind ~= "menu" then
+			last_items = nil
+			last_win = -1
+			last_how = -1
+			last_query = nil
+			return
+		end
+		if ps.items == last_items and ps.win == last_win and ps.how == last_how and ps.query == last_query then
+			return
+		end
+		last_items = ps.items
+		last_win = ps.win
+		last_how = ps.how
+		last_query = ps.query
+		local items <const> = ps.items
+		local sel_map <const> = {}
+		local cnt = 0
+		if items then
+			for i = 1, #items do
+				local item <const> = items[i]
+				if item.selected then
+					sel_map[item.index] = true
+					cnt = cnt + 1
+				end
+			end
+		end
+		S.begin_batch()
+		set_scroll(0)
+		set_sel({ map = sel_map, count = cnt })
+		S.end_batch()
+	end)
+
+	local page <const> = S.memo(function()
+		if not is_active() then
+			return EMPTY_PAGE
+		end
+		local ps <const> = prompt.state_sig()
+		local items <const> = ps and ps.items or nil
+		local total <const> = items and #items or 0
+		if total == 0 then
+			return EMPTY_PAGE
+		end
+		local mono_font <const> = ctx.mono_font()
+		if mono_font <= 0 then
+			return EMPTY_PAGE
+		end
+		local row_hs <const> = table_create(MAX_ROWS, 0)
+		local sc <const>, cnt_raw <const>, max_sc <const> = draw_mod.measure_page(
+			scroll_sig(), total, m.body_h(), row_hs, items,
+			item_height, ctx, mono_font, m.fs(), m.row_h(), m.list_w())
+		local cnt <const> = math_min(MAX_ROWS, cnt_raw)
+		return {
+			scroll = sc,
+			count = cnt,
+			max_scroll = max_sc,
+			row_hs = row_hs,
+			items = items,
+			total = total,
+		}
+	end)
+
+	local title <const> = S.memo(function()
+		local ps <const> = prompt.state_sig()
+		local q <const> = ps and ps.query or ""
+		return q ~= "" and q or lang.t("modal.default_title")
+	end)
+
+	local has_scroll <const> = S.memo(function()
+		local p <const> = page()
+		return p.total > 0 and (p.scroll > 0 or p.count < p.total)
+	end)
+
+	local footer_btns <const> = S.memo(function()
+		local ps <const> = prompt.state_sig()
+		local how <const> = ps and ps.how or PICK_NONE
+		local bfs <const> = m.bfs()
+		local compact <const> = m.compact()
+		local sc_reserve <const> = has_scroll() and (compact and 112 or 175) or 16
+		local avail <const> = m.modal_w() - sc_reserve - 16
+		local is_none <const> = how == PICK_NONE
+		local show_confirm <const> = how == PICK_ANY
+
+		local close_full <const> = lang.t(is_none and "modal.close" or "modal.cancel")
+		local close_short <const> = lang.t(is_none and "modal.close_s" or "modal.cancel_s")
+		local close_full_w <const> = math_max(68, ctx:ui_text_width(close_full, bfs) + 14)
+
+		local cf_full, cf_full_w = nil, 0
+		if show_confirm then
+			local args <const> = { count = sel_sig().count }
+			cf_full = lang.t("modal.multi_confirm", args)
+			cf_full_w = math_max(90, ctx:ui_text_width(cf_full, bfs) + 14)
+		end
+
+		local full_need <const> = close_full_w + (show_confirm and (cf_full_w + 6) or 0)
+		local use_short <const> = full_need > avail
+
+		local close_lbl <const> = use_short and close_short or close_full
+		local close_w <const> = math_max(52, ctx:ui_text_width(close_lbl, bfs) + 14)
+		local confirm_lbl, confirm_w = nil, 0
+		if show_confirm then
+			confirm_lbl = use_short and lang.t("modal.multi_confirm_s", { count = sel_sig().count }) or cf_full
+			confirm_w = math_max(60, ctx:ui_text_width(confirm_lbl, bfs) + 14)
+		end
+		return {
+			show_confirm = show_confirm,
+			confirm_lbl = confirm_lbl,
+			confirm_w = confirm_w,
+			close_lbl = close_lbl,
+			close_w = close_w,
+			total_w = close_w + (show_confirm and (confirm_w + 4) or 0),
+		}
+	end)
+
+	local right_w <const> = S.memo(function() return footer_btns().total_w end)
+	local scroll_ui <const> = shared.make_scroll_state(m, ctx, page, right_w)
+
+	local body_children <const> = table_create(MAX_ROWS, 0)
+	for i = 1, MAX_ROWS do
+		local idx <const> = i
+		body_children[i] = Row {
+			id = ROW_IDS[i],
+			width = "100%",
+			height = S.memo(function()
+				local p <const> = page()
+				return idx <= p.count and (p.row_hs[idx] or m.row_h()) or 0
+			end),
+			padding = "3 6 0 8",
+			display = S.memo(function() return idx <= page().count and "flex" or "none" end),
+			Box {
+				id = PFX_IDS[i],
+				width = 36,
+				height = "100%",
+				display = S.memo(function()
+					local p <const> = page()
+					if idx > p.count or not p.items then return "none" end
+					local item <const> = p.items[p.scroll + idx]
+					return (item and item.selectable and item.ch and item.ch ~= "") and "flex" or "none"
+				end),
+			},
+			Box { id = TXT_IDS[i], flex = 1, height = "100%" },
+		}
+	end
+
+	local footer_right <const> = {
+		Box {
+			id = "cancel",
+			width = S.memo(function() return footer_btns().close_w end),
+			height = m.btn_h,
+		},
+		Box {
+			id = "confirm",
+			width = S.memo(function() return footer_btns().confirm_w end),
+			height = m.btn_h,
+			display = S.memo(function() return footer_btns().show_confirm and "flex" or "none" end),
+		},
+	}
+
+	local ready <const> = S.memo(function()
+		return is_active() and m.vw() > 0 and m.vh() > 0 and ctx.ui_font() > 0 and ctx.mono_font() > 0
+	end)
+	local view <const> = shared.build_modal_view(m, body_children, footer_right, scroll_ui.scroll_disp, nil, SPEC.body_pad)
+	local tree <const> = V.mount(view, { ready = ready })
+
+	self._m = m
+	self._page = page
+	self._title = title
+	self._footer_btns = footer_btns
+	self._scroll_ui = scroll_ui
+	self._rects = tree.rects
 	return self
 end
 
