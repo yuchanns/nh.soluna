@@ -19,6 +19,7 @@ local matclip <const> = require "soluna.material.clip"
 local matquad <const> = require "soluna.material.quad"
 local lang <const> = require "core.language"
 local input_mod <const> = require "nh.input"
+local roles_mod <const> = require "nh.roles"
 local draw_mod <const> = require "ui.draw"
 local pui <const> = require "ui.pixel_ui"
 local S <const> = require "ui.signal"
@@ -42,13 +43,7 @@ local SWIPE_THRESHOLD <const> = 28
 local CHAR_BACKSPACE <const> = 8
 
 -- Pre-indexed localization keys for zero steady-frame string concatenations.
-local ROLE_NAME_KEY <const> = {
-	Arc = "cc.role.Arc", Bar = "cc.role.Bar", Cav = "cc.role.Cav",
-	Hea = "cc.role.Hea", Kni = "cc.role.Kni", Mon = "cc.role.Mon",
-	Pri = "cc.role.Pri", Rog = "cc.role.Rog", Ran = "cc.role.Ran",
-	Sam = "cc.role.Sam", Tou = "cc.role.Tou", Val = "cc.role.Val",
-	Wiz = "cc.role.Wiz",
-}
+local ROLE_NAME_KEY <const> = roles_mod.ROLE_KEY
 local ROLE_DESC_KEY <const> = {
 	Arc = "cc.desc.Arc", Bar = "cc.desc.Bar", Cav = "cc.desc.Cav",
 	Hea = "cc.desc.Hea", Kni = "cc.desc.Kni", Mon = "cc.desc.Mon",
@@ -56,13 +51,8 @@ local ROLE_DESC_KEY <const> = {
 	Sam = "cc.desc.Sam", Tou = "cc.desc.Tou", Val = "cc.desc.Val",
 	Wiz = "cc.desc.Wiz",
 }
-local RACE_KEY <const> = {
-	Hum = "cc.race.Hum", Elf = "cc.race.Elf", Dwa = "cc.race.Dwa",
-	Gno = "cc.race.Gno", Orc = "cc.race.Orc",
-}
-local ALIGN_KEY <const> = {
-	Law = "cc.align.Law", Neu = "cc.align.Neu", Cha = "cc.align.Cha",
-}
+local RACE_KEY <const> = roles_mod.RACE_KEY
+local ALIGN_KEY <const> = roles_mod.ALIGN_KEY
 
 local CreateScreen <const> = {}
 CreateScreen.__index = CreateScreen
@@ -261,11 +251,11 @@ function CreateScreen:_activate_hit(h)
 			self:clear_notice()
 			self.savelist.hover_x = self.hover_x
 			self.savelist.hover_y = self.hover_y
-			self.savelist:open_modal(self.saves)
+			self.savelist:open_modal()
 		end
 	elseif h.kind == "notice_ok" then
 		local n <const> = self._notice()
-		if n == "save_capture_failed" then
+		if n == "save_capture_failed" or n == "save_capture_failed_mem" then
 			if self.on_retry_capture then
 				self.on_retry_capture()
 			end
@@ -353,7 +343,9 @@ function CreateScreen:on_key_down(keycode, was_down)
 		end
 	elseif keycode == input_mod.K_TAB then
 		self:set_editing(true)
-	elseif keycode == input_mod.K_ESCAPE and self._notice() ~= nil and self._notice() ~= "save_capture_failed" then
+	elseif keycode == input_mod.K_ESCAPE and self._notice() ~= nil
+		and self._notice() ~= "save_capture_failed"
+		and self._notice() ~= "save_capture_failed_mem" then
 		self:clear_notice()
 	end
 end
@@ -1023,6 +1015,8 @@ local function setup_reactive_ui(self)
 					msg = lang.t("cc.save_corrupt")
 				elseif n == "save_capture_failed" then
 					msg = lang.t("cc.save_capture_failed")
+				elseif n == "save_capture_failed_mem" then
+					msg = lang.t("cc.save_capture_failed_mem")
 				elseif n == "save_delete_failed" then
 					msg = lang.t("cc.save_delete_failed")
 				else
@@ -1030,7 +1024,8 @@ local function setup_reactive_ui(self)
 				end
 				self._notice_msg = msg
 				self._notice_msg_w = ctx:measure_width(font_id, 10, msg) + 6
-				self._notice_btn_lbl = lang.t(n == "save_capture_failed" and "cc.retry" or "prompt.ok")
+				local retry_btn <const> = (n == "save_capture_failed" or n == "save_capture_failed_mem")
+				self._notice_btn_lbl = lang.t(retry_btn and "cc.retry" or "prompt.ok")
 			else
 				self._notice_msg = ""
 				self._notice_msg_w = 0
@@ -1108,7 +1103,8 @@ local function setup_reactive_ui(self)
 				local n <const> = notice()
 				if not n then return 46 end
 				local _ <const> = lang_id()
-				return measure_w(lang.t(n == "save_capture_failed" and "cc.retry" or "prompt.ok"), 12, 40)
+				local retry_btn <const> = (n == "save_capture_failed" or n == "save_capture_failed_mem")
+				return measure_w(lang.t(retry_btn and "cc.retry" or "prompt.ok"), 12, 40)
 			end),
 			-- Unified responsive deck metrics (Desktop single-row <-> Mobile 3-row, zero node rebuilds)
 			mobile_display = S.memo(function() return is_desktop() and "none" or "flex" end),
@@ -1286,24 +1282,14 @@ function create_mod.new(opts)
 	self.is_debug = opts.is_debug == true
 	self._draw_ctx = opts.draw_ctx
 	self.on_launch = opts.on_launch
-	self.on_resume = opts.on_resume
-	self.on_delete_save = opts.on_delete_save
 	self.on_retry_capture = opts.on_retry_capture
 	self.on_toggle_lang = opts.on_toggle_lang
 	self.roles = nil
 	self.saves = {}
 	self.savelist = savelist_mod.new({
 		world = self.world,
-		on_resume = function(slot)
-			if self.on_resume then
-				self.on_resume(slot)
-			end
-		end,
-		on_delete = function(slot)
-			if self.on_delete_save then
-				self.on_delete_save(slot)
-			end
-		end,
+		on_resume = opts.on_resume,
+		on_delete = opts.on_delete_save,
 	})
 	self.stage_hour = DUSK_START_HOUR
 	self._tod_preset_idx = nil

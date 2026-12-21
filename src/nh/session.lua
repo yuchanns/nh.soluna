@@ -193,11 +193,21 @@ function Session:finalize_exit(loader)
 	local pending = nil
 
 	if snap and snap.saved and play_dir and run then
-		local save_file <const> = snap.save_file
-		local slot_id <const> = saves.capture_saved_game(play_dir, run, save_file, self._nh)
-		if not slot_id then
-			pending = saves.record_pending_capture(play_dir, run, save_file)
+		local cap <const> = saves.prepare_capture(play_dir, run, snap.save_file)
+		if not cap then
 			notice = "save_capture_failed"
+		else
+			local ok <const>, reason <const> = saves.commit_capture(play_dir, cap, self._nh)
+			if not ok then
+				local persisted <const> = saves.save_pending(play_dir, cap)
+				cap.persisted = persisted
+				pending = cap
+				if reason == "save_corrupt" then
+					notice = "save_corrupt"
+				else
+					notice = persisted and "save_capture_failed" or "save_capture_failed_mem"
+				end
+			end
 		end
 	elseif play_dir then
 		if run and run.staged_file then

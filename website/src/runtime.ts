@@ -404,7 +404,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
         streamer?.invalidateLanguage(invMatch[1])
         return
       }
-      if (line.includes('[NH-EXIT]') || line.includes('[NH-FLUSH]')) {
+      if (line.includes('[NH-FLUSH]')) {
         void storage?.flush()
         return
       }

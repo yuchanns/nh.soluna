@@ -128,14 +128,20 @@ function Input:key_up(keycode)
 	end
 end
 
-function Input:reset()
+-- Clears per-session movement hold/repeat state while keeping physical held-key
+-- tracking (_down and modifiers) intact until real key-up or focus loss.
+function Input:reset_session()
 	self:clear_hold()
+	self.last_key = nil
+	self.last_repeat = false
+end
+
+function Input:reset()
+	self:reset_session()
 	self.shift = false
 	self.ctrl = false
 	self.alt = false
 	self.super = false
-	self.last_key = nil
-	self.last_repeat = false
 	local down <const> = self._down
 	for k in pairs(down) do
 		down[k] = nil

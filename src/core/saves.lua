@@ -30,6 +30,7 @@ local saves <const> = {}
 
 local IS_WIN <const> = (soluna.platform == "windows")
 local IS_WASM <const> = (soluna.platform == "wasm")
+local ENOENT <const> = 2
 local SLOT_SEQ = 0
 local STAT_BUF <const> = table_create(0, 14)
 
@@ -140,26 +141,23 @@ local function write_datalist_atomic(final_path, lines)
 	return true, nil
 end
 
-local function format_meta_lines(meta, include_id)
-	local lines <const> = table_create(16, 0)
-	local n = 0
-	if include_id then
-		n = n + 1; lines[n] = "id : " .. dl_quote(meta.id)
-	end
-	n = n + 1; lines[n] = "name : " .. dl_quote(meta.name)
-	n = n + 1; lines[n] = "nh_player : " .. dl_quote(meta.nh_player)
-	n = n + 1; lines[n] = "role : " .. dl_quote(meta.role)
-	n = n + 1; lines[n] = "race : " .. dl_quote(meta.race)
-	n = n + 1; lines[n] = "gend : " .. tostring(meta.gend)
-	n = n + 1; lines[n] = "align : " .. dl_quote(meta.align)
-	n = n + 1; lines[n] = "tutorial : " .. (meta.tutorial and "true" or "false")
-	n = n + 1; lines[n] = "dlvl : " .. tostring(meta.dlvl)
-	n = n + 1; lines[n] = "hp : " .. tostring(meta.hp)
-	n = n + 1; lines[n] = "hpmax : " .. tostring(meta.hpmax)
-	n = n + 1; lines[n] = "turns : " .. tostring(meta.turns)
-	n = n + 1; lines[n] = "saved_at : " .. tostring(meta.saved_at)
-	n = n + 1; lines[n] = "save_file : " .. dl_quote(meta.save_file)
-	n = n + 1; lines[n] = "save_size : " .. tostring(meta.save_size)
+local function format_meta_lines(meta)
+	local lines <const> = table_create(15, 0)
+	lines[1] = "id : " .. dl_quote(meta.id)
+	lines[2] = "name : " .. dl_quote(meta.name)
+	lines[3] = "nh_player : " .. dl_quote(meta.nh_player)
+	lines[4] = "role : " .. dl_quote(meta.role)
+	lines[5] = "race : " .. dl_quote(meta.race)
+	lines[6] = "gend : " .. tostring(meta.gend)
+	lines[7] = "align : " .. dl_quote(meta.align)
+	lines[8] = "tutorial : " .. (meta.tutorial and "true" or "false")
+	lines[9] = "dlvl : " .. tostring(meta.dlvl)
+	lines[10] = "hp : " .. tostring(meta.hp)
+	lines[11] = "hpmax : " .. tostring(meta.hpmax)
+	lines[12] = "turns : " .. tostring(meta.turns)
+	lines[13] = "saved_at : " .. tostring(meta.saved_at)
+	lines[14] = "save_file : " .. dl_quote(meta.save_file)
+	lines[15] = "save_size : " .. tostring(meta.save_size)
 	return lines
 end
 
@@ -188,41 +186,40 @@ local function parse_str(val, fallback)
 	return (type(val) == "string" and val ~= "") and val or fallback
 end
 
--- External boundary parser: validates and normalizes meta.dl once on load.
+-- Shared external boundary parser for both slot meta.dl and .pending_capture.dl.
+local function populate_meta_fields(out, parsed, fallback_id, fallback_time)
+	out.id = parse_str(parsed.id, fallback_id)
+	out.name = parse_str(parsed.name, "Player")
+	out.nh_player = parse_str(parsed.nh_player, out.name)
+	out.role = parse_str(parsed.role, "Wiz")
+	out.race = parse_str(parsed.race, "Hum")
+	out.gend = parse_int(parsed.gend, 1)
+	out.align = parse_str(parsed.align, "Neu")
+	out.tutorial = parsed.tutorial == true
+	out.dlvl = parse_int(parsed.dlvl, 1)
+	out.hp = parse_int(parsed.hp, 1)
+	out.hpmax = parse_int(parsed.hpmax, 1)
+	out.turns = parse_int(parsed.turns, 0)
+	out.saved_at = parse_int(parsed.saved_at, fallback_time)
+	out.save_file = parsed.save_file
+	out.save_size = parse_int(parsed.save_size, 0)
+end
+
 local function read_meta(slot_dir, fallback_id)
 	local parsed <const> = parse_datalist_file(slot_dir .. "/meta.dl")
-	if not parsed then
+	if not parsed or not is_safe_filename(parsed.save_file) then
 		return nil
 	end
-	local save_file <const> = parsed.save_file
-	if not is_safe_filename(save_file) then
-		return nil
-	end
-	local save_path <const> = slot_dir .. "/" .. save_file
+	local save_path <const> = slot_dir .. "/" .. parsed.save_file
 	local st <const> = stat_file(save_path)
 	if not st or st.mode ~= "file" or st.size <= 0 then
 		return nil
 	end
-	local recorded_size <const> = parse_int(parsed.save_size, 0)
 	local slot <const> = table_create(0, 18)
-	slot.id = parse_str(parsed.id, fallback_id)
+	populate_meta_fields(slot, parsed, fallback_id, math_floor(st.modification or 0))
 	slot.dir = slot_dir
-	slot.save_file = save_file
 	slot.save_path = save_path
-	slot.save_size = recorded_size
-	slot.corrupt = (recorded_size <= 0 or st.size ~= recorded_size)
-	slot.name = parse_str(parsed.name, "Player")
-	slot.nh_player = parse_str(parsed.nh_player, slot.name)
-	slot.role = parse_str(parsed.role, "Wiz")
-	slot.race = parse_str(parsed.race, "Hum")
-	slot.gend = parse_int(parsed.gend, 1)
-	slot.align = parse_str(parsed.align, "Neu")
-	slot.tutorial = parsed.tutorial == true
-	slot.dlvl = parse_int(parsed.dlvl, 1)
-	slot.hp = parse_int(parsed.hp, 1)
-	slot.hpmax = parse_int(parsed.hpmax, 1)
-	slot.turns = parse_int(parsed.turns, 0)
-	slot.saved_at = parse_int(parsed.saved_at, math_floor(st.modification or 0))
+	slot.corrupt = (slot.save_size <= 0 or st.size ~= slot.save_size)
 	return slot
 end
 
@@ -233,43 +230,48 @@ local function compare_slots(a, b)
 	return a.id > b.id
 end
 
-local function remove_dir_contents(dir, nh_mod)
-	if file_mode(dir) == "directory" then
-		local ok <const>, iter, state, init = pcall(lfs.dir, dir)
-		if ok then
-			for name in iter, state, init do
-				if name ~= "." and name ~= ".." then
-					local full <const> = dir .. "/" .. name
-					if file_mode(full) == "file" then
-						os_remove(full)
-					end
-				end
-			end
-		end
+-- Exact-path deletion: removes strictly the save payload, meta.dl, and .tmp owned by this slot.
+-- Never enumerates directories (works on 0300 non-listable dirs and preserves unrelated files).
+local function delete_slot_files(dir, save_file, nh_mod)
+	if is_safe_filename(save_file) then
+		os_remove(dir .. "/" .. save_file)
 	end
+	os_remove(dir .. "/meta.dl")
+	os_remove(dir .. "/meta.dl.tmp")
 	if nh_mod and nh_mod.remove_dir then
+		-- rmdir removes the directory only when empty; unrelated files remain intact.
 		pcall(nh_mod.remove_dir, dir)
 	end
 end
 
-local function create_unique_slot_dir(root, now)
-	for _ = 1, 64 do
+local function slot_is_committed(slot_dir, save_file, save_size)
+	if save_size <= 0 or file_mode(slot_dir .. "/meta.dl") ~= "file" then
+		return false
+	end
+	local st <const> = stat_file(slot_dir .. "/" .. save_file)
+	return st ~= nil and st.mode == "file" and st.size == save_size
+end
+
+local function alloc_slot_id(root, now)
+	for _ = 1, 8 do
 		SLOT_SEQ = (SLOT_SEQ + 1) % 1000
 		local candidate <const> = string_format("s_%d_%03d_%04d", now, SLOT_SEQ, math_random(0, 9999))
-		local dir <const> = root .. "/" .. candidate
-		if file_mode(dir) == nil then
-			-- Soluna's POSIX lfs.mkdir returns (nil, "... already exist") when mkdir() returns 0
-			-- and (nil, err, errno) on real OS failures; verify creation explicitly.
-			local ok <const>, _, errno <const> = lfs.mkdir(dir)
-			if (ok or errno == nil) and file_mode(dir) == "directory" then
-				return candidate, dir
-			end
-			if errno ~= nil and file_mode(dir) == nil then
-				return nil, nil
-			end
+		if file_mode(root .. "/" .. candidate) == nil then
+			return candidate
 		end
 	end
-	return nil, nil
+	SLOT_SEQ = (SLOT_SEQ + 1) % 1000
+	return string_format("s_%d_%03d_%04d", now, SLOT_SEQ, math_random(0, 9999))
+end
+
+local function create_slot_dir(dir)
+	-- Soluna's POSIX lfs.mkdir returns (nil, "... already exist") when mkdir()==0 and
+	-- (nil, err, errno) on real errors; verify the directory exists after creating.
+	if file_mode(dir) == "directory" then
+		return true
+	end
+	local ok <const>, _, errno <const> = lfs.mkdir(dir)
+	return (ok or errno == nil) and file_mode(dir) == "directory"
 end
 
 function saves.flush_web()
@@ -346,7 +348,7 @@ function saves.stage_for_resume(play_dir, slot, is_debug)
 		return nil, "save_corrupt"
 	end
 	if not is_debug then
-		-- Verify the slot directory is writable before launching so a read-only
+		-- Verify the slot directory allows create/unlink before launching so a read-only
 		-- Roguelike slot cannot be resumed repeatedly without being consumed.
 		local probe <const> = slot.dir .. "/.rw_check"
 		local pf <close> = io_open(probe, "wb")
@@ -371,12 +373,12 @@ function saves.stage_for_resume(play_dir, slot, is_debug)
 end
 
 function saves.delete_slot(slot, nh_mod)
-	if not slot or not slot.dir or slot.dir == "" then
+	if not slot or not slot.dir or slot.dir == "" or not is_safe_filename(slot.save_file) then
 		return false, "save_delete_failed"
 	end
-	remove_dir_contents(slot.dir, nh_mod)
-	-- Verify the save payload and metadata were actually removed before claiming success.
-	if (slot.save_path and file_mode(slot.save_path) ~= nil)
+	delete_slot_files(slot.dir, slot.save_file, nh_mod)
+	-- Verify both owned files were actually unlinked (works even on 0300 non-listable dirs).
+	if file_mode(slot.dir .. "/" .. slot.save_file) ~= nil
 		or file_mode(slot.dir .. "/meta.dl") ~= nil then
 		return false, "save_delete_failed"
 	end
@@ -405,92 +407,96 @@ function saves.on_resumed_in_game(play_dir, slot, staged_path, is_debug, nh_mod)
 	return saves.delete_slot(slot, nh_mod)
 end
 
-function saves.capture_saved_game(play_dir, run_meta, save_file, nh_mod)
+-- Builds a single immutable capture snapshot (stable target slot ID + exact initial byte size)
+-- shared between initial commit and any subsequent retry or crash-recovery breadcrumb.
+function saves.prepare_capture(play_dir, run_meta, save_file)
 	local active_path <const> = saves.active_path(play_dir, save_file)
 	if not active_path then
-		return nil, "save_capture_failed"
+		return nil
 	end
 	local st <const> = stat_file(active_path)
 	if not st or st.mode ~= "file" or st.size <= 0 then
-		return nil, "save_capture_failed"
+		return nil
 	end
-	local expected_size <const> = math_floor(st.size)
-
-	if not saves.ensure_dirs(play_dir) then
-		return nil, "save_capture_failed"
-	end
-	local root <const> = slots_root(play_dir)
-	local now <const> = run_meta.saved_at or os_time()
-	local slot_id <const>, slot_dir <const> = create_unique_slot_dir(root, now)
-	if not slot_id then
-		return nil, "save_capture_failed"
-	end
-
-	-- Atomic commit: copy payload + verify size + write meta.dl BEFORE removing active_path.
-	local dst_save <const> = slot_dir .. "/" .. save_file
-	local cok <const> = copy_file_verified(active_path, dst_save, expected_size)
-	if not cok then
-		remove_dir_contents(slot_dir, nh_mod)
-		return nil, "save_capture_failed"
-	end
-
-	local meta <const> = table_create(0, 15)
-	meta.id = slot_id
-	meta.name = run_meta.name
-	meta.nh_player = run_meta.nh_player
-	meta.role = run_meta.role
-	meta.race = run_meta.race
-	meta.gend = run_meta.gend
-	meta.align = run_meta.align
-	meta.tutorial = run_meta.tutorial
-	meta.dlvl = run_meta.dlvl
-	meta.hp = run_meta.hp
-	meta.hpmax = run_meta.hpmax
-	meta.turns = run_meta.turns
-	meta.saved_at = now
-	meta.save_file = save_file
-	meta.save_size = expected_size
-
-	local wok <const> = write_datalist_atomic(slot_dir .. "/meta.dl", format_meta_lines(meta, true))
-	if not wok then
-		remove_dir_contents(slot_dir, nh_mod)
-		return nil, "save_capture_failed"
-	end
-
-	os_remove(active_path)
-	os_remove(pending_path(play_dir))
-	saves.flush_web()
-	return slot_id, nil
+	local now <const> = os_time()
+	local snap <const> = table_create(0, 15)
+	snap.id = alloc_slot_id(slots_root(play_dir), now)
+	snap.name = run_meta.name
+	snap.nh_player = run_meta.nh_player
+	snap.role = run_meta.role
+	snap.race = run_meta.race
+	snap.gend = run_meta.gend
+	snap.align = run_meta.align
+	snap.tutorial = run_meta.tutorial
+	snap.dlvl = run_meta.dlvl
+	snap.hp = run_meta.hp
+	snap.hpmax = run_meta.hpmax
+	snap.turns = run_meta.turns
+	snap.saved_at = now
+	snap.save_file = save_file
+	snap.save_size = math_floor(st.size)
+	return snap
 end
 
-function saves.record_pending_capture(play_dir, run_meta, save_file)
-	local active_path <const> = saves.active_path(play_dir, save_file)
+-- Idempotently commits a capture snapshot into its stable target slot ID and verifies cleanup.
+-- Never duplicates slots across retries, never overwrites snap.save_size with truncated sizes,
+-- and never leaves a silently unremoved active file.
+function saves.commit_capture(play_dir, snap, nh_mod)
+	if not play_dir or not snap or not is_safe_filename(snap.id) or not is_safe_filename(snap.save_file) then
+		return false, "save_capture_failed"
+	end
+	local active_path <const> = saves.active_path(play_dir, snap.save_file)
 	if not active_path then
-		return nil
+		return false, "save_capture_failed"
 	end
-	local st <const> = stat_file(active_path)
-	if not st or st.mode ~= "file" or st.size <= 0 then
-		return nil
+	local root <const> = slots_root(play_dir)
+	local slot_dir <const> = root .. "/" .. snap.id
+	local already_committed <const> = slot_is_committed(slot_dir, snap.save_file, snap.save_size)
+
+	if not already_committed then
+		local st <const> = stat_file(active_path)
+		if not st or st.mode ~= "file" then
+			return false, "save_capture_failed"
+		end
+		if snap.save_size <= 0 or st.size ~= snap.save_size then
+			return false, "save_corrupt"
+		end
+		if not saves.ensure_dirs(play_dir) or not create_slot_dir(slot_dir) then
+			return false, "save_capture_failed"
+		end
+
+		local dst_save <const> = slot_dir .. "/" .. snap.save_file
+		if not copy_file_verified(active_path, dst_save, snap.save_size) then
+			delete_slot_files(slot_dir, snap.save_file, nh_mod)
+			return false, "save_capture_failed"
+		end
+		if not write_datalist_atomic(slot_dir .. "/meta.dl", format_meta_lines(snap)) then
+			delete_slot_files(slot_dir, snap.save_file, nh_mod)
+			return false, "save_capture_failed"
+		end
 	end
-	local pending <const> = table_create(0, 14)
-	pending.name = run_meta.name
-	pending.nh_player = run_meta.nh_player
-	pending.role = run_meta.role
-	pending.race = run_meta.race
-	pending.gend = run_meta.gend
-	pending.align = run_meta.align
-	pending.tutorial = run_meta.tutorial
-	pending.dlvl = run_meta.dlvl
-	pending.hp = run_meta.hp
-	pending.hpmax = run_meta.hpmax
-	pending.turns = run_meta.turns
-	pending.saved_at = os_time()
-	pending.save_file = save_file
-	pending.save_size = math_floor(st.size)
-	-- Persist breadcrumb under save/ when writable so app restart preserves recovery metadata.
-	write_datalist_atomic(pending_path(play_dir), format_meta_lines(pending, false))
+
+	-- Cleanup phase: remove active original & breadcrumb and verify both are gone.
+	local p_path <const> = pending_path(play_dir)
+	os_remove(active_path)
+	os_remove(p_path)
 	saves.flush_web()
-	return pending
+	if file_mode(active_path) ~= nil or file_mode(p_path) ~= nil then
+		return false, "save_capture_failed"
+	end
+	return true, nil
+end
+
+-- Persists pending capture breadcrumb under save/ when writable; returns true if durable across restart.
+function saves.save_pending(play_dir, snap)
+	if not play_dir or not snap then
+		return false
+	end
+	local ok <const> = write_datalist_atomic(pending_path(play_dir), format_meta_lines(snap))
+	if ok then
+		saves.flush_web()
+	end
+	return ok
 end
 
 local function load_pending_file(play_dir)
@@ -498,45 +504,45 @@ local function load_pending_file(play_dir)
 		return nil
 	end
 	local parsed <const> = parse_datalist_file(pending_path(play_dir))
-	if not parsed or not is_safe_filename(parsed.save_file) then
+	if not parsed or not is_safe_filename(parsed.save_file) or not is_safe_filename(parsed.id) then
 		return nil
 	end
-	local p <const> = table_create(0, 14)
-	p.name = parse_str(parsed.name, "Player")
-	p.nh_player = parse_str(parsed.nh_player, p.name)
-	p.role = parse_str(parsed.role, "Wiz")
-	p.race = parse_str(parsed.race, "Hum")
-	p.gend = parse_int(parsed.gend, 1)
-	p.align = parse_str(parsed.align, "Neu")
-	p.tutorial = parsed.tutorial == true
-	p.dlvl = parse_int(parsed.dlvl, 1)
-	p.hp = parse_int(parsed.hp, 1)
-	p.hpmax = parse_int(parsed.hpmax, 1)
-	p.turns = parse_int(parsed.turns, 0)
-	p.saved_at = parse_int(parsed.saved_at, os_time())
-	p.save_file = parsed.save_file
-	p.save_size = parse_int(parsed.save_size, 0)
-	return p
+	local snap <const> = table_create(0, 15)
+	populate_meta_fields(snap, parsed, parsed.id, os_time())
+	return snap
 end
 
--- Retries any pending uncaptured save (in-memory or persisted breadcrumb from prior run).
--- Returns (ok, remaining_pending_or_nil). Never deletes the active original file on failure.
+-- Retries any pending capture (in-memory or persisted breadcrumb from prior run).
+-- Returns (ok, remaining_pending_or_nil, reason_or_nil).
 function saves.retry_pending(play_dir, pending_mem, nh_mod)
-	local p <const> = pending_mem or load_pending_file(play_dir)
-	if not p then
-		return true, nil
+	local snap <const> = pending_mem or load_pending_file(play_dir)
+	if not snap then
+		return true, nil, nil
 	end
-	local active_path <const> = saves.active_path(play_dir, p.save_file)
-	local st <const> = active_path and stat_file(active_path) or nil
-	if not st or st.mode ~= "file" or st.size <= 0 then
-		os_remove(pending_path(play_dir))
-		return true, nil
+	local active_path <const> = saves.active_path(play_dir, snap.save_file)
+	local root <const> = slots_root(play_dir)
+	local slot_dir <const> = root .. "/" .. snap.id
+	if not slot_is_committed(slot_dir, snap.save_file, snap.save_size) then
+		local st <const>, _, errno <const> = stat_file(active_path)
+		if not st then
+			-- Only discard breadcrumb if the active file is genuinely absent (ENOENT);
+			-- preserve recovery state on temporary EACCES / permission failures.
+			if errno == ENOENT then
+				local p_path <const> = pending_path(play_dir)
+				os_remove(p_path)
+				if file_mode(p_path) ~= nil then
+					return false, snap, "save_capture_failed"
+				end
+				return true, nil, nil
+			end
+			return false, snap, "save_capture_failed"
+		end
 	end
-	local slot_id <const> = saves.capture_saved_game(play_dir, p, p.save_file, nh_mod)
-	if slot_id then
-		return true, nil
+	local ok <const>, reason <const> = saves.commit_capture(play_dir, snap, nh_mod)
+	if ok then
+		return true, nil, nil
 	end
-	return false, p
+	return false, snap, reason or "save_capture_failed"
 end
 
 return saves

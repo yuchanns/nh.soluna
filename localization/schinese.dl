@@ -82,6 +82,7 @@ schinese :
 	cc.save_missing : "原存档已不存在，已刷新列表"
 	cc.save_corrupt : "存档不完整或已损坏，已保留原档，无法读取"
 	cc.save_capture_failed : "存档入槽失败，原档已保留，请检查目录权限后重试"
+	cc.save_capture_failed_mem : "存档入槽失败（仅当前会话可重试），请勿关闭并检查目录权限后重试"
 	cc.save_delete_failed : "删除存档失败，请检查目录权限"
 	cc.retry : "重试"
 	sl.title : "续途"

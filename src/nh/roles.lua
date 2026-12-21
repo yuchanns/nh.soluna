@@ -365,7 +365,22 @@ function Roles:build_launch_config(tutorial)
 	}
 end
 
-local roles_mod <const> = {}
+local roles_mod <const> = {
+	ROLE_KEY = {
+		Arc = "cc.role.Arc", Bar = "cc.role.Bar", Cav = "cc.role.Cav",
+		Hea = "cc.role.Hea", Kni = "cc.role.Kni", Mon = "cc.role.Mon",
+		Pri = "cc.role.Pri", Rog = "cc.role.Rog", Ran = "cc.role.Ran",
+		Sam = "cc.role.Sam", Tou = "cc.role.Tou", Val = "cc.role.Val",
+		Wiz = "cc.role.Wiz",
+	},
+	RACE_KEY = {
+		Hum = "cc.race.Hum", Elf = "cc.race.Elf", Dwa = "cc.race.Dwa",
+		Gno = "cc.race.Gno", Orc = "cc.race.Orc",
+	},
+	ALIGN_KEY = {
+		Law = "cc.align.Law", Neu = "cc.align.Neu", Cha = "cc.align.Cha",
+	},
+}
 
 function roles_mod.new(info, initial_player)
 	local self <const> = setmetatable(table_create(0, 18), Roles)

@@ -322,7 +322,7 @@ function PlayScreen:clear_hits()
 end
 
 function PlayScreen:reset()
-	self.inp:reset()
+	self.inp:reset_session()
 	self.prompt:reset()
 	self.dialogs:reset()
 	self.hud:clear_hits()

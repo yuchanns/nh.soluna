@@ -82,6 +82,7 @@ japanese :
 	cc.save_missing : "記録が見つかりません — 一覧を更新しました"
 	cc.save_corrupt : "記録が不完全または破損しているため読み込めません（元データは保持）"
 	cc.save_capture_failed : "記録の保存に失敗しました（元データは保持）。権限を確認して再試行してください"
+	cc.save_capture_failed_mem : "記録の保存に失敗（終了前に再試行が必要）。権限を確認して再試行してください"
 	cc.save_delete_failed : "記録の削除に失敗しました。権限を確認してください"
 	cc.retry : "再試行"
 	sl.title : "続行"

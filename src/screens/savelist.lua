@@ -16,8 +16,10 @@ local matclip <const> = require "soluna.material.clip"
 local matquad <const> = require "soluna.material.quad"
 local lang <const> = require "core.language"
 local input_mod <const> = require "nh.input"
+local roles_mod <const> = require "nh.roles"
 local draw_mod <const> = require "ui.draw"
 local pui <const> = require "ui.pixel_ui"
+local stage_mod <const> = require "world.stage"
 
 global <const> none
 
@@ -47,20 +49,9 @@ local C_TRASH_HOV    <const> = 0xffff6c74
 local C_SCROLL_TRK   <const> = 0xd00a0e1e
 local C_SCROLL_RIM   <const> = 0xf03d4d7c
 
-local ROLE_KEY <const> = {
-	Arc = "cc.role.Arc", Bar = "cc.role.Bar", Cav = "cc.role.Cav",
-	Hea = "cc.role.Hea", Kni = "cc.role.Kni", Mon = "cc.role.Mon",
-	Pri = "cc.role.Pri", Rog = "cc.role.Rog", Ran = "cc.role.Ran",
-	Sam = "cc.role.Sam", Tou = "cc.role.Tou", Val = "cc.role.Val",
-	Wiz = "cc.role.Wiz",
-}
-local RACE_KEY <const> = {
-	Hum = "cc.race.Hum", Elf = "cc.race.Elf", Dwa = "cc.race.Dwa",
-	Gno = "cc.race.Gno", Orc = "cc.race.Orc",
-}
-local ALIGN_KEY <const> = {
-	Law = "cc.align.Law", Neu = "cc.align.Neu", Cha = "cc.align.Cha",
-}
+local ROLE_KEY <const> = roles_mod.ROLE_KEY
+local RACE_KEY <const> = roles_mod.RACE_KEY
+local ALIGN_KEY <const> = roles_mod.ALIGN_KEY
 
 local HEART_PTS <const> = {
 	1, 0, 2, 0, 4, 0, 5, 0,
@@ -148,7 +139,7 @@ local function draw_corner_ticks(batch, x, y, w, h, col)
 	batch:add(quad(1, 3, col), x + w - 3, y + h - 5)
 end
 
-local function draw_portrait(batch, world, x, y, size, selected, deleting)
+local function draw_portrait(batch, sprites, sprite_n, x, y, size, selected, deleting)
 	rect_fill(batch, x - 1, y - 1, size + 2, size + 2, pui.INK)
 	rect_fill(batch, x, y, size, size, C_PORT_BG)
 	local rim <const> = deleting and C_CARD_DEL_RIM or (selected and pui.GOLD_HI or pui.TRIM)
@@ -160,33 +151,12 @@ local function draw_portrait(batch, world, x, y, size, selected, deleting)
 	batch:add(quad(size - 2, 1, C_PORT_PLINTH_HI), x + 1, py_plinth)
 
 	-- Uniform front-facing (dir = 1) 1:1 pixel hero bust portrait, clipped cleanly.
-	local sheets <const> = world and world._sheets
-	if sheets and sheets.base and sheets.base.idle then
-		local dir <const> = 1
+	if sprite_n > 0 then
 		local sx <const> = x + (size // 2)
 		local sy <const> = y + size + 17
 		batch:add(matclip.rect(size - 2, size - 2), x + 1, y + 1)
-		local back <const> = sheets.back and sheets.back.idle
-		if back then
-			for i = 1, #back do
-				local d <const> = back[i] and back[i][dir]
-				if d and d[1] and d[1][1] then
-					batch:add(d[1][1], sx, sy)
-				end
-			end
-		end
-		local base_d <const> = sheets.base.idle[dir]
-		if base_d and base_d[1] and base_d[1][1] then
-			batch:add(base_d[1][1], sx, sy)
-		end
-		local front <const> = sheets.front and sheets.front.idle
-		if front then
-			for i = 1, #front do
-				local d <const> = front[i] and front[i][dir]
-				if d and d[1] and d[1][1] then
-					batch:add(d[1][1], sx, sy)
-				end
-			end
+		for i = 1, sprite_n do
+			batch:add(sprites[i], sx, sy)
 		end
 		batch:add(matclip.rect())
 	end
@@ -383,6 +353,30 @@ function SaveList:_ensure_selected_visible()
 	end
 end
 
+function SaveList:_sync_portrait_cache()
+	local sheets <const> = self.world and self.world._sheets or nil
+	if sheets == self._portrait_sheets then
+		return
+	end
+	self._portrait_sheets = sheets
+	local out <const> = self._portrait_sprites
+	if not (sheets and sheets.base and sheets.base.idle) then
+		self._portrait_n = 0
+		return
+	end
+	local tmp <const> = self._portrait_layers
+	local ln <const> = stage_mod.collect_char_layers(sheets, 1, 1, tmp)
+	local n = 0
+	for i = 1, ln do
+		local pair <const> = tmp[i]
+		if pair and pair[1] then
+			n = n + 1
+			out[n] = pair[1]
+		end
+	end
+	self._portrait_n = n
+end
+
 function SaveList:sync_saves(list)
 	self.saves = list or {}
 	self._cache_dirty = true
@@ -395,25 +389,10 @@ function SaveList:sync_saves(list)
 		self.scroll = 0
 		return
 	end
-	if self.confirm_id then
-		local found = false
-		for i = 1, #self.saves do
-			if self.saves[i].id == self.confirm_id then
-				found = true
-				break
-			end
-		end
-		if not found then
-			self.confirm_id = nil
-		end
-	end
 	self:_clamp_scroll()
 end
 
-function SaveList:open_modal(list)
-	if list then
-		self:sync_saves(list)
-	end
+function SaveList:open_modal()
 	if #self.saves == 0 then
 		return false
 	end
@@ -636,6 +615,7 @@ function SaveList:draw(batch, ctx, vw, vh, ui_font)
 		or self._cache_font ~= ui_font then
 		self:_rebuild_cache(ui_font, ctx)
 	end
+	self:_sync_portrait_cache()
 
 	self:_hit_clear()
 
@@ -731,7 +711,7 @@ function SaveList:draw(batch, ctx, vw, vh, ui_font)
 			local psize <const> = card_h - 12
 			local px <const> = card_x + 7
 			local py <const> = ry + 6
-			draw_portrait(batch, self.world, px, py, psize, is_sel, is_del)
+			draw_portrait(batch, self._portrait_sprites, self._portrait_n, px, py, psize, is_sel, is_del)
 
 			local tx <const> = px + psize + 8
 
@@ -846,7 +826,7 @@ end
 local savelist_mod <const> = {}
 
 function savelist_mod.new(opts)
-	local self <const> = setmetatable(table_create(0, 28), SaveList)
+	local self <const> = setmetatable(table_create(0, 32), SaveList)
 	self.world = opts.world
 	self.on_resume = opts.on_resume
 	self.on_delete = opts.on_delete
@@ -867,6 +847,10 @@ function savelist_mod.new(opts)
 	self._hits = table_create(32, 0)
 	self._hit_n = 0
 	self._cards = table_create(8, 0)
+	self._portrait_sheets = nil
+	self._portrait_layers = table_create(8, 0)
+	self._portrait_sprites = table_create(8, 0)
+	self._portrait_n = 0
 	self._cache_dirty = true
 	self._cache_lang = nil
 	self._cache_fver = -1

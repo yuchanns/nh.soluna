@@ -77,6 +77,8 @@ local function collect_char_layers(sheets, dir, fi, out_layers)
 	return ln
 end
 
+stage_mod.collect_char_layers = collect_char_layers
+
 -- Renders the eye-level stage + visible carousel heroes through Renderer's existing GPU targets.
 -- Populates out_slots[1..slot_n] with visible hero screen coords (in stage logical pixels) and
 -- returns (slot_n, dais_u, dais_v).

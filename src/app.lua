@@ -97,20 +97,18 @@ function app_mod.new(args)
 	end
 
 	local function refresh_saves()
-		local list <const> = saves.list(loader.play_dir)
-		create:sync_saves(list)
-		return list
+		create:sync_saves(saves.list(loader.play_dir))
 	end
 
 	local function retry_pending_capture()
-		local ok <const>, rem <const> = saves.retry_pending(loader.play_dir, pending_capture, session:nh_mod())
+		local ok <const>, rem <const>, reason <const> = saves.retry_pending(loader.play_dir, pending_capture, session:nh_mod())
 		pending_capture = rem
 		refresh_saves()
 		if ok then
 			create:clear_notice()
 			return true
 		end
-		create:show_notice("save_capture_failed")
+		create:show_notice(reason or "save_capture_failed")
 		return false
 	end
 
@@ -416,7 +414,7 @@ function app_mod.new(args)
 						end
 					end
 					local info <const> = session:creation_info()
-					local cap_ok <const>, rem_pending <const> = saves.retry_pending(loader.play_dir, pending_capture, session:nh_mod())
+					local cap_ok <const>, rem_pending <const>, cap_reason <const> = saves.retry_pending(loader.play_dir, pending_capture, session:nh_mod())
 					pending_capture = rem_pending
 					local initial_saves <const> = saves.list(loader.play_dir)
 					local init_player = settings.player
@@ -426,7 +424,7 @@ function app_mod.new(args)
 					local roles <const> = roles_mod.new(info, init_player)
 					create:init_roles(roles, initial_saves)
 					if not cap_ok then
-						create:show_notice("save_capture_failed")
+						create:show_notice(cap_reason or "save_capture_failed")
 					end
 					create_ready = true
 				end

@@ -128,6 +128,9 @@ struct nhrt_state {
 	/* Everything from `thread` onward is zeroed on nhrt_reset() while keeping mu/cv intact. */
 	nh_thread_t thread;
 	int thread_joinable;
+#ifndef _WIN32
+	pid_t worker_pid;
+#endif
 	jmp_buf exit_jmp;
 	int exit_jmp_armed;
 	char orig_cwd[1024];
@@ -248,6 +251,14 @@ __declspec(noreturn) void nhrt_nh_exit(int status)
 __attribute__((noreturn)) void nhrt_nh_exit(int status)
 #endif
 {
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+	/* Forked helper children (e.g. nh_compress/nh_uncompress when /usr/bin/compress is missing)
+	 * inherit the parent's jump buffer; terminate the child immediately with _exit(status) so
+	 * wait() in NetHack receives the real failure status without corrupting parent state. */
+	if (G_ptr && G.worker_pid > 0 && getpid() != G.worker_pid) {
+		_exit(status);
+	}
+#endif
 	if (G_ptr && G.exit_jmp_armed) {
 		G.exit_jmp_armed = 0;
 		longjmp(G.exit_jmp, status == 0 ? 1 : 2);
@@ -1799,6 +1810,7 @@ static void *nh_thread_entry(void *unused) {
 	G.orig_cwd[0] = '\0';
 	(void)getcwd(G.orig_cwd, sizeof(G.orig_cwd));
 	if (G.playground_dir[0]) (void)chdir(G.playground_dir);
+	G.worker_pid = getpid();
 	G.exit_jmp_armed = 1;
 	if (setjmp(G.exit_jmp) == 0) {
 		nhmain(G.argc, G.argv);

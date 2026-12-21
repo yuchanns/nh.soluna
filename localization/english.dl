@@ -82,6 +82,7 @@ english :
 	cc.save_missing : "Save no longer exists — list refreshed"
 	cc.save_corrupt : "Save is incomplete or damaged — kept intact"
 	cc.save_capture_failed : "Failed to store save — original kept; check permissions and retry"
+	cc.save_capture_failed_mem : "Failed to store save (retry before closing) — check permissions and retry"
 	cc.save_delete_failed : "Failed to delete save — check directory permissions"
 	cc.retry : "Retry"
 	sl.title : "Resume Journey"
