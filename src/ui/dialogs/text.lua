@@ -1,96 +1,77 @@
 -- Scrollable NetHack text / lore / help dialog with exact wrapped-line measurement.
--- Measures every line via Soluna's native mattext.block so wrapped lines never collide at 320x240.
+-- Declarative reactive Yoga tree (ui.view + ui.signal) driven directly by prompt.state_sig.
 local math_floor <const> = math.floor
 local math_max <const> = math.max
+local math_min <const> = math.min
 local require <const> = require
 local setmetatable <const> = setmetatable
 local table_create <const> = table.create
 
-local matquad <const> = require "soluna.material.quad"
 local matclip <const> = require "soluna.material.clip"
 local lang <const> = require "core.language"
 local input_mod <const> = require "nh.input"
 local theme <const> = require "ui.theme"
 local draw_mod <const> = require "ui.draw"
+local S <const> = require "ui.signal"
+local V <const> = require "ui.view"
 
 global <const> none
 
+local Box <const> = V.Box
+
 local UI <const> = theme
 local ALIGN_LT <const> = draw_mod.ALIGN_LT
+local pt_in <const> = draw_mod.pt_in
 
+local MAX_ROWS <const> = 40
 local SPEC <const> = {
 	max_w = 720,
 	max_h = 560,
 	row_h = 22,
 	compact_row_h = 18,
 	extra_top = 0,
-	hint_key = "hud.hint.modal_text",
+	body_pad = "6 12 6 12",
+	body_pad_x = 24,
+	body_pad_y = 12,
 }
 
-local TextDialog <const> = {}
-TextDialog.__index = TextDialog
-TextDialog.SPEC = SPEC
+local ROW_IDS <const> = table_create(MAX_ROWS, 0)
+for i = 1, MAX_ROWS do
+	ROW_IDS[i] = "row_" .. i
+end
 
-function TextDialog:_line_height(ctx, mono_font, fs, m, entry, tw)
+local EMPTY_PAGE <const> = { scroll = 0, count = 0, max_scroll = 0, row_hs = {}, lines = nil, total = 0 }
+
+local function line_height(ctx, mono_font, fs, min_row_h, entry, tw)
 	local text <const> = (entry and entry.text) or ""
 	if text == "" then
-		return math_floor(m.row_h * 0.75)
+		return math_floor(min_row_h * 0.75)
 	end
 	local h <const> = ctx:measure_height(mono_font, fs, text, tw, 240)
-	return math_max(m.row_h, h + 3)
+	return math_max(min_row_h, h + 3)
 end
 
-function TextDialog:_measure_page(m, ctx, lines)
-	local total <const> = lines and #lines or 0
-	if total == 0 then
-		self._page_count = 0
-		return 0
-	end
-	local scroll <const>, count <const> = draw_mod.measure_page(
-		self.scroll, total, m.body_h, self._row_hs, lines,
-		TextDialog._line_height, self, ctx, lang.mono_font_id(), m.compact and 12 or 14, m, m.w - 24)
-	self.scroll = scroll
-	self._page_count = count
-	return count
+local TextDialog <const> = {
+	HINT_KEY = "hud.hint.modal_text",
+}
+TextDialog.__index = TextDialog
+
+function TextDialog:on_scroll(delta)
+	local p <const> = self._page()
+	self._set_scroll(math_max(0, math_min(p.max_scroll, p.scroll + delta)))
 end
 
-function TextDialog:sync(prompt, _session, m, ctx, changed)
-	if changed then
-		self.scroll = 0
-	end
-	self:_measure_page(m, ctx, prompt.lines)
-end
-
-function TextDialog:on_resize(m, ctx, prompt)
-	self:_measure_page(m, ctx, prompt.lines)
-end
-
-function TextDialog:on_scroll(delta, m, ctx, prompt)
-	self.scroll = self.scroll + delta
-	self:_measure_page(m, ctx, prompt.lines)
-end
-
-function TextDialog:on_action(id, m, ctx, prompt, session)
-	local step <const> = math_max(1, self._page_count - 1)
-	if id == "page_up" then
-		self:on_scroll(-step, m, ctx, prompt)
-	elseif id == "page_down" then
-		self:on_scroll(step, m, ctx, prompt)
-	elseif id == "close" or id == "cancel" then
-		session:send_key(32)
-	end
-end
-
-function TextDialog:on_key(keycode, m, ctx, prompt, session, _on_quit, is_repeat)
-	local step <const> = math_max(1, self._page_count - 1)
+function TextDialog:on_key(keycode, _prompt, session, _on_quit, is_repeat)
+	local p <const> = self._page()
+	local step <const> = math_max(1, p.count - 1)
 	if keycode == input_mod.K_UP then
-		self:on_scroll(-1, m, ctx, prompt)
+		self:on_scroll(-1)
 	elseif keycode == input_mod.K_DOWN then
-		self:on_scroll(1, m, ctx, prompt)
+		self:on_scroll(1)
 	elseif keycode == input_mod.K_PAGE_UP then
-		self:on_scroll(-step, m, ctx, prompt)
+		self:on_scroll(-step)
 	elseif keycode == input_mod.K_PAGE_DOWN then
-		self:on_scroll(step, m, ctx, prompt)
+		self:on_scroll(step)
 	elseif keycode == input_mod.K_SPACE or keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER or keycode == input_mod.K_ESCAPE then
 		if not is_repeat then
 			session:send_key(32)
@@ -100,70 +81,158 @@ function TextDialog:on_key(keycode, m, ctx, prompt, session, _on_quit, is_repeat
 	return true, nil
 end
 
-function TextDialog:on_char(_codepoint, ch, m, ctx, prompt, session, _on_cycle_tod, is_repeat)
+function TextDialog:on_char(_codepoint, ch, _prompt, session, _on_cycle_tod, is_repeat)
 	if ch == "j" then
-		self:on_scroll(1, m, ctx, prompt)
+		self:on_scroll(1)
 	elseif ch == "k" then
-		self:on_scroll(-1, m, ctx, prompt)
+		self:on_scroll(-1)
 	elseif not is_repeat and (ch == "q" or ch == "Q" or ch == " ") then
 		session:send_key(32)
 	end
 	return true
 end
 
-function TextDialog:draw(host, batch, ctx, layout, m, hover_x, hover_y, prompt, _session, _clock, mono_font, ui_font)
-	local lines <const> = prompt.lines
-	local total <const> = lines and #lines or 0
-	host:draw_frame(batch, ctx, layout.w, layout.h, m, lang.t("modal.default_title"), ui_font)
+function TextDialog:handle_click(x, y, _prompt, session)
+	local r <const> = self._rects
+	local sc_hit <const> = self._shared.hit_scroll(x, y, r, self._scroll_ui.has_scroll())
+	if sc_hit then
+		local step <const> = math_max(1, self._page().count - 1)
+		self:on_scroll(sc_hit == "page_up" and -step or step)
+		return true
+	end
+	if pt_in(x, y, r.cancel) then
+		session:send_key(32)
+		return true
+	end
+	return false
+end
 
-	local vis_count <const> = self._page_count
-	local row_hs <const> = self._row_hs
-	local scroll <const> = self.scroll
-	local tx <const> = m.x + 12
-	local tw <const> = m.w - 24
-	local fs <const> = m.compact and 12 or 14
-	batch:add(matclip.rect(tw, m.body_h), tx, m.body_y)
-	if lines and vis_count > 0 then
-		local ry = m.body_y
-		for i = 1, vis_count do
-			local entry <const> = lines[scroll + i]
+function TextDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
+	local r <const> = self._rects
+	if not r.modal or r.modal.w <= 0 then
+		return
+	end
+	local m <const> = self._m
+	local shared <const> = self._shared
+	shared.draw_frame(batch, ctx, m.vw(), m.vh(), r, self._title(), m.title_fs(), ui_font)
+
+	local p <const> = self._page()
+	local lines <const> = p.lines
+	local r_body <const> = r.body
+	local fs <const> = m.fs()
+
+	batch:add(matclip.rect(r_body.w, r_body.h), r_body.x, r_body.y)
+	if lines and p.count > 0 then
+		for i = 1, p.count do
+			local entry <const> = lines[p.scroll + i]
 			if not entry then break end
-			local lh <const> = row_hs[i] or m.row_h
 			local text <const> = entry.text or ""
 			if text ~= "" then
-				batch:add(ctx:make_text(mono_font, fs, UI.text, ALIGN_LT, text, tw, lh), tx, ry + 1)
+				local rr <const> = r[ROW_IDS[i]]
+				batch:add(ctx:make_text(mono_font, fs, UI.text, ALIGN_LT, text, rr.w, rr.h), rr.x, rr.y + 1)
 			end
-			ry = ry + lh
 		end
 	end
 	batch:add(matclip.rect())
 
-	local fy <const> = m.y + m.h - m.footer_h
-	batch:add(matquad.quad(m.w - 2, 1, UI.panel_border), m.x + 1, fy)
-	local btn_h <const> = m.compact and 24 or 28
-	local btn_y <const> = fy + math_floor((m.footer_h - btn_h) * 0.5)
-	local bfs <const> = m.compact and 11 or 12
-
-	local close_full <const> = lang.t("modal.close")
-	local close_short <const> = lang.t("modal.close_s")
-	local full_w <const> = host:button_width(ctx, ui_font, bfs, close_full, 72)
-	local use_short <const> = (full_w > m.w - (m.compact and 130 or 190))
-	local close_lbl <const> = use_short and close_short or close_full
-	local close_w <const> = host:button_width(ctx, ui_font, bfs, close_lbl, 56)
-	local right_limit_x <const> = m.x + m.w - close_w - 8
-	local c_rect <const> = host:push_action("close", right_limit_x, btn_y, close_w, btn_h)
-	ctx:button(batch, c_rect, close_lbl, hover_x, hover_y, ui_font, bfs)
-
-	host:draw_scroll_controls(batch, ctx, hover_x, hover_y, m, scroll, vis_count, total, ui_font, btn_y, btn_h, fy, right_limit_x)
+	local btn <const> = self._close_btn()
+	shared.draw_footer_chrome(batch, ctx, r, hover_x, hover_y, self._scroll_ui.has_scroll(), self._scroll_ui.scroll_info(), mono_font, ui_font)
+	ctx:button(batch, r.cancel, btn.label, hover_x, hover_y, ui_font, m.bfs())
 end
 
 local mod <const> = {}
 
-function mod.new()
-	local self <const> = setmetatable(table_create(0, 4), TextDialog)
-	self.scroll = 0
-	self._page_count = 0
-	self._row_hs = table_create(32, 0)
+function mod.new(layout, ctx, prompt, shared, is_active)
+	local self <const> = setmetatable(table_create(0, 8), TextDialog)
+	local scroll_sig <const>, set_scroll <const> = S.signal(0)
+	self._set_scroll = set_scroll
+	self._shared = shared
+
+	local m <const> = shared.make_frame_metrics(layout, SPEC)
+
+	local last_lines = nil
+	local last_win = -1
+	S.effect(function()
+		local ps <const> = prompt.state_sig()
+		if not ps or ps.kind ~= "text" then
+			last_lines = nil
+			last_win = -1
+			return
+		end
+		if ps.lines ~= last_lines or ps.win ~= last_win then
+			last_lines = ps.lines
+			last_win = ps.win
+			set_scroll(0)
+		end
+	end)
+
+	local page <const> = S.memo(function()
+		if not is_active() then
+			return EMPTY_PAGE
+		end
+		local ps <const> = prompt.state_sig()
+		local lines <const> = ps and ps.lines or nil
+		local total <const> = lines and #lines or 0
+		if total == 0 then
+			return EMPTY_PAGE
+		end
+		local mono_font <const> = ctx.mono_font()
+		if mono_font <= 0 then
+			return EMPTY_PAGE
+		end
+		local row_hs <const> = table_create(MAX_ROWS, 0)
+		local sc <const>, cnt_raw <const>, max_sc <const> = draw_mod.measure_page(
+			scroll_sig(), total, m.body_h(), row_hs, lines,
+			line_height, ctx, mono_font, m.fs(), m.row_h(), m.list_w())
+		local cnt <const> = math_min(MAX_ROWS, cnt_raw)
+		return {
+			scroll = sc,
+			count = cnt,
+			max_scroll = max_sc,
+			row_hs = row_hs,
+			lines = lines,
+			total = total,
+		}
+	end)
+
+	local title <const> = S.memo(function() return lang.t("modal.default_title") end)
+	local has_scroll <const> = S.memo(function()
+		local p <const> = page()
+		return p.total > 0 and (p.scroll > 0 or p.count < p.total)
+	end)
+	local close_btn <const> = shared.make_single_close_btn(m, ctx, "modal.close", "modal.close_s", has_scroll)
+	local close_w <const> = S.memo(function() return close_btn().w end)
+	local scroll_ui <const> = shared.make_scroll_state(m, ctx, page, close_w)
+
+	local body_children <const> = table_create(MAX_ROWS, 0)
+	for i = 1, MAX_ROWS do
+		local idx <const> = i
+		body_children[i] = Box {
+			id = ROW_IDS[i],
+			width = "100%",
+			height = S.memo(function()
+				local p <const> = page()
+				return idx <= p.count and (p.row_hs[idx] or m.row_h()) or 0
+			end),
+			display = S.memo(function() return idx <= page().count and "flex" or "none" end),
+		}
+	end
+
+	local footer_right <const> = {
+		Box { id = "cancel", width = close_w, height = m.btn_h },
+	}
+	local ready <const> = S.memo(function()
+		return is_active() and m.vw() > 0 and m.vh() > 0 and ctx.ui_font() > 0 and ctx.mono_font() > 0
+	end)
+	local view <const> = shared.build_modal_view(m, body_children, footer_right, scroll_ui.scroll_disp, nil, SPEC.body_pad)
+	local tree <const> = V.mount(view, { ready = ready })
+
+	self._m = m
+	self._page = page
+	self._title = title
+	self._close_btn = close_btn
+	self._scroll_ui = scroll_ui
+	self._rects = tree.rects
 	return self
 end
 

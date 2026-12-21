@@ -404,14 +404,10 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
         streamer?.invalidateLanguage(invMatch[1])
         return
       }
-      if (line.includes('[NH-EXIT]') || line.includes('[NH-FLUSH]')) {
-        void storage?.flush()
-        return
-      }
       console.log(line)
     }
 
-    const { entryGame, isDebug, extra } = parseQueryArgs()
+    const { entryGame, extra } = parseQueryArgs()
     const args = [entryGame, 'cpath=/runtime/?.wasm', ...extra]
     const mod: SolunaModule = await createApp({
       canvas: ui.canvas,
@@ -425,7 +421,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
           for (const [memfsPath, data] of bootBlobs) {
             atomicWriteMemfs(runtimeModule, memfsPath, data)
           }
-          storage = new SaveStorage(runtimeModule, isDebug)
+          storage = new SaveStorage(runtimeModule)
           storage.mount()
         },
       ],
@@ -437,7 +433,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
 
     runtimeMod = mod
     if (!storage) {
-      storage = new SaveStorage(mod, isDebug)
+      storage = new SaveStorage(mod)
       storage.mount()
     }
     streamer = new AssetStreamer(mod, manifest, storage)
@@ -449,18 +445,6 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
     for (const tier of pendingTiers.splice(0)) {
       streamer.request(tier)
     }
-
-    // Persist IDBFS /run/save on navigation, tab hide, and periodic checkpoints.
-    const flushNow = () => {
-      void storage?.flush()
-    }
-    window.addEventListener('pagehide', flushNow)
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') {
-        flushNow()
-      }
-    })
-    window.setInterval(flushNow, 30_000)
   }
   catch (error) {
     const msg = error instanceof Error ? error.message : String(error)

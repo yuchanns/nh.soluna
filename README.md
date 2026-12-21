@@ -5,7 +5,7 @@ A [NetHack 5.0](https://github.com/NetHack/NetHack) frontend written with [Solun
 - **Real `libnh` engine**: runs upstream NetHack 5.0 directly via `shim_graphics` without modifying `3rd/nh` or `3rd/soluna`.
 - **Always-on 2 Hz real-time cadence**: the world ticks every `0.5s` during exploration (`Space` toggles Pause / Resume; every player action resets the tick timer immediately).
 - **Unified bundled pixel fonts & Day-0 i18n**: renders identically across macOS, Linux, Windows, and Web with bundled Fusion Pixel 12px subsets (`F2` or top bar cycles English / 简体中文 / 日本語).
-- **Zero-zip WebAssembly delivery**: streams individual boot scripts first for instant entry into Soluna, then downloads NetHack data and deferred CJK fonts in-game with atomic MEMFS swaps and `IDBFS` save persistence (`/run/save`).
+- **Zero-zip WebAssembly delivery**: streams individual boot scripts first for instant entry into Soluna, then downloads NetHack data and deferred CJK fonts in-game with atomic MEMFS swaps and `IDBFS` save persistence (`/persistent/games/gengshidao`).
 
 ## Clone
 

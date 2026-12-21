@@ -1,6 +1,5 @@
 -- Staged resource loader for native and Web builds (zero language prefetch, retryable on-demand packs).
 local io_open <const> = io.open
-local os_getenv <const> = os.getenv
 local os_remove <const> = os.remove
 local package <const> = package
 local pcall <const> = pcall
@@ -15,6 +14,7 @@ local tostring <const> = tostring
 
 local soluna <const> = require "soluna"
 local extlua <const> = require "soluna.extlua"
+local file <const> = require "soluna.file"
 local ltask <const> = require "ltask"
 local lfs <const> = require "soluna.lfs"
 local lang <const> = require "core.language"
@@ -41,22 +41,6 @@ local EMPTY_RUNTIME_FILES <const> = {
 	"logfile",
 	"xlogfile",
 }
-
-local function path_exists(p)
-	if not p or p == "" then
-		return false
-	end
-	local f <close> = io_open(p, "rb")
-	return f ~= nil
-end
-
-local function read_all(p)
-	local f <close>, err = io_open(p, "rb")
-	if not f then
-		return nil, err
-	end
-	return f:read "a"
-end
 
 local function write_all(p, data)
 	local f <close>, err = io_open(p, "wb")
@@ -102,23 +86,32 @@ local function realpath_or(dir)
 	return dir
 end
 
-local function resolve_playground_dir()
+local function normalize_dir(dir)
+	local clean = string_gsub(dir, "^//+", "/")
+	if #clean > 1 then
+		clean = string_gsub(clean, "[/\\]+$", "")
+	end
+	return clean
+end
+
+local function resolve_dirs()
 	local settings <const> = soluna.settings()
 	local is_debug <const> = settings.debug == true
+	local project <const> = (settings.project and settings.project ~= "") and settings.project or "gengshidao"
+	local game_sub <const> = is_debug and (project .. "/debug") or project
 	if soluna.platform == "wasm" then
-		return is_debug and "/run_debug" or "/run"
+		local play_dir <const> = is_debug and "/run_debug" or "/run"
+		pcall(lfs.mkdir, play_dir)
+		local save_dir <const> = normalize_dir(soluna.gamedir(game_sub))
+		return play_dir, save_dir
 	end
 	if settings.nhdir and settings.nhdir ~= "" then
 		ensure_dir(settings.nhdir)
-		return realpath_or(settings.nhdir)
+		local dir <const> = realpath_or(settings.nhdir)
+		return dir, dir
 	end
-	local home <const> = os_getenv("HOME") or os_getenv("USERPROFILE")
-	local base = (home and home ~= "") and (home .. "/.local/share/nh.soluna") or "bin/run"
-	if is_debug then
-		base = base .. "/debug"
-	end
-	ensure_dir(base)
-	return realpath_or(base)
+	local dir <const> = realpath_or(normalize_dir(soluna.gamedir(game_sub)))
+	return dir, dir
 end
 
 -- Patch staged runtime sysconf copy only (never touches 3rd/nh):
@@ -146,10 +139,10 @@ local function stage_playground(src_dir, play_dir)
 	local buffers <const> = table_create(#NHDATA_FILES, 0)
 	for i = 1, #NHDATA_FILES do
 		local name <const> = NHDATA_FILES[i]
-		local data, rerr = read_all(src_dir .. "/" .. name)
+		local data = file.local_load(src_dir .. "/" .. name)
 		if not data or #data == 0 then
 			local msg <const> = "Missing " .. name .. " in " .. src_dir
-			print("[nh.soluna] " .. msg .. " (" .. realpath_or(src_dir) .. "/" .. name .. ": " .. tostring(rerr or "empty file") .. ")")
+			print("[nh.soluna] " .. msg .. " (" .. realpath_or(src_dir) .. "/" .. name .. ")")
 			return false, msg
 		end
 		if name == "sysconf" then
@@ -157,8 +150,7 @@ local function stage_playground(src_dir, play_dir)
 		end
 		buffers[i] = data
 	end
-	ensure_dir(play_dir)
-	ensure_dir(play_dir .. "/save")
+	pcall(lfs.mkdir, play_dir .. "/save")
 	for i = 1, #NHDATA_FILES do
 		local name <const> = NHDATA_FILES[i]
 		local ok <const>, err <const> = write_all(play_dir .. "/" .. name, buffers[i])
@@ -168,7 +160,7 @@ local function stage_playground(src_dir, play_dir)
 	end
 	for i = 1, #EMPTY_RUNTIME_FILES do
 		local target <const> = play_dir .. "/" .. EMPTY_RUNTIME_FILES[i]
-		if not path_exists(target) then
+		if not file.local_exist(target) then
 			local ok <const>, err <const> = write_all(target, "")
 			if not ok then
 				return false, "Failed creating " .. target .. ": " .. tostring(err)
@@ -178,10 +170,10 @@ local function stage_playground(src_dir, play_dir)
 	return true
 end
 
-local function stage_label(id, ready, err)
-	if err then return lang.t("loading.failed") end
-	if ready then return lang.t("loading.ready") end
-	return lang.t("loading." .. id)
+local function stage_label_key(id, ready, err)
+	if err then return "loading.failed" end
+	if ready then return "loading.ready" end
+	return "loading." .. id
 end
 
 function Loader:request_core()
@@ -220,30 +212,20 @@ function Loader:is_lang_loading(name)
 	return self.lang_loading[name] == true
 end
 
-function Loader:refresh_labels()
-	local tr <const> = self.tracker
-	for i = 1, #tr do
-		local st <const> = tr[i]
-		if st.id == "extlua" or st.id == "nhdata" or st.id == "world" then
-			st.label = stage_label(st.id, st.ready, st.error)
-		end
-	end
-end
-
 function Loader:_stage(src_dir)
-	self.play_dir = resolve_playground_dir()
+	self.play_dir, self.save_dir = resolve_dirs()
 	local ok <const>, err <const> = stage_playground(src_dir, self.play_dir)
 	if not ok then
 		self.error = err
 		self.tracker:update("nhdata", {
-			label = stage_label("nhdata", false, err),
+			label_key = stage_label_key("nhdata", false, err),
 			ready = false,
 			error = err,
 		})
 	else
 		self.nhdata_ready = true
 		self.tracker:update("nhdata", {
-			label = lang.t("loading.ready"),
+			label_key = "loading.ready",
 			done = 1,
 			total = 1,
 			ready = true,
@@ -268,6 +250,11 @@ function Loader:load_nh()
 	local mod <const> = libs["ext.nh"]
 	if not mod then
 		return nil, "ext.nh module missing in " .. lib_path
+	end
+	if self.is_web and mod.init_snapshot then
+		if not mod.init_snapshot(lib_path) then
+			return nil, "failed capturing ext.nh snapshot from " .. lib_path
+		end
 	end
 	return mod
 end
@@ -300,9 +287,9 @@ function Loader:_on_progress(info)
 		end
 		return
 	end
-	local err <const> = info.error and (info.error ~= "" and info.error or lang.t("loading.failed")) or nil
+	local err <const> = info.error and (info.error ~= "" and info.error or true) or nil
 	self.tracker:update(id, {
-		label = stage_label(id, info.ready, err),
+		label_key = stage_label_key(id, info.ready, err),
 		current = info.current,
 		done = info.done,
 		total = info.total,
@@ -320,10 +307,11 @@ end
 
 function loader.new(tracker, on_lang_result)
 	local is_web <const> = (soluna.platform == "wasm")
-	local self <const> = setmetatable(table_create(0, 11), Loader)
+	local self <const> = setmetatable(table_create(0, 12), Loader)
 	self.is_web = is_web
 	self.tracker = tracker
 	self.play_dir = nil
+	self.save_dir = nil
 	self.extlua_ready = not is_web
 	self.nhdata_ready = false
 	self.world_ready = not is_web
@@ -333,9 +321,9 @@ function loader.new(tracker, on_lang_result)
 	self._on_lang_result = on_lang_result
 
 	if is_web then
-		tracker:update("extlua", { label = lang.t("loading.extlua"), done = 0, total = 0, ready = false })
-		tracker:update("nhdata", { label = lang.t("loading.nhdata"), done = 0, total = 0, ready = false })
-		tracker:update("world",  { label = lang.t("loading.world"),  done = 0, total = 0, ready = false })
+		tracker:update("extlua", { label_key = "loading.extlua", done = 0, total = 0, ready = false })
+		tracker:update("nhdata", { label_key = "loading.nhdata", done = 0, total = 0, ready = false })
+		tracker:update("world",  { label_key = "loading.world",  done = 0, total = 0, ready = false })
 		ltask.dispatch {
 			_resource_progress = function(info)
 				self:_on_progress(info)

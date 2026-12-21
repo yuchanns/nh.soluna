@@ -7,6 +7,8 @@ local table_create <const> = table.create
 local tostring <const> = tostring
 
 local lang <const> = require "core.language"
+local saves <const> = require "core.saves"
+local S <const> = require "ui.signal"
 
 global <const> none
 
@@ -31,7 +33,7 @@ function Session:ensure_loaded(loader, tracker)
 		print("[nh.soluna] " .. tostring(lerr))
 		self.start_error = lang.t("error.start_failed", { code = tostring(lerr) })
 		tracker:update("extlua", {
-			label = lang.t("loading.failed"),
+			label_key = "loading.failed",
 			ready = false,
 			error = self.start_error,
 		})
@@ -55,16 +57,8 @@ function Session:system_locale()
 	return self._nh.system_locale()
 end
 
-function Session:probe_saves(play_dir, match_player)
-	if not self._nh or not play_dir then
-		return nil, nil, nil
-	end
-	local query <const> = self.debug and "wizard" or match_player
-	local latest <const>, match <const>, issue <const> = self._nh.probe_saves(play_dir, query)
-	if self.debug then
-		return match, match, issue
-	end
-	return latest, match, issue
+function Session:nh_mod()
+	return self._nh
 end
 
 function Session:_launch_args(target_player)
@@ -74,7 +68,7 @@ function Session:_launch_args(target_player)
 	return { "-u", target_player }
 end
 
-function Session:_launch(loader, tracker, nh_args, options, overwrite_save)
+function Session:_launch(loader, tracker, nh_args, options, run_meta)
 	if self.started or self.start_error then
 		return false
 	end
@@ -82,7 +76,7 @@ function Session:_launch(loader, tracker, nh_args, options, overwrite_save)
 		return false
 	end
 	tracker:update("nhdata", {
-		label = lang.t("loading.starting"),
+		label_key = "loading.starting",
 		done = 1,
 		total = 1,
 		ready = false,
@@ -91,20 +85,20 @@ function Session:_launch(loader, tracker, nh_args, options, overwrite_save)
 		dir = loader.play_dir,
 		args = nh_args,
 		options = options,
-		overwrite_save = overwrite_save,
 	})
 	if not ok then
 		self.start_error = lang.t("error.start_failed", { code = rc })
 		tracker:update("nhdata", {
-			label = lang.t("loading.failed"),
+			label_key = "loading.failed",
 			ready = false,
 			error = self.start_error,
 		})
 		return false
 	end
 	self.started = true
+	self.active_run = run_meta
 	tracker:update("nhdata", {
-		label = lang.t("loading.ready"),
+		label_key = "loading.ready",
 		done = 1,
 		total = 1,
 		ready = true,
@@ -113,41 +107,18 @@ function Session:_launch(loader, tracker, nh_args, options, overwrite_save)
 	return true
 end
 
-local function same_save_entry(a, b)
-	return a ~= nil and b ~= nil
-		and a.filename == b.filename
-		and a.size == b.size
-		and a.mtime == b.mtime
-		and a.mtime_ns == b.mtime_ns
-end
-
 function Session:start_new(loader, tracker, cfg)
 	if not self:ensure_loaded(loader, tracker) then
-		return false, nil, nil, nil, false
+		return false, nil
 	end
-	local target_player <const> = self.debug and "wizard" or (cfg.player or self.player_name)
+	local display_name <const> = cfg.player or self.player_name
+	local target_player <const> = self.debug and "wizard" or display_name
 	if not self.debug then
 		local vok <const>, vreason <const> = self._nh.validate_name(target_player)
 		if not vok then
-			return false, nil, nil, vreason or "invalid", false
+			return false, vreason or "invalid"
 		end
 	end
-	local synced_latest <const>, conflict <const>, issue <const> = self:probe_saves(loader.play_dir, target_player)
-	if issue then
-		return false, nil, synced_latest, issue, false
-	end
-	local overwrite_save = nil
-	if conflict then
-		local expected <const> = self.debug and cfg.confirm_overwrite or nil
-		if not expected then
-			return false, conflict, synced_latest, nil, false
-		end
-		if not same_save_entry(expected, conflict) then
-			return false, conflict, synced_latest, nil, true
-		end
-		overwrite_save = conflict.filename
-	end
-
 	local tut_opt <const> = cfg.tutorial and "tutorial" or "!tutorial"
 	local opts <const> = BASE_OPTIONS
 		.. "," .. tut_opt
@@ -157,28 +128,88 @@ function Session:start_new(loader, tracker, cfg)
 		.. ",align:" .. cfg.align_nh
 		.. ",name:" .. target_player
 	self.player_name = target_player
-	local ok <const> = self:_launch(loader, tracker, self:_launch_args(target_player), opts, overwrite_save)
-	return ok, nil, synced_latest, nil, false
+	local run_meta <const> = {
+		name = self.debug and "wizard" or display_name,
+		nh_player = target_player,
+		role = cfg.role_code or "Wiz",
+		race = cfg.race_code or "Hum",
+		gend = cfg.gend_idx or 1,
+		align = cfg.align_code or "Neu",
+		dlvl = 1,
+		hp = 1,
+		hpmax = 1,
+		turns = 0,
+		resumed_slot = nil,
+		staged_path = nil,
+		consumed_slot_id = nil,
+	}
+	local ok <const> = self:_launch(loader, tracker, self:_launch_args(target_player), opts, run_meta)
+	return ok, nil
 end
 
-function Session:start_resume(loader, tracker, save_entry)
+function Session:start_resume(loader, tracker, slot)
 	if not self:ensure_loaded(loader, tracker) then
-		return false, nil, nil, nil
+		return false, nil
 	end
-	local target_player <const> = self.debug and "wizard" or (save_entry and save_entry.player or self.player_name)
-	local synced_latest <const>, match <const>, issue <const> = self:probe_saves(loader.play_dir, target_player)
-	if issue then
-		return false, synced_latest, issue, nil
+	local staged_path <const> = saves.stage(loader.play_dir, slot)
+	if not staged_path then
+		return false, "save_missing"
 	end
-	if not match then
-		return false, synced_latest, "save_missing", nil
-	end
-	if save_entry and not same_save_entry(save_entry, match) then
-		return false, synced_latest, "save_changed", match
-	end
+	local target_player <const> = self.debug and "wizard" or slot.nh_player
 	local opts <const> = BASE_OPTIONS .. ",!tutorial,name:" .. target_player
 	self.player_name = target_player
-	return self:_launch(loader, tracker, self:_launch_args(target_player), opts), synced_latest, nil, nil
+	local run_meta <const> = {
+		name = slot.name,
+		nh_player = target_player,
+		role = slot.role,
+		race = slot.race,
+		gend = slot.gend,
+		align = slot.align,
+		dlvl = slot.dlvl,
+		hp = slot.hp,
+		hpmax = slot.hpmax,
+		turns = slot.turns,
+		resumed_slot = slot,
+		staged_path = staged_path,
+		consumed_slot_id = nil,
+	}
+	local ok <const> = self:_launch(loader, tracker, self:_launch_args(target_player), opts, run_meta)
+	if not ok then
+		saves.remove_staged(staged_path)
+		return false, nil
+	end
+	return true, nil
+end
+
+function Session:finalize_exit(loader)
+	local snap <const> = self.snap
+	local run <const> = self.active_run
+	local captured = nil
+	local consumed_id <const> = run and run.consumed_slot_id or nil
+
+	if snap and snap.saved and loader and run then
+		captured = saves.capture(loader.play_dir, loader.save_dir, run, snap.save_file, self._nh)
+	elseif run and run.staged_path then
+		saves.remove_staged(run.staged_path)
+	end
+
+	if self._nh and self._nh.reset then
+		self._nh.reset()
+	end
+	self.started = false
+	self.start_error = nil
+	self.snap = nil
+	self.last_gen = -1
+	self.paused = false
+	self.idle_acc = 0
+	self._pending_ext_cmd = nil
+	self._ext_all = nil
+	self.active_run = nil
+	S.begin_batch()
+	self._set_snap(nil)
+	self._set_paused(false)
+	S.end_batch()
+	return captured, consumed_id
 end
 
 function Session:refresh(force)
@@ -190,7 +221,35 @@ function Session:refresh(force)
 		return false
 	end
 	self.last_gen = gen
-	self.snap = self._nh.snapshot()
+	local snap <const> = self._nh.snapshot()
+	self.snap = snap
+
+	local run <const> = self.active_run
+	if run and snap then
+		-- Track live run stats while active (NetHack sets uhp = -1 after dosave0).
+		if not snap.exited and snap.world and snap.world.ready then
+			local w <const> = snap.world
+			if w.dlevel and w.dlevel > 0 then
+				run.dlvl = w.dlevel
+			end
+			local hero <const> = w.hero
+			if hero and hero.hpmax and hero.hpmax > 0 and hero.hp and hero.hp >= 0 then
+				run.hp = hero.hp
+				run.hpmax = hero.hpmax
+				run.turns = hero.moves or run.turns
+			end
+		end
+		-- Consume resumed slot once NetHack enters live play (or honor debug keep-save y/n).
+		if snap.in_game and run.resumed_slot then
+			local slot <const> = run.resumed_slot
+			local staged_path <const> = run.staged_path
+			run.resumed_slot = nil
+			run.staged_path = nil
+			if saves.on_resumed(slot, staged_path, self.debug, self._nh) then
+				run.consumed_slot_id = slot.id
+			end
+		end
+	end
 
 	-- Auto-fulfill protocol-initiated extended commands (e.g. #wizmakemap, #wizkill)
 	-- directly in the nh layer without leaking pending state into UI dialogs.
@@ -218,6 +277,7 @@ function Session:refresh(force)
 	if self._on_snapshot then
 		self._on_snapshot(self.snap)
 	end
+	self._set_snap(self.snap)
 	return true
 end
 
@@ -241,6 +301,7 @@ function Session:toggle_pause(inp)
 	if inp then
 		inp:clear_hold()
 	end
+	self._set_paused(self.paused)
 end
 
 function Session:ext_cmds()
@@ -248,12 +309,6 @@ function Session:ext_cmds()
 		self._ext_all = self._nh.ext_cmds()
 	end
 	return self._ext_all
-end
-
-function Session:ack_exit()
-	if self._nh then
-		self._nh.ack_exit()
-	end
 end
 
 function Session:send_key(byte_val)
@@ -349,7 +404,7 @@ end
 local session_mod <const> = {}
 
 function session_mod.new(is_debug, player_name, on_snapshot)
-	local self <const> = setmetatable(table_create(0, 12), Session)
+	local self <const> = setmetatable(table_create(0, 13), Session)
 	local name <const> = is_debug and "wizard" or tostring(player_name or "Player")
 	self.debug = is_debug == true
 	self.player_name = name
@@ -359,10 +414,17 @@ function session_mod.new(is_debug, player_name, on_snapshot)
 	self.last_gen = -1
 	self.paused = false
 	self.idle_acc = 0
+	self.active_run = nil
 	self._pending_ext_cmd = nil
 	self._nh = nil
 	self._ext_all = nil
 	self._on_snapshot = on_snapshot
+	local snap_sig <const>, set_snap <const> = S.signal(nil)
+	local paused_sig <const>, set_paused <const> = S.signal(false)
+	self.snap_sig = snap_sig
+	self.paused_sig = paused_sig
+	self._set_snap = set_snap
+	self._set_paused = set_paused
 	return self
 end
 

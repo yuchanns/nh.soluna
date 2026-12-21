@@ -3,19 +3,22 @@
 local pcall <const> = pcall
 local print <const> = print
 local require <const> = require
+local table_insert <const> = table.insert
+local table_remove <const> = table.remove
 local tostring <const> = tostring
 
 local soluna <const> = require "soluna"
-local soluna_app <const> = require "soluna.app"
 local ltask <const> = require "ltask"
 local lang <const> = require "core.language"
 local progress <const> = require "core.progress"
 local loader_mod <const> = require "core.loader"
+local saves <const> = require "core.saves"
 local input_mod <const> = require "nh.input"
 local roles_mod <const> = require "nh.roles"
 local session_mod <const> = require "nh.session"
 local draw_mod <const> = require "ui.draw"
 local layout_mod <const> = require "ui.layout"
+local S <const> = require "ui.signal"
 local world_mod <const> = require "world.renderer"
 local loading_screen_mod <const> = require "screens.loading"
 local create_screen_mod <const> = require "screens.create"
@@ -38,7 +41,8 @@ function app_mod.new(args)
 	local draw_ctx <const> = draw_mod.new()
 	local ui_layout <const> = layout_mod.new(args.width, args.height)
 	local world <const> = world_mod.new(args.width, args.height)
-	local loading_screen <const> = loading_screen_mod.new(args.width, args.height)
+	local loading_screen <const> = loading_screen_mod.new(ui_layout, tracker)
+	local lang_busy_sig <const>, set_lang_busy <const> = S.signal(false)
 
 	local create
 	local play
@@ -50,26 +54,13 @@ function app_mod.new(args)
 		play:sync_snapshot(snap)
 	end)
 
-	local function apply_lang_switch(name)
-		if lang.switch(name) then
-			loader:refresh_labels()
-			local _, ui_font <const> = draw_ctx:sync_fonts()
-			if create and not session.started then
-				local busy <const> = (pending_lang ~= nil) and loader:is_lang_loading(pending_lang)
-				create:on_lang_changed(ui_font, busy)
-			end
-			if play then
-				play:on_resize()
-			end
-		end
-	end
-
 	loader = loader_mod.new(tracker, function(name, ok)
-		if ok and pending_lang == name then
+		if pending_lang == name then
 			pending_lang = nil
-			apply_lang_switch(name)
-		elseif not ok and pending_lang == name then
-			pending_lang = nil
+			set_lang_busy(false)
+			if ok then
+				lang.switch(name)
+			end
 		end
 	end)
 
@@ -85,19 +76,55 @@ function app_mod.new(args)
 		user_toggled_lang = true
 		if pending_lang then
 			pending_lang = nil
+			set_lang_busy(false)
 			return
 		end
 		local target <const> = lang.toggle_target()
 		if loader:request_lang(target) then
-			apply_lang_switch(target)
+			lang.switch(target)
 		else
 			pending_lang = target
+			set_lang_busy(true)
 		end
 	end
 
-	local function quit_native()
-		if soluna.platform ~= "wasm" then
-			soluna_app.quit()
+	local function remove_save_by_id(list, id)
+		for i = 1, #list do
+			if list[i].id == id then
+				table_remove(list, i)
+				return true
+			end
+		end
+		return false
+	end
+
+	local function insert_save_sorted(list, slot)
+		for i = 1, #list do
+			local cur <const> = list[i]
+			if slot.saved_at > cur.saved_at or (slot.saved_at == cur.saved_at and slot.id > cur.id) then
+				table_insert(list, i, slot)
+				return
+			end
+		end
+		list[#list + 1] = slot
+	end
+
+	local function return_to_create()
+		if not session.started then
+			return
+		end
+		local captured <const>, consumed_id <const> = session:finalize_exit(loader)
+		play:reset()
+		world:reset_play_state()
+		if consumed_id or captured then
+			local list <const> = create.saves
+			if consumed_id then
+				remove_save_by_id(list, consumed_id)
+			end
+			if captured then
+				insert_save_sorted(list, captured)
+			end
+			create:sync_saves(list)
 		end
 	end
 
@@ -105,42 +132,47 @@ function app_mod.new(args)
 		if session.started then
 			return
 		end
-		local ok <const>, conflict <const>, latest <const>, err <const>, changed <const> = session:start_new(loader, tracker, cfg)
+		local ok <const>, err <const> = session:start_new(loader, tracker, cfg)
 		if ok then
-			create:dispose()
-		elseif conflict then
-			create:sync_latest_save(latest)
-			create:show_conflict(conflict, cfg.tutorial, changed)
+			create:deactivate()
 		elseif err then
-			if latest ~= nil or err == "duplicate" or err == "no_compress" then
-				create:sync_latest_save(latest)
-			end
-			create:show_notice(err, IS_DEBUG and "wizard" or cfg.player)
+			create:show_notice(err)
 		end
 	end
 
-	local function resume_saved_game(save_entry)
+	local function resume_saved_game(slot)
 		if session.started then
 			return
 		end
-		local ok <const>, latest <const>, reason <const>, updated <const> = session:start_resume(loader, tracker, save_entry)
+		local ok <const>, reason <const> = session:start_resume(loader, tracker, slot)
 		if ok then
-			create:dispose()
-		elseif reason == "save_changed" and updated then
-			create:sync_latest_save(latest)
-			create:show_conflict(updated, false, true)
+			create:deactivate()
 		elseif reason then
-			create:sync_latest_save(latest)
-			create:show_notice(reason, IS_DEBUG and "wizard" or (save_entry and save_entry.player or nil))
+			create.savelist:close()
+			if remove_save_by_id(create.saves, slot.id) then
+				create:sync_saves(create.saves)
+			end
+			create:show_notice(reason)
+		end
+	end
+
+	local function delete_saved_game(slot)
+		if session.started or not slot then
+			return
+		end
+		if saves.delete(slot, session:nh_mod()) and remove_save_by_id(create.saves, slot.id) then
+			create:sync_saves(create.saves)
 		end
 	end
 
 	create = create_screen_mod.new({
 		world = world,
 		draw_ctx = draw_ctx,
+		lang_busy = lang_busy_sig,
 		is_debug = IS_DEBUG,
 		on_launch = launch_new_game,
 		on_resume = resume_saved_game,
+		on_delete_save = delete_saved_game,
 		on_toggle_lang = toggle_language,
 	})
 
@@ -149,8 +181,9 @@ function app_mod.new(args)
 		session = session,
 		ui_layout = ui_layout,
 		draw_ctx = draw_ctx,
+		lang_busy = lang_busy_sig,
 		on_toggle_lang = toggle_language,
-		on_quit = quit_native,
+		on_return_to_create = return_to_create,
 	})
 
 	local loading_frames = 0
@@ -166,7 +199,7 @@ function app_mod.new(args)
 			print("[nh.soluna] " .. tostring(err))
 			session.start_error = tostring(err)
 			tracker:update("world", {
-				label = lang.t("loading.failed"),
+				label_key = "loading.failed",
 				ready = false,
 				error = session.start_error,
 			})
@@ -190,7 +223,6 @@ function app_mod.new(args)
 
 	function callback.window_resize(w, h)
 		ui_layout:resize(w, h)
-		loading_screen:resize(w, h)
 		world:resize(w, h)
 		if world.unsupported then
 			if not session.started then
@@ -198,10 +230,6 @@ function app_mod.new(args)
 			end
 			play:deactivate()
 		end
-		if not session.started then
-			create:on_resize()
-		end
-		play:on_resize()
 	end
 
 	function callback.window_focus(focused)
@@ -252,7 +280,7 @@ function app_mod.new(args)
 
 	function callback.touch_cancelled()
 		if create_active() then
-			create:on_pointer_up()
+			create:on_pointer_up(true)
 		elseif play_active() then
 			play:on_touch_cancelled()
 		end
@@ -342,7 +370,8 @@ function app_mod.new(args)
 		end
 		clock = clock + dt
 
-		local mono_font <const>, ui_font <const> = draw_ctx:sync_fonts()
+		local mono_font <const> = draw_ctx.mono_font()
+		local ui_font <const> = draw_ctx.ui_font()
 		if world.unsupported then
 			create:deactivate()
 			play:deactivate()
@@ -355,7 +384,13 @@ function app_mod.new(args)
 				if loading_frames >= 1 then
 					loader:request_core()
 					if pending_lang then
-						loader:request_lang(pending_lang)
+						if loader:request_lang(pending_lang) then
+							local p <const> = pending_lang
+							pending_lang = nil
+							lang.switch(p)
+						else
+							set_lang_busy(true)
+						end
 					end
 				else
 					loading_frames = loading_frames + 1
@@ -370,44 +405,50 @@ function app_mod.new(args)
 						locale_resolved = true
 						local sys_lang <const> = lang.resolve_locale(session:system_locale())
 						if sys_lang ~= lang.current() and lang.load_pack(sys_lang) then
-							apply_lang_switch(sys_lang)
+							lang.switch(sys_lang)
 						end
 					end
 					local info <const> = session:creation_info()
-					local initial_save <const> = session:probe_saves(loader.play_dir)
+					local initial_saves <const> = saves.list(loader.save_dir)
 					local init_player = settings.player
 					if IS_DEBUG then
 						init_player = nil
 					end
 					local roles <const> = roles_mod.new(info, init_player)
-					create:init_roles(roles, initial_save)
+					create:init_roles(roles, initial_saves)
 					create_ready = true
 				end
 			end
 			if not create_ready then
 				play:deactivate()
-				loading_screen:draw_loading(batch, draw_ctx, tracker, session.start_error or loader.error)
+				loading_screen:draw_loading(batch, draw_ctx)
 				return
 			end
 		end
 
-		local lang_busy <const> = (pending_lang ~= nil) and loader:is_lang_loading(pending_lang)
 		if session.start_error then
 			play:deactivate()
-			loading_screen:draw_loading(batch, draw_ctx, tracker, session.start_error)
+			loading_screen:draw_loading(batch, draw_ctx)
 			return
 		end
 		if not session.started then
-			create:draw(batch, draw_ctx, dt, clock, lang_busy, ui_font)
+			create:draw(batch, draw_ctx, dt, clock, ui_font)
+			return
+		end
+
+		session:refresh(false)
+		if session.snap and session.snap.exited and session.snap.saved then
+			return_to_create()
+			create:draw(batch, draw_ctx, dt, clock, ui_font)
 			return
 		end
 
 		if not session.snap then
-			loading_screen:draw_loading(batch, draw_ctx, tracker, session.start_error or loader.error)
+			loading_screen:draw_loading(batch, draw_ctx)
 			return
 		end
 
-		play:draw(batch, draw_ctx, dt, clock, lang_busy, mono_font, ui_font)
+		play:draw(batch, draw_ctx, dt, clock, mono_font, ui_font)
 	end
 
 	return callback

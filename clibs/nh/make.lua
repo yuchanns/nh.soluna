@@ -63,6 +63,7 @@ local nh_defines = {
 	"NONHUUID",
 	'DEFAULT_WINDOW_SYS=\\"shim\\"',
 	'HACKDIR=\\".\\"',
+	"exit=nhrt_nh_exit",
 }
 
 if lm.os == "windows" and lm.platform ~= "emcc" then

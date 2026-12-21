@@ -25,6 +25,7 @@ local fog_mod <const> = require "world.fog"
 local hero_mod <const> = require "world.hero"
 local entities_mod <const> = require "world.entities"
 local stage_mod <const> = require "world.stage"
+local S <const> = require "ui.signal"
 
 global <const> none
 
@@ -207,6 +208,7 @@ function Renderer:load_assets()
 	end
 
 	self.ready = true
+	self._set_ready(true)
 	return true
 end
 
@@ -244,6 +246,13 @@ function Renderer:resize(win_w, win_h)
 	self.fh = vh // 4
 	self.sx = (win_w - vw * s) // 2
 	self.sy = (win_h - vh * s) // 2
+	S.begin_batch()
+	self._set_vw(vw)
+	self._set_vh(vh)
+	self._set_scale(s)
+	self._set_sx(self.sx)
+	self._set_sy(self.sy)
+	S.end_batch()
 	if changed then
 		self._cull_parts = nil
 		self._frame_index = -1
@@ -523,6 +532,10 @@ function Renderer:_add_lamp_pools(batch, tt, clock)
 	return pushed_header
 end
 
+function Renderer:stage_dais_anchor(role_code, origin_y)
+	return stage_mod.dais_anchor(self._stages, role_code, self.vw, self.vh, origin_y)
+end
+
 function Renderer:draw_stage(batch, params, clock, out_slots)
 	self._scene_cached = false
 	return stage_mod.draw(self, batch, params, clock, out_slots)
@@ -738,51 +751,19 @@ end
 
 local renderer_mod <const> = {}
 
-function renderer_mod.new(win_w, win_h)
-	local self <const> = setmetatable(table_create(0, 60), Renderer)
-	self.ready = false
-	self.unsupported = false
-	self.win_w = win_w or 1280
-	self.win_h = win_h or 720
-	self.scale = 2
-	self.vw = 640
-	self.vh = 360
-	self.hw = 320
-	self.hh = 180
-	self.fw = 160
-	self.fh = 90
-	self.sx = 0
-	self.sy = 0
-	self.cam_x = 0
-	self.cam_y = 0
-	self.hour = 15.0
-	self._play_zoom = 1.0
-	self._user_zoomed = false
-	self._play_view = {
-		scale = 1.0, vw = 1280, vh = 720,
-		hw = 640, hh = 360, fw = 320, fh = 180,
-		sx = 0, sy = 0, cam_x = 0, cam_y = 0,
-	}
-
-	self._atlas = nil
-	self._tile_spr = nil
-	self._sheets = nil
-	self._stages = nil
-	self._tod_data = nil
-	self._tod = tod_mod.new_state()
-	self._tod_hour = nil
-	self._dummy = nil
+local function init_play_state(self)
 	self._scene = nil
 	self._dnum = nil
 	self._dlevel = nil
 	self._terrain_ver = nil
-	self._prev_terrain = table_create(MAP_W * MAP_H, 0)
+	local prev <const> = self._prev_terrain
+	for i = 1, MAP_W * MAP_H do
+		prev[i] = 0
+	end
 	self._fog = fog_mod.new()
 	self._hero = hero_mod.new()
 	self._entities = entities_mod.new()
 	self._gstr = ""
-	self._cull_run = table_create(256, 0)
-	self._cull_out = table_create(64, 0)
 	self._cull_out_n = 0
 	self._cull_parts = nil
 	self._cull_ticks = nil
@@ -814,6 +795,68 @@ function renderer_mod.new(win_w, win_h)
 	self._cam_fx = 0
 	self._cam_fy = 0
 	self._snap_cam = true
+end
+
+function Renderer:reset_play_state()
+	init_play_state(self)
+end
+
+function renderer_mod.new(win_w, win_h)
+	local self <const> = setmetatable(table_create(0, 70), Renderer)
+	self.ready = false
+	self.unsupported = false
+	self.win_w = win_w or 1280
+	self.win_h = win_h or 720
+	self.scale = 2
+	self.vw = 640
+	self.vh = 360
+	self.hw = 320
+	self.hh = 180
+	self.fw = 160
+	self.fh = 90
+	self.sx = 0
+	self.sy = 0
+	local vw_sig <const>, set_vw <const> = S.signal(0)
+	local vh_sig <const>, set_vh <const> = S.signal(0)
+	local scale_sig <const>, set_scale <const> = S.signal(1)
+	local sx_sig <const>, set_sx <const> = S.signal(0)
+	local sy_sig <const>, set_sy <const> = S.signal(0)
+	local ready_sig <const>, set_ready <const> = S.signal(false)
+	self.vw_sig = vw_sig
+	self.vh_sig = vh_sig
+	self.scale_sig = scale_sig
+	self.sx_sig = sx_sig
+	self.sy_sig = sy_sig
+	self.ready_sig = ready_sig
+	self._set_vw = set_vw
+	self._set_vh = set_vh
+	self._set_scale = set_scale
+	self._set_sx = set_sx
+	self._set_sy = set_sy
+	self._set_ready = set_ready
+	self.cam_x = 0
+	self.cam_y = 0
+	self.hour = 15.0
+	self._play_zoom = 1.0
+	self._user_zoomed = false
+	self._play_view = {
+		scale = 1.0, vw = 1280, vh = 720,
+		hw = 640, hh = 360, fw = 320, fh = 180,
+		sx = 0, sy = 0, cam_x = 0, cam_y = 0,
+	}
+
+	self._atlas = nil
+	self._tile_spr = nil
+	self._sheets = nil
+	self._stages = nil
+	self._tod_data = nil
+	self._tod = tod_mod.new_state()
+	self._tod_hour = nil
+	self._dummy = nil
+	self._prev_terrain = table_create(MAP_W * MAP_H, 0)
+	self._cull_run = table_create(256, 0)
+	self._cull_out = table_create(64, 0)
+	init_play_state(self)
 
 	self:resize(self.win_w, self.win_h)
 	return self

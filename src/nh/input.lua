@@ -11,6 +11,7 @@ local K_ESCAPE     <const> = 256
 local K_ENTER      <const> = 257
 local K_TAB        <const> = 258
 local K_BACKSPACE  <const> = 259
+local K_DELETE     <const> = 261
 local K_RIGHT      <const> = 262
 local K_LEFT       <const> = 263
 local K_DOWN       <const> = 264
@@ -127,14 +128,20 @@ function Input:key_up(keycode)
 	end
 end
 
-function Input:reset()
+-- Clears per-session movement hold while preserving physically held keys/modifiers
+-- until real key-up (so holding Enter on Exited does not bleed into CreateScreen).
+function Input:reset_session()
 	self:clear_hold()
+	self.last_key = nil
+	self.last_repeat = false
+end
+
+function Input:reset()
+	self:reset_session()
 	self.shift = false
 	self.ctrl = false
 	self.alt = false
 	self.super = false
-	self.last_key = nil
-	self.last_repeat = false
 	local down <const> = self._down
 	for k in pairs(down) do
 		down[k] = nil
@@ -261,6 +268,7 @@ local input <const> = {
 	K_KP_ENTER  = K_KP_ENTER,
 	K_TAB       = K_TAB,
 	K_BACKSPACE = K_BACKSPACE,
+	K_DELETE    = K_DELETE,
 	K_RIGHT     = K_RIGHT,
 	K_LEFT      = K_LEFT,
 	K_DOWN      = K_DOWN,

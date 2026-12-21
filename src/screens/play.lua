@@ -1,6 +1,7 @@
--- Play screen: composes sibling world, persistent HUD, and modal dialog host,
+-- Play screen: composes sibling world, reactive HUD, and reactive modal dialog host,
 -- routing input strictly by layer without interpreting dialog-specific options.
 local math_abs <const> = math.abs
+local math_floor <const> = math.floor
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_byte <const> = string.byte
@@ -9,6 +10,7 @@ local table_create <const> = table.create
 
 local input_mod <const> = require "nh.input"
 local prompt_mod <const> = require "nh.prompt"
+local S <const> = require "ui.signal"
 local hud_mod <const> = require "ui.hud"
 local dialogs_mod <const> = require "ui.dialogs.host"
 
@@ -36,21 +38,16 @@ function PlayScreen:sync_snapshot(snap)
 	if snap and snap.dir_serial then
 		self.inp:sync_dirs(snap.dir_serial, snap.dir_walk, snap.dir_run)
 	end
-	local changed <const> = self.prompt:sync(snap, self.session, self.inp)
-	self.dialogs:sync(self.prompt, self.session, self.ui_layout, self.draw_ctx, changed)
+	self.prompt:sync(snap, self.inp)
 	self.world:sync_world(snap)
 end
 
 function PlayScreen:toggle_debug()
-	self.dialogs:toggle_debug(self.prompt, self.session, self.inp, self.ui_layout, self.draw_ctx)
+	self.dialogs:toggle_debug(self.prompt, self.session, self.inp)
 end
 
 function PlayScreen:cycle_tod()
 	self.world:cycle_tod()
-end
-
-function PlayScreen:on_resize()
-	self.dialogs:on_resize(self.ui_layout, self.draw_ctx, self.prompt, self.session)
 end
 
 function PlayScreen:on_mouse_move(x, y)
@@ -58,10 +55,10 @@ function PlayScreen:on_mouse_move(x, y)
 end
 
 function PlayScreen:on_mouse_scroll(dy)
-	if self.dialogs:is_open(self.prompt) then
+	if self.dialogs:is_open() then
 		local step <const> = dy > 0 and -3 or (dy < 0 and 3 or 0)
 		if step ~= 0 then
-			self.dialogs:on_scroll(step, self.ui_layout, self.draw_ctx, self.prompt, self.session)
+			self.dialogs:on_scroll(step)
 		end
 		return
 	end
@@ -141,8 +138,8 @@ function PlayScreen:on_pointer_down(x, y)
 	local mx <const>, my <const> = self.hud.hover_x, self.hud.hover_y
 
 	-- Layer 1: Modal dialog host
-	if self.dialogs:is_open(self.prompt) then
-		if self.dialogs:handle_click(mx, my, self.ui_layout, self.draw_ctx, self.prompt, self.session, self._cycle_tod) then
+	if self.dialogs:is_open() then
+		if self.dialogs:handle_click(mx, my, self.prompt, self.session, self._cycle_tod, self.on_return_to_create) then
 			return
 		end
 		local bhit <const> = self.hud:hit_test_overlay_buttons(mx, my)
@@ -153,7 +150,7 @@ function PlayScreen:on_pointer_down(x, y)
 	end
 
 	-- Layer 2: Persistent HUD & inline prompt bar
-	local hit <const> = self.hud:hit_test(self.ui_layout, mx, my)
+	local hit <const> = self.hud:hit_test(mx, my)
 	if hit then
 		if hit.kind == "button" then
 			self:_handle_hud_button(hit.id)
@@ -202,7 +199,7 @@ function PlayScreen:on_key_down(keycode, was_down)
 	end
 
 	-- Layer 1: Active modal dialog (preserves native OS repeat for scrolling/editing only)
-	local m_handled <const>, m_sup <const> = self.dialogs:on_key(keycode, self.ui_layout, self.draw_ctx, self.prompt, self.session, self.on_quit, was_down)
+	local m_handled <const>, m_sup <const> = self.dialogs:on_key(keycode, self.prompt, self.session, self.on_return_to_create, was_down)
 	if m_handled then
 		self._suppress_char = m_sup
 		return
@@ -298,7 +295,7 @@ function PlayScreen:on_char(codepoint)
 	local ch <const> = string_char(codepoint)
 
 	-- Layer 1: Active modal dialog (preserves native OS repeat for filtering/scrolling only)
-	if self.dialogs:on_char(codepoint, ch, self.ui_layout, self.draw_ctx, self.prompt, self.session, self._cycle_tod, is_repeat) then
+	if self.dialogs:on_char(codepoint, ch, self.prompt, self.session, self._cycle_tod, is_repeat) then
 		return
 	end
 	-- Layer 2: Inline prompt (preserves native OS repeat for line editing only)
@@ -316,17 +313,11 @@ function PlayScreen:on_char(codepoint)
 	end
 end
 
-function PlayScreen:clear_hits()
-	self.hud:clear_hits()
-	self.dialogs:clear_hits()
-end
-
 function PlayScreen:deactivate()
 	self.inp:clear_hold()
 	self._suppress_char = nil
 	self._touch_active = false
 	self._touch_moved = false
-	self:clear_hits()
 end
 
 function PlayScreen:on_focus_lost()
@@ -336,10 +327,25 @@ function PlayScreen:on_focus_lost()
 	self._touch_moved = false
 end
 
-function PlayScreen:draw(batch, draw_ctx, dt, clock, lang_busy, mono_font, ui_font)
-	self.session:refresh(false)
-	local modal_kind <const> = self.dialogs:active_kind(self.prompt)
-	local modal_open <const> = modal_kind ~= nil
+function PlayScreen:reset()
+	self.inp:reset_session()
+	self.prompt:reset()
+	self.dialogs:reset()
+	self._suppress_char = nil
+	self._touch_active = false
+	self._touch_x = nil
+	self._touch_y = nil
+	self._touch_moved = false
+end
+
+function PlayScreen:draw(batch, draw_ctx, dt, clock, mono_font, ui_font)
+	local blink <const> = (math_floor(clock * 2) % 2 == 0)
+	if blink ~= self._last_blink then
+		self._last_blink = blink
+		self._set_blink(blink)
+	end
+
+	local modal_open <const> = self.dialogs:is_open()
 	local hero_rem <const>, hero_tx <const>, hero_ty <const> = self.world:hero_nav_state()
 	self.session:step_realtime(dt, self.inp, modal_open, hero_rem, hero_tx, hero_ty)
 	self.prompt:step_busy(dt)
@@ -347,25 +353,51 @@ function PlayScreen:draw(batch, draw_ctx, dt, clock, lang_busy, mono_font, ui_fo
 	local key_held <const> = (not modal_open) and (self.inp.held_byte ~= nil)
 	local want_run <const> = key_held and (self.inp.held_steps >= 3 or self.inp.shift)
 	local world_drawn <const> = self.world:draw(batch, self.session.snap, dt, clock, key_held, want_run)
-	local hint_key <const> = self.dialogs:active_hint_key(self.prompt) or self.prompt:hint_key(self.session.paused)
-	self.hud:draw(batch, draw_ctx, self.ui_layout, self.session.snap, self.session, self.prompt, modal_kind, hint_key, clock, lang_busy, world_drawn, mono_font, ui_font)
-	self.dialogs:draw(batch, draw_ctx, self.ui_layout, self.hud.hover_x, self.hud.hover_y, self.prompt, self.session, clock, mono_font, ui_font)
+	self.hud:draw(batch, draw_ctx, world_drawn, mono_font, ui_font)
+	self.dialogs:draw(batch, draw_ctx, self.hud.hover_x, self.hud.hover_y, mono_font, ui_font)
 end
 
 local play_mod <const> = {}
 
 function play_mod.new(opts)
-	local self <const> = setmetatable(table_create(0, 17), PlayScreen)
+	local self <const> = setmetatable(table_create(0, 18), PlayScreen)
 	self.world = opts.world
 	self.session = opts.session
 	self.ui_layout = opts.ui_layout
 	self.draw_ctx = opts.draw_ctx
 	self.on_toggle_lang = opts.on_toggle_lang
-	self.on_quit = opts.on_quit
+	self.on_return_to_create = opts.on_return_to_create
 	self.inp = input_mod.new()
 	self.prompt = prompt_mod.new()
-	self.hud = hud_mod.new()
-	self.dialogs = dialogs_mod.new()
+
+	local blink_sig <const>, set_blink <const> = S.signal(true)
+	self._last_blink = true
+	self._set_blink = set_blink
+
+	local dialogs <const> = dialogs_mod.new(opts.ui_layout, opts.draw_ctx, opts.session, self.prompt, blink_sig)
+	self.dialogs = dialogs
+
+	local hint_key_sig
+	S.root(function()
+		hint_key_sig = S.memo(function()
+			local dh <const> = dialogs.active_hint_key_sig()
+			if dh then
+				return dh
+			end
+			local ps <const> = self.prompt.state_sig()
+			local k <const> = ps and ps.kind or "none"
+			if k == "yn" or k == "msgmenu" then return "hud.hint.yn" end
+			if k == "line" then return "hud.hint.line" end
+			if k == "key" or (ps and ps.targeting) then return "hud.hint.key" end
+			if opts.session.paused_sig() then return "hud.hint.paused" end
+			return "hud.hint.live"
+		end)
+	end)
+
+	self.hud = hud_mod.new(
+		opts.ui_layout, opts.draw_ctx, opts.session, self.prompt,
+		dialogs.active_kind_sig, hint_key_sig, opts.lang_busy, blink_sig
+	)
 	self._suppress_char = nil
 	self._touch_active = false
 	self._touch_x = nil

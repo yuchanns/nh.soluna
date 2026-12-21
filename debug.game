@@ -1,3 +1,4 @@
+project : gengshidao
 entry : src/main.lua
 service_path : "src/service/?.lua;/src/service/?.lua"
 extlua_entry : extlua_init

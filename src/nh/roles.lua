@@ -14,6 +14,7 @@ local utf8_len <const> = utf8.len
 local utf8_offset <const> = utf8.offset
 
 local lang <const> = require "core.language"
+local S <const> = require "ui.signal"
 
 global <const> none
 
@@ -158,14 +159,17 @@ function Roles:_rebuild_valid()
 
 	local vg <const> = self.valid_gends
 	local vg_n = 0
+	local gmask = 0
 	for i = 1, #self.gends do
 		if is_gend_ok(role, race, self.gends[i], masks.gend) then
 			vg_n = vg_n + 1
 			vg[vg_n] = i
+			gmask = gmask | (1 << (i - 1))
 		end
 	end
 	for i = vg_n + 1, #vg do vg[i] = nil end
 	self.valid_gend_n = vg_n
+	self._gend_mask = gmask
 
 	local gend_ok = false
 	for i = 1, vg_n do
@@ -200,24 +204,38 @@ function Roles:_rebuild_valid()
 	self.align_idx = va[align_pos] or 1
 end
 
+function Roles:_publish_selection()
+	S.begin_batch()
+	self._set_role_idx(self.role_idx)
+	self._set_race_idx(self.race_idx)
+	self._set_race_pos(self.race_pos)
+	self._set_valid_race_n(self.valid_race_n)
+	self._set_gend_idx(self.gend_idx)
+	self._set_gend_mask(self._gend_mask)
+	self._set_align_idx(self.align_idx)
+	self._set_align_pos(self.align_pos)
+	self._set_valid_align_n(self.valid_align_n)
+	S.end_batch()
+end
+
 function Roles:role_count()
 	return #self.roles
 end
 
 function Roles:current_role()
-	return self.roles[self.role_idx]
+	return self.roles[self.role_idx_sig()]
 end
 
 function Roles:current_race()
-	return self.races[self.race_idx]
+	return self.races[self.race_idx_sig()]
 end
 
 function Roles:current_gend()
-	return self.gends[self.gend_idx]
+	return self.gends[self.gend_idx_sig()]
 end
 
 function Roles:current_align()
-	return self.aligns[self.align_idx]
+	return self.aligns[self.align_idx_sig()]
 end
 
 function Roles:set_role(idx)
@@ -228,6 +246,7 @@ function Roles:set_role(idx)
 	end
 	self.role_idx = wrapped
 	self:_rebuild_valid()
+	self:_publish_selection()
 	return true
 end
 
@@ -242,6 +261,7 @@ function Roles:step_race(delta)
 	self.race_pos = pos
 	self.race_idx = self.valid_races[pos]
 	self:_rebuild_valid()
+	self:_publish_selection()
 	return true
 end
 
@@ -251,46 +271,51 @@ function Roles:step_align(delta)
 	local pos <const> = ((self.align_pos - 1 + delta) % n) + 1
 	self.align_pos = pos
 	self.align_idx = self.valid_aligns[pos]
+	self:_publish_selection()
 	return true
 end
 
 function Roles:is_gend_allowed(gend_idx)
-	for i = 1, self.valid_gend_n do
-		if self.valid_gends[i] == gend_idx then
-			return true
-		end
-	end
-	return false
+	return (self.gend_mask_sig() & (1 << (gend_idx - 1))) ~= 0
 end
 
 function Roles:set_gend(gend_idx)
 	if not self:is_gend_allowed(gend_idx) then
 		return false
 	end
+	if self.gend_idx == gend_idx then
+		return true
+	end
 	self.gend_idx = gend_idx
+	self:_publish_selection()
 	return true
 end
 
+function Roles:display_name()
+	return self._display_name()
+end
+
+function Roles:dispose()
+	if self._dispose then
+		self._dispose()
+		self._dispose = nil
+	end
+end
+
 function Roles:roll_name()
+	local cur <const> = self._display_name()
 	local pool <const> = NAME_POOLS[lang.current()] or NAME_POOLS.english
 	local n <const> = #pool
 	if n == 0 then
-		return self.name
+		return cur
 	end
 	local idx <const> = math_random(1, n)
 	local pick = pool[idx]
-	if n > 1 and pick == self.name then
+	if n > 1 and pick == cur then
 		pick = pool[(idx % n) + 1]
 	end
-	self.name = pick
-	self.name_touched = true
-	return self.name
-end
-
-function Roles:sync_default_name_on_lang()
-	if not self.name_touched then
-		self.name = lang.t("cc.default_name")
-	end
+	self._set_custom_name(pick)
+	return pick
 end
 
 function Roles:randomize_all()
@@ -309,16 +334,19 @@ function Roles:randomize_all()
 		self.align_pos = math_random(1, self.valid_align_n)
 		self.align_idx = self.valid_aligns[self.align_pos]
 	end
+	S.begin_batch()
+	self:_publish_selection()
 	self:roll_name()
+	S.end_batch()
 end
 
 function Roles:backspace_name()
-	self.name = pop_utf8_char(self.name)
-	self.name_touched = true
+	self._set_custom_name(pop_utf8_char(self._display_name()))
 end
 
 function Roles:append_name_cp(val)
-	local next_s = self.name
+	local cur <const> = self._display_name()
+	local next_s = cur
 	if type(val) == "number" then
 		next_s = append_codepoint(next_s, val)
 	elseif type(val) == "string" and val ~= "" then
@@ -328,16 +356,15 @@ function Roles:append_name_cp(val)
 			end
 		end)
 	end
-	if next_s ~= self.name then
-		self.name = next_s
-		self.name_touched = true
+	if next_s ~= cur then
+		self._set_custom_name(next_s)
 		return true
 	end
 	return false
 end
 
 function Roles:effective_name()
-	local clean <const> = sanitize_name(self.name)
+	local clean <const> = sanitize_name(self._display_name())
 	if clean ~= "" and clean:find("%S") then
 		return clean
 	end
@@ -345,7 +372,7 @@ function Roles:effective_name()
 	return def ~= "" and def or "Player"
 end
 
-function Roles:build_launch_config(tutorial, confirm_overwrite)
+function Roles:build_launch_config(tutorial)
 	local role <const> = self:current_role()
 	local race <const> = self:current_race()
 	local gend <const> = self:current_gend()
@@ -353,19 +380,37 @@ function Roles:build_launch_config(tutorial, confirm_overwrite)
 	local player <const> = self:effective_name()
 	return {
 		player = player,
+		role_code = role.code,
+		race_code = race.code,
+		gend_idx = self.gend_idx,
+		align_code = align.code,
 		role_nh = role.name_m,
 		race_nh = race.noun,
 		gend_nh = gend.adj,
 		align_nh = align.adj,
 		tutorial = tutorial == true,
-		confirm_overwrite = confirm_overwrite or nil,
 	}
 end
 
-local roles_mod <const> = {}
+local roles_mod <const> = {
+	ROLE_KEY = {
+		Arc = "cc.role.Arc", Bar = "cc.role.Bar", Cav = "cc.role.Cav",
+		Hea = "cc.role.Hea", Kni = "cc.role.Kni", Mon = "cc.role.Mon",
+		Pri = "cc.role.Pri", Rog = "cc.role.Rog", Ran = "cc.role.Ran",
+		Sam = "cc.role.Sam", Tou = "cc.role.Tou", Val = "cc.role.Val",
+		Wiz = "cc.role.Wiz",
+	},
+	RACE_KEY = {
+		Hum = "cc.race.Hum", Elf = "cc.race.Elf", Dwa = "cc.race.Dwa",
+		Gno = "cc.race.Gno", Orc = "cc.race.Orc",
+	},
+	ALIGN_KEY = {
+		Law = "cc.align.Law", Neu = "cc.align.Neu", Cha = "cc.align.Cha",
+	},
+}
 
 function roles_mod.new(info, initial_player)
-	local self <const> = setmetatable(table_create(0, 18), Roles)
+	local self <const> = setmetatable(table_create(0, 36), Roles)
 	self.roles = info.roles
 	self.races = info.races
 	self.gends = info.gends
@@ -382,18 +427,56 @@ function roles_mod.new(info, initial_player)
 	self.valid_race_n = 0
 	self.valid_gends = table_create(4, 0)
 	self.valid_gend_n = 0
+	self._gend_mask = 0
 	self.valid_aligns = table_create(4, 0)
 	self.valid_align_n = 0
 	self:_rebuild_valid()
 
+	local init_custom = nil
 	local clean_init <const> = initial_player and sanitize_name(initial_player) or ""
 	if clean_init ~= "" and clean_init:find("%S") then
-		self.name = clean_init
-		self.name_touched = true
-	else
-		self.name = lang.t("cc.default_name")
-		self.name_touched = false
+		init_custom = clean_init
 	end
+	local _, dispose <const> = S.root(function()
+		local role_idx_sig <const>, set_role_idx <const> = S.signal(self.role_idx)
+		local race_idx_sig <const>, set_race_idx <const> = S.signal(self.race_idx)
+		local race_pos_sig <const>, set_race_pos <const> = S.signal(self.race_pos)
+		local valid_race_n_sig <const>, set_valid_race_n <const> = S.signal(self.valid_race_n)
+		local gend_idx_sig <const>, set_gend_idx <const> = S.signal(self.gend_idx)
+		local gend_mask_sig <const>, set_gend_mask <const> = S.signal(self._gend_mask)
+		local align_idx_sig <const>, set_align_idx <const> = S.signal(self.align_idx)
+		local align_pos_sig <const>, set_align_pos <const> = S.signal(self.align_pos)
+		local valid_align_n_sig <const>, set_valid_align_n <const> = S.signal(self.valid_align_n)
+		local custom_name <const>, set_custom_name <const> = S.signal(init_custom)
+		local display_name <const> = S.memo(function()
+			local cn <const> = custom_name()
+			if cn ~= nil then
+				return cn
+			end
+			return lang.t("cc.default_name")
+		end)
+		self.role_idx_sig = role_idx_sig
+		self._set_role_idx = set_role_idx
+		self.race_idx_sig = race_idx_sig
+		self._set_race_idx = set_race_idx
+		self.race_pos_sig = race_pos_sig
+		self._set_race_pos = set_race_pos
+		self.valid_race_n_sig = valid_race_n_sig
+		self._set_valid_race_n = set_valid_race_n
+		self.gend_idx_sig = gend_idx_sig
+		self._set_gend_idx = set_gend_idx
+		self.gend_mask_sig = gend_mask_sig
+		self._set_gend_mask = set_gend_mask
+		self.align_idx_sig = align_idx_sig
+		self._set_align_idx = set_align_idx
+		self.align_pos_sig = align_pos_sig
+		self._set_align_pos = set_align_pos
+		self.valid_align_n_sig = valid_align_n_sig
+		self._set_valid_align_n = set_valid_align_n
+		self._set_custom_name = set_custom_name
+		self._display_name = display_name
+	end)
+	self._dispose = dispose
 	return self
 end
 

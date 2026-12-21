@@ -1,15 +1,30 @@
-/* Thin Soluna extlua Lua 5.5 binding for libnhcore (nh_runtime.h).
- * Contains ZERO NetHack headers and links only against libnhcore so
+/* Thin Soluna extlua Lua 5.5 binding for nh_core (nh_runtime.h).
+ * Contains ZERO NetHack headers and links only against nh_runtime.h so
  * Soluna's Lua 5.5 extlua trampolines never collide with NetHack's internal Lua 5.4.
+ *
+ * On native platforms (NH_DYNAMIC_CORE), nh_core.{so,dll} is loaded via dlopen/LoadLibrary
+ * and unloaded via dlclose/FreeLibrary on reset() so every session starts with clean NetHack
+ * static state. On WebAssembly (__EMSCRIPTEN__), nh_runtime.c restores its static snapshot.
  */
+#if !defined(_WIN32) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE
+#endif
 #include <lua.h>
 #include <lauxlib.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #if defined(_WIN32)
 #include <windows.h>
-#elif defined(__APPLE__)
+#include <direct.h>
+#else
+#include <unistd.h>
+#if defined(NH_DYNAMIC_CORE)
+#include <dlfcn.h>
+#endif
+#if defined(__APPLE__)
 #include <CoreFoundation/CoreFoundation.h>
+#endif
 #endif
 
 #include "nh_runtime.h"
@@ -20,6 +35,137 @@ LUA_API void luaapi_init(lua_State *L);
 #define EXTLUA_EXPORT __declspec(dllexport)
 #else
 #define EXTLUA_EXPORT __attribute__((visibility("default")))
+#endif
+
+#ifdef NH_DYNAMIC_CORE
+struct nh_core_api {
+	int (*start)(const char *, int, const char **, const char *);
+	void (*stop)(void);
+	void (*shutdown)(void);
+	uint64_t (*generation)(void);
+	void (*get_snapshot)(struct nhrt_snapshot *);
+	int32_t (*visit_modal_text)(int32_t, nhrt_text_line_cb, void *);
+	int32_t (*visit_modal_menu)(int32_t, nhrt_menu_item_cb, void *);
+	int32_t (*visit_ext_cmds)(nhrt_ext_cmd_cb, void *);
+	void (*get_creation_info)(struct nhrt_creation_info *);
+	int32_t (*validate_player_name)(const char *);
+	int (*send_key)(int32_t);
+	int (*send_pos)(int32_t, int32_t, int32_t);
+	int (*send_line)(const char *, int32_t);
+	int (*send_menu)(int32_t, int32_t, const int32_t *, const int64_t *);
+	int (*send_ext_cmd)(int32_t);
+};
+
+#ifdef _WIN32
+static HMODULE g_core_handle = NULL;
+#else
+static void *g_core_handle = NULL;
+#endif
+static struct nh_core_api g_core;
+
+static void unload_core(void) {
+	if (!g_core_handle) return;
+	if (g_core.shutdown) {
+		g_core.shutdown();
+	}
+#ifdef _WIN32
+	FreeLibrary(g_core_handle);
+#else
+	dlclose(g_core_handle);
+#endif
+	g_core_handle = NULL;
+	memset(&g_core, 0, sizeof(g_core));
+}
+
+static int ensure_core(lua_State *L) {
+	if (g_core_handle) return 1;
+#ifdef _WIN32
+	HMODULE self_mod = NULL;
+	if (!GetModuleHandleExA(
+			GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+			(LPCSTR)&ensure_core, &self_mod)) {
+		return luaL_error(L, "nh_core: failed locating extlua_nh module");
+	}
+	wchar_t wpath[MAX_PATH + 64];
+	DWORD n = GetModuleFileNameW(self_mod, wpath, MAX_PATH);
+	if (n == 0 || n >= MAX_PATH) {
+		return luaL_error(L, "nh_core: failed reading module path");
+	}
+	wchar_t *slash = wcsrchr(wpath, L'\\');
+	wchar_t *fslash = wcsrchr(wpath, L'/');
+	if (fslash && (!slash || fslash > slash)) slash = fslash;
+	if (slash) {
+		wcscpy(slash + 1, L"nh_core.dll");
+	} else {
+		wcscpy(wpath, L"nh_core.dll");
+	}
+	HMODULE h = LoadLibraryW(wpath);
+	if (!h) {
+		return luaL_error(L, "nh_core: LoadLibraryW failed (err=%lu)", (unsigned long)GetLastError());
+	}
+#define LOAD_SYM(field, sym) do { \
+	*(FARPROC *)&g_core.field = GetProcAddress(h, sym); \
+	if (!g_core.field) { FreeLibrary(h); memset(&g_core, 0, sizeof(g_core)); return luaL_error(L, "nh_core: missing symbol %s", sym); } \
+} while (0)
+#else
+	Dl_info info;
+	char path[1536];
+	if (dladdr((const void *)&ensure_core, &info) && info.dli_fname && info.dli_fname[0]) {
+		const char *slash = strrchr(info.dli_fname, '/');
+		if (slash) {
+			size_t dlen = (size_t)(slash - info.dli_fname + 1);
+			if (dlen + 12 >= sizeof(path)) {
+				return luaL_error(L, "nh_core: module directory path too long");
+			}
+			memcpy(path, info.dli_fname, dlen);
+			memcpy(path + dlen, "nh_core.so", 11);
+		} else {
+			snprintf(path, sizeof(path), "nh_core.so");
+		}
+	} else {
+		snprintf(path, sizeof(path), "nh_core.so");
+	}
+	void *h = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+	if (!h) {
+		const char *err = dlerror();
+		return luaL_error(L, "nh_core: dlopen(%s) failed: %s", path, err ? err : "unknown");
+	}
+#define LOAD_SYM(field, sym) do { \
+	*(void **)&g_core.field = dlsym(h, sym); \
+	if (!g_core.field) { dlclose(h); memset(&g_core, 0, sizeof(g_core)); return luaL_error(L, "nh_core: missing symbol %s", sym); } \
+} while (0)
+#endif
+	LOAD_SYM(start, "nhrt_start");
+	LOAD_SYM(stop, "nhrt_stop");
+	LOAD_SYM(shutdown, "nhrt_shutdown");
+	LOAD_SYM(generation, "nhrt_generation");
+	LOAD_SYM(get_snapshot, "nhrt_get_snapshot");
+	LOAD_SYM(visit_modal_text, "nhrt_visit_modal_text");
+	LOAD_SYM(visit_modal_menu, "nhrt_visit_modal_menu");
+	LOAD_SYM(visit_ext_cmds, "nhrt_visit_ext_cmds");
+	LOAD_SYM(get_creation_info, "nhrt_get_creation_info");
+	LOAD_SYM(validate_player_name, "nhrt_validate_player_name");
+	LOAD_SYM(send_key, "nhrt_send_key");
+	LOAD_SYM(send_pos, "nhrt_send_pos");
+	LOAD_SYM(send_line, "nhrt_send_line");
+	LOAD_SYM(send_menu, "nhrt_send_menu");
+	LOAD_SYM(send_ext_cmd, "nhrt_send_ext_cmd");
+#undef LOAD_SYM
+	g_core_handle = h;
+	return 1;
+}
+
+#define CORE_CALL(fn) (g_core.fn)
+#else
+static int ensure_core(lua_State *L) { (void)L; return 1; }
+static void unload_core(void) {
+#ifdef __EMSCRIPTEN__
+	nhrt_reset();
+#else
+	nhrt_shutdown();
+#endif
+}
+#define CORE_CALL(fn) (nhrt_##fn)
 #endif
 
 static const char *prompt_kind_name(int32_t kind) {
@@ -38,14 +184,20 @@ static const char *prompt_kind_name(int32_t kind) {
 	}
 }
 
+struct lsnap_ud {
+	struct nhrt_snapshot snap;
+	uint32_t last_step_seq;
+	uint32_t last_snap_seq;
+	uint32_t overflow_snaps;
+};
+
 static int lstart(lua_State *L) {
+	ensure_core(L);
 	luaL_checktype(L, 1, LUA_TTABLE);
 	lua_getfield(L, 1, "dir");
 	const char *dir = luaL_optstring(L, -1, ".");
 	lua_getfield(L, 1, "options");
 	const char *opts = luaL_optstring(L, -1, "");
-	lua_getfield(L, 1, "overwrite_save");
-	const char *overwrite_save = luaL_optstring(L, -1, NULL);
 
 	const char *args_buf[32];
 	int argc = 0;
@@ -61,8 +213,8 @@ static int lstart(lua_State *L) {
 			lua_pop(L, 1);
 		}
 	}
-	int rc = nhrt_start(dir, argc, args_buf, opts, overwrite_save);
-	lua_pop(L, 4);
+	int rc = CORE_CALL(start)(dir, argc, args_buf, opts);
+	lua_pop(L, 3);
 	lua_pushboolean(L, rc == 0);
 	lua_pushinteger(L, rc);
 	return 2;
@@ -70,18 +222,43 @@ static int lstart(lua_State *L) {
 
 static int lstop(lua_State *L) {
 	(void)L;
-	nhrt_stop();
+#ifdef NH_DYNAMIC_CORE
+	if (!g_core_handle) return 0;
+#endif
+	CORE_CALL(stop)();
 	return 0;
 }
 
-static int lack_exit(lua_State *L) {
-	(void)L;
-	nhrt_ack_exit();
+static int lreset(lua_State *L) {
+	struct lsnap_ud *ud = (struct lsnap_ud *)lua_touserdata(L, lua_upvalueindex(1));
+	unload_core();
+	if (ud) {
+		memset(ud, 0, sizeof(*ud));
+	}
 	return 0;
+}
+
+static int linit_snapshot(lua_State *L) {
+#ifdef __EMSCRIPTEN__
+	const char *path = luaL_checkstring(L, 1);
+	int rc = nhrt_wasm_capture_snapshot(path);
+	lua_pushboolean(L, rc == 0);
+	return 1;
+#else
+	(void)L;
+	lua_pushboolean(L, 1);
+	return 1;
+#endif
 }
 
 static int lgeneration(lua_State *L) {
-	lua_pushinteger(L, (lua_Integer)nhrt_generation());
+#ifdef NH_DYNAMIC_CORE
+	if (!g_core_handle) {
+		lua_pushinteger(L, 0);
+		return 1;
+	}
+#endif
+	lua_pushinteger(L, (lua_Integer)CORE_CALL(generation)());
 	return 1;
 }
 
@@ -134,27 +311,36 @@ static void push_menu_item_cb(const struct nhrt_menu_item_view *item, void *ud) 
 	lua_rawseti(L, ctx->tbl_idx, item->index + 1);
 }
 
-struct lsnap_ud {
-	struct nhrt_snapshot snap;
-	uint32_t last_step_seq;
-	uint32_t last_snap_seq;
-	uint32_t overflow_snaps;
-};
-
 static int lsnapshot(lua_State *L) {
 	struct lsnap_ud *ud = (struct lsnap_ud *)lua_touserdata(L, lua_upvalueindex(1));
 	if (!ud) return luaL_error(L, "snapshot buffer unavailable");
 	struct nhrt_snapshot *snap = &ud->snap;
-	nhrt_get_snapshot(snap);
+#ifdef NH_DYNAMIC_CORE
+	if (!g_core_handle) {
+		memset(snap, 0, sizeof(*snap));
+	} else {
+		CORE_CALL(get_snapshot)(snap);
+	}
+#else
+	CORE_CALL(get_snapshot)(snap);
+#endif
 
-	lua_createtable(L, 0, 17);
+	lua_createtable(L, 0, 20);
 
 	lua_pushinteger(L, (lua_Integer)snap->generation);
 	lua_setfield(L, -2, "generation");
 	lua_pushboolean(L, snap->running != 0);
 	lua_setfield(L, -2, "running");
+	lua_pushboolean(L, snap->in_game != 0);
+	lua_setfield(L, -2, "in_game");
 	lua_pushboolean(L, snap->exited != 0);
 	lua_setfield(L, -2, "exited");
+	lua_pushboolean(L, snap->exit_saved != 0);
+	lua_setfield(L, -2, "saved");
+	if (snap->save_file[0]) {
+		lua_pushstring(L, snap->save_file);
+		lua_setfield(L, -2, "save_file");
+	}
 	lua_pushinteger(L, snap->curs_x);
 	lua_setfield(L, -2, "curs_x");
 	lua_pushinteger(L, snap->curs_y);
@@ -212,12 +398,12 @@ static int lsnapshot(lua_State *L) {
 	if (snap->prompt_kind == NHRT_PROMPT_TEXT && snap->prompt_win > 0) {
 		lua_newtable(L);
 		struct text_cb_ctx ctx = { L, lua_gettop(L) };
-		nhrt_visit_modal_text(snap->prompt_win, push_text_line_cb, &ctx);
+		CORE_CALL(visit_modal_text)(snap->prompt_win, push_text_line_cb, &ctx);
 		lua_setfield(L, -2, "lines");
 	} else if (snap->prompt_kind == NHRT_PROMPT_MENU && snap->prompt_win > 0) {
 		lua_newtable(L);
 		struct text_cb_ctx ctx = { L, lua_gettop(L) };
-		nhrt_visit_modal_menu(snap->prompt_win, push_menu_item_cb, &ctx);
+		CORE_CALL(visit_modal_menu)(snap->prompt_win, push_menu_item_cb, &ctx);
 		lua_setfield(L, -2, "items");
 	}
 	lua_setfield(L, -2, "prompt");
@@ -355,15 +541,17 @@ static void push_ext_cmd_cb(const struct nhrt_ext_cmd *cmd, void *ud) {
 }
 
 static int lext_cmds(lua_State *L) {
+	ensure_core(L);
 	lua_newtable(L);
 	struct ext_cb_ctx ctx = { L, lua_gettop(L), 0 };
-	nhrt_visit_ext_cmds(push_ext_cmd_cb, &ctx);
+	CORE_CALL(visit_ext_cmds)(push_ext_cmd_cb, &ctx);
 	return 1;
 }
 
 static int lcreation_info(lua_State *L) {
+	ensure_core(L);
 	struct nhrt_creation_info info;
-	nhrt_get_creation_info(&info);
+	CORE_CALL(get_creation_info)(&info);
 
 	lua_createtable(L, 0, 5);
 
@@ -419,43 +607,10 @@ static int lcreation_info(lua_State *L) {
 	return 1;
 }
 
-static void push_save_entry(lua_State *L, const struct nhrt_save_entry *entry) {
-	lua_createtable(L, 0, 5);
-	lua_pushstring(L, entry->filename); lua_setfield(L, -2, "filename");
-	lua_pushstring(L, entry->player); lua_setfield(L, -2, "player");
-	lua_pushinteger(L, (lua_Integer)entry->mtime); lua_setfield(L, -2, "mtime");
-	lua_pushinteger(L, (lua_Integer)entry->mtime_ns); lua_setfield(L, -2, "mtime_ns");
-	lua_pushinteger(L, (lua_Integer)entry->size); lua_setfield(L, -2, "size");
-}
-
-static int lprobe_saves(lua_State *L) {
-	const char *dir = luaL_checkstring(L, 1);
-	const char *match_player = luaL_optstring(L, 2, NULL);
-	struct nhrt_save_probe probe;
-	nhrt_probe_saves(dir, match_player, &probe);
-	if (probe.has_latest) {
-		push_save_entry(L, &probe.latest);
-	} else {
-		lua_pushnil(L);
-	}
-	if (probe.has_conflict) {
-		push_save_entry(L, &probe.conflict);
-	} else {
-		lua_pushnil(L);
-	}
-	if (probe.match_issue == NHRT_SAVE_DUPLICATE) {
-		lua_pushliteral(L, "duplicate");
-	} else if (probe.match_issue == NHRT_SAVE_NO_COMPRESS) {
-		lua_pushliteral(L, "no_compress");
-	} else {
-		lua_pushnil(L);
-	}
-	return 3;
-}
-
 static int lvalidate_name(lua_State *L) {
+	ensure_core(L);
 	const char *name = luaL_optstring(L, 1, "");
-	int32_t st = nhrt_validate_player_name(name);
+	int32_t st = CORE_CALL(validate_player_name)(name);
 	lua_pushboolean(L, st == NHRT_NAME_OK);
 	if (st == NHRT_NAME_OK) {
 		lua_pushnil(L);
@@ -469,39 +624,72 @@ static int lvalidate_name(lua_State *L) {
 	return 2;
 }
 
+static int lremove_dir(lua_State *L) {
+	const char *path = luaL_checkstring(L, 1);
+	int ok = 0;
+#ifdef _WIN32
+	int wlen = MultiByteToWideChar(CP_UTF8, 0, path, -1, NULL, 0);
+	if (wlen > 0) {
+		wchar_t *wpath = (wchar_t *)malloc((size_t)wlen * sizeof(wchar_t));
+		if (wpath) {
+			if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wpath, wlen) > 0) {
+				ok = (_wrmdir(wpath) == 0);
+			}
+			free(wpath);
+		}
+	}
+#else
+	ok = (rmdir(path) == 0);
+#endif
+	lua_pushboolean(L, ok);
+	return 1;
+}
+
 static int lsend_key(lua_State *L) {
+#ifdef NH_DYNAMIC_CORE
+	if (!g_core_handle) { lua_pushboolean(L, 0); return 1; }
+#endif
 	int32_t key = (int32_t)luaL_checkinteger(L, 1);
-	lua_pushboolean(L, nhrt_send_key(key) > 0);
+	lua_pushboolean(L, CORE_CALL(send_key)(key) > 0);
 	return 1;
 }
 
 static int lsend_pos(lua_State *L) {
+#ifdef NH_DYNAMIC_CORE
+	if (!g_core_handle) { lua_pushboolean(L, 0); return 1; }
+#endif
 	int32_t x = (int32_t)luaL_checkinteger(L, 1);
 	int32_t y = (int32_t)luaL_checkinteger(L, 2);
 	int32_t mod = (int32_t)luaL_optinteger(L, 3, 1);
-	lua_pushboolean(L, nhrt_send_pos(x, y, mod) > 0);
+	lua_pushboolean(L, CORE_CALL(send_pos)(x, y, mod) > 0);
 	return 1;
 }
 
 static int lsend_line(lua_State *L) {
+#ifdef NH_DYNAMIC_CORE
+	if (!g_core_handle) { lua_pushboolean(L, 0); return 1; }
+#endif
 	if (lua_isnoneornil(L, 1)) {
-		lua_pushboolean(L, nhrt_send_line(NULL, 1) > 0);
+		lua_pushboolean(L, CORE_CALL(send_line)(NULL, 1) > 0);
 		return 1;
 	}
 	const char *s = luaL_checkstring(L, 1);
-	lua_pushboolean(L, nhrt_send_line(s, 0) > 0);
+	lua_pushboolean(L, CORE_CALL(send_line)(s, 0) > 0);
 	return 1;
 }
 
 static int lsend_menu(lua_State *L) {
+#ifdef NH_DYNAMIC_CORE
+	if (!g_core_handle) { lua_pushboolean(L, 0); return 1; }
+#endif
 	if (lua_isnoneornil(L, 1)) {
-		lua_pushboolean(L, nhrt_send_menu(1, 0, NULL, NULL) > 0);
+		lua_pushboolean(L, CORE_CALL(send_menu)(1, 0, NULL, NULL) > 0);
 		return 1;
 	}
 	luaL_checktype(L, 1, LUA_TTABLE);
 	lua_Integer n = luaL_len(L, 1);
 	if (n <= 0) {
-		lua_pushboolean(L, nhrt_send_menu(0, 0, NULL, NULL) > 0);
+		lua_pushboolean(L, CORE_CALL(send_menu)(0, 0, NULL, NULL) > 0);
 		return 1;
 	}
 	int32_t *indices = (int32_t *)malloc((size_t)n * sizeof(int32_t));
@@ -531,7 +719,7 @@ static int lsend_menu(lua_State *L) {
 		}
 		lua_pop(L, 1);
 	}
-	int rc = nhrt_send_menu(0, out_n, indices, counts);
+	int rc = CORE_CALL(send_menu)(0, out_n, indices, counts);
 	free(indices);
 	free(counts);
 	lua_pushboolean(L, rc > 0);
@@ -598,8 +786,11 @@ static int lsystem_locale(lua_State *L) {
 }
 
 static int lsend_ext_cmd(lua_State *L) {
+#ifdef NH_DYNAMIC_CORE
+	if (!g_core_handle) { lua_pushboolean(L, 0); return 1; }
+#endif
 	int32_t idx = (int32_t)luaL_optinteger(L, 1, -1);
-	lua_pushboolean(L, nhrt_send_ext_cmd(idx) > 0);
+	lua_pushboolean(L, CORE_CALL(send_ext_cmd)(idx) > 0);
 	return 1;
 }
 
@@ -608,12 +799,12 @@ static int luaopen_ext_nh(lua_State *L) {
 	luaL_Reg l[] = {
 		{ "start", lstart },
 		{ "stop", lstop },
-		{ "ack_exit", lack_exit },
+		{ "init_snapshot", linit_snapshot },
 		{ "generation", lgeneration },
 		{ "ext_cmds", lext_cmds },
 		{ "creation_info", lcreation_info },
-		{ "probe_saves", lprobe_saves },
 		{ "validate_name", lvalidate_name },
+		{ "remove_dir", lremove_dir },
 		{ "system_locale", lsystem_locale },
 		{ "send_key", lsend_key },
 		{ "send_pos", lsend_pos },
@@ -625,8 +816,11 @@ static int luaopen_ext_nh(lua_State *L) {
 	luaL_newlib(L, l);
 	void *snap_ud = lua_newuserdatauv(L, sizeof(struct lsnap_ud), 0);
 	memset(snap_ud, 0, sizeof(struct lsnap_ud));
+	lua_pushvalue(L, -1);
 	lua_pushcclosure(L, lsnapshot, 1);
-	lua_setfield(L, -2, "snapshot");
+	lua_setfield(L, -3, "snapshot");
+	lua_pushcclosure(L, lreset, 1);
+	lua_setfield(L, -2, "reset");
 	lua_pushinteger(L, NHRT_COLS);
 	lua_setfield(L, -2, "COLS");
 	lua_pushinteger(L, NHRT_ROWS);

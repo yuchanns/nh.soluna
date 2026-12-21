@@ -1,73 +1,89 @@
--- Ordered multi-stage loading progress tracker.
+-- Reactive ordered multi-stage loading progress tracker.
+-- Publishes active stage transitions via ui.signal so LoadingScreen derives localized
+-- labels and progress fraction automatically without manual language refresh callbacks.
 local pairs <const> = pairs
+local require <const> = require
 local setmetatable <const> = setmetatable
 local table_create <const> = table.create
+
+local S <const> = require "ui.signal"
 
 global <const> none
 
 local progress <const> = {}
 progress.__index = progress
 
+local function pick_current(self)
+	local stages <const> = self._stages
+	local n <const> = #stages
+	local first_pending = nil
+	for i = 1, n do
+		local entry <const> = stages[i]
+		if entry.error then
+			return entry
+		end
+		if not first_pending and not entry.ready then
+			first_pending = entry
+		end
+	end
+	return first_pending or stages[n]
+end
+
+local function publish_current(self)
+	local cur <const> = pick_current(self)
+	if not cur then
+		self._set_current(nil)
+		return
+	end
+	-- Publish a fresh snapshot table so S.signal always propagates field updates.
+	self._set_current({
+		id = cur.id,
+		label_key = cur.label_key,
+		label = cur.label,
+		current = cur.current,
+		done = cur.done,
+		total = cur.total,
+		ready = cur.ready,
+		error = cur.error,
+	})
+end
+
 function progress.new()
-	return setmetatable(table_create(4, 0), progress)
+	local self <const> = setmetatable(table_create(0, 4), progress)
+	self._stages = table_create(4, 0)
+	local cur_sig <const>, set_cur <const> = S.signal(nil)
+	self.current_sig = cur_sig
+	self._set_current = set_cur
+	return self
 end
 
 function progress:update(id, fields)
+	local stages <const> = self._stages
 	local stage
-	for i = 1, #self do
-		local entry <const> = self[i]
+	for i = 1, #stages do
+		local entry <const> = stages[i]
 		if entry.id == id then
 			stage = entry
 			break
 		end
 	end
 	if not stage then
-		stage = table_create(0, 7)
+		stage = table_create(0, 8)
 		stage.id = id
 		stage.done = 0
 		stage.total = 0
 		stage.current = ""
-		stage.label = ""
+		stage.label_key = nil
+		stage.label = nil
 		stage.ready = false
-		self[#self + 1] = stage
+		stage.error = nil
+		stages[#stages + 1] = stage
 	end
 	for k, v in pairs(fields) do
 		stage[k] = v
 	end
+	publish_current(self)
 	return stage
-end
-
-function progress:get(id)
-	for i = 1, #self do
-		local entry <const> = self[i]
-		if entry.id == id then
-			return entry
-		end
-	end
-	return nil
-end
-
-function progress:current()
-	for i = 1, #self do
-		local entry <const> = self[i]
-		if entry.error or not entry.ready then
-			return entry
-		end
-	end
-	return self[#self]
-end
-
-function progress:complete()
-	local n <const> = #self
-	if n == 0 then
-		return false
-	end
-	for i = 1, n do
-		if not self[i].ready then
-			return false
-		end
-	end
-	return true
 end
 
 return progress
