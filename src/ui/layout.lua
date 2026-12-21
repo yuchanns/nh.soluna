@@ -4,8 +4,11 @@
 local math_floor <const> = math.floor
 local math_max <const> = math.max
 local math_min <const> = math.min
+local require <const> = require
 local setmetatable <const> = setmetatable
 local table_create <const> = table.create
+
+local S <const> = require "ui.signal"
 
 global <const> none
 
@@ -42,6 +45,10 @@ function Layout:resize(w, h)
 	br.x, br.y, br.w, br.h = 0, vh - bot_h, vw, bot_h
 
 	self._spec_cache = table_create(0, 8)
+	S.begin_batch()
+	self._set_vw(vw)
+	self._set_vh(vh)
+	S.end_batch()
 end
 
 -- Computes modal box geometry from a dialog-provided spec { max_w, max_h, row_h, extra_top }.
@@ -87,7 +94,7 @@ end
 local layout_mod <const> = {}
 
 function layout_mod.new(w, h)
-	local self <const> = setmetatable(table_create(0, 8), Layout)
+	local self <const> = setmetatable(table_create(0, 12), Layout)
 	self.w = 0
 	self.h = 0
 	self.compact_w = false
@@ -95,6 +102,12 @@ function layout_mod.new(w, h)
 	self.top_rect = { x = 0, y = 0, w = 0, h = 0 }
 	self.bot_rect = { x = 0, y = 0, w = 0, h = 0 }
 	self._spec_cache = table_create(0, 8)
+	local vw_sig <const>, set_vw <const> = S.signal(0)
+	local vh_sig <const>, set_vh <const> = S.signal(0)
+	self.vw_sig = vw_sig
+	self.vh_sig = vh_sig
+	self._set_vw = set_vw
+	self._set_vh = set_vh
 	self:resize(w or 1280, h or 720)
 	return self
 end

@@ -16,6 +16,7 @@ local font <const> = require "soluna.font"
 local matquad <const> = require "soluna.material.quad"
 local mattext <const> = require "soluna.material.text"
 local lang <const> = require "core.language"
+local S <const> = require "ui.signal"
 local theme <const> = require "ui.theme"
 
 global <const> none
@@ -53,27 +54,42 @@ function DrawCtx:set_font_request_cb(cb)
 	self._on_need_font_pack = cb
 end
 
+local function reset_font_caches(self)
+	self._block_cache = table_create(0, 32)
+	self._layout_cache = table_create(0, 16)
+	self._mblock_cache = table_create(0, 16)
+	self._mlayout_cache = table_create(0, 8)
+	self._font_list_cache = table_create(0, 4)
+	self._styled_cache = table_create(0, 4)
+	self._styled_count = 0
+	self._height_cache = table_create(0, 64)
+	self._height_count = 0
+	self._width_cache = table_create(0, 32)
+	self._width_count = 0
+end
+
 function DrawCtx:sync_fonts()
-	local m <const> = lang.mono_font_id()
-	local u <const> = lang.ui_font_id()
-	local v <const> = lang.font_version()
-	if m ~= self._mono_id or u ~= self._ui_id or v ~= self._font_ver then
-		self._block_cache = table_create(0, 32)
-		self._layout_cache = table_create(0, 16)
-		self._mblock_cache = table_create(0, 16)
-		self._mlayout_cache = table_create(0, 8)
-		self._font_list_cache = table_create(0, 4)
-		self._styled_cache = table_create(0, 4)
-		self._styled_count = 0
-		self._height_cache = table_create(0, 64)
-		self._height_count = 0
-		self._width_cache = table_create(0, 32)
-		self._width_count = 0
-		self._mono_id = m
-		self._ui_id = u
-		self._font_ver = v
+	self._cache_ready()
+	return self.mono_font(), self.ui_font()
+end
+
+-- Reactive UI text width helper: automatically subscribes callers inside S.memo / S.effect
+-- to lang.current(), lang.font_version(), and self.ui_font(), and ensures caches are fresh.
+function DrawCtx:ui_text_width(text, size)
+	self._cache_ready()
+	local _ <const> = lang.current()
+	local fid <const> = self.ui_font()
+	if not fid or fid == 0 then
+		return 0
 	end
-	return m, u
+	return self:measure_width(fid, size, text)
+end
+
+function DrawCtx:dispose()
+	if self._dispose then
+		self._dispose()
+		self._dispose = nil
+	end
 end
 
 function DrawCtx:_font_list(primary_font)
@@ -405,25 +421,39 @@ local draw_mod <const> = {
 }
 
 function draw_mod.new()
-	local self <const> = setmetatable(table_create(0, 18), DrawCtx)
+	local self <const> = setmetatable(table_create(0, 20), DrawCtx)
 	self._fontcobj = font.cobj()
-	self._mono_id = nil
-	self._ui_id = nil
-	self._font_ver = -1
 	self._on_need_font_pack = nil
-	self._block_cache = table_create(0, 32)
-	self._layout_cache = table_create(0, 16)
-	self._mblock_cache = table_create(0, 16)
-	self._mlayout_cache = table_create(0, 8)
-	self._font_list_cache = table_create(0, 4)
-	self._styled_cache = table_create(0, 4)
-	self._styled_count = 0
-	self._height_cache = table_create(0, 32)
-	self._height_count = 0
-	self._width_cache = table_create(0, 16)
-	self._width_count = 0
 	self._esc_cache = table_create(0, 64)
 	self._esc_count = 0
+	reset_font_caches(self)
+
+	local _, dispose <const> = S.root(function()
+		local mono_font <const> = S.memo(function()
+			local _ <const> = lang.current()
+			local _fv <const> = lang.font_version()
+			return lang.mono_font_id()
+		end)
+		local ui_font <const> = S.memo(function()
+			local _ <const> = lang.current()
+			local _fv <const> = lang.font_version()
+			return lang.ui_font_id()
+		end)
+		local cache_ver = 0
+		local cache_ready <const> = S.memo(function()
+			local _m <const> = mono_font()
+			local _u <const> = ui_font()
+			local _fv <const> = lang.font_version()
+			reset_font_caches(self)
+			cache_ver = cache_ver + 1
+			return cache_ver
+		end)
+		self.mono_font = mono_font
+		self.ui_font = ui_font
+		self._cache_ready = cache_ready
+	end)
+	self._dispose = dispose
+	self._cache_ready()
 	return self
 end
 

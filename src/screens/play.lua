@@ -376,7 +376,7 @@ function play_mod.new(opts)
 	self.inp = input_mod.new()
 	self.prompt = prompt_mod.new()
 	self.hud = hud_mod.new()
-	self.dialogs = dialogs_mod.new()
+	self.dialogs = dialogs_mod.new(opts.ui_layout, opts.draw_ctx)
 	self._suppress_char = nil
 	self._touch_active = false
 	self._touch_x = nil

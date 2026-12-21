@@ -99,17 +99,6 @@ function ExitedDialog:handle_click(x, y, on_return_to_create)
 end
 
 function ExitedDialog:draw(_host, batch, ctx, layout, _m, hover_x, hover_y, _prompt, _session, _clock, _mono_font, ui_font)
-	self._draw_ctx = ctx
-	local w <const>, h <const> = layout.w, layout.h
-	if self._vw() ~= w or self._vh() ~= h or self._last_font ~= ui_font then
-		self._last_font = ui_font
-		S.begin_batch()
-		self._set_vw(w)
-		self._set_vh(h)
-		self._set_ui_font(ui_font)
-		S.end_batch()
-	end
-
 	local r <const> = self._rects
 	local r_mod <const> = r.modal
 	local r_hdr <const> = r.header
@@ -119,6 +108,7 @@ function ExitedDialog:draw(_host, batch, ctx, layout, _m, hover_x, hover_y, _pro
 	if not r_mod or r_mod.w <= 0 then
 		return
 	end
+	local w <const>, h <const> = layout.w, layout.h
 	local compact <const> = self._compact()
 
 	batch:add(matquad.quad(w, h, UI.modal_dim), 0, 0)
@@ -143,14 +133,12 @@ end
 
 local exited_mod <const> = {}
 
-function exited_mod.new()
-	local self <const> = setmetatable(table_create(0, 12), ExitedDialog)
-	self._draw_ctx = nil
-	self._last_font = -1
+function exited_mod.new(layout, ctx)
+	local self <const> = setmetatable(table_create(0, 6), ExitedDialog)
 	local _, dispose <const> = S.root(function()
-		local vw <const>, set_vw <const> = S.signal(0)
-		local vh <const>, set_vh <const> = S.signal(0)
-		local ui_font <const>, set_ui_font <const> = S.signal(0)
+		local vw <const> = layout.vw_sig
+		local vh <const> = layout.vh_sig
+		local ui_font <const> = ctx.ui_font
 
 		local compact <const> = S.memo(function() return vw() < 640 or vh() < 420 end)
 		local ready <const> = S.memo(function()
@@ -172,27 +160,16 @@ function exited_mod.new()
 			content_pad = S.memo(function() return compact() and "6 12 10 12" or "8 14 14 14" end),
 			btn_h = S.memo(function() return compact() and 26 or 30 end),
 			btn_w = S.memo(function()
-				local _ <const> = lang.current()
-				local _fv <const> = lang.font_version()
-				local fid <const> = ui_font()
-				local ctx <const> = self._draw_ctx
 				local min_w <const> = compact() and 92 or 116
-				if not ctx or fid == 0 then
-					return min_w
-				end
 				local bfs <const> = compact() and 12 or 13
-				return math_max(min_w, ctx:measure_width(fid, bfs, lang.t("exit.return_btn")) + 18)
+				local tw <const> = ctx:ui_text_width(lang.t("exit.return_btn"), bfs)
+				return tw > 0 and math_max(min_w, tw + 18) or min_w
 			end),
 		}
 
 		local tree <const> = V.mount(ExitedView(vw, vh, m), { ready = ready })
 		self._rects = tree.rects
-		self._vw = vw
-		self._vh = vh
 		self._compact = compact
-		self._set_vw = set_vw
-		self._set_vh = set_vh
-		self._set_ui_font = set_ui_font
 	end)
 	self._dispose = dispose
 	return self

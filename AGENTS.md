@@ -8,4 +8,4 @@
 6. **控制改动范围。** 围绕已确认的需求解决问题，不为假想场景增加防御分支、通用框架或重复的测试脚手架。
 7. **在游戏里验证改动。** 按影响范围运行原生版或 Web 版，走一遍玩家实际操作流程。交审时说明验证的平台、操作、结果和未覆盖项。
 8. **一次完成一项改动。** 当前功能做完并验证后再交审，不混入无关改动。未经确认不合并。
-9. **菜单 UI 统一用本仓库的 `ui.signal` 和 `ui.view`。** [src/ui/signal.lua](src/ui/signal.lua) 提供响应式状态和依赖更新，用 `signal` 表达界面状态，用 `memo` 派生布局所需的值。[src/ui/view.lua](src/ui/view.lua) 将声明式布局绑定到 Soluna 的 `soluna.layout.yoga`。用 `Row`、`Column`、`Box` 描述菜单、弹窗和行内确认，通过 `mount` 挂载，绘制和点击检测共用返回的 `rects`。可参考[创建页](src/screens/create.lua)和[加载页](src/screens/loading.lua)。
+9. **菜单 UI 统一用本仓库的 `ui.signal` 和 `ui.view`。** [src/ui/signal.lua](src/ui/signal.lua) 提供响应式状态和依赖更新，用 `signal` 表达界面状态，用 `memo` 派生布局和缓存所需的值；视口、语言、字体与文本测量由上游信号自动驱动，不在 `draw()` 里手工维护脏标记或触发 `refresh`/`rebuild_cache`。[src/ui/view.lua](src/ui/view.lua) 将声明式布局绑定到 Soluna 的 `soluna.layout.yoga`。用 `Row`、`Column`、`Box` 描述菜单、弹窗和行内确认，通过 `mount` 挂载，绘制和点击检测共用返回的 `rects`。可参考[创建页](src/screens/create.lua)和[加载页](src/screens/loading.lua)。

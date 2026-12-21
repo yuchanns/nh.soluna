@@ -282,7 +282,7 @@ function SaveList:_hit_test(lx, ly)
 	return "panel", nil
 end
 
-function SaveList:_rebuild_cache(ui_font, ctx)
+function SaveList:_rebuild_cache(ctx)
 	local list <const> = self.saves
 	local n <const> = #list
 	local now <const> = os_time()
@@ -293,18 +293,14 @@ function SaveList:_rebuild_cache(ui_font, ctx)
 	local yest_yday <const> = yd and yd.yday or 0
 	local yest_year <const> = yd and yd.year or 0
 
-	self._cache_lang = lang.current()
-	self._cache_fver = lang.font_version()
-	self._cache_font = ui_font
-	self._cache_dirty = false
-
 	self._fmt_count.n = n
 	self._hdr_count = lang.t("sl.count", self._fmt_count)
 
 	local cache <const> = self._cards
 	local fmt_n <const> = self._fmt_n
 	local max_time_w = 0
-	local can_measure <const> = ctx ~= nil and ui_font ~= nil and ui_font > 0
+	local fid <const> = ctx and ctx.ui_font() or 0
+	local can_measure <const> = ctx ~= nil and fid ~= nil and fid > 0
 	for i = 1, n do
 		local s <const> = list[i]
 		local c = cache[i]
@@ -325,12 +321,12 @@ function SaveList:_rebuild_cache(ui_font, ctx)
 		c.meta = race_s .. "/" .. gend_s .. "/" .. align_s
 		c.time = format_timestamp(s.saved_at, today_yday, today_year, yest_yday, yest_year)
 		if can_measure then
-			c.name_w = ctx:measure_width(ui_font, 12, c.name)
-			c.role_w = ctx:measure_width(ui_font, 10, c.role)
-			c.dlvl_w = ctx:measure_width(ui_font, 10, c.dlvl)
-			c.hp_w = ctx:measure_width(ui_font, 10, c.hp)
-			c.turns_w = ctx:measure_width(ui_font, 10, c.turns)
-			c.time_w = (c.time ~= "") and ctx:measure_width(ui_font, 10, c.time) or 0
+			c.name_w = ctx:ui_text_width(c.name, 12)
+			c.role_w = ctx:ui_text_width(c.role, 10)
+			c.dlvl_w = ctx:ui_text_width(c.dlvl, 10)
+			c.hp_w = ctx:ui_text_width(c.hp, 10)
+			c.turns_w = ctx:ui_text_width(c.turns, 10)
+			c.time_w = (c.time ~= "") and ctx:ui_text_width(c.time, 10) or 0
 		else
 			c.name_w, c.role_w, c.dlvl_w, c.hp_w, c.turns_w = 48, 36, 34, 34, 38
 			c.time_w = (c.time ~= "") and 54 or 0
@@ -342,7 +338,7 @@ function SaveList:_rebuild_cache(ui_font, ctx)
 	for i = n + 1, #cache do
 		cache[i] = nil
 	end
-	self._set_time_col_w(max_time_w > 0 and (max_time_w + 4) or 0)
+	return max_time_w > 0 and (max_time_w + 4) or 0
 end
 
 function SaveList:_clear_press()
@@ -400,23 +396,6 @@ function SaveList:_ensure_selected_visible()
 	self:_clamp_scroll()
 end
 
-function SaveList:on_resize()
-	local w <const> = self.world
-	if not w then
-		return
-	end
-	S.begin_batch()
-	self._set_vw(w.vw or 0)
-	self._set_vh(w.vh or 0)
-	S.end_batch()
-end
-
-function SaveList:on_lang_changed(ui_font)
-	if ui_font and ui_font ~= 0 then
-		self._set_ui_font(ui_font)
-	end
-end
-
 function SaveList:dispose()
 	if self._dispose then
 		self._dispose()
@@ -426,17 +405,22 @@ end
 
 function SaveList:sync_saves(list)
 	self.saves = list or {}
-	self._cache_dirty = true
 	local n <const> = #self.saves
+	self._saves_ver = self._saves_ver + 1
+	S.begin_batch()
 	self._set_save_count(n)
+	self._set_saves_ver(self._saves_ver)
 	if n == 0 then
 		self.open = false
+		self._set_is_open(false)
 		self.confirm_id = nil
 		self.selected = 1
 		self.scroll = 0
 		self:_clear_press()
+		S.end_batch()
 		return
 	end
+	S.end_batch()
 	if self.selected > n then
 		self.selected = n
 	elseif self.selected < 1 then
@@ -454,11 +438,16 @@ function SaveList:open_modal()
 	self.scroll = 0
 	self.confirm_id = nil
 	self:_clear_press()
-	self._cache_dirty = true
+	self._open_seq = self._open_seq + 1
+	S.begin_batch()
+	self._set_open_seq(self._open_seq)
+	self._set_is_open(true)
+	S.end_batch()
 end
 
 function SaveList:close()
 	self.open = false
+	self._set_is_open(false)
 	self.confirm_id = nil
 	self:_clear_press()
 end
@@ -723,12 +712,15 @@ end
 
 local function setup_reactive_ui(self)
 	local w0 <const> = self.world
+	local ctx <const> = self._draw_ctx
 	local _, dispose <const> = S.root(function()
-		local vw <const>, set_vw <const> = S.signal(w0 and w0.vw or 0)
-		local vh <const>, set_vh <const> = S.signal(w0 and w0.vh or 0)
+		local vw <const> = w0.vw_sig
+		local vh <const> = w0.vh_sig
+		local ui_font <const> = ctx.ui_font
 		local save_count <const>, set_save_count <const> = S.signal(0)
-		local ui_font <const>, set_ui_font <const> = S.signal(0)
-		local time_col_w <const>, set_time_col_w <const> = S.signal(0)
+		local saves_ver <const>, set_saves_ver <const> = S.signal(0)
+		local is_open <const>, set_is_open <const> = S.signal(false)
+		local open_seq <const>, set_open_seq <const> = S.signal(0)
 
 		local is_desktop <const> = S.memo(function() return vw() >= 520 end)
 		local compact <const> = S.memo(function() return vh() < 300 end)
@@ -759,15 +751,23 @@ local function setup_reactive_ui(self)
 		end)
 
 		local function measure_w(text, size, pad, min_w)
-			local _ <const> = lang.current()
-			local _fv <const> = lang.font_version()
-			local fid <const> = ui_font()
-			local ctx <const> = self._draw_ctx
-			if not ctx or fid == 0 then
-				return min_w
-			end
-			return math_max(min_w, ctx:measure_width(fid, size, text) + pad)
+			local tw <const> = ctx:ui_text_width(text, size)
+			return tw > 0 and math_max(min_w, tw + pad) or min_w
 		end
+
+		-- Reactive card cache + timestamp column width: automatically rebuilds when open
+		-- and any of saves, open_seq (relative day label), language, or font changes.
+		local time_col_w <const> = S.memo(function()
+			if not is_open() then
+				return 0
+			end
+			local _sv <const> = saves_ver()
+			local _os <const> = open_seq()
+			local _lg <const> = lang.current()
+			local _fv <const> = lang.font_version()
+			local _fid <const> = ui_font()
+			return self:_rebuild_cache(ctx)
+		end)
 
 		local row_disp <const> = table_create(MAX_VIS_ROWS, 0)
 		for i = 1, MAX_VIS_ROWS do
@@ -828,13 +828,10 @@ local function setup_reactive_ui(self)
 
 		local tree <const> = V.mount(SaveListView(vw, vh, m), { ready = ready })
 		self._rects = tree.rects
-		self._vw = vw
-		self._vh = vh
-		self._set_vw = set_vw
-		self._set_vh = set_vh
 		self._set_save_count = set_save_count
-		self._set_ui_font = set_ui_font
-		self._set_time_col_w = set_time_col_w
+		self._set_saves_ver = set_saves_ver
+		self._set_is_open = set_is_open
+		self._set_open_seq = set_open_seq
 		self._vis_sig = vis_n
 	end)
 	self._dispose = dispose
@@ -849,29 +846,6 @@ function SaveList:draw(batch, ctx, vw, vh, ui_font)
 	if n == 0 then
 		self:close()
 		return
-	end
-
-	self._draw_ctx = ctx
-	local cur_lang <const> = lang.current()
-	local cur_fver <const> = lang.font_version()
-	local need_cache <const> = self._cache_dirty
-		or self._cache_lang ~= cur_lang
-		or self._cache_fver ~= cur_fver
-		or self._cache_font ~= ui_font
-	local need_sync <const> = need_cache
-		or self._vw() ~= vw
-		or self._vh() ~= vh
-		or self._last_font ~= ui_font
-	if need_sync then
-		self._last_font = ui_font
-		S.begin_batch()
-		self._set_vw(vw)
-		self._set_vh(vh)
-		self._set_ui_font(ui_font)
-		if need_cache then
-			self:_rebuild_cache(ui_font, ctx)
-		end
-		S.end_batch()
 	end
 
 	local r <const> = self._rects
@@ -1063,11 +1037,8 @@ function savelist_mod.new(opts)
 	self._portrait_sheets = nil
 	self._portrait_sprites = table_create(12, 0)
 	self._portrait_n = 0
-	self._cache_dirty = true
-	self._cache_lang = nil
-	self._cache_fver = -1
-	self._cache_font = 0
-	self._last_font = -1
+	self._saves_ver = 0
+	self._open_seq = 0
 	self._hdr_count = ""
 	self._fmt_count = { n = 0 }
 	self._fmt_n = { n = 0 }

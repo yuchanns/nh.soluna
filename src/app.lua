@@ -18,6 +18,7 @@ local roles_mod <const> = require "nh.roles"
 local session_mod <const> = require "nh.session"
 local draw_mod <const> = require "ui.draw"
 local layout_mod <const> = require "ui.layout"
+local S <const> = require "ui.signal"
 local world_mod <const> = require "world.renderer"
 local loading_screen_mod <const> = require "screens.loading"
 local create_screen_mod <const> = require "screens.create"
@@ -40,7 +41,8 @@ function app_mod.new(args)
 	local draw_ctx <const> = draw_mod.new()
 	local ui_layout <const> = layout_mod.new(args.width, args.height)
 	local world <const> = world_mod.new(args.width, args.height)
-	local loading_screen <const> = loading_screen_mod.new(args.width, args.height)
+	local loading_screen <const> = loading_screen_mod.new(ui_layout)
+	local lang_busy_sig <const>, set_lang_busy <const> = S.signal(false)
 
 	local create
 	local play
@@ -55,11 +57,6 @@ function app_mod.new(args)
 	local function apply_lang_switch(name)
 		if lang.switch(name) then
 			loader:refresh_labels()
-			local _, ui_font <const> = draw_ctx:sync_fonts()
-			if create then
-				local busy <const> = (pending_lang ~= nil) and loader:is_lang_loading(pending_lang)
-				create:on_lang_changed(ui_font, busy)
-			end
 			if play then
 				play:on_resize()
 			end
@@ -67,11 +64,12 @@ function app_mod.new(args)
 	end
 
 	loader = loader_mod.new(tracker, function(name, ok)
-		if ok and pending_lang == name then
+		if pending_lang == name then
 			pending_lang = nil
-			apply_lang_switch(name)
-		elseif not ok and pending_lang == name then
-			pending_lang = nil
+			set_lang_busy(false)
+			if ok then
+				apply_lang_switch(name)
+			end
 		end
 	end)
 
@@ -87,6 +85,7 @@ function app_mod.new(args)
 		user_toggled_lang = true
 		if pending_lang then
 			pending_lang = nil
+			set_lang_busy(false)
 			return
 		end
 		local target <const> = lang.toggle_target()
@@ -94,6 +93,7 @@ function app_mod.new(args)
 			apply_lang_switch(target)
 		else
 			pending_lang = target
+			set_lang_busy(true)
 		end
 	end
 
@@ -135,7 +135,6 @@ function app_mod.new(args)
 			end
 			create:sync_saves(list)
 		end
-		create:on_resize()
 	end
 
 	local function launch_new_game(cfg)
@@ -178,6 +177,7 @@ function app_mod.new(args)
 	create = create_screen_mod.new({
 		world = world,
 		draw_ctx = draw_ctx,
+		lang_busy = lang_busy_sig,
 		is_debug = IS_DEBUG,
 		on_launch = launch_new_game,
 		on_resume = resume_saved_game,
@@ -231,16 +231,12 @@ function app_mod.new(args)
 
 	function callback.window_resize(w, h)
 		ui_layout:resize(w, h)
-		loading_screen:resize(w, h)
 		world:resize(w, h)
 		if world.unsupported then
 			if not session.started then
 				create:deactivate()
 			end
 			play:deactivate()
-		end
-		if not session.started then
-			create:on_resize()
 		end
 		play:on_resize()
 	end
@@ -396,7 +392,13 @@ function app_mod.new(args)
 				if loading_frames >= 1 then
 					loader:request_core()
 					if pending_lang then
-						loader:request_lang(pending_lang)
+						if loader:request_lang(pending_lang) then
+							local p <const> = pending_lang
+							pending_lang = nil
+							apply_lang_switch(p)
+						else
+							set_lang_busy(true)
+						end
 					end
 				else
 					loading_frames = loading_frames + 1
@@ -432,21 +434,20 @@ function app_mod.new(args)
 			end
 		end
 
-		local lang_busy <const> = (pending_lang ~= nil) and loader:is_lang_loading(pending_lang)
 		if session.start_error then
 			play:deactivate()
 			loading_screen:draw_loading(batch, draw_ctx, tracker, session.start_error)
 			return
 		end
 		if not session.started then
-			create:draw(batch, draw_ctx, dt, clock, lang_busy, ui_font)
+			create:draw(batch, draw_ctx, dt, clock, ui_font)
 			return
 		end
 
 		session:refresh(false)
 		if session.snap and session.snap.exited and session.snap.saved then
 			return_to_create()
-			create:draw(batch, draw_ctx, dt, clock, lang_busy, ui_font)
+			create:draw(batch, draw_ctx, dt, clock, ui_font)
 			return
 		end
 
@@ -455,7 +456,7 @@ function app_mod.new(args)
 			return
 		end
 
-		play:draw(batch, draw_ctx, dt, clock, lang_busy, mono_font, ui_font)
+		play:draw(batch, draw_ctx, dt, clock, lang_busy_sig(), mono_font, ui_font)
 	end
 
 	return callback

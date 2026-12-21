@@ -79,16 +79,6 @@ end
 local Screens <const> = {}
 Screens.__index = Screens
 
-function Screens:resize(w, h)
-	if not w or w <= 0 or not h or h <= 0 then
-		return
-	end
-	S.begin_batch()
-	self._set_w(w)
-	self._set_h(h)
-	S.end_batch()
-end
-
 function Screens:dispose()
 	if self._dispose then
 		self._dispose()
@@ -164,12 +154,12 @@ end
 
 local screens_mod <const> = {}
 
-function screens_mod.new(w, h)
-	local self <const> = setmetatable(table_create(0, 10), Screens)
+function screens_mod.new(layout)
+	local self <const> = setmetatable(table_create(0, 8), Screens)
 
 	local _, dispose <const> = S.root(function()
-		local rw <const>, set_w <const> = S.signal(w or 1280)
-		local rh <const>, set_h <const> = S.signal(h or 720)
+		local rw <const> = layout.vw_sig
+		local rh <const> = layout.vh_sig
 		local compact <const> = S.memo(function()
 			return rw() < 460 or rh() < 300
 		end)
@@ -179,8 +169,6 @@ function screens_mod.new(w, h)
 
 		self._w = rw
 		self._h = rh
-		self._set_w = set_w
-		self._set_h = set_h
 		self._compact = compact
 
 		local load_tree <const> = V.mount(LoadingView(rw, rh, compact), { ready = ready })

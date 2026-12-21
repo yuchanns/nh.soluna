@@ -25,6 +25,7 @@ local fog_mod <const> = require "world.fog"
 local hero_mod <const> = require "world.hero"
 local entities_mod <const> = require "world.entities"
 local stage_mod <const> = require "world.stage"
+local S <const> = require "ui.signal"
 
 global <const> none
 
@@ -244,6 +245,13 @@ function Renderer:resize(win_w, win_h)
 	self.fh = vh // 4
 	self.sx = (win_w - vw * s) // 2
 	self.sy = (win_h - vh * s) // 2
+	S.begin_batch()
+	self._set_vw(vw)
+	self._set_vh(vh)
+	self._set_scale(s)
+	self._set_sx(self.sx)
+	self._set_sy(self.sy)
+	S.end_batch()
 	if changed then
 		self._cull_parts = nil
 		self._frame_index = -1
@@ -789,7 +797,7 @@ function Renderer:reset_play_state()
 end
 
 function renderer_mod.new(win_w, win_h)
-	local self <const> = setmetatable(table_create(0, 60), Renderer)
+	local self <const> = setmetatable(table_create(0, 70), Renderer)
 	self.ready = false
 	self.unsupported = false
 	self.win_w = win_w or 1280
@@ -803,6 +811,21 @@ function renderer_mod.new(win_w, win_h)
 	self.fh = 90
 	self.sx = 0
 	self.sy = 0
+	local vw_sig <const>, set_vw <const> = S.signal(0)
+	local vh_sig <const>, set_vh <const> = S.signal(0)
+	local scale_sig <const>, set_scale <const> = S.signal(1)
+	local sx_sig <const>, set_sx <const> = S.signal(0)
+	local sy_sig <const>, set_sy <const> = S.signal(0)
+	self.vw_sig = vw_sig
+	self.vh_sig = vh_sig
+	self.scale_sig = scale_sig
+	self.sx_sig = sx_sig
+	self.sy_sig = sy_sig
+	self._set_vw = set_vw
+	self._set_vh = set_vh
+	self._set_scale = set_scale
+	self._set_sx = set_sx
+	self._set_sy = set_sy
 	self.cam_x = 0
 	self.cam_y = 0
 	self.hour = 15.0

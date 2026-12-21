@@ -274,9 +274,16 @@ function Host:draw(batch, ctx, layout, hover_x, hover_y, prompt, session, clock,
 	dlg:draw(self, batch, ctx, layout, m, hover_x, hover_y, prompt, session, clock, mono_font, ui_font)
 end
 
+function Host:dispose()
+	local ex <const> = self._registry and self._registry.exited
+	if ex and ex.dispose then
+		ex:dispose()
+	end
+end
+
 local host_mod <const> = {}
 
-function host_mod.new()
+function host_mod.new(ui_layout, draw_ctx)
 	local self <const> = setmetatable(table_create(0, 15), Host)
 	local dbg <const> = debug_dlg.new()
 	self._debug = dbg
@@ -285,7 +292,7 @@ function host_mod.new()
 		menu   = menu_dlg.new(),
 		text   = text_dlg.new(),
 		extcmd = extcmd_dlg.new(),
-		exited = exited_dlg.new(),
+		exited = exited_dlg.new(ui_layout, draw_ctx),
 	}
 	self.actions = table_create(6, 0)
 	self.action_count = 0
