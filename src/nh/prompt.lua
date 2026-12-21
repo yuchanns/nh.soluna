@@ -1,7 +1,6 @@
 -- NetHack protocol prompt state & unified inline prompt controller (yn, msgmenu, key, line).
 -- Parses prompt choices once per prompt transition so keyboard and touch UI share a single
 -- authoritative option model. Modal dialog state lives inside ui/dialogs/*.lua.
-local print <const> = print
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_byte <const> = string.byte
@@ -210,11 +209,6 @@ function Prompt:sync(snap, session, inp)
 	end
 
 	self:_rebuild_inline_options(inp)
-
-	if pkind == "exited" then
-		print("[NH-EXIT]")
-		session:ack_exit()
-	end
 	return true
 end
 
@@ -343,28 +337,8 @@ local prompt_mod <const> = {}
 
 function prompt_mod.new()
 	local self <const> = setmetatable(table_create(0, 21), Prompt)
-	self.kind = "none"
-	self.win = 0
-	self.how = 0
-	self.command = false
-	self.prefix = false
-	self.targeting = false
-	self.was_targeting = false
-	self.settled_command = false
-	self.busy_time = 0
-	self._busy_armed = false
-	self.erase_key = nil
-	self._dir_serial = -1
-	self.query = ""
-	self.resp = ""
-	self.def = ""
-	self.parsed_def = ""
-	self.items = nil
-	self.lines = nil
-	self.line_buf = ""
-	self.is_dir = false
 	self.options = table_create(12, 0)
-	self.option_count = 0
+	self:reset()
 	return self
 end
 

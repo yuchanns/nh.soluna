@@ -349,7 +349,6 @@ function PlayScreen:on_focus_lost()
 end
 
 function PlayScreen:draw(batch, draw_ctx, dt, clock, lang_busy, mono_font, ui_font)
-	self.session:refresh(false)
 	local modal_kind <const> = self.dialogs:active_kind(self.prompt)
 	local modal_open <const> = modal_kind ~= nil
 	local hero_rem <const>, hero_tx <const>, hero_ty <const> = self.world:hero_nav_state()

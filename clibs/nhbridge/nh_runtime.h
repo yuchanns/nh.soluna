@@ -195,6 +195,7 @@ struct nhrt_snapshot {
 	int32_t in_game;
 	int32_t exited;
 	int32_t exit_saved;
+	int32_t restore_failed;
 	int32_t curs_x;
 	int32_t curs_y;
 	int32_t bell_count;
@@ -211,6 +212,7 @@ struct nhrt_snapshot {
 	char prompt_resp[64];
 	char prompt_def;
 	char exit_msg[NHRT_LINE_BUF];
+	char save_file[NHRT_LINE_BUF];
 
 	char status[NHRT_STATUS_ROWS][NHRT_LINE_BUF];
 	int32_t status_rows;
@@ -227,8 +229,9 @@ struct nhrt_snapshot {
 
 /* Start NetHack in a dedicated joinable worker thread.
  * playground_dir: directory containing nhdat, symbols, sysconf (and save/).
- * argv: optional extra NetHack CLI args (e.g. "-u", "player", "-D"). */
-NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv, const char *options);
+ * argv: optional extra NetHack CLI args (e.g. "-u", "player", "-D").
+ * expect_resume: non-zero when resuming a staged save; prevents fallback to newgame(). */
+NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv, const char *options, int expect_resume);
 
 /* Request clean shutdown / unblock any waiting input callback. */
 NHRT_API void nhrt_stop(void);
@@ -242,9 +245,6 @@ NHRT_API int nhrt_wasm_capture_snapshot(const char *wasm_path);
 /* Join worker thread and restore virgin static memory for next session. */
 NHRT_API void nhrt_reset(void);
 #endif
-
-/* Acknowledge game exit so nh_terminate can proceed (or stop waiting). */
-NHRT_API void nhrt_ack_exit(void);
 
 /* Check current generation cheaply without copying the grid. */
 NHRT_API uint64_t nhrt_generation(void);

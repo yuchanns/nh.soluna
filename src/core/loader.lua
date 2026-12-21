@@ -270,8 +270,10 @@ function Loader:load_nh()
 	if not mod then
 		return nil, "ext.nh module missing in " .. lib_path
 	end
-	if self.is_web and mod.init_snapshot then
-		mod.init_snapshot(lib_path)
+	if self.is_web then
+		if not mod.init_snapshot or not mod.init_snapshot(lib_path) then
+			return nil, "failed to snapshot extlua_nh wasm state from " .. lib_path
+		end
 	end
 	return mod
 end

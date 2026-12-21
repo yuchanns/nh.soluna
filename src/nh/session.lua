@@ -67,7 +67,7 @@ function Session:_launch_args(target_player)
 	return { "-u", target_player }
 end
 
-function Session:_launch(loader, tracker, nh_args, options, run_meta)
+function Session:_launch(loader, tracker, nh_args, options, run_meta, expect_resume)
 	if self.started or self.start_error then
 		return false
 	end
@@ -84,6 +84,7 @@ function Session:_launch(loader, tracker, nh_args, options, run_meta)
 		dir = loader.play_dir,
 		args = nh_args,
 		options = options,
+		resume = expect_resume == true,
 	})
 	if not ok then
 		self.start_error = lang.t("error.start_failed", { code = rc })
@@ -119,7 +120,6 @@ function Session:start_new(loader, tracker, cfg)
 			return false, vreason or "invalid"
 		end
 	end
-	saves.sweep_active(loader.play_dir)
 	local tut_opt <const> = cfg.tutorial and "tutorial" or "!tutorial"
 	local opts <const> = BASE_OPTIONS
 		.. "," .. tut_opt
@@ -141,11 +141,11 @@ function Session:start_new(loader, tracker, cfg)
 		hp = 1,
 		hpmax = 1,
 		turns = 0,
-		mode = "roguelike",
 		resumed_slot = nil,
-		consumed_resumed = false,
+		staged_file = nil,
+		staged_path = nil,
 	}
-	local ok <const> = self:_launch(loader, tracker, self:_launch_args(target_player), opts, run_meta)
+	local ok <const> = self:_launch(loader, tracker, self:_launch_args(target_player), opts, run_meta, false)
 	return ok, nil
 end
 
@@ -153,46 +153,67 @@ function Session:start_resume(loader, tracker, slot)
 	if not self:ensure_loaded(loader, tracker) then
 		return false, nil
 	end
-	local staged <const>, reason <const> = saves.stage_for_resume(loader.play_dir, slot)
-	if not staged then
+	local staged_path <const>, reason <const> = saves.stage_for_resume(loader.play_dir, slot, self.debug)
+	if not staged_path then
 		return false, reason or "save_missing"
 	end
-	local target_player <const> = self.debug and "wizard" or (slot.nh_player or slot.name or self.player_name)
+	local target_player <const> = self.debug and "wizard" or slot.nh_player
 	local opts <const> = BASE_OPTIONS .. ",!tutorial,name:" .. target_player
 	self.player_name = target_player
 	local run_meta <const> = {
-		name = slot.name or target_player,
+		name = slot.name,
 		nh_player = target_player,
-		role = slot.role or "Wiz",
-		race = slot.race or "Hum",
-		gend = slot.gend or 1,
-		align = slot.align or "Neu",
-		tutorial = slot.tutorial == true,
-		dlvl = slot.dlvl or 1,
-		hp = slot.hp or 1,
-		hpmax = slot.hpmax or 1,
-		turns = slot.turns or 0,
-		mode = slot.mode or "roguelike",
+		role = slot.role,
+		race = slot.race,
+		gend = slot.gend,
+		align = slot.align,
+		tutorial = slot.tutorial,
+		dlvl = slot.dlvl,
+		hp = slot.hp,
+		hpmax = slot.hpmax,
+		turns = slot.turns,
 		resumed_slot = slot,
-		consumed_resumed = false,
+		staged_file = slot.save_file,
+		staged_path = staged_path,
 	}
-	local ok <const> = self:_launch(loader, tracker, self:_launch_args(target_player), opts, run_meta)
+	local ok <const> = self:_launch(loader, tracker, self:_launch_args(target_player), opts, run_meta, true)
 	if not ok then
-		saves.sweep_active(loader.play_dir)
+		saves.remove_staged(loader.play_dir, slot.save_file)
 		return false, nil
 	end
 	return true, nil
 end
 
+-- Returns (notice_or_nil, pending_capture_or_nil).
 function Session:finalize_exit(loader)
 	local snap <const> = self.snap
 	local run <const> = self.active_run
 	local play_dir <const> = (loader and loader.play_dir) or self._play_dir
+	local notice = nil
+	local pending = nil
+
 	if snap and snap.saved and play_dir and run then
-		saves.capture_saved_game(play_dir, run)
+		local save_file <const> = snap.save_file
+		local slot_id <const> = saves.capture_saved_game(play_dir, run, save_file, self._nh)
+		if not slot_id then
+			pending = saves.record_pending_capture(play_dir, run, save_file)
+			notice = "save_capture_failed"
+		end
 	elseif play_dir then
-		saves.sweep_active(play_dir)
-		saves.flush_web()
+		if run and run.staged_file then
+			saves.remove_staged(play_dir, run.staged_file)
+		else
+			saves.flush_web()
+		end
+		if snap and snap.restore_failed then
+			notice = "save_corrupt"
+		end
+	end
+	if run and run.unconsumed_slot then
+		local dok <const> = saves.delete_slot(run.unconsumed_slot, self._nh)
+		if not dok and not notice then
+			notice = "save_delete_failed"
+		end
 	end
 	if self._nh and self._nh.reset then
 		self._nh.reset()
@@ -207,6 +228,7 @@ function Session:finalize_exit(loader)
 	self._ext_all = nil
 	self.active_run = nil
 	self._play_dir = nil
+	return notice, pending
 end
 
 function Session:refresh(force)
@@ -237,11 +259,16 @@ function Session:refresh(force)
 			end
 		end
 		-- Consume resumed slot once NetHack enters live play (or honor debug keep-save y/n).
-		if snap.in_game and run.resumed_slot and not run.consumed_resumed then
-			run.consumed_resumed = true
+		if snap.in_game and not snap.restore_failed and run.resumed_slot then
 			local slot <const> = run.resumed_slot
+			local staged_path <const> = run.staged_path
 			run.resumed_slot = nil
-			saves.on_resumed_in_game(self._play_dir, slot, self.debug, self._nh)
+			run.staged_file = nil
+			run.staged_path = nil
+			local ok <const> = saves.on_resumed_in_game(self._play_dir, slot, staged_path, self.debug, self._nh)
+			if not ok then
+				run.unconsumed_slot = slot
+			end
 		end
 	end
 
@@ -301,12 +328,6 @@ function Session:ext_cmds()
 		self._ext_all = self._nh.ext_cmds()
 	end
 	return self._ext_all
-end
-
-function Session:ack_exit()
-	if self._nh then
-		self._nh.ack_exit()
-	end
 end
 
 function Session:send_key(byte_val)

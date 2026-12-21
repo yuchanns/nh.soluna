@@ -40,10 +40,9 @@ LUA_API void luaapi_init(lua_State *L);
 
 #ifdef NH_DYNAMIC_CORE
 struct nh_core_api {
-	int (*start)(const char *, int, const char **, const char *);
+	int (*start)(const char *, int, const char **, const char *, int);
 	void (*stop)(void);
 	void (*shutdown)(void);
-	void (*ack_exit)(void);
 	uint64_t (*generation)(void);
 	void (*get_snapshot)(struct nhrt_snapshot *);
 	int32_t (*visit_modal_text)(int32_t, nhrt_text_line_cb, void *);
@@ -140,7 +139,6 @@ static int ensure_core(lua_State *L) {
 	LOAD_SYM(start, "nhrt_start");
 	LOAD_SYM(stop, "nhrt_stop");
 	LOAD_SYM(shutdown, "nhrt_shutdown");
-	LOAD_SYM(ack_exit, "nhrt_ack_exit");
 	LOAD_SYM(generation, "nhrt_generation");
 	LOAD_SYM(get_snapshot, "nhrt_get_snapshot");
 	LOAD_SYM(visit_modal_text, "nhrt_visit_modal_text");
@@ -202,6 +200,10 @@ static int lstart(lua_State *L) {
 	lua_getfield(L, 1, "options");
 	const char *opts = luaL_optstring(L, -1, "");
 
+	lua_getfield(L, 1, "resume");
+	int expect_resume = lua_toboolean(L, -1);
+	lua_pop(L, 1);
+
 	const char *args_buf[32];
 	int argc = 0;
 	lua_getfield(L, 1, "args");
@@ -216,7 +218,7 @@ static int lstart(lua_State *L) {
 			lua_pop(L, 1);
 		}
 	}
-	int rc = CORE_CALL(start)(dir, argc, args_buf, opts);
+	int rc = CORE_CALL(start)(dir, argc, args_buf, opts, expect_resume);
 	lua_pop(L, 3);
 	lua_pushboolean(L, rc == 0);
 	lua_pushinteger(L, rc);
@@ -243,7 +245,7 @@ static int lreset(lua_State *L) {
 
 static int linit_snapshot(lua_State *L) {
 #ifdef __EMSCRIPTEN__
-	const char *path = luaL_optstring(L, 1, NULL);
+	const char *path = luaL_checkstring(L, 1);
 	int rc = nhrt_wasm_capture_snapshot(path);
 	lua_pushboolean(L, rc == 0);
 	return 1;
@@ -252,15 +254,6 @@ static int linit_snapshot(lua_State *L) {
 	lua_pushboolean(L, 1);
 	return 1;
 #endif
-}
-
-static int lack_exit(lua_State *L) {
-	(void)L;
-#ifdef NH_DYNAMIC_CORE
-	if (!g_core_handle) return 0;
-#endif
-	CORE_CALL(ack_exit)();
-	return 0;
 }
 
 static int lgeneration(lua_State *L) {
@@ -337,7 +330,7 @@ static int lsnapshot(lua_State *L) {
 	CORE_CALL(get_snapshot)(snap);
 #endif
 
-	lua_createtable(L, 0, 19);
+	lua_createtable(L, 0, 21);
 
 	lua_pushinteger(L, (lua_Integer)snap->generation);
 	lua_setfield(L, -2, "generation");
@@ -349,6 +342,12 @@ static int lsnapshot(lua_State *L) {
 	lua_setfield(L, -2, "exited");
 	lua_pushboolean(L, snap->exit_saved != 0);
 	lua_setfield(L, -2, "saved");
+	lua_pushboolean(L, snap->restore_failed != 0);
+	lua_setfield(L, -2, "restore_failed");
+	if (snap->save_file[0]) {
+		lua_pushstring(L, snap->save_file);
+		lua_setfield(L, -2, "save_file");
+	}
 	lua_pushinteger(L, snap->curs_x);
 	lua_setfield(L, -2, "curs_x");
 	lua_pushinteger(L, snap->curs_y);
@@ -808,7 +807,6 @@ static int luaopen_ext_nh(lua_State *L) {
 		{ "start", lstart },
 		{ "stop", lstop },
 		{ "init_snapshot", linit_snapshot },
-		{ "ack_exit", lack_exit },
 		{ "generation", lgeneration },
 		{ "ext_cmds", lext_cmds },
 		{ "creation_info", lcreation_info },
@@ -840,9 +838,6 @@ static int luaopen_ext_nh(lua_State *L) {
 EXTLUA_EXPORT int
 extlua_init(lua_State *L) {
 	luaapi_init(L);
-#ifdef __EMSCRIPTEN__
-	(void)nhrt_wasm_capture_snapshot(NULL);
-#endif
 	luaL_Reg l[] = {
 		{ "ext.nh", luaopen_ext_nh },
 		{ NULL, NULL },

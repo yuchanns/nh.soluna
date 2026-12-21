@@ -45,6 +45,7 @@ function app_mod.new(args)
 	local session
 	local loader
 	local create_ready = false
+	local pending_capture = nil
 
 	session = session_mod.new(IS_DEBUG, settings.player, function(snap)
 		play:sync_snapshot(snap)
@@ -101,19 +102,40 @@ function app_mod.new(args)
 		return list
 	end
 
+	local function retry_pending_capture()
+		local ok <const>, rem <const> = saves.retry_pending(loader.play_dir, pending_capture, session:nh_mod())
+		pending_capture = rem
+		refresh_saves()
+		if ok then
+			create:clear_notice()
+			return true
+		end
+		create:show_notice("save_capture_failed")
+		return false
+	end
+
 	local function return_to_create()
 		if not session.started then
 			return
 		end
-		session:finalize_exit(loader)
+		local notice <const>, pending <const> = session:finalize_exit(loader)
+		if pending then
+			pending_capture = pending
+		end
 		play:reset()
 		world:reset_play_state()
 		refresh_saves()
 		create:on_resize()
+		if notice then
+			create:show_notice(notice)
+		end
 	end
 
 	local function launch_new_game(cfg)
 		if session.started then
+			return
+		end
+		if pending_capture and not retry_pending_capture() then
 			return
 		end
 		local ok <const>, err <const> = session:start_new(loader, tracker, cfg)
@@ -128,10 +150,14 @@ function app_mod.new(args)
 		if session.started then
 			return
 		end
+		if pending_capture and not retry_pending_capture() then
+			return
+		end
 		local ok <const>, reason <const> = session:start_resume(loader, tracker, slot)
 		if ok then
 			create:deactivate()
 		elseif reason then
+			create.savelist:close()
 			refresh_saves()
 			create:show_notice(reason)
 		end
@@ -141,8 +167,12 @@ function app_mod.new(args)
 		if session.started or not slot then
 			return
 		end
-		saves.delete_slot(slot, session:nh_mod())
+		local ok <const>, err <const> = saves.delete_slot(slot, session:nh_mod())
 		refresh_saves()
+		if not ok then
+			create.savelist:close()
+			create:show_notice(err or "save_delete_failed")
+		end
 	end
 
 	create = create_screen_mod.new({
@@ -152,6 +182,7 @@ function app_mod.new(args)
 		on_launch = launch_new_game,
 		on_resume = resume_saved_game,
 		on_delete_save = delete_saved_game,
+		on_retry_capture = retry_pending_capture,
 		on_toggle_lang = toggle_language,
 	})
 
@@ -385,6 +416,8 @@ function app_mod.new(args)
 						end
 					end
 					local info <const> = session:creation_info()
+					local cap_ok <const>, rem_pending <const> = saves.retry_pending(loader.play_dir, pending_capture, session:nh_mod())
+					pending_capture = rem_pending
 					local initial_saves <const> = saves.list(loader.play_dir)
 					local init_player = settings.player
 					if IS_DEBUG then
@@ -392,6 +425,9 @@ function app_mod.new(args)
 					end
 					local roles <const> = roles_mod.new(info, init_player)
 					create:init_roles(roles, initial_saves)
+					if not cap_ok then
+						create:show_notice("save_capture_failed")
+					end
 					create_ready = true
 				end
 			end
@@ -414,7 +450,7 @@ function app_mod.new(args)
 		end
 
 		session:refresh(false)
-		if session.snap and session.snap.exited and session.snap.saved then
+		if session.snap and session.snap.exited and (session.snap.saved or session.snap.restore_failed) then
 			return_to_create()
 			create:draw(batch, draw_ctx, dt, clock, lang_busy, ui_font)
 			return

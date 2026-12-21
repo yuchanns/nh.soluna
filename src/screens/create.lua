@@ -165,24 +165,18 @@ end
 
 function CreateScreen:on_focus_lost()
 	self._dragging = false
+	self._drag_x0 = nil
 	self:set_editing(false)
-	self.savelist:on_pointer_up()
+	self.savelist:on_pointer_up(true)
 end
 
 function CreateScreen:deactivate()
 	self._dragging = false
+	self._drag_x0 = nil
 	self:set_editing(false)
 	self:clear_notice()
 	self.savelist:close()
 	hit_clear(self)
-end
-
-function CreateScreen:dispose()
-	self:deactivate()
-	if self._dispose then
-		self._dispose()
-		self._dispose = nil
-	end
 end
 
 function CreateScreen:cycle_tod()
@@ -271,9 +265,15 @@ function CreateScreen:_activate_hit(h)
 		end
 	elseif h.kind == "notice_ok" then
 		local n <const> = self._notice()
-		self:clear_notice()
-		if n == "too_long" or n == "invalid" then
-			self:set_editing(true)
+		if n == "save_capture_failed" then
+			if self.on_retry_capture then
+				self.on_retry_capture()
+			end
+		else
+			self:clear_notice()
+			if n == "too_long" or n == "invalid" then
+				self:set_editing(true)
+			end
 		end
 	elseif h.kind == "tutorial" then
 		if self.on_launch then
@@ -353,7 +353,7 @@ function CreateScreen:on_key_down(keycode, was_down)
 		end
 	elseif keycode == input_mod.K_TAB then
 		self:set_editing(true)
-	elseif keycode == input_mod.K_ESCAPE and self._notice() ~= nil then
+	elseif keycode == input_mod.K_ESCAPE and self._notice() ~= nil and self._notice() ~= "save_capture_failed" then
 		self:clear_notice()
 	end
 end
@@ -951,7 +951,7 @@ end
 local function setup_reactive_ui(self)
 	local w0 <const> = self.world
 
-	local _, dispose <const> = S.root(function()
+	S.root(function()
 		local vw <const>, set_vw <const> = S.signal(w0 and w0.vw or 0)
 		local vh <const>, set_vh <const> = S.signal(w0 and w0.vh or 0)
 		local scale <const>, set_scale <const> = S.signal(w0 and w0.scale or 1)
@@ -1019,12 +1019,18 @@ local function setup_reactive_ui(self)
 					msg = lang.t("cc.name_too_long")
 				elseif n == "save_missing" then
 					msg = lang.t("cc.save_missing")
+				elseif n == "save_corrupt" then
+					msg = lang.t("cc.save_corrupt")
+				elseif n == "save_capture_failed" then
+					msg = lang.t("cc.save_capture_failed")
+				elseif n == "save_delete_failed" then
+					msg = lang.t("cc.save_delete_failed")
 				else
 					msg = lang.t("cc.name_invalid")
 				end
 				self._notice_msg = msg
 				self._notice_msg_w = ctx:measure_width(font_id, 10, msg) + 6
-				self._notice_btn_lbl = lang.t("prompt.ok")
+				self._notice_btn_lbl = lang.t(n == "save_capture_failed" and "cc.retry" or "prompt.ok")
 			else
 				self._notice_msg = ""
 				self._notice_msg_w = 0
@@ -1099,9 +1105,10 @@ local function setup_reactive_ui(self)
 			notice_pad = S.memo(function() return is_desktop() and "0 8" or "0 6" end),
 			notice_gap = S.memo(function() return is_desktop() and 6 or 4 end),
 			notice_btn_w = S.memo(function()
-				if not notice_active() then return 46 end
+				local n <const> = notice()
+				if not n then return 46 end
 				local _ <const> = lang_id()
-				return measure_w(lang.t("prompt.ok"), 12, 40)
+				return measure_w(lang.t(n == "save_capture_failed" and "cc.retry" or "prompt.ok"), 12, 40)
 			end),
 			-- Unified responsive deck metrics (Desktop single-row <-> Mobile 3-row, zero node rebuilds)
 			mobile_display = S.memo(function() return is_desktop() and "none" or "flex" end),
@@ -1269,20 +1276,19 @@ local function setup_reactive_ui(self)
 			end
 		end)
 	end)
-
-	self._dispose = dispose
 end
 
 local create_mod <const> = {}
 
 function create_mod.new(opts)
-	local self <const> = setmetatable(table_create(0, 42), CreateScreen)
+	local self <const> = setmetatable(table_create(0, 43), CreateScreen)
 	self.world = opts.world
 	self.is_debug = opts.is_debug == true
 	self._draw_ctx = opts.draw_ctx
 	self.on_launch = opts.on_launch
 	self.on_resume = opts.on_resume
 	self.on_delete_save = opts.on_delete_save
+	self.on_retry_capture = opts.on_retry_capture
 	self.on_toggle_lang = opts.on_toggle_lang
 	self.roles = nil
 	self.saves = {}

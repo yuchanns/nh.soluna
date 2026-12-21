@@ -135,10 +135,12 @@ struct nhrt_state {
 	int started;
 	int running;
 	volatile int in_game;
+	int expect_resume;
+	int restore_failed;
 	int stopping;
 	int exited;
 	int exit_saved;
-	int exit_acked;
+	char save_file[NHRT_LINE_BUF];
 	uint64_t generation;
 	int32_t bell_count;
 
@@ -973,6 +975,14 @@ static void nhw_init_nhwindows(int *argcp, char **argv) {
 }
 
 static void nhw_player_selection(void) {
+	if (G.expect_resume) {
+		nh_mutex_lock(&G.mu);
+		G.restore_failed = 1;
+		nh_mutex_unlock(&G.mu);
+		clearlocks();
+		nhw_exit_nhwindows("Restore failed.");
+		nh_terminate(EXIT_FAILURE);
+	}
 	if (!genl_player_setup(20)) {
 		clearlocks();
 		nhw_exit_nhwindows("Cancelled.");
@@ -1647,6 +1657,58 @@ struct window_procs shim_procs = {
 	nhw_ctrl_nhwindow,
 };
 
+#if defined(ZLIB_COMP) && !defined(COMPRESS_EXTENSION)
+#define NHRT_COMP_EXT ".gz"
+#elif defined(COMPRESS_EXTENSION)
+#define NHRT_COMP_EXT COMPRESS_EXTENSION
+#endif
+
+static int file_nonempty(const char *path) {
+	if (!path || !path[0]) return 0;
+#ifdef _WIN32
+	int wlen = MultiByteToWideChar(CP_UTF8, 0, path, -1, NULL, 0);
+	if (wlen > 0) {
+		wchar_t *wpath = (wchar_t *)malloc((size_t)wlen * sizeof(wchar_t));
+		if (wpath) {
+			int ok = 0;
+			if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wpath, wlen) > 0) {
+				struct _stat st;
+				ok = (_wstat(wpath, &st) == 0 && (st.st_mode & _S_IFREG) && st.st_size > 0);
+			}
+			free(wpath);
+			return ok;
+		}
+	}
+	struct _stat st;
+	return (_stat(path, &st) == 0 && (st.st_mode & _S_IFREG) && st.st_size > 0);
+#else
+	struct stat st;
+	return (stat(path, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0);
+#endif
+}
+
+/* Capture the exact save filename produced by this NetHack session while CWD is playground_dir. */
+static void record_saved_file(char *out, size_t cap) {
+	out[0] = '\0';
+	if (program_state.savefile_completed <= 0 || !gs.SAVEF[0]) return;
+	const char *fq = fqname(gs.SAVEF, SAVEPREFIX, 1);
+	const char *base = (fq && fq[0]) ? fq : gs.SAVEF;
+	char cand[NHRT_LINE_BUF + 32];
+#ifdef NHRT_COMP_EXT
+	if (strlen(base) + strlen(NHRT_COMP_EXT) < sizeof(cand)) {
+		snprintf(cand, sizeof(cand), "%s%s", base, NHRT_COMP_EXT);
+		if (file_nonempty(cand)) {
+			base = cand;
+		}
+	}
+#endif
+	if (!file_nonempty(base)) return;
+	const char *slash = strrchr(base, '/');
+	const char *bslash = strrchr(base, '\\');
+	if (bslash && (!slash || bslash > slash)) slash = bslash;
+	copy_str(out, cap, slash ? (slash + 1) : base);
+}
+
 #ifdef _WIN32
 static DWORD WINAPI nh_thread_entry(LPVOID unused) {
 	(void)unused;
@@ -1660,11 +1722,14 @@ static DWORD WINAPI nh_thread_entry(LPVOID unused) {
 		nhmain(G.argc, G.argv);
 	}
 	G.exit_jmp_armed = 0;
+	char saved_file[NHRT_LINE_BUF];
+	record_saved_file(saved_file, sizeof(saved_file));
 	(void)signal(SIGINT, prev_sigint);
 	if (G.orig_cwd[0]) (void)_chdir(G.orig_cwd);
 	nh_mutex_lock(&G.mu);
 	if (program_state.savefile_completed > 0) {
 		G.exit_saved = 1;
+		copy_str(G.save_file, sizeof(G.save_file), saved_file);
 	}
 	if (!G.exit_msg[0]) {
 		copy_str(G.exit_msg, NHRT_LINE_BUF, "Game ended.");
@@ -1675,20 +1740,22 @@ static DWORD WINAPI nh_thread_entry(LPVOID unused) {
 	G.generation++;
 	nh_cond_broadcast(&G.cv);
 	nh_mutex_unlock(&G.mu);
-	fprintf(stdout, "[NH-EXIT]\n");
-	fflush(stdout);
 	return 0;
 }
 #else
 static void *nh_thread_entry(void *unused) {
 	(void)unused;
 #ifndef __EMSCRIPTEN__
-	/* Save host signal dispositions so dlclose(nh_core) never leaves
-	 * NetHack's signal handlers pointing into unmapped code pages. */
+	/* Save every POSIX signal NetHack may register (allmain, end, files, ioctl,
+	 * report/panictrace_setsignals, unixmain) so dlclose(nh_core) never leaves
+	 * dangling handlers pointing into unmapped code pages. */
 	static const int k_sigs[] = {
 		SIGINT, SIGQUIT, SIGHUP,
 #ifdef SIGXCPU
 		SIGXCPU,
+#endif
+#ifdef SIGTSTP
+		SIGTSTP,
 #endif
 #ifdef SIGILL
 		SIGILL,
@@ -1699,6 +1766,9 @@ static void *nh_thread_entry(void *unused) {
 #ifdef SIGABRT
 		SIGABRT,
 #endif
+#if defined(SIGIOT) && (!defined(SIGABRT) || SIGIOT != SIGABRT)
+		SIGIOT,
+#endif
 #ifdef SIGBUS
 		SIGBUS,
 #endif
@@ -1707,6 +1777,9 @@ static void *nh_thread_entry(void *unused) {
 #endif
 #ifdef SIGSEGV
 		SIGSEGV,
+#endif
+#ifdef SIGSTKFLT
+		SIGSTKFLT,
 #endif
 #ifdef SIGSYS
 		SIGSYS,
@@ -1731,6 +1804,8 @@ static void *nh_thread_entry(void *unused) {
 		nhmain(G.argc, G.argv);
 	}
 	G.exit_jmp_armed = 0;
+	char saved_file[NHRT_LINE_BUF];
+	record_saved_file(saved_file, sizeof(saved_file));
 #ifndef __EMSCRIPTEN__
 	for (size_t i = 0; i < sizeof(k_sigs) / sizeof(k_sigs[0]); i++) {
 		if (saved_ok[i]) {
@@ -1743,6 +1818,7 @@ static void *nh_thread_entry(void *unused) {
 	nh_mutex_lock(&G.mu);
 	if (program_state.savefile_completed > 0) {
 		G.exit_saved = 1;
+		copy_str(G.save_file, sizeof(G.save_file), saved_file);
 	}
 	if (!G.exit_msg[0]) {
 		copy_str(G.exit_msg, NHRT_LINE_BUF, "Game ended.");
@@ -1753,8 +1829,6 @@ static void *nh_thread_entry(void *unused) {
 	G.generation++;
 	nh_cond_broadcast(&G.cv);
 	nh_mutex_unlock(&G.mu);
-	fprintf(stdout, "[NH-EXIT]\n");
-	fflush(stdout);
 	return NULL;
 }
 #endif
@@ -1773,7 +1847,6 @@ static void join_and_cleanup_session(void) {
 	if (!G_ptr || !G.initialized) return;
 	nh_mutex_lock(&G.mu);
 	G.stopping = 1;
-	G.exit_acked = 1;
 	G.reply.ready = 1;
 	G.reply.cancelled = 1;
 	G.reply.key = '\033';
@@ -1855,8 +1928,8 @@ static size_t parse_wasm_dylink_mem_size(const char *path) {
 NHRT_API int nhrt_wasm_capture_snapshot(const char *wasm_path) {
 	if (!ensure_state()) return -1;
 	if (g_wasm_snap && g_wasm_mem_size > 0) return 0;
-	const char *path = (wasm_path && wasm_path[0]) ? wasm_path : "/runtime/extlua_nh.wasm";
-	size_t sz = parse_wasm_dylink_mem_size(path);
+	if (!wasm_path || !wasm_path[0]) return -2;
+	size_t sz = parse_wasm_dylink_mem_size(wasm_path);
 	if (sz == 0) return -2;
 	void *buf = malloc(sz);
 	if (!buf) return -3;
@@ -1896,12 +1969,10 @@ NHRT_API void nhrt_shutdown(void) {
 	G_ptr = NULL;
 }
 
-NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv, const char *options) {
+NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv, const char *options, int expect_resume) {
 	if (!ensure_state()) return -2;
 #ifdef __EMSCRIPTEN__
-	if (!g_wasm_snap) {
-		(void)nhrt_wasm_capture_snapshot(NULL);
-	}
+	if (!g_wasm_snap || g_wasm_mem_size == 0) return -4;
 #endif
 	nh_mutex_lock(&G.mu);
 	if (G.started) {
@@ -1947,10 +2018,12 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 	G.started = 1;
 	G.running = 1;
 	G.in_game = 0;
+	G.expect_resume = expect_resume ? 1 : 0;
+	G.restore_failed = 0;
 	G.stopping = 0;
 	G.exited = 0;
 	G.exit_saved = 0;
-	G.exit_acked = 0;
+	G.save_file[0] = '\0';
 	G.exit_msg[0] = '\0';
 	G.generation = 1;
 	copy_str(G.playground_dir, sizeof(G.playground_dir), pdir);
@@ -2009,18 +2082,9 @@ NHRT_API void nhrt_stop(void) {
 	if (!G_ptr || !G.initialized) return;
 	nh_mutex_lock(&G.mu);
 	G.stopping = 1;
-	G.exit_acked = 1;
 	G.reply.ready = 1;
 	G.reply.cancelled = 1;
 	G.reply.key = '\033';
-	nh_cond_broadcast(&G.cv);
-	nh_mutex_unlock(&G.mu);
-}
-
-NHRT_API void nhrt_ack_exit(void) {
-	if (!G_ptr || !G.initialized) return;
-	nh_mutex_lock(&G.mu);
-	G.exit_acked = 1;
 	nh_cond_broadcast(&G.cv);
 	nh_mutex_unlock(&G.mu);
 }
@@ -2043,6 +2107,7 @@ NHRT_API void nhrt_get_snapshot(struct nhrt_snapshot *out) {
 	out->in_game = G.in_game;
 	out->exited = G.exited;
 	out->exit_saved = G.exit_saved;
+	out->restore_failed = G.restore_failed;
 	out->curs_x = G.curs_x;
 	out->curs_y = G.curs_y;
 	out->bell_count = G.bell_count;
@@ -2058,6 +2123,7 @@ NHRT_API void nhrt_get_snapshot(struct nhrt_snapshot *out) {
 	copy_str(out->prompt_resp, sizeof(out->prompt_resp), G.prompt_resp);
 	out->prompt_def = G.prompt_def;
 	copy_str(out->exit_msg, NHRT_LINE_BUF, G.exit_msg);
+	copy_str(out->save_file, NHRT_LINE_BUF, G.save_file);
 	memcpy(out->status, G.status, sizeof(G.status));
 	out->status_rows = G.status_rows;
 	memcpy(out->messages, G.messages, sizeof(G.messages));

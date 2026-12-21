@@ -261,7 +261,6 @@ function SaveList:_rebuild_cache(ui_font, ctx)
 	self._cache_lang = lang.current()
 	self._cache_fver = lang.font_version()
 	self._cache_font = ui_font
-	self._cache_ts = now
 	self._cache_dirty = false
 
 	self._fmt_count.n = n
@@ -273,7 +272,7 @@ function SaveList:_rebuild_cache(ui_font, ctx)
 		local s <const> = list[i]
 		local c = cache[i]
 		if not c then
-			c = table_create(0, 12)
+			c = table_create(0, 13)
 			cache[i] = c
 		end
 		c.name = s.name or "Player"
@@ -311,17 +310,21 @@ function SaveList:_rebuild_cache(ui_font, ctx)
 	end
 end
 
+function SaveList:_clear_press()
+	self._drag_y0 = nil
+	self._drag_moved = false
+	self._press_kind = nil
+	self._press_arg = nil
+	self._press_slot_id = nil
+end
+
 function SaveList:_clamp_scroll()
 	local n <const> = #self.saves
 	if n == 0 then
 		self.selected = 1
 		self.scroll = 0
+		self.confirm_id = nil
 		return
-	end
-	if self.selected < 1 then
-		self.selected = 1
-	elseif self.selected > n then
-		self.selected = n
 	end
 	local vis <const> = math_max(1, self._vis_n)
 	local max_sc <const> = math_max(0, n - vis)
@@ -330,27 +333,66 @@ function SaveList:_clamp_scroll()
 	elseif self.scroll < 0 then
 		self.scroll = 0
 	end
+	local first_vis <const> = self.scroll + 1
+	local last_vis <const> = math_min(n, self.scroll + vis)
+	-- Keep keyboard selection strictly inside the visible window.
+	if self.selected < first_vis then
+		self.selected = first_vis
+	elseif self.selected > last_vis then
+		self.selected = last_vis
+	end
+	-- Cancel inline delete confirmation if its row scrolled out of view.
+	if self.confirm_id then
+		local visible = false
+		for i = first_vis, last_vis do
+			local s <const> = self.saves[i]
+			if s and s.id == self.confirm_id then
+				visible = true
+				break
+			end
+		end
+		if not visible then
+			self.confirm_id = nil
+		end
+	end
+end
+
+function SaveList:_scroll_by(step)
+	local prev <const> = self.scroll
+	self.scroll = prev + step
+	self:_clamp_scroll()
+	if self.scroll ~= prev then
+		self._press_kind = nil
+		self._press_arg = nil
+		self._press_slot_id = nil
+		self:_hit_clear()
+	end
 end
 
 function SaveList:_ensure_selected_visible()
 	local vis <const> = math_max(1, self._vis_n)
+	local prev <const> = self.scroll
 	if self.selected < self.scroll + 1 then
 		self.scroll = self.selected - 1
 	elseif self.selected > self.scroll + vis then
 		self.scroll = self.selected - vis
 	end
 	self:_clamp_scroll()
+	if self.scroll ~= prev then
+		self:_hit_clear()
+	end
 end
 
 function SaveList:sync_saves(list)
 	self.saves = list or {}
 	self._cache_dirty = true
+	self:_clear_press()
+	self:_hit_clear()
 	if #self.saves == 0 then
 		self.open = false
 		self.confirm_id = nil
 		self.selected = 1
 		self.scroll = 0
-		self:_hit_clear()
 		return
 	end
 	if self.confirm_id then
@@ -379,20 +421,16 @@ function SaveList:open_modal(list)
 	self.selected = 1
 	self.scroll = 0
 	self.confirm_id = nil
-	self._drag_y0 = nil
-	self._drag_moved = false
-	self._press_kind = nil
-	self._press_arg = nil
+	self._cache_dirty = true
+	self:_clear_press()
+	self:_hit_clear()
 	return true
 end
 
 function SaveList:close()
 	self.open = false
 	self.confirm_id = nil
-	self._drag_y0 = nil
-	self._drag_moved = false
-	self._press_kind = nil
-	self._press_arg = nil
+	self:_clear_press()
 	self:_hit_clear()
 end
 
@@ -402,11 +440,12 @@ function SaveList:on_mouse_move(lx, ly)
 	if self._drag_y0 and ly then
 		local dy <const> = ly - self._drag_y0
 		if math_abs(dy) >= 24 then
-			local step <const> = dy > 0 and -1 or 1
-			self.scroll = self.scroll + step
-			self:_clamp_scroll()
 			self._drag_y0 = ly
 			self._drag_moved = true
+			self._press_kind = nil
+			self._press_arg = nil
+			self._press_slot_id = nil
+			self:_scroll_by(dy > 0 and -1 or 1)
 		end
 	end
 end
@@ -415,9 +454,7 @@ function SaveList:on_mouse_scroll(dy)
 	if not self.open or not dy or dy == 0 then
 		return
 	end
-	local step <const> = dy > 0 and -1 or 1
-	self.scroll = self.scroll + step
-	self:_clamp_scroll()
+	self:_scroll_by(dy > 0 and -1 or 1)
 end
 
 function SaveList:on_pointer_down(lx, ly)
@@ -426,10 +463,8 @@ function SaveList:on_pointer_down(lx, ly)
 	end
 	self.hover_x = lx
 	self.hover_y = ly
+	self:_clear_press()
 	self._drag_y0 = ly
-	self._drag_moved = false
-	self._press_kind = nil
-	self._press_arg = nil
 
 	local h <const> = self:_hit_find(lx, ly)
 	if not h then
@@ -440,55 +475,64 @@ function SaveList:on_pointer_down(lx, ly)
 		return
 	end
 
-	if h.kind == "close" then
-		self:close()
-	elseif h.kind == "trash" then
-		local slot <const> = self.saves[h.arg]
-		if slot then
+	local kind <const> = h.kind
+	if kind == "scroll_up" then
+		self:_scroll_by(-1)
+	elseif kind == "scroll_down" then
+		self:_scroll_by(1)
+	else
+		-- Defer card/button activation until release on the same target & slot ID so
+		-- touch/mouse drags scroll cleanly and focus loss never triggers destructive actions.
+		local slot <const> = h.arg and self.saves[h.arg] or nil
+		if kind == "load" and slot then
 			self.selected = h.arg
-			self.confirm_id = slot.id
+			self.confirm_id = nil
 		end
-	elseif h.kind == "del_ok" then
-		local slot <const> = self.saves[h.arg]
-		self.confirm_id = nil
-		if slot and self.on_delete then
-			self.on_delete(slot)
-		end
-	elseif h.kind == "del_cancel" then
-		self.confirm_id = nil
-	elseif h.kind == "load" then
-		-- Defer launch until pointer-up so vertical touch drags scroll cleanly without accidental loads.
-		self.selected = h.arg
-		self.confirm_id = nil
-		self._press_kind = "load"
+		self._press_kind = kind
 		self._press_arg = h.arg
-	elseif h.kind == "scroll_up" then
-		self.scroll = self.scroll - 1
-		self:_clamp_scroll()
-	elseif h.kind == "scroll_down" then
-		self.scroll = self.scroll + 1
-		self:_clamp_scroll()
+		self._press_slot_id = slot and slot.id or nil
 	end
 end
 
 function SaveList:on_pointer_up(cancelled)
 	local pkind <const> = self._press_kind
 	local parg <const> = self._press_arg
+	local pslot_id <const> = self._press_slot_id
 	local moved <const> = self._drag_moved
-	self._drag_y0 = nil
-	self._drag_moved = false
-	self._press_kind = nil
-	self._press_arg = nil
-	if cancelled or moved or not self.open or pkind ~= "load" then
+	self:_clear_press()
+	if cancelled or moved or not self.open or not pkind then
 		return
 	end
 	local h <const> = self:_hit_find(self.hover_x, self.hover_y)
-	if not h or h.kind ~= "load" or h.arg ~= parg then
+	if not h or h.kind ~= pkind or h.arg ~= parg then
 		return
 	end
-	local slot <const> = self.saves[parg]
-	if slot and self.on_resume then
-		self.on_resume(slot)
+	if pkind == "close" then
+		self:close()
+		return
+	end
+	local slot <const> = parg and self.saves[parg] or nil
+	if not slot or slot.id ~= pslot_id then
+		return
+	end
+	if pkind == "trash" then
+		self.selected = parg
+		self.confirm_id = slot.id
+	elseif pkind == "del_ok" then
+		self.confirm_id = nil
+		self:_hit_clear()
+		if self.on_delete then
+			self.on_delete(slot)
+		end
+	elseif pkind == "del_cancel" then
+		self.confirm_id = nil
+	elseif pkind == "load" then
+		self.selected = parg
+		self.confirm_id = nil
+		self:_hit_clear()
+		if self.on_resume then
+			self.on_resume(slot)
+		end
 	end
 end
 
@@ -545,21 +589,25 @@ function SaveList:on_key_down(keycode, was_down)
 		return true
 	end
 	if keycode == input_mod.K_DELETE or keycode == input_mod.K_BACKSPACE then
+		self:_clamp_scroll()
 		local slot <const> = self.saves[self.selected]
-		if slot then
+		if slot and self.selected >= self.scroll + 1 and self.selected <= self.scroll + self._vis_n then
 			self.confirm_id = slot.id
 		end
 		return true
 	elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
+		self:_clamp_scroll()
 		local slot <const> = self.saves[self.selected]
-		if slot then
+		if slot and self.selected >= self.scroll + 1 and self.selected <= self.scroll + self._vis_n then
 			if self.confirm_id == slot.id then
 				self.confirm_id = nil
+				self:_hit_clear()
 				if self.on_delete then
 					self.on_delete(slot)
 				end
 			else
 				self.confirm_id = nil
+				self:_hit_clear()
 				if self.on_resume then
 					self.on_resume(slot)
 				end
@@ -581,13 +629,11 @@ function SaveList:draw(batch, ctx, vw, vh, ui_font)
 		return
 	end
 
-	-- Refresh localized/measured card cache strictly on lang/font/data change or once per minute
-	local now <const> = os_time()
+	-- Refresh localized/measured card cache strictly on modal open, data, lang, or font change.
 	if self._cache_dirty
 		or self._cache_lang ~= lang.current()
 		or self._cache_fver ~= lang.font_version()
-		or self._cache_font ~= ui_font
-		or (now - self._cache_ts) >= 60 then
+		or self._cache_font ~= ui_font then
 		self:_rebuild_cache(ui_font, ctx)
 	end
 
@@ -599,19 +645,18 @@ function SaveList:draw(batch, ctx, vw, vh, ui_font)
 	local card_h <const> = short_v and 46 or 54
 	local card_gap <const> = desktop and 6 or 5
 	local hdr_h <const> = short_v and 24 or 28
-	local ftr_h <const> = short_v and 14 or 18
 	local pad_x <const> = desktop and 12 or 8
-	local pad_y <const> = short_v and 6 or 8
+	local pad_y <const> = short_v and 6 or 9
 
 	local max_mh <const> = vh - (short_v and 12 or 28)
-	local list_budget <const> = math_max(card_h, max_mh - hdr_h - ftr_h - pad_y * 2)
+	local list_budget <const> = math_max(card_h, max_mh - hdr_h - pad_y * 2)
 	local max_vis <const> = math_max(1, (list_budget + card_gap) // (card_h + card_gap))
 	local vis_n <const> = math_min(max_vis, n)
 	self._vis_n = vis_n
 	self:_clamp_scroll()
 
 	local list_h <const> = vis_n * card_h + (vis_n - 1) * card_gap
-	local mh <const> = hdr_h + pad_y * 2 + list_h + ftr_h
+	local mh <const> = hdr_h + pad_y * 2 + list_h
 	local mx <const> = (vw - mw) // 2
 	local my <const> = (vh - mh) // 2
 	self._mx, self._my, self._mw, self._mh = mx, my, mw, mh
@@ -663,8 +708,9 @@ function SaveList:draw(batch, ctx, vw, vh, ui_font)
 		if slot and card then
 			local ry <const> = list_y + (row - 1) * (card_h + card_gap)
 			local is_del <const> = (self.confirm_id == slot.id)
+			local is_kb <const> = (idx == self.selected)
 			local row_hov <const> = (hx ~= nil and hy ~= nil and hx >= card_x and hx < card_x + card_w and hy >= ry and hy < ry + card_h)
-			local is_sel <const> = (idx == self.selected) or row_hov
+			local is_sel <const> = is_kb or row_hov
 
 			-- Outer ink shadow + card fill + rim
 			rect_fill(batch, card_x - 1, ry - 1, card_w + 2, card_h + 2, pui.INK)
@@ -676,7 +722,9 @@ function SaveList:draw(batch, ctx, vw, vh, ui_font)
 				draw_corner_ticks(batch, card_x, ry, card_w, card_h, C_CARD_DEL_RIM)
 			elseif is_sel then
 				draw_corner_ticks(batch, card_x, ry, card_w, card_h, pui.GOLD)
-				draw_diamond_cursor(batch, card_x - 2, ry + (card_h // 2))
+				if is_kb then
+					draw_diamond_cursor(batch, card_x - 2, ry + (card_h // 2))
+				end
 			end
 
 			-- Uniform front-facing 1:1 pixel hero bust portrait on stone plinth
@@ -793,12 +841,6 @@ function SaveList:draw(batch, ctx, vw, vh, ui_font)
 		self:_hit_add("scroll_up", sbx - 2, sby, sb_w + 4, mid_y - sby)
 		self:_hit_add("scroll_down", sbx - 2, mid_y, sb_w + 4, sby + sbh - mid_y)
 	end
-
-	-- 6. Footer hint
-	local ftr_y <const> = my + mh - ftr_h - 1
-	batch:add(matclip.rect(mw - pad_x * 2, ftr_h), mx + pad_x, ftr_y)
-	pui.shadow_text(batch, ctx, ui_font, 10, lang.t("sl.hint"), mx + pad_x, ftr_y, mw - pad_x * 2, ftr_h, pui.SUB, pui.INK, ALIGN_CV)
-	batch:add(matclip.rect())
 end
 
 local savelist_mod <const> = {}
@@ -821,6 +863,7 @@ function savelist_mod.new(opts)
 	self._drag_moved = false
 	self._press_kind = nil
 	self._press_arg = nil
+	self._press_slot_id = nil
 	self._hits = table_create(32, 0)
 	self._hit_n = 0
 	self._cards = table_create(8, 0)
@@ -828,7 +871,6 @@ function savelist_mod.new(opts)
 	self._cache_lang = nil
 	self._cache_fver = -1
 	self._cache_font = 0
-	self._cache_ts = -1000
 	self._hdr_count = ""
 	self._tut_w = 28
 	self._title_w = 40
