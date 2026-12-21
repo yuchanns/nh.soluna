@@ -412,13 +412,9 @@ function SaveList:on_resize()
 end
 
 function SaveList:on_lang_changed(ui_font)
-	S.begin_batch()
-	self._set_lang_id(lang.current())
-	self._set_font_ver(lang.font_version())
 	if ui_font and ui_font ~= 0 then
 		self._set_ui_font(ui_font)
 	end
-	S.end_batch()
 end
 
 function SaveList:dispose()
@@ -727,12 +723,10 @@ end
 
 local function setup_reactive_ui(self)
 	local w0 <const> = self.world
-	local dispose <const> = S.root(function()
+	local _, dispose <const> = S.root(function()
 		local vw <const>, set_vw <const> = S.signal(w0 and w0.vw or 0)
 		local vh <const>, set_vh <const> = S.signal(w0 and w0.vh or 0)
 		local save_count <const>, set_save_count <const> = S.signal(0)
-		local lang_id <const>, set_lang_id <const> = S.signal(lang.current())
-		local font_ver <const>, set_font_ver <const> = S.signal(lang.font_version())
 		local ui_font <const>, set_ui_font <const> = S.signal(0)
 		local time_col_w <const>, set_time_col_w <const> = S.signal(0)
 
@@ -765,8 +759,8 @@ local function setup_reactive_ui(self)
 		end)
 
 		local function measure_w(text, size, pad, min_w)
-			local _ <const> = lang_id()
-			local _fv <const> = font_ver()
+			local _ <const> = lang.current()
+			local _fv <const> = lang.font_version()
 			local fid <const> = ui_font()
 			local ctx <const> = self._draw_ctx
 			if not ctx or fid == 0 then
@@ -839,8 +833,6 @@ local function setup_reactive_ui(self)
 		self._set_vw = set_vw
 		self._set_vh = set_vh
 		self._set_save_count = set_save_count
-		self._set_lang_id = set_lang_id
-		self._set_font_ver = set_font_ver
 		self._set_ui_font = set_ui_font
 		self._set_time_col_w = set_time_col_w
 		self._vis_sig = vis_n
@@ -875,8 +867,6 @@ function SaveList:draw(batch, ctx, vw, vh, ui_font)
 		S.begin_batch()
 		self._set_vw(vw)
 		self._set_vh(vh)
-		self._set_lang_id(cur_lang)
-		self._set_font_ver(cur_fver)
 		self._set_ui_font(ui_font)
 		if need_cache then
 			self:_rebuild_cache(ui_font, ctx)

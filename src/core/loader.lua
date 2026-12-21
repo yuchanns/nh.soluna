@@ -98,13 +98,11 @@ local function resolve_dirs()
 	local settings <const> = soluna.settings()
 	local is_debug <const> = settings.debug == true
 	local project <const> = (settings.project and settings.project ~= "") and settings.project or "gengshidao"
+	local game_sub <const> = is_debug and (project .. "/debug") or project
 	if soluna.platform == "wasm" then
 		local play_dir <const> = is_debug and "/run_debug" or "/run"
-		local save_dir = normalize_dir(soluna.gamedir(project))
-		if is_debug then
-			save_dir = save_dir .. "/debug"
-			pcall(lfs.mkdir, save_dir)
-		end
+		pcall(lfs.mkdir, play_dir)
+		local save_dir <const> = normalize_dir(soluna.gamedir(game_sub))
 		return play_dir, save_dir
 	end
 	if settings.nhdir and settings.nhdir ~= "" then
@@ -112,12 +110,7 @@ local function resolve_dirs()
 		local dir <const> = realpath_or(settings.nhdir)
 		return dir, dir
 	end
-	local base = normalize_dir(soluna.gamedir(project))
-	if is_debug then
-		base = base .. "/debug"
-		pcall(lfs.mkdir, base)
-	end
-	local dir <const> = realpath_or(base)
+	local dir <const> = realpath_or(normalize_dir(soluna.gamedir(game_sub)))
 	return dir, dir
 end
 
@@ -157,8 +150,7 @@ local function stage_playground(src_dir, play_dir)
 		end
 		buffers[i] = data
 	end
-	ensure_dir(play_dir)
-	ensure_dir(play_dir .. "/save")
+	pcall(lfs.mkdir, play_dir .. "/save")
 	for i = 1, #NHDATA_FILES do
 		local name <const> = NHDATA_FILES[i]
 		local ok <const>, err <const> = write_all(play_dir .. "/" .. name, buffers[i])

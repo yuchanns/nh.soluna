@@ -100,20 +100,13 @@ end
 
 function ExitedDialog:draw(_host, batch, ctx, layout, _m, hover_x, hover_y, _prompt, _session, _clock, _mono_font, ui_font)
 	self._draw_ctx = ctx
-	local cur_lang <const> = lang.current()
-	local cur_fver <const> = lang.font_version()
 	local w <const>, h <const> = layout.w, layout.h
-	if self._vw() ~= w or self._vh() ~= h or self._last_font ~= ui_font
-		or self._last_lang ~= cur_lang or self._last_fver ~= cur_fver then
+	if self._vw() ~= w or self._vh() ~= h or self._last_font ~= ui_font then
 		self._last_font = ui_font
-		self._last_lang = cur_lang
-		self._last_fver = cur_fver
 		S.begin_batch()
 		self._set_vw(w)
 		self._set_vh(h)
 		self._set_ui_font(ui_font)
-		self._set_lang_id(cur_lang)
-		self._set_font_ver(cur_fver)
 		S.end_batch()
 	end
 
@@ -151,17 +144,13 @@ end
 local exited_mod <const> = {}
 
 function exited_mod.new()
-	local self <const> = setmetatable(table_create(0, 14), ExitedDialog)
+	local self <const> = setmetatable(table_create(0, 12), ExitedDialog)
 	self._draw_ctx = nil
 	self._last_font = -1
-	self._last_lang = nil
-	self._last_fver = -1
-	self._dispose = S.root(function()
+	local _, dispose <const> = S.root(function()
 		local vw <const>, set_vw <const> = S.signal(0)
 		local vh <const>, set_vh <const> = S.signal(0)
 		local ui_font <const>, set_ui_font <const> = S.signal(0)
-		local lang_id <const>, set_lang_id <const> = S.signal(lang.current())
-		local font_ver <const>, set_font_ver <const> = S.signal(lang.font_version())
 
 		local compact <const> = S.memo(function() return vw() < 640 or vh() < 420 end)
 		local ready <const> = S.memo(function()
@@ -183,8 +172,8 @@ function exited_mod.new()
 			content_pad = S.memo(function() return compact() and "6 12 10 12" or "8 14 14 14" end),
 			btn_h = S.memo(function() return compact() and 26 or 30 end),
 			btn_w = S.memo(function()
-				local _ <const> = lang_id()
-				local _fv <const> = font_ver()
+				local _ <const> = lang.current()
+				local _fv <const> = lang.font_version()
 				local fid <const> = ui_font()
 				local ctx <const> = self._draw_ctx
 				local min_w <const> = compact() and 92 or 116
@@ -204,9 +193,8 @@ function exited_mod.new()
 		self._set_vw = set_vw
 		self._set_vh = set_vh
 		self._set_ui_font = set_ui_font
-		self._set_lang_id = set_lang_id
-		self._set_font_ver = set_font_ver
 	end)
+	self._dispose = dispose
 	return self
 end
 

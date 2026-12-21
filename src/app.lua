@@ -3,6 +3,7 @@
 local pcall <const> = pcall
 local print <const> = print
 local require <const> = require
+local table_insert <const> = table.insert
 local table_remove <const> = table.remove
 local tostring <const> = tostring
 
@@ -55,7 +56,7 @@ function app_mod.new(args)
 		if lang.switch(name) then
 			loader:refresh_labels()
 			local _, ui_font <const> = draw_ctx:sync_fonts()
-			if create and not session.started then
+			if create then
 				local busy <const> = (pending_lang ~= nil) and loader:is_lang_loading(pending_lang)
 				create:on_lang_changed(ui_font, busy)
 			end
@@ -96,18 +97,44 @@ function app_mod.new(args)
 		end
 	end
 
-	local function refresh_saves()
-		create:sync_saves(saves.list(loader.save_dir))
+	local function remove_save_by_id(list, id)
+		for i = 1, #list do
+			if list[i].id == id then
+				table_remove(list, i)
+				return true
+			end
+		end
+		return false
+	end
+
+	local function insert_save_sorted(list, slot)
+		for i = 1, #list do
+			local cur <const> = list[i]
+			if slot.saved_at > cur.saved_at or (slot.saved_at == cur.saved_at and slot.id > cur.id) then
+				table_insert(list, i, slot)
+				return
+			end
+		end
+		list[#list + 1] = slot
 	end
 
 	local function return_to_create()
 		if not session.started then
 			return
 		end
-		session:finalize_exit(loader)
+		local captured <const>, consumed_id <const> = session:finalize_exit(loader)
 		play:reset()
 		world:reset_play_state()
-		refresh_saves()
+		if consumed_id or captured then
+			local list <const> = create.saves
+			if consumed_id then
+				remove_save_by_id(list, consumed_id)
+			end
+			if captured then
+				insert_save_sorted(list, captured)
+			end
+			create:sync_saves(list)
+		end
 		create:on_resize()
 	end
 
@@ -132,7 +159,9 @@ function app_mod.new(args)
 			create:deactivate()
 		elseif reason then
 			create.savelist:close()
-			refresh_saves()
+			if remove_save_by_id(create.saves, slot.id) then
+				create:sync_saves(create.saves)
+			end
 			create:show_notice(reason)
 		end
 	end
@@ -141,15 +170,8 @@ function app_mod.new(args)
 		if session.started or not slot then
 			return
 		end
-		if saves.delete(slot, session:nh_mod()) then
-			local list <const> = create.saves
-			for i = 1, #list do
-				if list[i].id == slot.id then
-					table_remove(list, i)
-					break
-				end
-			end
-			create:sync_saves(list)
+		if saves.delete(slot, session:nh_mod()) and remove_save_by_id(create.saves, slot.id) then
+			create:sync_saves(create.saves)
 		end
 	end
 

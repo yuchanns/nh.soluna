@@ -14,6 +14,7 @@ local utf8_len <const> = utf8.len
 local utf8_offset <const> = utf8.offset
 
 local lang <const> = require "core.language"
+local S <const> = require "ui.signal"
 
 global <const> none
 
@@ -271,26 +272,31 @@ function Roles:set_gend(gend_idx)
 	return true
 end
 
+function Roles:display_name()
+	return self._display_name()
+end
+
+function Roles:dispose()
+	if self._dispose then
+		self._dispose()
+		self._dispose = nil
+	end
+end
+
 function Roles:roll_name()
+	local cur <const> = self._display_name()
 	local pool <const> = NAME_POOLS[lang.current()] or NAME_POOLS.english
 	local n <const> = #pool
 	if n == 0 then
-		return self.name
+		return cur
 	end
 	local idx <const> = math_random(1, n)
 	local pick = pool[idx]
-	if n > 1 and pick == self.name then
+	if n > 1 and pick == cur then
 		pick = pool[(idx % n) + 1]
 	end
-	self.name = pick
-	self.name_touched = true
-	return self.name
-end
-
-function Roles:sync_default_name_on_lang()
-	if not self.name_touched then
-		self.name = lang.t("cc.default_name")
-	end
+	self._set_custom_name(pick)
+	return pick
 end
 
 function Roles:randomize_all()
@@ -313,12 +319,12 @@ function Roles:randomize_all()
 end
 
 function Roles:backspace_name()
-	self.name = pop_utf8_char(self.name)
-	self.name_touched = true
+	self._set_custom_name(pop_utf8_char(self._display_name()))
 end
 
 function Roles:append_name_cp(val)
-	local next_s = self.name
+	local cur <const> = self._display_name()
+	local next_s = cur
 	if type(val) == "number" then
 		next_s = append_codepoint(next_s, val)
 	elseif type(val) == "string" and val ~= "" then
@@ -328,16 +334,15 @@ function Roles:append_name_cp(val)
 			end
 		end)
 	end
-	if next_s ~= self.name then
-		self.name = next_s
-		self.name_touched = true
+	if next_s ~= cur then
+		self._set_custom_name(next_s)
 		return true
 	end
 	return false
 end
 
 function Roles:effective_name()
-	local clean <const> = sanitize_name(self.name)
+	local clean <const> = sanitize_name(self._display_name())
 	if clean ~= "" and clean:find("%S") then
 		return clean
 	end
@@ -404,14 +409,25 @@ function roles_mod.new(info, initial_player)
 	self.valid_align_n = 0
 	self:_rebuild_valid()
 
+	local init_custom = nil
 	local clean_init <const> = initial_player and sanitize_name(initial_player) or ""
 	if clean_init ~= "" and clean_init:find("%S") then
-		self.name = clean_init
-		self.name_touched = true
-	else
-		self.name = lang.t("cc.default_name")
-		self.name_touched = false
+		init_custom = clean_init
 	end
+	local _, dispose <const> = S.root(function()
+		local custom_name <const>, set_custom_name <const> = S.signal(init_custom)
+		local display_name <const> = S.memo(function()
+			local cn <const> = custom_name()
+			if cn ~= nil then
+				return cn
+			end
+			local _ <const> = lang.current()
+			return lang.t("cc.default_name")
+		end)
+		self._set_custom_name = set_custom_name
+		self._display_name = display_name
+	end)
+	self._dispose = dispose
 	return self
 end
 

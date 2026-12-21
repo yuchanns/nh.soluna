@@ -1,7 +1,6 @@
 -- Per-slot save manager for nh.soluna (Native macOS/Linux/Windows + Web IDBFS).
 -- Persisted saves live under <save_dir>/slots/<slot_id>/ (meta.dl + <save_file>).
 local io_open <const> = io.open
-local math_random <const> = math.random
 local os_remove <const> = os.remove
 local os_rename <const> = os.rename
 local os_time <const> = os.time
@@ -136,15 +135,13 @@ local function compare_slots(a, b)
 end
 
 local function alloc_slot_id(root, now)
-	for _ = 1, 8 do
-		SLOT_SEQ = (SLOT_SEQ + 1) % 1000
-		local candidate <const> = string_format("s_%d_%03d_%04d", now, SLOT_SEQ, math_random(0, 9999))
+	repeat
+		SLOT_SEQ = SLOT_SEQ + 1
+		local candidate <const> = string_format("s_%d_%04d", now, SLOT_SEQ)
 		if file_mode(root .. "/" .. candidate) == nil then
 			return candidate
 		end
-	end
-	SLOT_SEQ = (SLOT_SEQ + 1) % 1000
-	return string_format("s_%d_%03d_%04d", now, SLOT_SEQ, math_random(0, 9999))
+	until false
 end
 
 function saves.list(save_dir)
@@ -181,37 +178,53 @@ end
 
 function saves.capture(play_dir, save_dir, run_meta, save_file, nh_mod)
 	if not play_dir or not save_dir or not run_meta or not is_safe_filename(save_file) then
-		return false
+		return nil
 	end
 	local src <const> = active_save_dir(play_dir) .. "/" .. save_file
 	if file_mode(src) ~= "file" then
-		return false
+		return nil
 	end
 	local root <const> = slots_root(save_dir)
 	if not ensure_dir(root) then
-		return false
+		return nil
 	end
 	local now <const> = os_time()
 	local id <const> = alloc_slot_id(root, now)
 	local slot_dir <const> = root .. "/" .. id
 	if not ensure_dir(slot_dir) then
-		return false
+		return nil
 	end
 	local dst <const> = slot_dir .. "/" .. save_file
 	if not move_file(src, dst) then
 		if nh_mod and nh_mod.remove_dir then
 			pcall(nh_mod.remove_dir, slot_dir)
 		end
-		return false
+		return nil
 	end
 	if not write_meta(slot_dir, id, run_meta, now, save_file) then
 		move_file(dst, src)
 		if nh_mod and nh_mod.remove_dir then
 			pcall(nh_mod.remove_dir, slot_dir)
 		end
-		return false
+		return nil
 	end
-	return true
+	return {
+		id = id,
+		name = run_meta.name,
+		nh_player = run_meta.nh_player,
+		role = run_meta.role,
+		race = run_meta.race,
+		gend = run_meta.gend,
+		align = run_meta.align,
+		dlvl = run_meta.dlvl,
+		hp = run_meta.hp,
+		hpmax = run_meta.hpmax,
+		turns = run_meta.turns,
+		saved_at = now,
+		save_file = save_file,
+		dir = slot_dir,
+		save_path = dst,
+	}
 end
 
 function saves.stage(play_dir, slot)
@@ -235,10 +248,10 @@ function saves.remove_staged(staged_path)
 end
 
 function saves.delete(slot, nh_mod)
-	if not slot or not slot.dir or not is_safe_filename(slot.save_file) then
+	if not slot or not slot.dir or not slot.save_path then
 		return false
 	end
-	os_remove(slot.dir .. "/" .. slot.save_file)
+	os_remove(slot.save_path)
 	os_remove(slot.dir .. "/meta.dl")
 	if nh_mod and nh_mod.remove_dir then
 		pcall(nh_mod.remove_dir, slot.dir)
@@ -271,20 +284,19 @@ end
 
 function saves.on_resumed(slot, staged_path, is_debug, nh_mod)
 	if not slot then
-		return
+		return false
 	end
 	if is_debug then
 		-- In wizard (-D) mode, NetHack asks "Do you want to keep the save file?"
 		-- Answering 'y' leaves the active copy intact; answering 'n' deletes it.
 		if remove_active_copy(staged_path) then
-			return
+			return false
 		end
-		saves.delete(slot, nh_mod)
-		return
+		return saves.delete(slot, nh_mod)
 	end
 	-- Standard Roguelike mode: consume the persisted slot once live play begins.
 	remove_active_copy(staged_path)
-	saves.delete(slot, nh_mod)
+	return saves.delete(slot, nh_mod)
 end
 
 return saves

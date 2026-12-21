@@ -128,11 +128,6 @@ end
 
 function CreateScreen:on_lang_changed(ui_font, lang_busy)
 	S.begin_batch()
-	if self.roles then
-		self.roles:sync_default_name_on_lang()
-	end
-	self._set_lang_id(lang.current())
-	self._set_font_ver(lang.font_version())
 	if lang_busy ~= nil then
 		self._set_lang_busy(lang_busy == true)
 	end
@@ -422,7 +417,7 @@ local function draw_sky_title(self, rects, batch, ctx, ui_font, role_code)
 	local hide_desc <const> = self._stage_hide_desc
 	local title_sz <const> = self._stage_title_sz
 	local role_name <const> = lang.t(ROLE_NAME_KEY[role_code] or "cc.role.Wiz")
-	local fver <const> = self._font_ver()
+	local fver <const> = lang.font_version()
 	if role_name ~= self._title_w_str or title_sz ~= self._title_w_sz or ui_font ~= self._title_w_font or fver ~= self._title_w_ver then
 		self._title_w_str = role_name
 		self._title_w_sz = title_sz
@@ -496,8 +491,8 @@ local function draw_name_field(self, rects, batch, ctx, ui_font, clock)
 
 	pui.trough(batch, br.x, br.y, br.w, br.h, editing or has_notice, box_hov)
 
-	local display_name <const> = self.roles.name
-	local fver <const> = self._font_ver()
+	local display_name <const> = self.roles:display_name()
+	local fver <const> = lang.font_version()
 	if display_name ~= self._name_w_str or ui_font ~= self._name_w_font or fver ~= self._name_w_ver then
 		self._name_w_str = display_name
 		self._name_w_font = ui_font
@@ -673,7 +668,6 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 	S.begin_batch()
 	self._set_lang_busy(lang_busy == true)
 	self._set_ui_font(ui_font)
-	self._set_font_ver(lang.font_version())
 	S.end_batch()
 
 	local vw <const> = self._vw()
@@ -935,7 +929,7 @@ end
 local function setup_reactive_ui(self)
 	local w0 <const> = self.world
 
-	S.root(function()
+	local _, dispose <const> = S.root(function()
 		local vw <const>, set_vw <const> = S.signal(w0 and w0.vw or 0)
 		local vh <const>, set_vh <const> = S.signal(w0 and w0.vh or 0)
 		local scale <const>, set_scale <const> = S.signal(w0 and w0.scale or 1)
@@ -943,10 +937,8 @@ local function setup_reactive_ui(self)
 		local sy <const>, set_sy <const> = S.signal(w0 and w0.sy or 0)
 		local has_save <const>, set_has_save <const> = S.signal(false)
 		local notice <const>, set_notice <const> = S.signal(nil)
-		local lang_id <const>, set_lang_id <const> = S.signal(lang.current())
 		local lang_busy <const>, set_lang_busy <const> = S.signal(false)
 		local ui_font <const>, set_ui_font <const> = S.signal(0)
-		local font_ver <const>, set_font_ver <const> = S.signal(lang.font_version())
 		local editing_name <const>, set_editing_name <const> = S.signal(false)
 
 		local notice_active <const> = S.memo(function()
@@ -977,11 +969,14 @@ local function setup_reactive_ui(self)
 			return short_m() and 18 or 24
 		end)
 		local ready <const> = S.memo(function()
-			return self._draw_ctx ~= nil and vw() > 0 and vh() > 0 and ui_font() > 0
+			local w <const> = vw()
+			local h <const> = vh()
+			local f <const> = ui_font()
+			return w > 0 and h > 0 and f > 0 and self._draw_ctx ~= nil
 		end)
 
 		local function measure_w(text, pad, min_w)
-			local _ <const> = font_ver()
+			local _ <const> = lang.font_version()
 			local font_id <const> = ui_font()
 			local ctx <const> = self._draw_ctx
 			if not ctx or font_id == 0 then
@@ -992,8 +987,8 @@ local function setup_reactive_ui(self)
 
 		-- Cache inline notice string and measured width once per change.
 		S.effect(function()
-			local _ <const> = lang_id()
-			local _fv <const> = font_ver()
+			local _ <const> = lang.current()
+			local _fv <const> = lang.font_version()
 			local font_id <const> = ui_font()
 			local n <const> = notice()
 			local ctx <const> = self._draw_ctx
@@ -1037,15 +1032,15 @@ local function setup_reactive_ui(self)
 			top_tut_display = S.memo(function() return has_save() and "flex" or "none" end),
 			top_tut_w = S.memo(function()
 				if not has_save() then return 48 end
-				local _ <const> = lang_id()
+				local _ <const> = lang.current()
 				return measure_w(lang.t("cc.tutorial"), 14, 42)
 			end),
 			random_w = S.memo(function()
-				local _ <const> = lang_id()
+				local _ <const> = lang.current()
 				return measure_w(lang.t("cc.random"), 22, 46)
 			end),
 			lang_w = S.memo(function()
-				local _ <const> = lang_id()
+				local _ <const> = lang.current()
 				local txt <const> = lang_busy() and "..." or lang.short_label()
 				return measure_w(txt, 12, 32)
 			end),
@@ -1084,7 +1079,7 @@ local function setup_reactive_ui(self)
 			notice_gap = S.memo(function() return is_desktop() and 6 or 4 end),
 			notice_btn_w = S.memo(function()
 				if not notice() then return 46 end
-				local _ <const> = lang_id()
+				local _ <const> = lang.current()
 				return measure_w(lang.t("prompt.ok"), 12, 40)
 			end),
 			-- Unified responsive deck metrics (Desktop single-row <-> Mobile 3-row, zero node rebuilds)
@@ -1230,11 +1225,8 @@ local function setup_reactive_ui(self)
 		self._set_has_save = set_has_save
 		self._notice = notice
 		self._set_notice = set_notice
-		self._set_lang_id = set_lang_id
 		self._set_lang_busy = set_lang_busy
 		self._set_ui_font = set_ui_font
-		self._font_ver = font_ver
-		self._set_font_ver = set_font_ver
 		self._editing_name = editing_name
 		self._set_editing_name = set_editing_name
 		self._is_desktop = is_desktop
@@ -1253,6 +1245,20 @@ local function setup_reactive_ui(self)
 			end
 		end)
 	end)
+	self._dispose = dispose
+end
+
+function CreateScreen:dispose()
+	if self.savelist then
+		self.savelist:dispose()
+	end
+	if self.roles then
+		self.roles:dispose()
+	end
+	if self._dispose then
+		self._dispose()
+		self._dispose = nil
+	end
 end
 
 local create_mod <const> = {}

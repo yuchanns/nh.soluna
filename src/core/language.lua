@@ -20,6 +20,7 @@ local font <const> = require "soluna.font"
 local lfs <const> = require "soluna.lfs"
 local soluna <const> = require "soluna"
 local localization <const> = require "core.localization"
+local S <const> = require "ui.signal"
 
 global <const> none
 
@@ -36,6 +37,8 @@ local FONT_RANGES <const> = {}
 local LOADED_FONTS <const> = {}
 local LOADED_FONT_SET <const> = {}
 local FONT_VER = 0
+local current_sig <const>, set_current_sig <const> = S.signal("english")
+local font_ver_sig <const>, set_font_ver_sig <const> = S.signal(0)
 
 local function push_cp_range(ranges, n, s, e)
 	if s > e then
@@ -196,6 +199,7 @@ local function register_loaded_font(id, path)
 		LOADED_FONT_SET[id] = true
 		LOADED_FONTS[#LOADED_FONTS + 1] = id
 		FONT_VER = FONT_VER + 1
+		set_font_ver_sig(FONT_VER)
 	end
 end
 
@@ -406,6 +410,7 @@ function lang.init(initial_lang)
 	CURRENT = "english"
 	localization.load(DATA.english)
 	lang.apply_title()
+	set_current_sig("english")
 
 	-- Prefer explicit config (settings.lang / Web ?lang= or browser detect), else OS locale.
 	-- Activate synchronously when local pack exists (native), or return pending for async Web load.
@@ -431,9 +436,7 @@ function lang.apply_title()
 	soluna.set_window_title(soluna.settings().debug == true and (title .. " [DEBUG]") or title)
 end
 
-function lang.current()
-	return CURRENT
-end
+lang.current = current_sig
 
 function lang.toggle_target()
 	local order <const> = DATA.setting and DATA.setting.order
@@ -471,9 +474,7 @@ function lang.ui_font_id(name)
 	return FONT_IDS.mono, false
 end
 
-function lang.font_version()
-	return FONT_VER
-end
+lang.font_version = font_ver_sig
 
 function lang.loaded_fonts()
 	return LOADED_FONTS
@@ -549,6 +550,7 @@ function lang.switch(name)
 	CURRENT = name
 	localization.load(DATA[name])
 	lang.apply_title()
+	set_current_sig(name)
 	return true
 end
 
