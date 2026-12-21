@@ -613,14 +613,14 @@ function SaveList:on_key_down(keycode, was_down)
 		end
 		return true
 	end
-	if keycode == input_mod.K_PAGEUP then
+	if keycode == input_mod.K_PAGE_UP then
 		local vis <const> = math_max(1, self._vis_sig())
 		self._set_confirm(nil)
 		self.selected = math_max(1, self.selected - vis)
 		self:_ensure_selected_visible()
 		return true
 	end
-	if keycode == input_mod.K_PAGEDOWN then
+	if keycode == input_mod.K_PAGE_DOWN then
 		local vis <const> = math_max(1, self._vis_sig())
 		self._set_confirm(nil)
 		self.selected = math_min(n, self.selected + vis)
@@ -647,7 +647,11 @@ function SaveList:on_key_down(keycode, was_down)
 		if not was_down then
 			local slot <const> = list[self.selected]
 			if slot then
-				self._set_confirm((cid == slot.id) and nil or slot.id)
+				if cid == slot.id then
+					self._set_confirm(nil)
+				else
+					self._set_confirm(slot.id)
+				end
 			end
 		end
 		return true

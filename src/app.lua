@@ -425,14 +425,14 @@ function app_mod.new(args)
 			end
 			if not create_ready then
 				play:deactivate()
-				loading_screen:draw_loading(batch, draw_ctx, session.start_error or loader.error)
+				loading_screen:draw_loading(batch, draw_ctx)
 				return
 			end
 		end
 
 		if session.start_error then
 			play:deactivate()
-			loading_screen:draw_loading(batch, draw_ctx, session.start_error)
+			loading_screen:draw_loading(batch, draw_ctx)
 			return
 		end
 		if not session.started then
@@ -448,7 +448,7 @@ function app_mod.new(args)
 		end
 
 		if not session.snap then
-			loading_screen:draw_loading(batch, draw_ctx, session.start_error or loader.error)
+			loading_screen:draw_loading(batch, draw_ctx)
 			return
 		end
 

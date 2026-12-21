@@ -16,13 +16,17 @@ progress.__index = progress
 local function pick_current(self)
 	local stages <const> = self._stages
 	local n <const> = #stages
+	local first_pending = nil
 	for i = 1, n do
 		local entry <const> = stages[i]
-		if entry.error or not entry.ready then
+		if entry.error then
 			return entry
 		end
+		if not first_pending and not entry.ready then
+			first_pending = entry
+		end
 	end
-	return stages[n]
+	return first_pending or stages[n]
 end
 
 local function publish_current(self)
