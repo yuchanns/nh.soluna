@@ -347,12 +347,12 @@ function SaveList:_clear_press()
 	self._press_slot_id = nil
 end
 
-function SaveList:_clamp_scroll()
-	local list <const> = self._saves_sig()
+function SaveList:_apply_scroll(raw_sc, list_override)
+	local list <const> = list_override or self._saves_sig()
 	local n <const> = #list
 	if n == 0 then
-		S.begin_batch()
 		self.selected = 1
+		S.begin_batch()
 		self._set_scroll(0)
 		self._set_confirm(nil)
 		S.end_batch()
@@ -360,7 +360,7 @@ function SaveList:_clamp_scroll()
 	end
 	local vis <const> = math_max(1, self._vis_sig())
 	local max_sc <const> = math_max(0, n - vis)
-	local sc = self._scroll_sig()
+	local sc = raw_sc
 	if sc > max_sc then
 		sc = max_sc
 	elseif sc < 0 then
@@ -401,8 +401,7 @@ function SaveList:_ensure_selected_visible()
 	elseif self.selected > sc + vis then
 		sc = self.selected - vis
 	end
-	self._set_scroll(sc)
-	self:_clamp_scroll()
+	self:_apply_scroll(sc)
 end
 
 function SaveList:sync_saves(list)
@@ -411,15 +410,15 @@ function SaveList:sync_saves(list)
 	for i = 1, n do
 		copy[i] = list[i]
 	end
-	S.begin_batch()
-	self._set_saves(copy)
 	if n == 0 then
 		self.open = false
+		self.selected = 1
+		self:_clear_press()
+		S.begin_batch()
+		self._set_saves(copy)
 		self._set_is_open(false)
 		self._set_confirm(nil)
-		self.selected = 1
 		self._set_scroll(0)
-		self:_clear_press()
 		S.end_batch()
 		return
 	end
@@ -428,8 +427,10 @@ function SaveList:sync_saves(list)
 	elseif self.selected < 1 then
 		self.selected = 1
 	end
+	S.begin_batch()
+	self._set_saves(copy)
+	self:_apply_scroll(self._scroll_sig(), copy)
 	S.end_batch()
-	self:_clamp_scroll()
 end
 
 function SaveList:open_modal()
@@ -466,8 +467,7 @@ function SaveList:on_mouse_move(lx, ly)
 		end
 		if math_abs(dy) >= step then
 			local delta <const> = (dy > 0) and -1 or 1
-			self._set_scroll(self._scroll_sig() + delta)
-			self:_clamp_scroll()
+			self:_apply_scroll(self._scroll_sig() + delta)
 			self._drag_y0 = ly
 		end
 	end
@@ -478,8 +478,7 @@ function SaveList:on_mouse_scroll(dy)
 		return
 	end
 	local delta <const> = dy > 0 and -1 or 1
-	self._set_scroll(self._scroll_sig() + delta)
-	self:_clamp_scroll()
+	self:_apply_scroll(self._scroll_sig() + delta)
 end
 
 function SaveList:_slot_id_for_arg(arg)
@@ -911,7 +910,7 @@ local function setup_reactive_ui(self)
 		S.effect(function()
 			local _v <const> = vis_n()
 			if is_open() then
-				self:_clamp_scroll()
+				self:_apply_scroll(S.untrack(scroll_sig))
 			end
 		end)
 

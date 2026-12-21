@@ -54,16 +54,12 @@ function app_mod.new(args)
 		play:sync_snapshot(snap)
 	end)
 
-	local function apply_lang_switch(name)
-		lang.switch(name)
-	end
-
 	loader = loader_mod.new(tracker, function(name, ok)
 		if pending_lang == name then
 			pending_lang = nil
 			set_lang_busy(false)
 			if ok then
-				apply_lang_switch(name)
+				lang.switch(name)
 			end
 		end
 	end)
@@ -85,7 +81,7 @@ function app_mod.new(args)
 		end
 		local target <const> = lang.toggle_target()
 		if loader:request_lang(target) then
-			apply_lang_switch(target)
+			lang.switch(target)
 		else
 			pending_lang = target
 			set_lang_busy(true)
@@ -391,7 +387,7 @@ function app_mod.new(args)
 						if loader:request_lang(pending_lang) then
 							local p <const> = pending_lang
 							pending_lang = nil
-							apply_lang_switch(p)
+							lang.switch(p)
 						else
 							set_lang_busy(true)
 						end
@@ -409,7 +405,7 @@ function app_mod.new(args)
 						locale_resolved = true
 						local sys_lang <const> = lang.resolve_locale(session:system_locale())
 						if sys_lang ~= lang.current() and lang.load_pack(sys_lang) then
-							apply_lang_switch(sys_lang)
+							lang.switch(sys_lang)
 						end
 					end
 					local info <const> = session:creation_info()

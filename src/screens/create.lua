@@ -87,14 +87,10 @@ function CreateScreen:set_editing(active)
 end
 
 function CreateScreen:sync_saves(list)
-	local n <const> = list and #list or 0
-	local copy <const> = table_create(n, 0)
-	for i = 1, n do
-		copy[i] = list[i]
-	end
-	self.saves = copy
-	self._set_has_save(n > 0)
-	self.savelist:sync_saves(copy)
+	local saves_list <const> = list or {}
+	self.saves = saves_list
+	self._set_has_save(#saves_list > 0)
+	self.savelist:sync_saves(saves_list)
 end
 
 function CreateScreen:show_notice(reason)
@@ -220,20 +216,20 @@ function CreateScreen:_hit_test(lx, ly)
 		return "start", nil
 	end
 
-	-- Layout-derived stage arrows (computed once per Yoga layout, not per frame)
+	-- Yoga-laid-out stage arrows (shared geometry between drawing and hit-testing)
 	if is_desktop then
-		if pt_in(lx, ly, self._desk_arrow_l) then
+		if pt_in(lx, ly, r.desk_arrow_l) then
 			return "role_step", -1
 		end
-		if pt_in(lx, ly, self._desk_arrow_r) then
+		if pt_in(lx, ly, r.desk_arrow_r) then
 			return "role_step", 1
 		end
 	end
 	if self._stage_show_turn_arrows then
-		if pt_in(lx, ly, self._turn_l) then
+		if pt_in(lx, ly, r.turn_l) then
 			return "turn", -1
 		end
-		if pt_in(lx, ly, self._turn_r) then
+		if pt_in(lx, ly, r.turn_r) then
 			return "turn", 1
 		end
 	end
@@ -732,11 +728,14 @@ function CreateScreen:draw(batch, ctx, dt, clock, ui_font)
 	end
 	local mx <const>, my <const> = self.hover_x, self.hover_y
 
-	-- Dais turn arrows (layout-derived rects)
+	-- Dais turn arrows (drawn directly from cached Yoga rects)
 	if self._stage_show_turn_arrows then
-		local rx <const> = use_2x and (is_desktop and 68 or 54) or 34
-		local ry <const> = use_2x and (is_desktop and 15 or 13) or 8
-		pui.curved_turn_arrows(batch, dais_u, dais_v + 2, rx, ry, pt_in(mx, my, self._turn_l), pt_in(mx, my, self._turn_r))
+		local tl <const> = rects.turn_l
+		local tr <const> = rects.turn_r
+		local sc <const> = self._stage_ctrl()
+		local cx <const> = (tl.x + tr.x + tr.w) // 2
+		local cy <const> = tl.y + 6
+		pui.curved_turn_arrows(batch, cx, cy, sc.turn_rx, sc.turn_ry, pt_in(mx, my, tl), pt_in(mx, my, tr))
 	end
 
 	-- Flanking hero names beneath boots
@@ -752,10 +751,10 @@ function CreateScreen:draw(batch, ctx, dt, clock, ui_font)
 		end
 	end
 
-	-- Desktop stage-flanking carousel arrows (layout-derived rects)
+	-- Desktop stage-flanking carousel arrows (drawn directly from cached Yoga rects)
 	if is_desktop then
-		local al <const> = self._desk_arrow_l
-		local ar <const> = self._desk_arrow_r
+		local al <const> = rects.desk_arrow_l
+		local ar <const> = rects.desk_arrow_r
 		local alh <const> = pt_in(mx, my, al)
 		local arh <const> = pt_in(mx, my, ar)
 		pui.indigo_panel(batch, al.x, al.y, al.w, al.h, false, alh)
@@ -995,7 +994,7 @@ local function setup_reactive_ui(self)
 			return short_m() and 18 or 24
 		end)
 		local ready <const> = S.memo(function()
-			return vw() > 0 and vh() > 0 and ui_font() > 0
+			return vw() > 0 and vh() > 0 and ui_font() > 0 and w0.ready_sig()
 		end)
 
 		local function measure_w(text, pad, min_w)
@@ -1189,9 +1188,15 @@ local function setup_reactive_ui(self)
 			end),
 		}
 
-		-- Derive stage scale, vertical origin, flank visibility, and static stage-arrow rects
-		-- strictly once per Yoga layout pass (zero per-frame coordinate arithmetic).
-		local function update_stage_metrics(rects)
+		local stage_ctrl_sig <const>, set_stage_ctrl <const> = S.signal({
+			tl_x = 0, tl_y = 0, tr_x = 0, tr_y = 0,
+			dl_x = 0, dl_y = 0, dr_x = 0, dr_y = 0,
+			turn_rx = 68, turn_ry = 15, show_turn = false,
+		})
+
+		-- Derive stage scale, vertical origin, flank visibility, and absolute Yoga arrow coords
+		-- strictly once per Yoga layout pass or stage/role anchor change (single source of truth).
+		local function update_stage_metrics(rects, role_code)
 			local w <const>, h <const> = vw(), vh()
 			local desktop <const> = is_desktop()
 			local hdesc <const> = hide_desc()
@@ -1230,26 +1235,51 @@ local function setup_reactive_ui(self)
 				oy = max_oy
 			end
 
+			local dais_u <const>, dais_v <const> = self.world:stage_dais_anchor(role_code, oy)
+			local turn_rx <const> = use_2x and (desktop and 68 or 54) or 34
+			local turn_ry <const> = use_2x and (desktop and 15 or 13) or 8
+			local show_turn <const> = ((dais_v + 2 + turn_ry) <= perm_bot)
+
 			self._stage_use_2x = use_2x
 			self._stage_origin_y = oy
 			self._stage_hide_desc = hdesc
 			self._stage_title_sz = title_sz()
 			self._stage_show_flanks = show_flanks
 			self._stage_show_flank_name = show_flanks and (avail >= 88) and ((oy + 6) <= (perm_bot - 2))
-			local turn_ry <const> = use_2x and (desktop and 15 or 13) or 8
-			self._stage_show_turn_arrows = ((oy + center_drop + 2 + turn_ry) <= perm_bot)
+			self._stage_show_turn_arrows = show_turn
 
-			local dais_u <const> = w // 2
-			local dais_v <const> = oy + center_drop
-			local turn_rx <const> = use_2x and (desktop and 68 or 54) or 34
-			self._turn_l.x, self._turn_l.y, self._turn_l.w, self._turn_l.h = dais_u - turn_rx - 10, dais_v - 4, 34, 24
-			self._turn_r.x, self._turn_r.y, self._turn_r.w, self._turn_r.h = dais_u + turn_rx - 24, dais_v - 4, 34, 24
-
+			local tl_x <const> = dais_u - turn_rx - 10
+			local tl_y <const> = dais_v - 4
+			local tr_x <const> = dais_u + turn_rx - 24
+			local tr_y <const> = dais_v - 4
 			local arrow_dx <const> = math_min(236, math_max(185, (w // 2) - 56))
 			local ay <const> = dais_v - (use_2x and 48 or 26)
-			self._desk_arrow_l.x, self._desk_arrow_l.y, self._desk_arrow_l.w, self._desk_arrow_l.h = dais_u - arrow_dx - 11, ay, 22, 22
-			self._desk_arrow_r.x, self._desk_arrow_r.y, self._desk_arrow_r.w, self._desk_arrow_r.h = dais_u + arrow_dx - 11, ay, 22, 22
+			local dl_x <const> = dais_u - arrow_dx - 11
+			local dr_x <const> = dais_u + arrow_dx - 11
+
+			local prev <const> = stage_ctrl_sig()
+			if prev.tl_x ~= tl_x or prev.tl_y ~= tl_y or prev.tr_x ~= tr_x or prev.tr_y ~= tr_y
+				or prev.dl_x ~= dl_x or prev.dl_y ~= ay or prev.dr_x ~= dr_x or prev.dr_y ~= ay
+				or prev.turn_rx ~= turn_rx or prev.turn_ry ~= turn_ry or prev.show_turn ~= show_turn then
+				set_stage_ctrl({
+					tl_x = tl_x, tl_y = tl_y, tr_x = tr_x, tr_y = tr_y,
+					dl_x = dl_x, dl_y = ay, dr_x = dr_x, dr_y = ay,
+					turn_rx = turn_rx, turn_ry = turn_ry, show_turn = show_turn,
+				})
+			end
 		end
+
+		local role_code_sig <const> = S.memo(function()
+			local r <const> = roles_sig()
+			if not r then
+				return nil
+			end
+			local role <const> = r.roles[r.role_idx_sig()]
+			return role and role.code or nil
+		end)
+
+		local desk_disp <const> = S.memo(function() return is_desktop() and "flex" or "none" end)
+		local turn_disp <const> = S.memo(function() return stage_ctrl_sig().show_turn and "flex" or "none" end)
 
 		local tree <const> = V.mount(Column {
 			width = vw,
@@ -1265,14 +1295,61 @@ local function setup_reactive_ui(self)
 				NoticeBar(m),
 				ResponsiveDeck(m),
 			},
+			Box {
+				id = "desk_arrow_l",
+				position = "absolute",
+				left = S.memo(function() return stage_ctrl_sig().dl_x end),
+				top = S.memo(function() return stage_ctrl_sig().dl_y end),
+				width = 22,
+				height = 22,
+				display = desk_disp,
+			},
+			Box {
+				id = "desk_arrow_r",
+				position = "absolute",
+				left = S.memo(function() return stage_ctrl_sig().dr_x end),
+				top = S.memo(function() return stage_ctrl_sig().dr_y end),
+				width = 22,
+				height = 22,
+				display = desk_disp,
+			},
+			Box {
+				id = "turn_l",
+				position = "absolute",
+				left = S.memo(function() return stage_ctrl_sig().tl_x end),
+				top = S.memo(function() return stage_ctrl_sig().tl_y end),
+				width = 34,
+				height = 24,
+				display = turn_disp,
+			},
+			Box {
+				id = "turn_r",
+				position = "absolute",
+				left = S.memo(function() return stage_ctrl_sig().tr_x end),
+				top = S.memo(function() return stage_ctrl_sig().tr_y end),
+				width = 34,
+				height = 24,
+				display = turn_disp,
+			},
 		}, {
 			ready = ready,
-			on_layout = update_stage_metrics,
 		})
 		local rects <const> = tree.rects
 		local layout_ver <const> = tree.layout_ver
 
+		S.effect(function()
+			local lv <const> = layout_ver()
+			local _ <const> = w0.ready_sig()
+			local role_code <const> = role_code_sig()
+			if lv > 0 then
+				S.untrack(function()
+					update_stage_metrics(rects, role_code)
+				end)
+			end
+		end)
+
 		self._rects = rects
+		self._stage_ctrl = stage_ctrl_sig
 		self._has_save = has_save
 		self._set_has_save = set_has_save
 		self._notice = notice
@@ -1336,10 +1413,6 @@ function create_mod.new(opts)
 	self._stage_show_flanks = true
 	self._stage_show_flank_name = true
 	self._stage_show_turn_arrows = true
-	self._turn_l = { x = 0, y = 0, w = 0, h = 0 }
-	self._turn_r = { x = 0, y = 0, w = 0, h = 0 }
-	self._desk_arrow_l = { x = 0, y = 0, w = 0, h = 0 }
-	self._desk_arrow_r = { x = 0, y = 0, w = 0, h = 0 }
 	self._rects = nil
 	self._stage_params = table_create(0, 9)
 	self._hero_slots = table_create(16, 0)

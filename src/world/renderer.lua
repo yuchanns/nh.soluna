@@ -532,6 +532,10 @@ function Renderer:_add_lamp_pools(batch, tt, clock)
 	return pushed_header
 end
 
+function Renderer:stage_dais_anchor(role_code, origin_y)
+	return stage_mod.dais_anchor(self._stages, role_code, self.vw, self.vh, origin_y)
+end
+
 function Renderer:draw_stage(batch, params, clock, out_slots)
 	self._scene_cached = false
 	return stage_mod.draw(self, batch, params, clock, out_slots)

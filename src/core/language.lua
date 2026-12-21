@@ -476,8 +476,6 @@ function lang.ui_font_id(name)
 	return FONT_IDS.mono, false
 end
 
-lang.font_version = font_ver_sig
-
 function lang.loaded_fonts()
 	local _ <const> = font_ver_sig()
 	return LOADED_FONTS

@@ -82,15 +82,6 @@ function Prompt:is_inline()
 	return k == "yn" or k == "line" or k == "key" or k == "msgmenu"
 end
 
-function Prompt:hint_key(paused)
-	local k <const> = self.kind
-	if k == "yn" or k == "msgmenu" then return "hud.hint.yn" end
-	if k == "line" then return "hud.hint.line" end
-	if k == "key" or self.targeting then return "hud.hint.key" end
-	if paused then return "hud.hint.paused" end
-	return "hud.hint.live"
-end
-
 function Prompt:_rebuild_inline_options(inp)
 	local out <const> = self.options
 	local k <const> = self.kind

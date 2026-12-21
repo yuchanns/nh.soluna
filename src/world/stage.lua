@@ -81,6 +81,26 @@ local collect_char_layers <const> = stage_mod.collect_char_layers
 -- Renders the eye-level stage + visible carousel heroes through Renderer's existing GPU targets.
 -- Populates out_slots[1..slot_n] with visible hero screen coords (in stage logical pixels) and
 -- returns (slot_n, dais_u, dais_v).
+function stage_mod.dais_anchor(stages, role_code, vw, vh, origin_y)
+	local def <const> = stages and stage_mod.resolve(stages, role_code) or nil
+	if not def then
+		return math_floor(vw * 0.5 + 0.5), (origin_y or math_floor(vh * 0.62)) + 5
+	end
+	local pitch <const> = math_rad(def.pitch_deg or 18.0)
+	local cos_p <const> = math_cos(pitch)
+	local sin_p <const> = math_sin(pitch)
+	local min_oy_for_bottom <const> = vh - (def.h - def.origin_v)
+	local target_origin_y <const> = math_max(origin_y or math_floor(vh * 0.62), min_oy_for_bottom)
+	local ox <const> = math_floor(vw * 0.5 - def.origin_u + 0.5)
+	local oy <const> = math_floor(target_origin_y - def.origin_v + 0.5)
+	local scale_px <const> = def.scale_px or 76.0
+	local hero_y <const> = def.hero_y or -0.25
+	local hero_z <const> = def.hero_z or 0.015
+	local dais_u <const> = math_floor(ox + def.origin_u + 0.5)
+	local dais_v <const> = math_floor(oy + def.origin_v - (hero_z * cos_p + hero_y * sin_p) * scale_px + 0.5)
+	return dais_u, dais_v, ox, oy
+end
+
 function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	if not renderer.ready or renderer.unsupported or not renderer._stages then
 		return 0, 0, 0
@@ -96,10 +116,8 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	local sin_p <const> = math_sin(pitch)
 
 	-- Keep solid stone steps covering all the way to the bottom edge on tall mobile viewports.
-	local min_oy_for_bottom <const> = vh - (def.h - def.origin_v)
-	local target_origin_y <const> = math_max(params.origin_y or math_floor(vh * 0.62), min_oy_for_bottom)
-	local ox <const> = math_floor(vw * 0.5 - def.origin_u + 0.5)
-	local oy <const> = math_floor(target_origin_y - def.origin_v + 0.5)
+	local dais_u <const>, dais_v <const>, ox <const>, oy <const> = stage_mod.dais_anchor(
+		renderer._stages, params.role_code, vw, vh, params.origin_y)
 
 	local scale_px <const> = def.scale_px or 76.0
 	local role_stride <const> = def.role_stride or 1.72
@@ -300,8 +318,6 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	-- 7. Blit integer-scaled crisp pixel stage into Swapchain Pass 1!
 	renderer:_blit_final(batch)
 
-	local dais_u <const> = math_floor(ox + def.origin_u + 0.5)
-	local dais_v <const> = math_floor(oy + def.origin_v - (hero_z * cos_p + hero_y * sin_p) * scale_px + 0.5)
 	return slot_n, dais_u, dais_v
 end
 
