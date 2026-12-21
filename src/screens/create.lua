@@ -411,13 +411,13 @@ end
 local function draw_top_seals(self, rects, batch, ctx, ui_font, lang_busy)
 	local mx <const>, my <const> = self.hover_x, self.hover_y
 
-	-- Top-left: Resume (shown strictly when a local save exists)
+	-- Top-left: Guide (moved here from bottom deck when a local save exists)
 	if self.latest_save then
-		local rr <const> = rects.resume
-		local r <const> = hit_add(self, "resume", rr.x, rr.y, rr.w, rr.h)
+		local tr <const> = rects.top_tutorial
+		local r <const> = hit_add(self, "tutorial", tr.x, tr.y, tr.w, tr.h)
 		local hov <const> = pt_in(mx, my, r)
-		pui.indigo_panel(batch, rr.x, rr.y, rr.w, rr.h, false, hov)
-		pui.shadow_text(batch, ctx, ui_font, 10, lang.t("cc.resume"), rr.x, rr.y, rr.w, rr.h, hov and pui.GOLD_HI or pui.SUB, pui.INK, ALIGN_CV)
+		pui.indigo_panel(batch, tr.x, tr.y, tr.w, tr.h, false, hov)
+		pui.shadow_text(batch, ctx, ui_font, 10, lang.t("cc.tutorial"), tr.x, tr.y, tr.w, tr.h, hov and pui.GOLD_HI or pui.SUB, pui.INK, ALIGN_CV)
 	end
 
 	-- Top-right: Randomize + Language switch pill
@@ -654,12 +654,13 @@ local function draw_deck(self, rects, is_desktop, batch, ctx, ui_font, clock)
 		lang.t("cc.align"), lang.t(ALIGN_KEY[align.code] or "cc.align.Neu"),
 		roles.valid_align_n, roles.align_pos, "align_step")
 
-	-- 5. Equal-height hexagonal action plaques: Guide & Begin
-	local trc <const> = rects.tutorial_btn
+	-- 5. Equal-height hexagonal action plaques: Resume (when save exists) or Guide + Begin
+	local has_save <const> = self.latest_save ~= nil
+	local lrc <const> = rects.action_left_btn
 	local src <const> = rects.start_btn
-	local tr <const> = hit_add(self, "tutorial", trc.x, trc.y, trc.w, trc.h)
+	local lr <const> = hit_add(self, has_save and "resume" or "tutorial", lrc.x, lrc.y, lrc.w, lrc.h)
 	local sr <const> = hit_add(self, "start", src.x, src.y, src.w, src.h)
-	pui.hex_plaque(batch, ctx, ui_font, 12, trc.x, trc.y, trc.w, trc.h, lang.t("cc.tutorial"), false, pt_in(mx, my, tr))
+	pui.hex_plaque(batch, ctx, ui_font, 12, lrc.x, lrc.y, lrc.w, lrc.h, lang.t(has_save and "cc.resume" or "cc.tutorial"), false, pt_in(mx, my, lr))
 	pui.hex_plaque(batch, ctx, ui_font, 12, src.x, src.y, src.w, src.h, lang.t("cc.start"), true, pt_in(mx, my, sr))
 
 	return ros_cx, ros_cy, r_step
@@ -773,7 +774,7 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 	-- Floating sky title + flavor line
 	draw_sky_title(self, rects, batch, ctx, ui_font, roles:current_role().code)
 
-	-- Top seals: left Resume (when save exists) & right Randomize + Language
+	-- Top seals: left Guide (when save exists) & right Randomize + Language
 	draw_top_seals(self, rects, batch, ctx, ui_font, lang_busy)
 
 	-- Unified responsive bottom deck + save conflict / notice banner when active
@@ -852,7 +853,7 @@ local function ActionButtons(m)
 		gap = m.act_gap,
 		padding = m.act_pad,
 		margin = m.act_margin,
-		Box { id = "tutorial_btn", width = m.btn_w, height = m.btn_h },
+		Box { id = "action_left_btn", width = m.btn_w, height = m.btn_h },
 		Box { id = "start_btn", width = m.btn_w, height = m.btn_h },
 	}
 end
@@ -863,9 +864,9 @@ local function TopBar(m)
 		alignItems = "center",
 		height = m.top_h,
 		Box {
-			id = "resume",
-			display = m.resume_display,
-			width = m.resume_w,
+			id = "top_tutorial",
+			display = m.top_tut_display,
+			width = m.top_tut_w,
 			height = m.top_h,
 		},
 		Box { flex = 1 },
@@ -1083,11 +1084,11 @@ local function setup_reactive_ui(self)
 			top_h = S.memo(function()
 				return (is_desktop() or compact_m()) and 18 or 20
 			end),
-			resume_display = S.memo(function() return has_save() and "flex" or "none" end),
-			resume_w = S.memo(function()
+			top_tut_display = S.memo(function() return has_save() and "flex" or "none" end),
+			top_tut_w = S.memo(function()
 				if not has_save() then return 48 end
 				local _ <const> = lang_id()
-				return measure_w(lang.t("cc.resume"), 14, 42)
+				return measure_w(lang.t("cc.tutorial"), 14, 42)
 			end),
 			random_w = S.memo(function()
 				local _ <const> = lang_id()
