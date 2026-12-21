@@ -52,7 +52,10 @@ end
 
 function Host:active_hint_key(prompt)
 	local dlg <const> = self:active(prompt)
-	return dlg and dlg.SPEC and dlg.SPEC.hint_key or nil
+	if not dlg then
+		return nil
+	end
+	return dlg.HINT_KEY or (dlg.SPEC and dlg.SPEC.hint_key) or nil
 end
 
 function Host:toggle_debug(prompt, session, inp, layout, draw_ctx)
@@ -65,21 +68,24 @@ function Host:sync(prompt, session, layout, draw_ctx, changed)
 	end
 	local dlg <const> = self:active(prompt)
 	if dlg and dlg.sync then
-		dlg:sync(prompt, session, layout:modal_rect(dlg.SPEC), draw_ctx, changed)
+		local m <const> = dlg.SPEC and layout:modal_rect(dlg.SPEC) or nil
+		dlg:sync(prompt, session, m, draw_ctx, changed)
 	end
 end
 
 function Host:on_resize(layout, draw_ctx, prompt, session)
 	local dlg <const> = self:active(prompt)
 	if dlg and dlg.on_resize then
-		dlg:on_resize(layout:modal_rect(dlg.SPEC), draw_ctx, prompt, session)
+		local m <const> = dlg.SPEC and layout:modal_rect(dlg.SPEC) or nil
+		dlg:on_resize(m, draw_ctx, prompt, session)
 	end
 end
 
 function Host:on_scroll(delta, layout, draw_ctx, prompt, session)
 	local dlg <const> = self:active(prompt)
 	if dlg and dlg.on_scroll then
-		dlg:on_scroll(delta, layout:modal_rect(dlg.SPEC), draw_ctx, prompt, session)
+		local m <const> = dlg.SPEC and layout:modal_rect(dlg.SPEC) or nil
+		dlg:on_scroll(delta, m, draw_ctx, prompt, session)
 	end
 end
 
@@ -89,7 +95,8 @@ function Host:on_key(keycode, layout, draw_ctx, prompt, session, on_return_to_cr
 		return false, nil
 	end
 	if dlg.on_key then
-		return dlg:on_key(keycode, layout:modal_rect(dlg.SPEC), draw_ctx, prompt, session, on_return_to_create, is_repeat)
+		local m <const> = dlg.SPEC and layout:modal_rect(dlg.SPEC) or nil
+		return dlg:on_key(keycode, m, draw_ctx, prompt, session, on_return_to_create, is_repeat)
 	end
 	return true, nil
 end
@@ -100,7 +107,8 @@ function Host:on_char(codepoint, ch, layout, draw_ctx, prompt, session, on_cycle
 		return false
 	end
 	if dlg.on_char then
-		return dlg:on_char(codepoint, ch, layout:modal_rect(dlg.SPEC), draw_ctx, prompt, session, on_cycle_tod, is_repeat)
+		local m <const> = dlg.SPEC and layout:modal_rect(dlg.SPEC) or nil
+		return dlg:on_char(codepoint, ch, m, draw_ctx, prompt, session, on_cycle_tod, is_repeat)
 	end
 	return true
 end
@@ -136,12 +144,16 @@ function Host:handle_click(x, y, layout, draw_ctx, prompt, session, on_cycle_tod
 	if not dlg then
 		return false
 	end
+	if dlg.handle_click then
+		return dlg:handle_click(x, y, on_return_to_create)
+	end
 	local acts <const> = self.actions
 	for i = 1, self.action_count do
 		local act <const> = acts[i]
 		if pt_in(x, y, act) then
 			if dlg.on_action then
-				dlg:on_action(act.id, layout:modal_rect(dlg.SPEC), draw_ctx, prompt, session, on_return_to_create)
+				local m <const> = dlg.SPEC and layout:modal_rect(dlg.SPEC) or nil
+				dlg:on_action(act.id, m, draw_ctx, prompt, session, on_return_to_create)
 			end
 			return true
 		end
@@ -258,7 +270,7 @@ function Host:draw(batch, ctx, layout, hover_x, hover_y, prompt, session, clock,
 	self.row_count = 0
 	local dlg <const> = self:active(prompt)
 	if not dlg then return end
-	local m <const> = layout:modal_rect(dlg.SPEC)
+	local m <const> = dlg.SPEC and layout:modal_rect(dlg.SPEC) or nil
 	dlg:draw(self, batch, ctx, layout, m, hover_x, hover_y, prompt, session, clock, mono_font, ui_font)
 end
 
@@ -273,7 +285,7 @@ function host_mod.new()
 		menu   = menu_dlg.new(),
 		text   = text_dlg.new(),
 		extcmd = extcmd_dlg.new(),
-		exited = exited_dlg,
+		exited = exited_dlg.new(),
 	}
 	self.actions = table_create(6, 0)
 	self.action_count = 0

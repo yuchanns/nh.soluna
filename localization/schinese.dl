@@ -88,7 +88,7 @@ schinese :
 	sl.today : "今天"
 	sl.yesterday : "昨天"
 	sl.del_warn : "确定删除此存档？"
-	sl.del_ok : "确认删"
+	sl.del_ok : "确认删除"
 	sl.del_cancel : "取消"
 	cc.role.Arc : "发丘灵官"
 	cc.role.Bar : "圣体"

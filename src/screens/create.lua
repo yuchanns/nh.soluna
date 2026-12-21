@@ -140,6 +140,7 @@ function CreateScreen:on_lang_changed(ui_font, lang_busy)
 		self._set_ui_font(ui_font)
 	end
 	S.end_batch()
+	self.savelist:on_lang_changed(ui_font)
 end
 
 function CreateScreen:on_resize()
@@ -151,6 +152,7 @@ function CreateScreen:on_resize()
 	self._set_sx(w.sx or 0)
 	self._set_sy(w.sy or 0)
 	S.end_batch()
+	self.savelist:on_resize()
 end
 
 function CreateScreen:on_focus_lost()
@@ -1266,6 +1268,7 @@ function create_mod.new(opts)
 	self.saves = {}
 	self.savelist = savelist_mod.new({
 		world = self.world,
+		draw_ctx = self._draw_ctx,
 		on_resume = opts.on_resume,
 		on_delete = opts.on_delete_save,
 	})

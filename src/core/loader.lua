@@ -1,6 +1,5 @@
 -- Staged resource loader for native and Web builds (zero language prefetch, retryable on-demand packs).
 local io_open <const> = io.open
-local os_getenv <const> = os.getenv
 local os_remove <const> = os.remove
 local package <const> = package
 local pcall <const> = pcall
@@ -15,6 +14,7 @@ local tostring <const> = tostring
 
 local soluna <const> = require "soluna"
 local extlua <const> = require "soluna.extlua"
+local file <const> = require "soluna.file"
 local ltask <const> = require "ltask"
 local lfs <const> = require "soluna.lfs"
 local lang <const> = require "core.language"
@@ -41,22 +41,6 @@ local EMPTY_RUNTIME_FILES <const> = {
 	"logfile",
 	"xlogfile",
 }
-
-local function path_exists(p)
-	if not p or p == "" then
-		return false
-	end
-	local f <close> = io_open(p, "rb")
-	return f ~= nil
-end
-
-local function read_all(p)
-	local f <close>, err = io_open(p, "rb")
-	if not f then
-		return nil, err
-	end
-	return f:read "a"
-end
 
 local function write_all(p, data)
 	local f <close>, err = io_open(p, "wb")
@@ -102,23 +86,39 @@ local function realpath_or(dir)
 	return dir
 end
 
-local function resolve_playground_dir()
+local function normalize_dir(dir)
+	local clean = string_gsub(dir, "^//+", "/")
+	if #clean > 1 then
+		clean = string_gsub(clean, "[/\\]+$", "")
+	end
+	return clean
+end
+
+local function resolve_dirs()
 	local settings <const> = soluna.settings()
 	local is_debug <const> = settings.debug == true
+	local project <const> = (settings.project and settings.project ~= "") and settings.project or "gengshidao"
 	if soluna.platform == "wasm" then
-		return is_debug and "/run_debug" or "/run"
+		local play_dir <const> = is_debug and "/run_debug" or "/run"
+		local save_dir = normalize_dir(soluna.gamedir(project))
+		if is_debug then
+			save_dir = save_dir .. "/debug"
+			pcall(lfs.mkdir, save_dir)
+		end
+		return play_dir, save_dir
 	end
 	if settings.nhdir and settings.nhdir ~= "" then
 		ensure_dir(settings.nhdir)
-		return realpath_or(settings.nhdir)
+		local dir <const> = realpath_or(settings.nhdir)
+		return dir, dir
 	end
-	local home <const> = os_getenv("HOME") or os_getenv("USERPROFILE")
-	local base = (home and home ~= "") and (home .. "/.local/share/nh.soluna") or "bin/run"
+	local base = normalize_dir(soluna.gamedir(project))
 	if is_debug then
 		base = base .. "/debug"
+		pcall(lfs.mkdir, base)
 	end
-	ensure_dir(base)
-	return realpath_or(base)
+	local dir <const> = realpath_or(base)
+	return dir, dir
 end
 
 -- Patch staged runtime sysconf copy only (never touches 3rd/nh):
@@ -146,10 +146,10 @@ local function stage_playground(src_dir, play_dir)
 	local buffers <const> = table_create(#NHDATA_FILES, 0)
 	for i = 1, #NHDATA_FILES do
 		local name <const> = NHDATA_FILES[i]
-		local data, rerr = read_all(src_dir .. "/" .. name)
+		local data = file.local_load(src_dir .. "/" .. name)
 		if not data or #data == 0 then
 			local msg <const> = "Missing " .. name .. " in " .. src_dir
-			print("[nh.soluna] " .. msg .. " (" .. realpath_or(src_dir) .. "/" .. name .. ": " .. tostring(rerr or "empty file") .. ")")
+			print("[nh.soluna] " .. msg .. " (" .. realpath_or(src_dir) .. "/" .. name .. ")")
 			return false, msg
 		end
 		if name == "sysconf" then
@@ -168,7 +168,7 @@ local function stage_playground(src_dir, play_dir)
 	end
 	for i = 1, #EMPTY_RUNTIME_FILES do
 		local target <const> = play_dir .. "/" .. EMPTY_RUNTIME_FILES[i]
-		if not path_exists(target) then
+		if not file.local_exist(target) then
 			local ok <const>, err <const> = write_all(target, "")
 			if not ok then
 				return false, "Failed creating " .. target .. ": " .. tostring(err)
@@ -231,7 +231,7 @@ function Loader:refresh_labels()
 end
 
 function Loader:_stage(src_dir)
-	self.play_dir = resolve_playground_dir()
+	self.play_dir, self.save_dir = resolve_dirs()
 	local ok <const>, err <const> = stage_playground(src_dir, self.play_dir)
 	if not ok then
 		self.error = err
@@ -325,10 +325,11 @@ end
 
 function loader.new(tracker, on_lang_result)
 	local is_web <const> = (soluna.platform == "wasm")
-	local self <const> = setmetatable(table_create(0, 11), Loader)
+	local self <const> = setmetatable(table_create(0, 12), Loader)
 	self.is_web = is_web
 	self.tracker = tracker
 	self.play_dir = nil
+	self.save_dir = nil
 	self.extlua_ready = not is_web
 	self.nhdata_ready = false
 	self.world_ready = not is_web

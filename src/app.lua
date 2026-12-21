@@ -3,6 +3,7 @@
 local pcall <const> = pcall
 local print <const> = print
 local require <const> = require
+local table_remove <const> = table.remove
 local tostring <const> = tostring
 
 local soluna <const> = require "soluna"
@@ -96,7 +97,7 @@ function app_mod.new(args)
 	end
 
 	local function refresh_saves()
-		create:sync_saves(saves.list(loader.play_dir))
+		create:sync_saves(saves.list(loader.save_dir))
 	end
 
 	local function return_to_create()
@@ -140,8 +141,16 @@ function app_mod.new(args)
 		if session.started or not slot then
 			return
 		end
-		saves.delete(slot, session:nh_mod())
-		refresh_saves()
+		if saves.delete(slot, session:nh_mod()) then
+			local list <const> = create.saves
+			for i = 1, #list do
+				if list[i].id == slot.id then
+					table_remove(list, i)
+					break
+				end
+			end
+			create:sync_saves(list)
+		end
 	end
 
 	create = create_screen_mod.new({
@@ -384,7 +393,7 @@ function app_mod.new(args)
 						end
 					end
 					local info <const> = session:creation_info()
-					local initial_saves <const> = saves.list(loader.play_dir)
+					local initial_saves <const> = saves.list(loader.save_dir)
 					local init_player = settings.player
 					if IS_DEBUG then
 						init_player = nil

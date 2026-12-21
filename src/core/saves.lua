@@ -1,7 +1,6 @@
 -- Per-slot save manager for nh.soluna (Native macOS/Linux/Windows + Web IDBFS).
--- Persisted saves live under <play_dir>/save/slots/<slot_id>/ (meta.dl + <save_file>).
+-- Persisted saves live under <save_dir>/slots/<slot_id>/ (meta.dl + <save_file>).
 local io_open <const> = io.open
-local math_floor <const> = math.floor
 local math_random <const> = math.random
 local os_remove <const> = os.remove
 local os_rename <const> = os.rename
@@ -9,17 +8,16 @@ local os_time <const> = os.time
 local pcall <const> = pcall
 local require <const> = require
 local string_format <const> = string.format
-local string_gsub <const> = string.gsub
 local string_match <const> = string.match
 local string_sub <const> = string.sub
 local table_concat <const> = table.concat
 local table_create <const> = table.create
 local table_sort <const> = table.sort
-local tonumber <const> = tonumber
 local tostring <const> = tostring
 local type <const> = type
 
 local soluna <const> = require "soluna"
+local file <const> = require "soluna.file"
 local lfs <const> = require "soluna.lfs"
 local datalist <const> = require "soluna.datalist"
 
@@ -27,6 +25,7 @@ global <const> none
 
 local saves <const> = {}
 
+local dl_quote <const> = datalist.quote
 local IS_WIN <const> = (soluna.platform == "windows")
 local SLOT_SEQ = 0
 local STAT_BUF <const> = table_create(0, 14)
@@ -35,8 +34,8 @@ local function active_save_dir(play_dir)
 	return IS_WIN and play_dir or (play_dir .. "/save")
 end
 
-local function slots_root(play_dir)
-	return play_dir .. "/save/slots"
+local function slots_root(save_dir)
+	return save_dir .. "/slots"
 end
 
 local function file_mode(path)
@@ -57,11 +56,7 @@ local function is_safe_filename(name)
 end
 
 local function copy_file(src, dst)
-	local rf <close> = io_open(src, "rb")
-	if not rf then
-		return false
-	end
-	local data <const> = rf:read "a"
+	local data <const> = file.local_load(src)
 	if not data or #data == 0 then
 		return false
 	end
@@ -76,97 +71,61 @@ local function copy_file(src, dst)
 	return true
 end
 
-local function dl_quote(val)
-	local s = tostring(val or "")
-	s = string_gsub(s, "[\r\n]", " ")
-	s = string_gsub(s, "\\", "\\\\")
-	s = string_gsub(s, '"', '\\"')
-	return '"' .. s .. '"'
+local function move_file(src, dst)
+	if os_rename(src, dst) then
+		return true
+	end
+	if not copy_file(src, dst) then
+		return false
+	end
+	os_remove(src)
+	return true
 end
 
-local function write_meta(slot_dir, meta)
-	local lines <const> = table_create(14, 0)
-	lines[1] = "id : " .. dl_quote(meta.id)
-	lines[2] = "name : " .. dl_quote(meta.name)
-	lines[3] = "nh_player : " .. dl_quote(meta.nh_player)
-	lines[4] = "role : " .. dl_quote(meta.role)
-	lines[5] = "race : " .. dl_quote(meta.race)
-	lines[6] = "gend : " .. tostring(meta.gend)
-	lines[7] = "align : " .. dl_quote(meta.align)
-	lines[8] = "tutorial : " .. (meta.tutorial and "true" or "false")
-	lines[9] = "dlvl : " .. tostring(meta.dlvl)
-	lines[10] = "hp : " .. tostring(meta.hp)
-	lines[11] = "hpmax : " .. tostring(meta.hpmax)
-	lines[12] = "turns : " .. tostring(meta.turns)
-	lines[13] = "saved_at : " .. tostring(meta.saved_at)
-	lines[14] = "save_file : " .. dl_quote(meta.save_file)
-	local body <const> = table_concat(lines, "\n") .. "\n"
-	local final_path <const> = slot_dir .. "/meta.dl"
-	local tmp_path <const> = final_path .. ".tmp"
-	local f <close> = io_open(tmp_path, "wb")
+local function write_meta(slot_dir, id, run_meta, now, save_file)
+	local lines <const> = table_create(13, 0)
+	lines[1] = "id : " .. dl_quote(id)
+	lines[2] = "name : " .. dl_quote(run_meta.name)
+	lines[3] = "nh_player : " .. dl_quote(run_meta.nh_player)
+	lines[4] = "role : " .. dl_quote(run_meta.role)
+	lines[5] = "race : " .. dl_quote(run_meta.race)
+	lines[6] = "gend : " .. tostring(run_meta.gend)
+	lines[7] = "align : " .. dl_quote(run_meta.align)
+	lines[8] = "dlvl : " .. tostring(run_meta.dlvl)
+	lines[9] = "hp : " .. tostring(run_meta.hp)
+	lines[10] = "hpmax : " .. tostring(run_meta.hpmax)
+	lines[11] = "turns : " .. tostring(run_meta.turns)
+	lines[12] = "saved_at : " .. tostring(now)
+	lines[13] = "save_file : " .. dl_quote(save_file)
+	local path <const> = slot_dir .. "/meta.dl"
+	local f <close> = io_open(path, "wb")
 	if not f then
 		return false
 	end
-	if not f:write(body) or not f:close() then
-		os_remove(tmp_path)
+	if not f:write(table_concat(lines, "\n"), "\n") or not f:close() then
+		os_remove(path)
 		return false
-	end
-	if not os_rename(tmp_path, final_path) then
-		os_remove(final_path)
-		if not os_rename(tmp_path, final_path) then
-			os_remove(tmp_path)
-			return false
-		end
 	end
 	return true
 end
 
-local function parse_int(val, fallback)
-	local n <const> = tonumber(val)
-	return n and math_floor(n) or fallback
-end
-
-local function parse_str(val, fallback)
-	return (type(val) == "string" and val ~= "") and val or fallback
-end
-
-local function read_meta(slot_dir, fallback_id)
-	local f <close> = io_open(slot_dir .. "/meta.dl", "rb")
-	if not f then
-		return nil
-	end
-	local raw <const> = f:read "a"
+local function read_meta(slot_dir)
+	local raw <const> = file.local_load(slot_dir .. "/meta.dl")
 	if not raw or raw == "" then
 		return nil
 	end
-	local ok <const>, parsed <const> = pcall(datalist.parse, raw)
-	if not ok or type(parsed) ~= "table" or not is_safe_filename(parsed.save_file) then
+	local ok <const>, slot <const> = pcall(datalist.parse, raw)
+	if not ok or type(slot) ~= "table" or not is_safe_filename(slot.save_file) then
 		return nil
 	end
-	local save_path <const> = slot_dir .. "/" .. parsed.save_file
+	local save_path <const> = slot_dir .. "/" .. slot.save_file
 	local st <const> = lfs.attributes(save_path, STAT_BUF)
 	if not st or st.mode ~= "file" or st.size <= 0 then
 		return nil
 	end
-	local name <const> = parse_str(parsed.name, "Player")
-	return {
-		id = parse_str(parsed.id, fallback_id),
-		name = name,
-		nh_player = parse_str(parsed.nh_player, name),
-		role = parse_str(parsed.role, "Wiz"),
-		race = parse_str(parsed.race, "Hum"),
-		gend = parse_int(parsed.gend, 1),
-		align = parse_str(parsed.align, "Neu"),
-		tutorial = parsed.tutorial == true,
-		dlvl = parse_int(parsed.dlvl, 1),
-		hp = parse_int(parsed.hp, 1),
-		hpmax = parse_int(parsed.hpmax, 1),
-		turns = parse_int(parsed.turns, 0),
-		saved_at = parse_int(parsed.saved_at, math_floor(st.modification or 0)),
-		save_file = parsed.save_file,
-		dir = slot_dir,
-		save_path = save_path,
-	}
+	slot.dir = slot_dir
+	slot.save_path = save_path
+	return slot
 end
 
 local function compare_slots(a, b)
@@ -188,12 +147,12 @@ local function alloc_slot_id(root, now)
 	return string_format("s_%d_%03d_%04d", now, SLOT_SEQ, math_random(0, 9999))
 end
 
-function saves.list(play_dir)
+function saves.list(save_dir)
 	local out <const> = table_create(8, 0)
-	if not play_dir or play_dir == "" then
+	if not save_dir or save_dir == "" then
 		return out
 	end
-	local root <const> = slots_root(play_dir)
+	local root <const> = slots_root(save_dir)
 	if file_mode(root) ~= "directory" then
 		return out
 	end
@@ -206,7 +165,7 @@ function saves.list(play_dir)
 		if name ~= "." and name ~= ".." then
 			local slot_dir <const> = root .. "/" .. name
 			if file_mode(slot_dir) == "directory" then
-				local slot <const> = read_meta(slot_dir, name)
+				local slot <const> = read_meta(slot_dir)
 				if slot then
 					n = n + 1
 					out[n] = slot
@@ -220,16 +179,16 @@ function saves.list(play_dir)
 	return out
 end
 
-function saves.capture(play_dir, run_meta, save_file, nh_mod)
-	if not play_dir or not run_meta or not is_safe_filename(save_file) then
+function saves.capture(play_dir, save_dir, run_meta, save_file, nh_mod)
+	if not play_dir or not save_dir or not run_meta or not is_safe_filename(save_file) then
 		return false
 	end
 	local src <const> = active_save_dir(play_dir) .. "/" .. save_file
 	if file_mode(src) ~= "file" then
 		return false
 	end
-	local root <const> = slots_root(play_dir)
-	if not ensure_dir(play_dir) or not ensure_dir(play_dir .. "/save") or not ensure_dir(root) then
+	local root <const> = slots_root(save_dir)
+	if not ensure_dir(root) then
 		return false
 	end
 	local now <const> = os_time()
@@ -239,36 +198,19 @@ function saves.capture(play_dir, run_meta, save_file, nh_mod)
 		return false
 	end
 	local dst <const> = slot_dir .. "/" .. save_file
-	if not copy_file(src, dst) then
+	if not move_file(src, dst) then
 		if nh_mod and nh_mod.remove_dir then
 			pcall(nh_mod.remove_dir, slot_dir)
 		end
 		return false
 	end
-	local meta <const> = {
-		id = id,
-		name = run_meta.name,
-		nh_player = run_meta.nh_player,
-		role = run_meta.role,
-		race = run_meta.race,
-		gend = run_meta.gend,
-		align = run_meta.align,
-		tutorial = run_meta.tutorial,
-		dlvl = run_meta.dlvl,
-		hp = run_meta.hp,
-		hpmax = run_meta.hpmax,
-		turns = run_meta.turns,
-		saved_at = now,
-		save_file = save_file,
-	}
-	if not write_meta(slot_dir, meta) then
-		os_remove(dst)
+	if not write_meta(slot_dir, id, run_meta, now, save_file) then
+		move_file(dst, src)
 		if nh_mod and nh_mod.remove_dir then
 			pcall(nh_mod.remove_dir, slot_dir)
 		end
 		return false
 	end
-	os_remove(src)
 	return true
 end
 
@@ -277,9 +219,6 @@ function saves.stage(play_dir, slot)
 		return nil
 	end
 	if file_mode(slot.save_path) ~= "file" then
-		return nil
-	end
-	if not ensure_dir(play_dir) or not ensure_dir(active_save_dir(play_dir)) then
 		return nil
 	end
 	local dst <const> = active_save_dir(play_dir) .. "/" .. slot.save_file
@@ -301,7 +240,6 @@ function saves.delete(slot, nh_mod)
 	end
 	os_remove(slot.dir .. "/" .. slot.save_file)
 	os_remove(slot.dir .. "/meta.dl")
-	os_remove(slot.dir .. "/meta.dl.tmp")
 	if nh_mod and nh_mod.remove_dir then
 		pcall(nh_mod.remove_dir, slot.dir)
 	end

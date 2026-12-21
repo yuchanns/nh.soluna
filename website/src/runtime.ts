@@ -407,7 +407,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
       console.log(line)
     }
 
-    const { entryGame, isDebug, extra } = parseQueryArgs()
+    const { entryGame, extra } = parseQueryArgs()
     const args = [entryGame, 'cpath=/runtime/?.wasm', ...extra]
     const mod: SolunaModule = await createApp({
       canvas: ui.canvas,
@@ -421,7 +421,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
           for (const [memfsPath, data] of bootBlobs) {
             atomicWriteMemfs(runtimeModule, memfsPath, data)
           }
-          storage = new SaveStorage(runtimeModule, isDebug)
+          storage = new SaveStorage(runtimeModule)
           storage.mount()
         },
       ],
@@ -433,7 +433,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
 
     runtimeMod = mod
     if (!storage) {
-      storage = new SaveStorage(mod, isDebug)
+      storage = new SaveStorage(mod)
       storage.mount()
     }
     streamer = new AssetStreamer(mod, manifest, storage)

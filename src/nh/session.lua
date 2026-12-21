@@ -96,6 +96,7 @@ function Session:_launch(loader, tracker, nh_args, options, run_meta)
 	end
 	self.started = true
 	self._play_dir = loader.play_dir
+	self._save_dir = loader.save_dir
 	self.active_run = run_meta
 	tracker:update("nhdata", {
 		label = lang.t("loading.ready"),
@@ -135,7 +136,6 @@ function Session:start_new(loader, tracker, cfg)
 		race = cfg.race_code or "Hum",
 		gend = cfg.gend_idx or 1,
 		align = cfg.align_code or "Neu",
-		tutorial = cfg.tutorial == true,
 		dlvl = 1,
 		hp = 1,
 		hpmax = 1,
@@ -165,7 +165,6 @@ function Session:start_resume(loader, tracker, slot)
 		race = slot.race,
 		gend = slot.gend,
 		align = slot.align,
-		tutorial = slot.tutorial,
 		dlvl = slot.dlvl,
 		hp = slot.hp,
 		hpmax = slot.hpmax,
@@ -185,9 +184,10 @@ function Session:finalize_exit(loader)
 	local snap <const> = self.snap
 	local run <const> = self.active_run
 	local play_dir <const> = (loader and loader.play_dir) or self._play_dir
+	local save_dir <const> = (loader and loader.save_dir) or self._save_dir
 
-	if snap and snap.saved and play_dir and run then
-		saves.capture(play_dir, run, snap.save_file, self._nh)
+	if snap and snap.saved and play_dir and save_dir and run then
+		saves.capture(play_dir, save_dir, run, snap.save_file, self._nh)
 	elseif run and run.staged_path then
 		saves.remove_staged(run.staged_path)
 	end
@@ -205,6 +205,7 @@ function Session:finalize_exit(loader)
 	self._ext_all = nil
 	self.active_run = nil
 	self._play_dir = nil
+	self._save_dir = nil
 end
 
 function Session:refresh(force)
@@ -395,7 +396,7 @@ end
 local session_mod <const> = {}
 
 function session_mod.new(is_debug, player_name, on_snapshot)
-	local self <const> = setmetatable(table_create(0, 14), Session)
+	local self <const> = setmetatable(table_create(0, 15), Session)
 	local name <const> = is_debug and "wizard" or tostring(player_name or "Player")
 	self.debug = is_debug == true
 	self.player_name = name
@@ -407,6 +408,7 @@ function session_mod.new(is_debug, player_name, on_snapshot)
 	self.idle_acc = 0
 	self.active_run = nil
 	self._play_dir = nil
+	self._save_dir = nil
 	self._pending_ext_cmd = nil
 	self._nh = nil
 	self._ext_all = nil
