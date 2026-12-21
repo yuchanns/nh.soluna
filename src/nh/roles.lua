@@ -345,7 +345,7 @@ function Roles:effective_name()
 	return def ~= "" and def or "Player"
 end
 
-function Roles:build_launch_config(tutorial, confirm_overwrite)
+function Roles:build_launch_config(tutorial)
 	local role <const> = self:current_role()
 	local race <const> = self:current_race()
 	local gend <const> = self:current_gend()
@@ -353,12 +353,15 @@ function Roles:build_launch_config(tutorial, confirm_overwrite)
 	local player <const> = self:effective_name()
 	return {
 		player = player,
+		role_code = role.code,
+		race_code = race.code,
+		gend_idx = self.gend_idx,
+		align_code = align.code,
 		role_nh = role.name_m,
 		race_nh = race.noun,
 		gend_nh = gend.adj,
 		align_nh = align.adj,
 		tutorial = tutorial == true,
-		confirm_overwrite = confirm_overwrite or nil,
 	}
 end
 

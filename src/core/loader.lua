@@ -123,7 +123,7 @@ end
 
 -- Patch staged runtime sysconf copy only (never touches 3rd/nh):
 -- 1. Disable GENERICUSERS so explicit names (play, player, game, games, nethack, ...)
---    never trigger a secondary askname() prompt that bypasses Character Creation conflict checks.
+--    never trigger a secondary askname() prompt after Character Creation.
 -- 2. Authorize wizard (-D) in debug mode via WIZARDS=*.
 local function patch_runtime_sysconf(content, is_debug)
 	local patched = string_gsub(content, "(\r?\n)GENERICUSERS=[^\r\n]*", "%1#GENERICUSERS=")
@@ -159,6 +159,7 @@ local function stage_playground(src_dir, play_dir)
 	end
 	ensure_dir(play_dir)
 	ensure_dir(play_dir .. "/save")
+	ensure_dir(play_dir .. "/save/slots")
 	for i = 1, #NHDATA_FILES do
 		local name <const> = NHDATA_FILES[i]
 		local ok <const>, err <const> = write_all(play_dir .. "/" .. name, buffers[i])
@@ -268,6 +269,9 @@ function Loader:load_nh()
 	local mod <const> = libs["ext.nh"]
 	if not mod then
 		return nil, "ext.nh module missing in " .. lib_path
+	end
+	if self.is_web and mod.init_snapshot then
+		mod.init_snapshot(lib_path)
 	end
 	return mod
 end

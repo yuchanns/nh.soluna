@@ -23,6 +23,7 @@ local draw_mod <const> = require "ui.draw"
 local pui <const> = require "ui.pixel_ui"
 local S <const> = require "ui.signal"
 local V <const> = require "ui.view"
+local savelist_mod <const> = require "screens.savelist"
 
 global <const> none
 
@@ -121,44 +122,23 @@ function CreateScreen:set_editing(active)
 	self._set_editing_name(active == true)
 end
 
-function CreateScreen:sync_latest_save(latest_save)
-	self.latest_save = latest_save or nil
-	self._set_has_save(self.latest_save ~= nil)
+function CreateScreen:sync_saves(list)
+	self.saves = list or {}
+	self._set_has_save(#self.saves > 0)
+	self.savelist:sync_saves(self.saves)
 end
 
-function CreateScreen:show_conflict(save_entry, pending_tutorial, changed)
-	S.begin_batch()
-	self._conflict_tutorial = pending_tutorial == true
-	self._set_notice(nil)
-	self._set_notice_player(nil)
-	self._set_conflict_changed(changed == true)
-	self._set_conflict_save(save_entry or nil)
-	S.end_batch()
-end
-
-function CreateScreen:show_notice(reason, player_name)
-	S.begin_batch()
-	self._conflict_tutorial = false
-	self._set_conflict_changed(false)
-	self._set_conflict_save(nil)
-	self._set_notice_player(player_name or nil)
+function CreateScreen:show_notice(reason)
 	self._set_notice(reason or "invalid")
-	S.end_batch()
 end
 
-function CreateScreen:clear_conflict()
-	S.begin_batch()
-	self._conflict_tutorial = false
-	self._set_conflict_changed(false)
-	self._set_conflict_save(nil)
-	self._set_notice_player(nil)
+function CreateScreen:clear_notice()
 	self._set_notice(nil)
-	S.end_batch()
 end
 
 function CreateScreen:on_lang_changed(ui_font, lang_busy)
 	S.begin_batch()
-	if self.roles and not self._conflict_save() then
+	if self.roles then
 		self.roles:sync_default_name_on_lang()
 	end
 	self._set_lang_id(lang.current())
@@ -186,11 +166,14 @@ end
 function CreateScreen:on_focus_lost()
 	self._dragging = false
 	self:set_editing(false)
+	self.savelist:on_pointer_up()
 end
 
 function CreateScreen:deactivate()
 	self._dragging = false
 	self:set_editing(false)
+	self:clear_notice()
+	self.savelist:close()
 	hit_clear(self)
 end
 
@@ -225,6 +208,10 @@ function CreateScreen:on_mouse_move(mx, my)
 	local lx <const>, ly <const> = self:_to_logical(mx, my)
 	self.hover_x = lx
 	self.hover_y = ly
+	if self.savelist.open then
+		self.savelist:on_mouse_move(lx, ly)
+		return
+	end
 	if self._dragging and self._drag_x0 then
 		local dx <const> = lx - self._drag_x0
 		if math_abs(dx) >= SWIPE_THRESHOLD then
@@ -235,6 +222,10 @@ function CreateScreen:on_mouse_move(mx, my)
 end
 
 function CreateScreen:on_mouse_scroll(dy)
+	if self.savelist.open then
+		self.savelist:on_mouse_scroll(dy)
+		return
+	end
 	if not self.roles or dy == 0 then
 		return
 	end
@@ -257,7 +248,7 @@ function CreateScreen:_activate_hit(h)
 		self.center_dir = ((self.center_dir - 1 + h.arg) % 8) + 1
 	elseif h.kind == "name_dice" then
 		roles:roll_name()
-		self:clear_conflict()
+		self:clear_notice()
 	elseif h.kind == "race_step" then
 		roles:step_race(h.arg)
 	elseif h.kind == "align_step" then
@@ -266,31 +257,22 @@ function CreateScreen:_activate_hit(h)
 		roles:set_gend(h.arg)
 	elseif h.kind == "random_all" then
 		roles:randomize_all()
-		self:clear_conflict()
+		self:clear_notice()
 	elseif h.kind == "lang" then
 		if self.on_toggle_lang then
 			self.on_toggle_lang()
 		end
 	elseif h.kind == "resume" then
-		if self.latest_save and self.on_resume then
-			self.on_resume(self.latest_save)
+		if #self.saves > 0 then
+			self:clear_notice()
+			self.savelist.hover_x = self.hover_x
+			self.savelist.hover_y = self.hover_y
+			self.savelist:open_modal(self.saves)
 		end
-	elseif h.kind == "conflict_resume" then
-		local cs <const> = self._conflict_save()
-		if cs and self.on_resume then
-			self.on_resume(cs)
-		end
-	elseif h.kind == "conflict_alt" then
-		local cs <const> = self._conflict_save()
+	elseif h.kind == "notice_ok" then
 		local n <const> = self._notice()
-		if cs and self.is_debug then
-			if self.on_launch then
-				self.on_launch(roles:build_launch_config(self._conflict_tutorial, cs))
-			end
-		elseif n == "save_missing" or n == "duplicate" or n == "no_compress" then
-			self:clear_conflict()
-		else
-			self:clear_conflict()
+		self:clear_notice()
+		if n == "too_long" or n == "invalid" then
 			self:set_editing(true)
 		end
 	elseif h.kind == "tutorial" then
@@ -314,6 +296,10 @@ function CreateScreen:on_pointer_down(mx, my)
 		self.hover_y = ly
 	end
 	local lx <const>, ly <const> = self.hover_x, self.hover_y
+	if self.savelist.open then
+		self.savelist:on_pointer_down(lx, ly)
+		return
+	end
 	local h <const> = hit_find(self, lx, ly)
 	if h then
 		self._dragging = false
@@ -325,12 +311,19 @@ function CreateScreen:on_pointer_down(mx, my)
 	self._drag_x0 = lx
 end
 
-function CreateScreen:on_pointer_up()
+function CreateScreen:on_pointer_up(cancelled)
 	self._dragging = false
 	self._drag_x0 = nil
+	if self.savelist.open then
+		self.savelist:on_pointer_up(cancelled)
+	end
 end
 
 function CreateScreen:on_key_down(keycode, was_down)
+	if self.savelist.open then
+		self.savelist:on_key_down(keycode, was_down)
+		return
+	end
 	local roles <const> = self.roles
 	if not roles then
 		return
@@ -339,7 +332,7 @@ function CreateScreen:on_key_down(keycode, was_down)
 		if keycode == input_mod.K_BACKSPACE then
 			roles:backspace_name()
 			self._suppress_bs_char = true
-			self:clear_conflict()
+			self:clear_notice()
 			return
 		elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER or keycode == input_mod.K_ESCAPE then
 			self:set_editing(false)
@@ -360,12 +353,15 @@ function CreateScreen:on_key_down(keycode, was_down)
 		end
 	elseif keycode == input_mod.K_TAB then
 		self:set_editing(true)
-	elseif keycode == input_mod.K_ESCAPE and self._banner_active() then
-		self:clear_conflict()
+	elseif keycode == input_mod.K_ESCAPE and self._notice() ~= nil then
+		self:clear_notice()
 	end
 end
 
 function CreateScreen:on_char(val)
+	if self.savelist.open then
+		return
+	end
 	local roles <const> = self.roles
 	if not roles then
 		return
@@ -383,12 +379,12 @@ function CreateScreen:on_char(val)
 				return
 			end
 			roles:backspace_name()
-			self:clear_conflict()
+			self:clear_notice()
 			return
 		end
 		self._suppress_bs_char = false
 		if roles:append_name_cp(val) then
-			self:clear_conflict()
+			self:clear_notice()
 		end
 		return
 	end
@@ -404,15 +400,15 @@ function CreateScreen:on_char(val)
 		self.center_dir = (self.center_dir % 8) + 1
 	elseif cp == 114 or cp == 82 then -- r/R randomize
 		roles:randomize_all()
-		self:clear_conflict()
+		self:clear_notice()
 	end
 end
 
 local function draw_top_seals(self, rects, batch, ctx, ui_font, lang_busy)
 	local mx <const>, my <const> = self.hover_x, self.hover_y
 
-	-- Top-left: Guide (moved here from bottom deck when a local save exists)
-	if self.latest_save then
+	-- Top-left: Guide (moved here from bottom deck when any local save exists)
+	if #self.saves > 0 then
 		local tr <const> = rects.top_tutorial
 		local r <const> = hit_add(self, "tutorial", tr.x, tr.y, tr.w, tr.h)
 		local hov <const> = pt_in(mx, my, r)
@@ -511,9 +507,9 @@ local function draw_name_field(self, rects, batch, ctx, ui_font, clock)
 	local box_hov <const> = pt_in(mx, my, box_r)
 	local dice_hov <const> = pt_in(mx, my, dice_r)
 	local editing <const> = self._editing_name()
-	local has_banner <const> = self._banner_active()
+	local has_notice <const> = (self._notice() ~= nil)
 
-	pui.trough(batch, br.x, br.y, br.w, br.h, editing or has_banner, box_hov)
+	pui.trough(batch, br.x, br.y, br.w, br.h, editing or has_notice, box_hov)
 
 	local display_name <const> = self.roles.name
 	local fver <const> = self._font_ver()
@@ -549,36 +545,27 @@ local function draw_name_field(self, rects, batch, ctx, ui_font, clock)
 	pui.dice(batch, dr.x + (dr.w - 9) // 2, dr.y + (dr.h - 9) // 2, dice_hov)
 end
 
-local function draw_conflict_bar(self, rects, batch, ctx, ui_font)
-	if not self._banner_active() then
+local function draw_notice_bar(self, rects, batch, ctx, ui_font)
+	if self._notice() == nil then
 		return
 	end
-	local has_conflict <const> = (self._conflict_save() ~= nil)
 	local mx <const>, my <const> = self.hover_x, self.hover_y
-	local bar <const> = rects.conflict_bar
-	local mr <const> = rects.conflict_msg
-	local ar <const> = rects.conflict_alt
+	local bar <const> = rects.notice_bar
+	local mr <const> = rects.notice_msg
+	local ar <const> = rects.notice_ok
 
 	pui.indigo_panel(batch, bar.x, bar.y, bar.w, bar.h, false, true)
 
-	local msg <const> = self._conflict_msg
-	local msg_w <const> = math_max(mr.w, self._conflict_msg_w)
+	local msg <const> = self._notice_msg
+	local msg_w <const> = math_max(mr.w, self._notice_msg_w)
 	batch:add(matclip.rect(mr.w, mr.h), mr.x, mr.y)
 	pui.shadow_text(batch, ctx, ui_font, 10, msg, mr.x, mr.y, msg_w, mr.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
 	batch:add(matclip.rect())
 
-	if has_conflict then
-		local rr <const> = rects.conflict_resume
-		local rhit <const> = hit_add(self, "conflict_resume", rr.x, rr.y, rr.w, rr.h)
-		local rhov <const> = pt_in(mx, my, rhit)
-		pui.indigo_panel(batch, rr.x, rr.y, rr.w, rr.h, false, rhov)
-		pui.shadow_text(batch, ctx, ui_font, 10, self._conflict_res_lbl, rr.x, rr.y, rr.w, rr.h, pui.GOLD_HI, pui.INK, ALIGN_CV)
-	end
-
-	local ahit <const> = hit_add(self, "conflict_alt", ar.x, ar.y, ar.w, ar.h)
+	local ahit <const> = hit_add(self, "notice_ok", ar.x, ar.y, ar.w, ar.h)
 	local ahov <const> = pt_in(mx, my, ahit)
 	pui.indigo_panel(batch, ar.x, ar.y, ar.w, ar.h, false, ahov)
-	pui.shadow_text(batch, ctx, ui_font, 10, self._conflict_alt_lbl, ar.x, ar.y, ar.w, ar.h, ahov and pui.GOLD_HI or pui.TXT, pui.INK, ALIGN_CV)
+	pui.shadow_text(batch, ctx, ui_font, 10, self._notice_btn_lbl, ar.x, ar.y, ar.w, ar.h, ahov and pui.GOLD_HI or pui.TXT, pui.INK, ALIGN_CV)
 end
 
 -- Unified deck renderer reading every widget rect from the single responsive Yoga tree.
@@ -586,7 +573,7 @@ local function draw_deck(self, rects, is_desktop, batch, ctx, ui_font, clock)
 	local roles <const> = self.roles
 	local mx <const>, my <const> = self.hover_x, self.hover_y
 
-	draw_conflict_bar(self, rects, batch, ctx, ui_font)
+	draw_notice_bar(self, rects, batch, ctx, ui_font)
 
 	-- Mobile carousel arrows flanking rosary dots
 	if not is_desktop then
@@ -655,7 +642,7 @@ local function draw_deck(self, rects, is_desktop, batch, ctx, ui_font, clock)
 		roles.valid_align_n, roles.align_pos, "align_step")
 
 	-- 5. Equal-height hexagonal action plaques: Resume (when save exists) or Guide + Begin
-	local has_save <const> = self.latest_save ~= nil
+	local has_save <const> = #self.saves > 0
 	local lrc <const> = rects.action_left_btn
 	local src <const> = rects.start_btn
 	local lr <const> = hit_add(self, has_save and "resume" or "tutorial", lrc.x, lrc.y, lrc.w, lrc.h)
@@ -706,9 +693,11 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 	S.end_batch()
 
 	local vw <const> = self._vw()
+	local vh <const> = self._vh()
 	local is_desktop <const> = self._is_desktop()
 	local rects <const> = self._rects
 	local use_2x <const> = self._stage_use_2x
+	local modal_open <const> = self.savelist.open
 
 	local sp <const> = self._stage_params
 	sp.role_code = roles:current_role().code
@@ -727,6 +716,11 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 	hit_clear(self)
 	batch:layer(world.scale, world.sx, world.sy)
 
+	-- Suppress underlying CreateScreen hover highlights while Save List modal is open
+	local saved_hx <const>, saved_hy <const> = self.hover_x, self.hover_y
+	if modal_open then
+		self.hover_x, self.hover_y = -9999, -9999
+	end
 	local mx <const>, my <const> = self.hover_x, self.hover_y
 
 	-- World-anchored hero hit zones + flanking names beneath boots + steady dais turn arrows
@@ -777,13 +771,18 @@ function CreateScreen:draw(batch, ctx, dt, clock, lang_busy, ui_font)
 	-- Top seals: left Guide (when save exists) & right Randomize + Language
 	draw_top_seals(self, rects, batch, ctx, ui_font, lang_busy)
 
-	-- Unified responsive bottom deck + save conflict / notice banner when active
+	-- Unified responsive bottom deck + notice banner when active
 	local ros_cx <const>, ros_cy <const>, r_step <const> = draw_deck(self, rects, is_desktop, batch, ctx, ui_font, clock)
 
 	-- Individual clickable rosary beads
 	local rx0 <const> = ros_cx - ((n - 1) * r_step) // 2
 	for i = 1, n do
 		hit_add(self, "role_pick", rx0 + (i - 1) * r_step - 4, ros_cy - 5, 9, 11, i)
+	end
+
+	if modal_open then
+		self.hover_x, self.hover_y = saved_hx, saved_hy
+		self.savelist:draw(batch, ctx, vw, vh, ui_font)
 	end
 
 	batch:layer()
@@ -892,19 +891,18 @@ local function TitleWrap(m)
 	}
 end
 
-local function ConflictBar(m)
+local function NoticeBar(m)
 	return Row {
-		id = "conflict_bar",
-		display = m.conflict_display,
+		id = "notice_bar",
+		display = m.notice_display,
 		alignItems = "center",
-		width = m.conflict_w,
-		maxWidth = m.conflict_max_w,
-		height = m.conflict_h,
-		padding = m.conflict_pad,
-		gap = m.conflict_gap,
-		Box { id = "conflict_msg", flex = 1, height = m.conflict_msg_h },
-		Box { id = "conflict_resume", display = m.conflict_res_display, width = m.conflict_res_w, height = m.conflict_btn_h },
-		Box { id = "conflict_alt", width = m.conflict_alt_w, height = m.conflict_btn_h },
+		width = m.notice_w,
+		maxWidth = m.notice_max_w,
+		height = m.notice_h,
+		padding = m.notice_pad,
+		gap = m.notice_gap,
+		Box { id = "notice_msg", flex = 1, height = m.notice_msg_h },
+		Box { id = "notice_ok", width = m.notice_btn_w, height = m.notice_btn_h },
 	}
 end
 
@@ -960,18 +958,15 @@ local function setup_reactive_ui(self)
 		local sx <const>, set_sx <const> = S.signal(w0 and w0.sx or 0)
 		local sy <const>, set_sy <const> = S.signal(w0 and w0.sy or 0)
 		local has_save <const>, set_has_save <const> = S.signal(false)
-		local conflict_save <const>, set_conflict_save <const> = S.signal(nil)
-		local conflict_changed <const>, set_conflict_changed <const> = S.signal(false)
 		local notice <const>, set_notice <const> = S.signal(nil)
-		local notice_player <const>, set_notice_player <const> = S.signal(nil)
 		local lang_id <const>, set_lang_id <const> = S.signal(lang.current())
 		local lang_busy <const>, set_lang_busy <const> = S.signal(false)
 		local ui_font <const>, set_ui_font <const> = S.signal(0)
 		local font_ver <const>, set_font_ver <const> = S.signal(lang.font_version())
 		local editing_name <const>, set_editing_name <const> = S.signal(false)
 
-		local banner_active <const> = S.memo(function()
-			return conflict_save() ~= nil or notice() ~= nil
+		local notice_active <const> = S.memo(function()
+			return notice() ~= nil
 		end)
 		local is_desktop <const> = S.memo(function() return vw() >= 600 end)
 		local ultra <const> = S.memo(function() return (not is_desktop()) and vh() < 300 end)
@@ -983,9 +978,9 @@ local function setup_reactive_ui(self)
 			end
 			local h <const> = vh()
 			if is_desktop() then
-				return banner_active() and h < 260
+				return notice_active() and h < 260
 			end
-			return banner_active() and h < 312
+			return notice_active() and h < 312
 		end)
 		local title_sz <const> = S.memo(function()
 			local h <const> = vh()
@@ -1011,57 +1006,28 @@ local function setup_reactive_ui(self)
 			return math_max(min_w, ctx:measure_width(font_id, 10, text) + pad)
 		end
 
-		local function banner_alt_key(cs, n)
-			if cs and self.is_debug then
-				return "cc.conflict_overwrite"
-			end
-			if n == "save_missing" or n == "duplicate" or n == "no_compress" then
-				return "prompt.ok"
-			end
-			return "cc.conflict_rename"
-		end
-
-		-- Cache conflict / notice banner strings and measured width once per change.
+		-- Cache inline notice string and measured width once per change.
 		S.effect(function()
 			local _ <const> = lang_id()
 			local _fv <const> = font_ver()
 			local font_id <const> = ui_font()
-			local cs <const> = conflict_save()
-			local chg <const> = conflict_changed()
 			local n <const> = notice()
-			local np <const> = notice_player()
 			local ctx <const> = self._draw_ctx
-			if (cs or n) and ctx and font_id > 0 then
-				local res_lbl <const> = cs and lang.t("cc.conflict_resume") or ""
-				local alt_lbl <const> = lang.t(banner_alt_key(cs, n))
+			if n and ctx and font_id > 0 then
 				local msg
-				if cs then
-					if self.is_debug then
-						msg = lang.t(chg and "cc.save_changed_debug" or "cc.save_conflict_debug")
-					else
-						self._conflict_fmt_args.name = cs.player
-						msg = lang.t(chg and "cc.save_changed" or "cc.save_conflict", self._conflict_fmt_args)
-					end
-				elseif n == "too_long" then
+				if n == "too_long" then
 					msg = lang.t("cc.name_too_long")
 				elseif n == "save_missing" then
 					msg = lang.t("cc.save_missing")
-				elseif n == "duplicate" then
-					self._conflict_fmt_args.name = np or ""
-					msg = lang.t("cc.save_duplicate", self._conflict_fmt_args)
-				elseif n == "no_compress" then
-					self._conflict_fmt_args.name = np or ""
-					msg = lang.t("cc.save_no_compress", self._conflict_fmt_args)
 				else
 					msg = lang.t("cc.name_invalid")
 				end
-				self._conflict_msg = msg
-				self._conflict_msg_w = ctx:measure_width(font_id, 10, msg) + 6
-				self._conflict_res_lbl = res_lbl
-				self._conflict_alt_lbl = alt_lbl
+				self._notice_msg = msg
+				self._notice_msg_w = ctx:measure_width(font_id, 10, msg) + 6
+				self._notice_btn_lbl = lang.t("prompt.ok")
 			else
-				self._conflict_msg = ""
-				self._conflict_msg_w = 0
+				self._notice_msg = ""
+				self._notice_msg_w = 0
 			end
 		end)
 
@@ -1124,24 +1090,18 @@ local function setup_reactive_ui(self)
 				if is_desktop() then return 4 end
 				return ultra() and 2 or (compact_m() and 3 or 8)
 			end),
-			conflict_display = S.memo(function() return banner_active() and "flex" or "none" end),
-			conflict_res_display = S.memo(function() return conflict_save() ~= nil and "flex" or "none" end),
-			conflict_w = S.memo(function() return is_desktop() and 588 or "100%" end),
-			conflict_max_w = S.memo(function() return is_desktop() and 588 or 350 end),
-			conflict_h = S.memo(function() return ultra() and 20 or 24 end),
-			conflict_msg_h = S.memo(function() return ultra() and 14 or 16 end),
-			conflict_btn_h = S.memo(function() return ultra() and 16 or 18 end),
-			conflict_pad = S.memo(function() return is_desktop() and "0 8" or "0 6" end),
-			conflict_gap = S.memo(function() return is_desktop() and 6 or 4 end),
-			conflict_res_w = S.memo(function()
-				if not conflict_save() then return 46 end
+			notice_display = S.memo(function() return notice_active() and "flex" or "none" end),
+			notice_w = S.memo(function() return is_desktop() and 588 or "100%" end),
+			notice_max_w = S.memo(function() return is_desktop() and 588 or 350 end),
+			notice_h = S.memo(function() return ultra() and 20 or 24 end),
+			notice_msg_h = S.memo(function() return ultra() and 14 or 16 end),
+			notice_btn_h = S.memo(function() return ultra() and 16 or 18 end),
+			notice_pad = S.memo(function() return is_desktop() and "0 8" or "0 6" end),
+			notice_gap = S.memo(function() return is_desktop() and 6 or 4 end),
+			notice_btn_w = S.memo(function()
+				if not notice_active() then return 46 end
 				local _ <const> = lang_id()
-				return measure_w(lang.t("cc.conflict_resume"), 12, 40)
-			end),
-			conflict_alt_w = S.memo(function()
-				if not banner_active() then return 46 end
-				local _ <const> = lang_id()
-				return measure_w(lang.t(banner_alt_key(conflict_save(), notice())), 12, 40)
+				return measure_w(lang.t("prompt.ok"), 12, 40)
 			end),
 			-- Unified responsive deck metrics (Desktop single-row <-> Mobile 3-row, zero node rebuilds)
 			mobile_display = S.memo(function() return is_desktop() and "none" or "flex" end),
@@ -1155,12 +1115,12 @@ local function setup_reactive_ui(self)
 			deck_h = S.memo(function() return is_desktop() and 66 or "auto" end),
 			deck_pad = S.memo(function()
 				if is_desktop() then return "8 14 7 14" end
-				if ultra() then return banner_active() and "3 10 4 10" or "4 10 5 10" end
+				if ultra() then return notice_active() and "3 10 4 10" or "4 10 5 10" end
 				return compact_m() and "7 12 8 12" or "10 16 14 16"
 			end),
 			deck_gap = S.memo(function()
 				if is_desktop() then return 8 end
-				if ultra() then return banner_active() and 2 or 3 end
+				if ultra() then return notice_active() and 2 or 3 end
 				return compact_m() and 6 or 10
 			end),
 			name_w = S.memo(function() return is_desktop() and 112 or "100%" end),
@@ -1204,20 +1164,20 @@ local function setup_reactive_ui(self)
 		}
 
 		-- Derive stage scale, vertical origin, and flank visibility strictly from actual Yoga bounds
-		-- (accounting for visible conflict_bar, top_bar clearance, flanking +12 px rise, center +5 px drop).
+		-- (accounting for visible notice_bar, top_bar clearance, flanking +12 px rise, center +5 px drop).
 		local function update_stage_metrics(rects)
 			local h <const> = vh()
 			local desktop <const> = is_desktop()
 			local hdesc <const> = hide_desc()
-			local banner <const> = banner_active()
+			local banner <const> = notice_active()
 
 			local title_bot <const> = hdesc
 				and (rects.role_title.y + rects.role_title.h)
 				or (rects.role_desc.y + rects.role_desc.h)
 			local top_bar_bot <const> = rects.top_bar.y + rects.top_bar.h
 			local flank_ceil <const> = math_max(title_bot, top_bar_bot)
-			local perm_bot <const> = (banner and rects.conflict_bar.h > 0)
-				and rects.conflict_bar.y
+			local perm_bot <const> = (banner and rects.notice_bar.h > 0)
+				and rects.notice_bar.y
 				or (desktop and rects.rosary_bar.y or rects.role_l.y)
 			local avail <const> = perm_bot - title_bot
 			local flank_avail <const> = perm_bot - flank_ceil
@@ -1265,7 +1225,7 @@ local function setup_reactive_ui(self)
 				width = "100%",
 				alignItems = "center",
 				gap = m.bottom_gap,
-				ConflictBar(m),
+				NoticeBar(m),
 				ResponsiveDeck(m),
 			},
 		}, {
@@ -1277,19 +1237,15 @@ local function setup_reactive_ui(self)
 
 		self._rects = rects
 		self._vw = vw
+		self._vh = vh
 		self._set_vw = set_vw
 		self._set_vh = set_vh
 		self._set_scale = set_scale
 		self._set_sx = set_sx
 		self._set_sy = set_sy
 		self._set_has_save = set_has_save
-		self._conflict_save = conflict_save
-		self._set_conflict_save = set_conflict_save
-		self._set_conflict_changed = set_conflict_changed
 		self._notice = notice
 		self._set_notice = set_notice
-		self._set_notice_player = set_notice_player
-		self._banner_active = banner_active
 		self._set_lang_id = set_lang_id
 		self._set_lang_busy = set_lang_busy
 		self._set_ui_font = set_ui_font
@@ -1320,15 +1276,29 @@ end
 local create_mod <const> = {}
 
 function create_mod.new(opts)
-	local self <const> = setmetatable(table_create(0, 44), CreateScreen)
+	local self <const> = setmetatable(table_create(0, 42), CreateScreen)
 	self.world = opts.world
 	self.is_debug = opts.is_debug == true
 	self._draw_ctx = opts.draw_ctx
 	self.on_launch = opts.on_launch
 	self.on_resume = opts.on_resume
+	self.on_delete_save = opts.on_delete_save
 	self.on_toggle_lang = opts.on_toggle_lang
 	self.roles = nil
-	self.latest_save = nil
+	self.saves = {}
+	self.savelist = savelist_mod.new({
+		world = self.world,
+		on_resume = function(slot)
+			if self.on_resume then
+				self.on_resume(slot)
+			end
+		end,
+		on_delete = function(slot)
+			if self.on_delete_save then
+				self.on_delete_save(slot)
+			end
+		end,
+	})
 	self.stage_hour = DUSK_START_HOUR
 	self._tod_preset_idx = nil
 	self.scroll_pos = 13.0
@@ -1339,12 +1309,9 @@ function create_mod.new(opts)
 	self._dragging = false
 	self._drag_x0 = nil
 	self._suppress_bs_char = false
-	self._conflict_tutorial = false
-	self._conflict_fmt_args = table_create(0, 1)
-	self._conflict_msg = ""
-	self._conflict_msg_w = 0
-	self._conflict_res_lbl = ""
-	self._conflict_alt_lbl = ""
+	self._notice_msg = ""
+	self._notice_msg_w = 0
+	self._notice_btn_lbl = ""
 	self._stage_use_2x = true
 	self._stage_origin_y = 244
 	self._stage_hide_desc = false
@@ -1361,12 +1328,12 @@ function create_mod.new(opts)
 	return self
 end
 
-function CreateScreen:init_roles(roles_obj, latest_save)
+function CreateScreen:init_roles(roles_obj, initial_saves)
 	self.roles = roles_obj
 	self.scroll_pos = roles_obj.role_idx
 	self.scroll_vel = 0.0
-	self:clear_conflict()
-	self:sync_latest_save(latest_save)
+	self:clear_notice()
+	self:sync_saves(initial_saves)
 end
 
 return create_mod

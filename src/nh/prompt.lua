@@ -315,6 +315,30 @@ function Prompt:on_char(codepoint, ch, session, is_repeat)
 	return false
 end
 
+function Prompt:reset()
+	self.kind = "none"
+	self.win = 0
+	self.how = 0
+	self.command = false
+	self.prefix = false
+	self.targeting = false
+	self.was_targeting = false
+	self.settled_command = false
+	self.busy_time = 0
+	self._busy_armed = false
+	self.erase_key = nil
+	self._dir_serial = -1
+	self.query = ""
+	self.resp = ""
+	self.def = ""
+	self.parsed_def = ""
+	self.items = nil
+	self.lines = nil
+	self.line_buf = ""
+	self.is_dir = false
+	self.option_count = 0
+end
+
 local prompt_mod <const> = {}
 
 function prompt_mod.new()

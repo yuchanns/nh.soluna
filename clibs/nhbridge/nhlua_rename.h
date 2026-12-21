@@ -369,4 +369,18 @@
 #define luaZ_getaddr nh_luaZ_getaddr
 #define luaZ_init nh_luaZ_init
 #define luaZ_read nh_luaZ_read
+
+/* Redirect NetHack's exit() / nethack_exit() calls to nhrt_nh_exit() so
+ * nh_terminate() runs freedynamicdata()/dlb_cleanup()/l_nhcore_done() and
+ * cleanly unwinds back to the worker thread without terminating Soluna. */
+#include <stdlib.h>
+#ifdef _WIN32
+#include <process.h>
+#endif
+#if defined(_MSC_VER)
+__declspec(noreturn) void nhrt_nh_exit(int status);
+#else
+__attribute__((noreturn)) void nhrt_nh_exit(int status);
+#endif
+#define exit(status) nhrt_nh_exit(status)
 #endif /* NHLUA_RENAME_H */
