@@ -4,6 +4,11 @@
  */
 #ifndef NHLUA_RENAME_H
 #define NHLUA_RENAME_H
+#if defined(_MSC_VER)
+__declspec(noreturn) void nhrt_nh_exit(int status);
+#else
+__attribute__((noreturn)) void nhrt_nh_exit(int status);
+#endif
 #define lua_absindex nh_lua_absindex
 #define lua_arith nh_lua_arith
 #define lua_atpanic nh_lua_atpanic

@@ -36,7 +36,7 @@ function PlayScreen:sync_snapshot(snap)
 	if snap and snap.dir_serial then
 		self.inp:sync_dirs(snap.dir_serial, snap.dir_walk, snap.dir_run)
 	end
-	local changed <const> = self.prompt:sync(snap, self.session, self.inp)
+	local changed <const> = self.prompt:sync(snap, self.inp)
 	self.dialogs:sync(self.prompt, self.session, self.ui_layout, self.draw_ctx, changed)
 	self.world:sync_world(snap)
 end
@@ -142,7 +142,7 @@ function PlayScreen:on_pointer_down(x, y)
 
 	-- Layer 1: Modal dialog host
 	if self.dialogs:is_open(self.prompt) then
-		if self.dialogs:handle_click(mx, my, self.ui_layout, self.draw_ctx, self.prompt, self.session, self._cycle_tod) then
+		if self.dialogs:handle_click(mx, my, self.ui_layout, self.draw_ctx, self.prompt, self.session, self._cycle_tod, self.on_return_to_create) then
 			return
 		end
 		local bhit <const> = self.hud:hit_test_overlay_buttons(mx, my)
@@ -202,7 +202,7 @@ function PlayScreen:on_key_down(keycode, was_down)
 	end
 
 	-- Layer 1: Active modal dialog (preserves native OS repeat for scrolling/editing only)
-	local m_handled <const>, m_sup <const> = self.dialogs:on_key(keycode, self.ui_layout, self.draw_ctx, self.prompt, self.session, self.on_quit, was_down)
+	local m_handled <const>, m_sup <const> = self.dialogs:on_key(keycode, self.ui_layout, self.draw_ctx, self.prompt, self.session, self.on_return_to_create, was_down)
 	if m_handled then
 		self._suppress_char = m_sup
 		return
@@ -336,8 +336,19 @@ function PlayScreen:on_focus_lost()
 	self._touch_moved = false
 end
 
+function PlayScreen:reset()
+	self.inp:reset_session()
+	self.prompt:reset()
+	self.dialogs:reset()
+	self.hud:clear_hits()
+	self._suppress_char = nil
+	self._touch_active = false
+	self._touch_x = nil
+	self._touch_y = nil
+	self._touch_moved = false
+end
+
 function PlayScreen:draw(batch, draw_ctx, dt, clock, lang_busy, mono_font, ui_font)
-	self.session:refresh(false)
 	local modal_kind <const> = self.dialogs:active_kind(self.prompt)
 	local modal_open <const> = modal_kind ~= nil
 	local hero_rem <const>, hero_tx <const>, hero_ty <const> = self.world:hero_nav_state()
@@ -361,7 +372,7 @@ function play_mod.new(opts)
 	self.ui_layout = opts.ui_layout
 	self.draw_ctx = opts.draw_ctx
 	self.on_toggle_lang = opts.on_toggle_lang
-	self.on_quit = opts.on_quit
+	self.on_return_to_create = opts.on_return_to_create
 	self.inp = input_mod.new()
 	self.prompt = prompt_mod.new()
 	self.hud = hud_mod.new()

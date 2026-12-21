@@ -28,8 +28,6 @@ export class SaveStorage {
   private mounted = false
   private hydrated = false
   private hydrating: Promise<void> | null = null
-  private flushing: Promise<void> | null = null
-  private pendingFlush = false
 
   constructor(module: SolunaModule, debugMode = false) {
     this.module = module
@@ -48,7 +46,7 @@ export class SaveStorage {
       return
     }
     try {
-      this.module.FS.mount(idbfs, {}, this.mountPath)
+      this.module.FS.mount(idbfs, { autoPersist: true }, this.mountPath)
       this.mounted = true
     }
     catch (error) {
@@ -75,31 +73,5 @@ export class SaveStorage {
       })
     }
     return this.hydrating
-  }
-
-  flush(): Promise<void> {
-    if (!this.mounted || !this.hydrated) {
-      return Promise.resolve()
-    }
-    if (this.flushing) {
-      this.pendingFlush = true
-      return this.flushing
-    }
-    this.flushing = new Promise<void>((resolve) => {
-      this.module.FS.syncfs(false, (err) => {
-        if (err) {
-          console.warn('[nh.soluna] IDBFS flush error:', err)
-        }
-        this.flushing = null
-        if (this.pendingFlush) {
-          this.pendingFlush = false
-          void this.flush().then(resolve)
-        }
-        else {
-          resolve()
-        }
-      })
-    })
-    return this.flushing
   }
 }

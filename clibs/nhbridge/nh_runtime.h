@@ -194,6 +194,7 @@ struct nhrt_snapshot {
 	int32_t running;
 	int32_t in_game;
 	int32_t exited;
+	int32_t exit_saved;
 	int32_t curs_x;
 	int32_t curs_y;
 	int32_t bell_count;
@@ -210,6 +211,7 @@ struct nhrt_snapshot {
 	char prompt_resp[64];
 	char prompt_def;
 	char exit_msg[NHRT_LINE_BUF];
+	char save_file[NHRT_LINE_BUF];
 
 	char status[NHRT_STATUS_ROWS][NHRT_LINE_BUF];
 	int32_t status_rows;
@@ -224,18 +226,23 @@ struct nhrt_snapshot {
 	struct nhrt_world world;
 };
 
-/* Start NetHack in a dedicated thread.
+/* Start NetHack in a dedicated joinable worker thread.
  * playground_dir: directory containing nhdat, symbols, sysconf (and save/).
- * argv: optional extra NetHack CLI args (e.g. "-u", "player", "-@", etc.).
- * overwrite_save: optional existing save leaf filename to park as .nhbak until
- *                 the new game enters moveloop (restored automatically on early exit). */
-NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv, const char *options, const char *overwrite_save);
+ * argv: optional extra NetHack CLI args (e.g. "-u", "player", "-D"). */
+NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv, const char *options);
 
 /* Request clean shutdown / unblock any waiting input callback. */
 NHRT_API void nhrt_stop(void);
 
-/* Acknowledge game exit so nh_terminate can proceed (or stop waiting). */
-NHRT_API void nhrt_ack_exit(void);
+/* Join the worker thread and release all bridge resources (called before dlclose on native). */
+NHRT_API void nhrt_shutdown(void);
+
+#ifdef __EMSCRIPTEN__
+/* Snapshot virgin SIDE_MODULE static memory (parsed from dylink.0) after extlua_init(). */
+NHRT_API int nhrt_wasm_capture_snapshot(const char *wasm_path);
+/* Join worker thread and restore virgin static memory for next session. */
+NHRT_API void nhrt_reset(void);
+#endif
 
 /* Check current generation cheaply without copying the grid. */
 NHRT_API uint64_t nhrt_generation(void);
@@ -294,28 +301,6 @@ struct nhrt_creation_info {
 	struct nhrt_align_info aligns[4];
 };
 
-struct nhrt_save_entry {
-	char filename[128];
-	char player[64];
-	int64_t mtime;
-	int64_t mtime_ns;
-	int64_t size;
-};
-
-enum nhrt_save_issue {
-	NHRT_SAVE_OK = 0,
-	NHRT_SAVE_DUPLICATE = 1,
-	NHRT_SAVE_NO_COMPRESS = 2,
-};
-
-struct nhrt_save_probe {
-	int32_t has_latest;
-	struct nhrt_save_entry latest;
-	int32_t has_conflict;
-	struct nhrt_save_entry conflict;
-	int32_t match_issue;
-};
-
 enum nhrt_name_status {
 	NHRT_NAME_OK = 0,
 	NHRT_NAME_EMPTY = 1,
@@ -324,7 +309,6 @@ enum nhrt_name_status {
 };
 
 NHRT_API void nhrt_get_creation_info(struct nhrt_creation_info *out);
-NHRT_API void nhrt_probe_saves(const char *playground_dir, const char *match_player, struct nhrt_save_probe *out);
 NHRT_API int32_t nhrt_validate_player_name(const char *player_name);
 
 /* Reply functions matching active prompt kinds. */

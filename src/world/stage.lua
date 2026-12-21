@@ -51,7 +51,7 @@ function stage_mod.resolve(stage_pack, role_code)
 	return stage_pack.defs[sid], stage_pack.sprites[sid]
 end
 
-local function collect_char_layers(sheets, dir, fi, out_layers)
+function stage_mod.collect_char_layers(sheets, dir, fi, out_layers)
 	local ln = 0
 	local back_idle <const> = sheets.back.idle
 	for i = 1, SWORDS + 1 do
@@ -76,6 +76,7 @@ local function collect_char_layers(sheets, dir, fi, out_layers)
 	end
 	return ln
 end
+local collect_char_layers <const> = stage_mod.collect_char_layers
 
 -- Renders the eye-level stage + visible carousel heroes through Renderer's existing GPU targets.
 -- Populates out_slots[1..slot_n] with visible hero screen coords (in stage logical pixels) and

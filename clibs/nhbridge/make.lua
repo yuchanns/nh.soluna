@@ -53,25 +53,51 @@ lm:source_set "nhcore_src" {
 	visibility = "hidden",
 }
 
-lm:dll "extlua_nh" {
-	deps = { "nhcore_src", "nh" },
-	sources = {
-		"3rd/soluna/extlua/extlua.c",
-		"clibs/nhbridge/luanh.c",
-	},
-	includes = {
-		"3rd/soluna/3rd/lua",
-		"clibs/nhbridge",
-	},
-	macos = {
-		links = { "m", "pthread" },
-		frameworks = { "CoreFoundation" },
-	},
-	linux = {
-		links = { "m", "pthread" },
-	},
-	emcc = {
-		flags = { "-pthread", "-fPIC", "-fwasm-exceptions" },
-		ldflags = { "-pthread", "-fwasm-exceptions" },
-	},
-}
+if lm.platform == "emcc" then
+	lm:dll "extlua_nh" {
+		deps = { "nhcore_src", "nh" },
+		sources = {
+			"3rd/soluna/extlua/extlua.c",
+			"clibs/nhbridge/luanh.c",
+		},
+		includes = {
+			"3rd/soluna/3rd/lua",
+			"clibs/nhbridge",
+		},
+		emcc = {
+			flags = { "-pthread", "-fPIC", "-fwasm-exceptions" },
+			ldflags = { "-pthread", "-fwasm-exceptions" },
+		},
+	}
+else
+	lm:dll "nh_core" {
+		deps = { "nhcore_src", "nh" },
+		macos = {
+			links = { "m", "pthread" },
+		},
+		linux = {
+			links = { "m", "pthread" },
+		},
+	}
+
+	lm:dll "extlua_nh" {
+		deps = { "nh_core" },
+		sources = {
+			"3rd/soluna/extlua/extlua.c",
+			"clibs/nhbridge/luanh.c",
+		},
+		includes = {
+			"3rd/soluna/3rd/lua",
+			"clibs/nhbridge",
+		},
+		defines = {
+			"NH_DYNAMIC_CORE",
+		},
+		macos = {
+			frameworks = { "CoreFoundation" },
+		},
+		linux = {
+			links = { "dl" },
+		},
+	}
+end

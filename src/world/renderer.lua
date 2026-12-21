@@ -738,6 +738,56 @@ end
 
 local renderer_mod <const> = {}
 
+local function init_play_state(self)
+	self._scene = nil
+	self._dnum = nil
+	self._dlevel = nil
+	self._terrain_ver = nil
+	local prev <const> = self._prev_terrain
+	for i = 1, MAP_W * MAP_H do
+		prev[i] = 0
+	end
+	self._fog = fog_mod.new()
+	self._hero = hero_mod.new()
+	self._entities = entities_mod.new()
+	self._gstr = ""
+	self._cull_out_n = 0
+	self._cull_parts = nil
+	self._cull_ticks = nil
+	self._cull_x = 1e9
+	self._cull_y = 1e9
+	self._cull_vis_ver = -1
+	self._fog_cached_ver = -1
+	self._fog_cached_x = 1e9
+	self._fog_cached_y = 1e9
+	self._fog_cached_vw = -1
+	self._fog_cached_vh = -1
+	self._scene_cached = false
+	self._scene_cached_ver = -1
+	self._scene_cached_vis = -1
+	self._scene_cached_x = 1e9
+	self._scene_cached_y = 1e9
+	self._scene_cached_vw = -1
+	self._scene_cached_vh = -1
+	self._scene_cached_idx = -1
+	self._scene_cached_hour = -1
+	self._scene_cached_fu = 1e9
+	self._scene_cached_fv = 1e9
+	self._scene_cached_gz = 0
+	self._scene_cached_act = nil
+	self._scene_cached_dir = 0
+	self._scene_cached_fi = 0
+	self._scene_cached_sw = -1
+	self._frame_index = -1
+	self._cam_fx = 0
+	self._cam_fy = 0
+	self._snap_cam = true
+end
+
+function Renderer:reset_play_state()
+	init_play_state(self)
+end
+
 function renderer_mod.new(win_w, win_h)
 	local self <const> = setmetatable(table_create(0, 60), Renderer)
 	self.ready = false
@@ -772,48 +822,10 @@ function renderer_mod.new(win_w, win_h)
 	self._tod = tod_mod.new_state()
 	self._tod_hour = nil
 	self._dummy = nil
-	self._scene = nil
-	self._dnum = nil
-	self._dlevel = nil
-	self._terrain_ver = nil
 	self._prev_terrain = table_create(MAP_W * MAP_H, 0)
-	self._fog = fog_mod.new()
-	self._hero = hero_mod.new()
-	self._entities = entities_mod.new()
-	self._gstr = ""
 	self._cull_run = table_create(256, 0)
 	self._cull_out = table_create(64, 0)
-	self._cull_out_n = 0
-	self._cull_parts = nil
-	self._cull_ticks = nil
-	self._cull_x = 1e9
-	self._cull_y = 1e9
-	self._cull_vis_ver = -1
-	self._fog_cached_ver = -1
-	self._fog_cached_x = 1e9
-	self._fog_cached_y = 1e9
-	self._fog_cached_vw = -1
-	self._fog_cached_vh = -1
-	self._scene_cached = false
-	self._scene_cached_ver = -1
-	self._scene_cached_vis = -1
-	self._scene_cached_x = 1e9
-	self._scene_cached_y = 1e9
-	self._scene_cached_vw = -1
-	self._scene_cached_vh = -1
-	self._scene_cached_idx = -1
-	self._scene_cached_hour = -1
-	self._scene_cached_fu = 1e9
-	self._scene_cached_fv = 1e9
-	self._scene_cached_gz = 0
-	self._scene_cached_act = nil
-	self._scene_cached_dir = 0
-	self._scene_cached_fi = 0
-	self._scene_cached_sw = -1
-	self._frame_index = -1
-	self._cam_fx = 0
-	self._cam_fy = 0
-	self._snap_cam = true
+	init_play_state(self)
 
 	self:resize(self.win_w, self.win_h)
 	return self

@@ -345,7 +345,7 @@ function Roles:effective_name()
 	return def ~= "" and def or "Player"
 end
 
-function Roles:build_launch_config(tutorial, confirm_overwrite)
+function Roles:build_launch_config(tutorial)
 	local role <const> = self:current_role()
 	local race <const> = self:current_race()
 	local gend <const> = self:current_gend()
@@ -353,16 +353,34 @@ function Roles:build_launch_config(tutorial, confirm_overwrite)
 	local player <const> = self:effective_name()
 	return {
 		player = player,
+		role_code = role.code,
+		race_code = race.code,
+		gend_idx = self.gend_idx,
+		align_code = align.code,
 		role_nh = role.name_m,
 		race_nh = race.noun,
 		gend_nh = gend.adj,
 		align_nh = align.adj,
 		tutorial = tutorial == true,
-		confirm_overwrite = confirm_overwrite or nil,
 	}
 end
 
-local roles_mod <const> = {}
+local roles_mod <const> = {
+	ROLE_KEY = {
+		Arc = "cc.role.Arc", Bar = "cc.role.Bar", Cav = "cc.role.Cav",
+		Hea = "cc.role.Hea", Kni = "cc.role.Kni", Mon = "cc.role.Mon",
+		Pri = "cc.role.Pri", Rog = "cc.role.Rog", Ran = "cc.role.Ran",
+		Sam = "cc.role.Sam", Tou = "cc.role.Tou", Val = "cc.role.Val",
+		Wiz = "cc.role.Wiz",
+	},
+	RACE_KEY = {
+		Hum = "cc.race.Hum", Elf = "cc.race.Elf", Dwa = "cc.race.Dwa",
+		Gno = "cc.race.Gno", Orc = "cc.race.Orc",
+	},
+	ALIGN_KEY = {
+		Law = "cc.align.Law", Neu = "cc.align.Neu", Cha = "cc.align.Cha",
+	},
+}
 
 function roles_mod.new(info, initial_player)
 	local self <const> = setmetatable(table_create(0, 18), Roles)

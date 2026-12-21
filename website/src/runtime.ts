@@ -404,10 +404,6 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
         streamer?.invalidateLanguage(invMatch[1])
         return
       }
-      if (line.includes('[NH-EXIT]') || line.includes('[NH-FLUSH]')) {
-        void storage?.flush()
-        return
-      }
       console.log(line)
     }
 
@@ -449,18 +445,6 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
     for (const tier of pendingTiers.splice(0)) {
       streamer.request(tier)
     }
-
-    // Persist IDBFS /run/save on navigation, tab hide, and periodic checkpoints.
-    const flushNow = () => {
-      void storage?.flush()
-    }
-    window.addEventListener('pagehide', flushNow)
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') {
-        flushNow()
-      }
-    })
-    window.setInterval(flushNow, 30_000)
   }
   catch (error) {
     const msg = error instanceof Error ? error.message : String(error)

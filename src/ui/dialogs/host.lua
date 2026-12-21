@@ -83,13 +83,13 @@ function Host:on_scroll(delta, layout, draw_ctx, prompt, session)
 	end
 end
 
-function Host:on_key(keycode, layout, draw_ctx, prompt, session, on_quit, is_repeat)
+function Host:on_key(keycode, layout, draw_ctx, prompt, session, on_return_to_create, is_repeat)
 	local dlg <const> = self:active(prompt)
 	if not dlg then
 		return false, nil
 	end
 	if dlg.on_key then
-		return dlg:on_key(keycode, layout:modal_rect(dlg.SPEC), draw_ctx, prompt, session, on_quit, is_repeat)
+		return dlg:on_key(keycode, layout:modal_rect(dlg.SPEC), draw_ctx, prompt, session, on_return_to_create, is_repeat)
 	end
 	return true, nil
 end
@@ -131,7 +131,7 @@ function Host:push_row(x, y, w, h, id, selectable)
 	return rect
 end
 
-function Host:handle_click(x, y, layout, draw_ctx, prompt, session, on_cycle_tod)
+function Host:handle_click(x, y, layout, draw_ctx, prompt, session, on_cycle_tod, on_return_to_create)
 	local dlg <const> = self:active(prompt)
 	if not dlg then
 		return false
@@ -141,7 +141,7 @@ function Host:handle_click(x, y, layout, draw_ctx, prompt, session, on_cycle_tod
 		local act <const> = acts[i]
 		if pt_in(x, y, act) then
 			if dlg.on_action then
-				dlg:on_action(act.id, layout:modal_rect(dlg.SPEC), draw_ctx, prompt, session)
+				dlg:on_action(act.id, layout:modal_rect(dlg.SPEC), draw_ctx, prompt, session, on_return_to_create)
 			end
 			return true
 		end
@@ -246,6 +246,11 @@ end
 function Host:clear_hits()
 	self.action_count = 0
 	self.row_count = 0
+end
+
+function Host:reset()
+	self._debug:close()
+	self:clear_hits()
 end
 
 function Host:draw(batch, ctx, layout, hover_x, hover_y, prompt, session, clock, mono_font, ui_font)

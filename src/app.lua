@@ -6,11 +6,11 @@ local require <const> = require
 local tostring <const> = tostring
 
 local soluna <const> = require "soluna"
-local soluna_app <const> = require "soluna.app"
 local ltask <const> = require "ltask"
 local lang <const> = require "core.language"
 local progress <const> = require "core.progress"
 local loader_mod <const> = require "core.loader"
+local saves <const> = require "core.saves"
 local input_mod <const> = require "nh.input"
 local roles_mod <const> = require "nh.roles"
 local session_mod <const> = require "nh.session"
@@ -95,44 +95,53 @@ function app_mod.new(args)
 		end
 	end
 
-	local function quit_native()
-		if soluna.platform ~= "wasm" then
-			soluna_app.quit()
+	local function refresh_saves()
+		create:sync_saves(saves.list(loader.play_dir))
+	end
+
+	local function return_to_create()
+		if not session.started then
+			return
 		end
+		session:finalize_exit(loader)
+		play:reset()
+		world:reset_play_state()
+		refresh_saves()
+		create:on_resize()
 	end
 
 	local function launch_new_game(cfg)
 		if session.started then
 			return
 		end
-		local ok <const>, conflict <const>, latest <const>, err <const>, changed <const> = session:start_new(loader, tracker, cfg)
+		local ok <const>, err <const> = session:start_new(loader, tracker, cfg)
 		if ok then
-			create:dispose()
-		elseif conflict then
-			create:sync_latest_save(latest)
-			create:show_conflict(conflict, cfg.tutorial, changed)
+			create:deactivate()
 		elseif err then
-			if latest ~= nil or err == "duplicate" or err == "no_compress" then
-				create:sync_latest_save(latest)
-			end
-			create:show_notice(err, IS_DEBUG and "wizard" or cfg.player)
+			create:show_notice(err)
 		end
 	end
 
-	local function resume_saved_game(save_entry)
+	local function resume_saved_game(slot)
 		if session.started then
 			return
 		end
-		local ok <const>, latest <const>, reason <const>, updated <const> = session:start_resume(loader, tracker, save_entry)
+		local ok <const>, reason <const> = session:start_resume(loader, tracker, slot)
 		if ok then
-			create:dispose()
-		elseif reason == "save_changed" and updated then
-			create:sync_latest_save(latest)
-			create:show_conflict(updated, false, true)
+			create:deactivate()
 		elseif reason then
-			create:sync_latest_save(latest)
-			create:show_notice(reason, IS_DEBUG and "wizard" or (save_entry and save_entry.player or nil))
+			create.savelist:close()
+			refresh_saves()
+			create:show_notice(reason)
 		end
+	end
+
+	local function delete_saved_game(slot)
+		if session.started or not slot then
+			return
+		end
+		saves.delete(slot, session:nh_mod())
+		refresh_saves()
 	end
 
 	create = create_screen_mod.new({
@@ -141,6 +150,7 @@ function app_mod.new(args)
 		is_debug = IS_DEBUG,
 		on_launch = launch_new_game,
 		on_resume = resume_saved_game,
+		on_delete_save = delete_saved_game,
 		on_toggle_lang = toggle_language,
 	})
 
@@ -150,7 +160,7 @@ function app_mod.new(args)
 		ui_layout = ui_layout,
 		draw_ctx = draw_ctx,
 		on_toggle_lang = toggle_language,
-		on_quit = quit_native,
+		on_return_to_create = return_to_create,
 	})
 
 	local loading_frames = 0
@@ -252,7 +262,7 @@ function app_mod.new(args)
 
 	function callback.touch_cancelled()
 		if create_active() then
-			create:on_pointer_up()
+			create:on_pointer_up(true)
 		elseif play_active() then
 			play:on_touch_cancelled()
 		end
@@ -374,13 +384,13 @@ function app_mod.new(args)
 						end
 					end
 					local info <const> = session:creation_info()
-					local initial_save <const> = session:probe_saves(loader.play_dir)
+					local initial_saves <const> = saves.list(loader.play_dir)
 					local init_player = settings.player
 					if IS_DEBUG then
 						init_player = nil
 					end
 					local roles <const> = roles_mod.new(info, init_player)
-					create:init_roles(roles, initial_save)
+					create:init_roles(roles, initial_saves)
 					create_ready = true
 				end
 			end
@@ -398,6 +408,13 @@ function app_mod.new(args)
 			return
 		end
 		if not session.started then
+			create:draw(batch, draw_ctx, dt, clock, lang_busy, ui_font)
+			return
+		end
+
+		session:refresh(false)
+		if session.snap and session.snap.exited and session.snap.saved then
+			return_to_create()
 			create:draw(batch, draw_ctx, dt, clock, lang_busy, ui_font)
 			return
 		end

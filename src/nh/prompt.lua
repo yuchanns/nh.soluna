@@ -1,7 +1,6 @@
 -- NetHack protocol prompt state & unified inline prompt controller (yn, msgmenu, key, line).
 -- Parses prompt choices once per prompt transition so keyboard and touch UI share a single
 -- authoritative option model. Modal dialog state lives inside ui/dialogs/*.lua.
-local print <const> = print
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_byte <const> = string.byte
@@ -153,7 +152,7 @@ function Prompt:_rebuild_inline_options(inp)
 	self.option_count = n
 end
 
-function Prompt:sync(snap, session, inp)
+function Prompt:sync(snap, inp)
 	local p <const> = snap and snap.prompt or nil
 	local pkind <const> = (p and p.kind) or "none"
 	local pwin <const> = (p and p.win) or 0
@@ -210,11 +209,6 @@ function Prompt:sync(snap, session, inp)
 	end
 
 	self:_rebuild_inline_options(inp)
-
-	if pkind == "exited" then
-		print("[NH-EXIT]")
-		session:ack_exit()
-	end
 	return true
 end
 
@@ -315,10 +309,7 @@ function Prompt:on_char(codepoint, ch, session, is_repeat)
 	return false
 end
 
-local prompt_mod <const> = {}
-
-function prompt_mod.new()
-	local self <const> = setmetatable(table_create(0, 21), Prompt)
+local function init_prompt_state(self)
 	self.kind = "none"
 	self.win = 0
 	self.how = 0
@@ -339,8 +330,19 @@ function prompt_mod.new()
 	self.lines = nil
 	self.line_buf = ""
 	self.is_dir = false
-	self.options = table_create(12, 0)
 	self.option_count = 0
+end
+
+function Prompt:reset()
+	init_prompt_state(self)
+end
+
+local prompt_mod <const> = {}
+
+function prompt_mod.new()
+	local self <const> = setmetatable(table_create(0, 21), Prompt)
+	self.options = table_create(12, 0)
+	init_prompt_state(self)
 	return self
 end
 
