@@ -44,6 +44,7 @@ struct nh_core_api {
 	void (*shutdown)(void);
 	uint64_t (*generation)(void);
 	void (*get_snapshot)(struct nhrt_snapshot *);
+	int (*copy_step_vis)(uint32_t, uint8_t *);
 	int32_t (*visit_modal_text)(int32_t, nhrt_text_line_cb, void *);
 	int32_t (*visit_modal_menu)(int32_t, nhrt_menu_item_cb, void *);
 	int32_t (*visit_ext_cmds)(nhrt_ext_cmd_cb, void *);
@@ -140,6 +141,7 @@ static int ensure_core(lua_State *L) {
 	LOAD_SYM(shutdown, "nhrt_shutdown");
 	LOAD_SYM(generation, "nhrt_generation");
 	LOAD_SYM(get_snapshot, "nhrt_get_snapshot");
+	LOAD_SYM(copy_step_vis, "nhrt_copy_step_vis");
 	LOAD_SYM(visit_modal_text, "nhrt_visit_modal_text");
 	LOAD_SYM(visit_modal_menu, "nhrt_visit_modal_menu");
 	LOAD_SYM(visit_ext_cmds, "nhrt_visit_ext_cmds");
@@ -189,6 +191,8 @@ struct lsnap_ud {
 	uint32_t last_step_seq;
 	uint32_t last_snap_seq;
 	uint32_t overflow_snaps;
+	uint8_t last_vis[NHRT_ROWS * NHRT_COLS];
+	int last_vis_valid;
 };
 
 static int lstart(lua_State *L) {
@@ -427,34 +431,42 @@ static int lsnapshot(lua_State *L) {
 	/* Structured read-only world snapshot (when level is active) */
 	if (snap->world.ready) {
 		const struct nhrt_world *w = &snap->world;
-		lua_createtable(L, 0, 10);
+		lua_createtable(L, 0, 11);
+		int world_idx = lua_gettop(L);
 		lua_pushboolean(L, 1);
-		lua_setfield(L, -2, "ready");
+		lua_setfield(L, world_idx, "ready");
+		lua_pushboolean(L, (w->hero_flags & NHRT_HFLAG_TUTORIAL) != 0);
+		lua_setfield(L, world_idx, "tutorial");
 		lua_pushinteger(L, (lua_Integer)w->terrain_ver);
-		lua_setfield(L, -2, "terrain_ver");
+		lua_setfield(L, world_idx, "terrain_ver");
 		lua_pushinteger(L, (lua_Integer)w->vis_ver);
-		lua_setfield(L, -2, "vis_ver");
+		lua_setfield(L, world_idx, "vis_ver");
 		lua_pushinteger(L, (lua_Integer)w->level_seed);
-		lua_setfield(L, -2, "seed");
+		lua_setfield(L, world_idx, "seed");
 		lua_pushinteger(L, (lua_Integer)w->dnum);
-		lua_setfield(L, -2, "dnum");
+		lua_setfield(L, world_idx, "dnum");
 		lua_pushinteger(L, (lua_Integer)w->dlevel);
-		lua_setfield(L, -2, "dlevel");
+		lua_setfield(L, world_idx, "dlevel");
 
 		/* Hero state */
-		lua_createtable(L, 0, 15);
-		lua_pushinteger(L, w->hero_x); lua_setfield(L, -2, "x");
-		lua_pushinteger(L, w->hero_y); lua_setfield(L, -2, "y");
-		lua_pushinteger(L, w->hp); lua_setfield(L, -2, "hp");
-		lua_pushinteger(L, w->hpmax); lua_setfield(L, -2, "hpmax");
-		lua_pushinteger(L, w->pw); lua_setfield(L, -2, "pw");
-		lua_pushinteger(L, w->pwmax); lua_setfield(L, -2, "pwmax");
-		lua_pushinteger(L, w->ac); lua_setfield(L, -2, "ac");
-		lua_pushinteger(L, w->xl); lua_setfield(L, -2, "xl");
-		lua_pushinteger(L, w->gold); lua_setfield(L, -2, "gold");
-		lua_pushinteger(L, w->moves); lua_setfield(L, -2, "moves");
-		lua_pushinteger(L, w->hungry); lua_setfield(L, -2, "hungry");
-		lua_pushinteger(L, (lua_Integer)w->hero_flags); lua_setfield(L, -2, "flags");
+		lua_createtable(L, 0, 16);
+		int hero_idx = lua_gettop(L);
+		int step_vis_idx = 0;
+		int last_str_idx = 0;
+		uint32_t step_vis_delta = 0;
+		const uint8_t *last_emitted_vis = NULL;
+		lua_pushinteger(L, w->hero_x); lua_setfield(L, hero_idx, "x");
+		lua_pushinteger(L, w->hero_y); lua_setfield(L, hero_idx, "y");
+		lua_pushinteger(L, w->hp); lua_setfield(L, hero_idx, "hp");
+		lua_pushinteger(L, w->hpmax); lua_setfield(L, hero_idx, "hpmax");
+		lua_pushinteger(L, w->pw); lua_setfield(L, hero_idx, "pw");
+		lua_pushinteger(L, w->pwmax); lua_setfield(L, hero_idx, "pwmax");
+		lua_pushinteger(L, w->ac); lua_setfield(L, hero_idx, "ac");
+		lua_pushinteger(L, w->xl); lua_setfield(L, hero_idx, "xl");
+		lua_pushinteger(L, w->gold); lua_setfield(L, hero_idx, "gold");
+		lua_pushinteger(L, w->moves); lua_setfield(L, hero_idx, "moves");
+		lua_pushinteger(L, w->hungry); lua_setfield(L, hero_idx, "hungry");
+		lua_pushinteger(L, (lua_Integer)w->hero_flags); lua_setfield(L, hero_idx, "flags");
 		if (w->hero_snap_seq != ud->last_snap_seq || w->hero_step_seq < ud->last_step_seq) {
 			ud->last_snap_seq = w->hero_snap_seq;
 			ud->last_step_seq = w->hero_step_seq;
@@ -472,16 +484,50 @@ static int lsnapshot(lua_State *L) {
 					lua_pushinteger(L, w->hero_step_y[slot]);
 					lua_rawseti(L, -2, out_i++);
 				}
-				lua_setfield(L, -2, "steps");
+				lua_setfield(L, hero_idx, "steps");
+
+				uint8_t step_vis_buf[NHRT_ROWS * NHRT_COLS];
+				const uint8_t *prev_vis = ud->last_vis_valid ? ud->last_vis : NULL;
+				int vis_i = 1;
+				for (uint32_t seq = ud->last_step_seq + 1; seq < w->hero_step_seq; seq++) {
+					if (CORE_CALL(copy_step_vis)(seq, step_vis_buf)) {
+						if (!prev_vis || memcmp(step_vis_buf, prev_vis, sizeof(step_vis_buf)) != 0) {
+							if (!step_vis_idx) {
+								lua_createtable(L, (int)delta, 0);
+								step_vis_idx = lua_gettop(L);
+							}
+							const char *s = lua_pushlstring(L, (const char *)step_vis_buf, sizeof(step_vis_buf));
+							lua_pushvalue(L, -1);
+							lua_rawseti(L, step_vis_idx, vis_i);
+							if (last_str_idx) {
+								lua_replace(L, last_str_idx);
+							} else {
+								last_str_idx = lua_gettop(L);
+							}
+							prev_vis = (const uint8_t *)s;
+						}
+					}
+					vis_i++;
+				}
+				if (step_vis_idx) {
+					last_emitted_vis = prev_vis;
+					step_vis_delta = delta;
+					lua_pushvalue(L, step_vis_idx);
+					lua_setfield(L, hero_idx, "step_vis");
+				}
 			}
 			ud->last_step_seq = w->hero_step_seq;
 		}
-		lua_pushinteger(L, (lua_Integer)(w->hero_snap_seq + ud->overflow_snaps)); lua_setfield(L, -2, "snap_seq");
-		lua_setfield(L, -2, "hero");
+		lua_pushinteger(L, (lua_Integer)(w->hero_snap_seq + ud->overflow_snaps));
+		lua_setfield(L, hero_idx, "snap_seq");
+		lua_pushvalue(L, hero_idx);
+		lua_setfield(L, world_idx, "hero");
 
 		/* Flat 1680-int packed terrain & visibility arrays (1-indexed: y * 80 + x + 1) */
 		lua_createtable(L, NHRT_ROWS * NHRT_COLS, 0);
+		int terr_idx = lua_gettop(L);
 		lua_createtable(L, NHRT_ROWS * NHRT_COLS, 0);
+		int vis_idx = lua_gettop(L);
 		int idx = 1;
 		for (int y = 0; y < NHRT_ROWS; y++) {
 			for (int x = 0; x < NHRT_COLS; x++) {
@@ -491,14 +537,23 @@ static int lsnapshot(lua_State *L) {
 					| (((lua_Integer)(uint8_t)(wc->room + 1)) << 16)
 					| (((lua_Integer)wc->flags) << 24);
 				lua_pushinteger(L, packed);
-				lua_rawseti(L, -3, idx);
+				lua_rawseti(L, terr_idx, idx);
 				lua_pushinteger(L, (lua_Integer)wc->vis);
-				lua_rawseti(L, -2, idx);
+				lua_rawseti(L, vis_idx, idx);
+				ud->last_vis[idx - 1] = wc->vis;
 				idx++;
 			}
 		}
-		lua_setfield(L, -3, "vis");
-		lua_setfield(L, -2, "terrain");
+		ud->last_vis_valid = 1;
+		if (step_vis_idx && memcmp(ud->last_vis, last_emitted_vis, sizeof(ud->last_vis)) != 0) {
+			lua_pushvalue(L, vis_idx);
+			lua_rawseti(L, step_vis_idx, (lua_Integer)step_vis_delta);
+		}
+		lua_pushvalue(L, vis_idx);
+		lua_setfield(L, world_idx, "vis");
+		lua_pushvalue(L, terr_idx);
+		lua_setfield(L, world_idx, "terrain");
+		lua_settop(L, world_idx);
 
 		/* Visible/remembered entities (monsters, pets, items) */
 		lua_createtable(L, w->entity_count, 0);

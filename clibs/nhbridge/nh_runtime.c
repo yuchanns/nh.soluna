@@ -180,6 +180,9 @@ struct nhrt_state {
 	uint32_t hero_snap_seq;
 	int16_t hero_step_x[NHRT_HERO_STEP_RING];
 	int16_t hero_step_y[NHRT_HERO_STEP_RING];
+	uint8_t hero_step_vis[NHRT_HERO_STEP_RING][NHRT_VIS_PACKED];
+	uint32_t hero_step_vis_seq[NHRT_HERO_STEP_RING];
+	int32_t hero_step_vis_pending;
 
 	/* Double-buffered status lines (staging buffer prevents blank mid-turn flashes) */
 	char status[NHRT_STATUS_ROWS][NHRT_LINE_BUF];
@@ -571,7 +574,27 @@ static inline void push_entity_locked(struct nhrt_world *w, int32_t *ent_n,
 	}
 }
 
-static void record_hero_step_locked(void) {
+static void pack_current_vis_locked(uint8_t *dst) {
+	memset(dst, 0, NHRT_VIS_PACKED);
+	int idx = 0;
+	for (int y = 0; y < NHRT_ROWS; y++) {
+		for (int x = 0; x < NHRT_COLS; x++) {
+			uint8_t v = NHRT_VIS_UNEXPLORED;
+			if (x > 0) {
+				const struct rm *loc = &levl[x][y];
+				if (cansee(x, y)) {
+					v = NHRT_VIS_VISIBLE;
+				} else if (loc->seenv != 0 || svl.lastseentyp[x][y] != STONE) {
+					v = NHRT_VIS_EXPLORED;
+				}
+			}
+			dst[idx >> 2] |= (uint8_t)(v << ((idx & 3) * 2));
+			idx++;
+		}
+	}
+}
+
+static void record_hero_step_locked(int pack_ready) {
 	if (!G.in_game || u.uz.dlevel <= 0 || !isok(u.ux, u.uy)) {
 		return;
 	}
@@ -586,11 +609,18 @@ static void record_hero_step_locked(void) {
 		G.hero_track_x = hx;
 		G.hero_track_y = hy;
 		G.hero_snap_seq++;
+		G.hero_step_vis_pending = 0;
 		return;
 	}
 	int32_t dx = hx - G.hero_track_x;
 	int32_t dy = hy - G.hero_track_y;
 	if (dx == 0 && dy == 0) {
+		if (pack_ready && G.hero_step_vis_pending) {
+			uint32_t slot = G.hero_step_seq & (NHRT_HERO_STEP_RING - 1);
+			pack_current_vis_locked(G.hero_step_vis[slot]);
+			G.hero_step_vis_seq[slot] = G.hero_step_seq;
+			G.hero_step_vis_pending = 0;
+		}
 		return;
 	}
 	G.hero_track_x = hx;
@@ -600,8 +630,11 @@ static void record_hero_step_locked(void) {
 		uint32_t slot = seq & (NHRT_HERO_STEP_RING - 1);
 		G.hero_step_x[slot] = (int16_t)hx;
 		G.hero_step_y[slot] = (int16_t)hy;
+		G.hero_step_vis_seq[slot] = 0;
+		G.hero_step_vis_pending = 1;
 	} else {
 		G.hero_snap_seq++;
+		G.hero_step_vis_pending = 0;
 	}
 }
 
@@ -620,11 +653,21 @@ static void capture_world_locked(void) {
 		w->ready = 0;
 		return;
 	}
-	record_hero_step_locked();
+	record_hero_step_locked(0);
 	w->hero_step_seq = G.hero_step_seq;
 	w->hero_snap_seq = G.hero_snap_seq;
 	memcpy(w->hero_step_x, G.hero_step_x, sizeof(w->hero_step_x));
 	memcpy(w->hero_step_y, G.hero_step_y, sizeof(w->hero_step_y));
+
+	/* If the latest step has not yet had post-vision packed (e.g. prompt fired inside
+	 * spoteffects before moveloop_core's post-vision cliparound), reuse this loop's vis. */
+	uint8_t *fill_vis = NULL;
+	uint32_t fill_slot = 0;
+	if (G.hero_step_vis_pending) {
+		fill_slot = G.hero_step_seq & (NHRT_HERO_STEP_RING - 1);
+		fill_vis = G.hero_step_vis[fill_slot];
+		memset(fill_vis, 0, NHRT_VIS_PACKED);
+	}
 
 	w->ready = 1;
 	w->dnum = (int32_t)u.uz.dnum;
@@ -652,6 +695,7 @@ static void capture_world_locked(void) {
 	if (Stunned) hflags |= NHRT_HFLAG_STUNNED;
 	if (Hallucination) hflags |= NHRT_HFLAG_HALLU;
 	if (wizard) hflags |= NHRT_HFLAG_WIZARD;
+	if (In_tutorial(&u.uz) || (!G.in_game && flags.tutorial)) hflags |= NHRT_HFLAG_TUTORIAL;
 	w->hero_flags = hflags;
 
 	uint32_t hash = 2166136261u;
@@ -770,6 +814,10 @@ static void capture_world_locked(void) {
 			wc->room = (int8_t)room_idx;
 			wc->vis = vis;
 			wc->flags = cflags;
+			if (fill_vis) {
+				int vidx = y * NHRT_COLS + x;
+				fill_vis[vidx >> 2] |= (uint8_t)(vis << ((vidx & 3) * 2));
+			}
 
 			if (!floor_sig && (terrain == NHRT_TERRAIN_ROOM_LIT || terrain == NHRT_TERRAIN_ROOM_DARK)) {
 				floor_sig = (uint32_t)(x * 31 + y * 97);
@@ -789,6 +837,10 @@ static void capture_world_locked(void) {
 		}
 	}
 	w->entity_count = ent_n;
+	if (fill_vis) {
+		G.hero_step_vis_seq[fill_slot] = G.hero_step_seq;
+		G.hero_step_vis_pending = 0;
+	}
 
 	w->level_seed = (uint32_t)w->dnum * 1009u + (uint32_t)w->dlevel * 9176u + floor_sig + 2452u;
 	if (hash != G.last_terrain_hash || w->dnum != G.last_dnum || w->dlevel != G.last_dlevel) {
@@ -962,6 +1014,7 @@ static void wait_for_reply_locked(int32_t kind) {
 	G.generation++;
 	if (abort_now) {
 		nh_mutex_unlock(&G.mu);
+		clearlocks();
 		nh_terminate(EXIT_SUCCESS);
 	}
 }
@@ -1126,7 +1179,7 @@ static void nhw_destroy_nhwindow(winid w) {
 static void nhw_curs(winid w, int x, int y) {
 	nh_mutex_lock(&G.mu);
 	if (w == G.win_map || w == WIN_MAP) {
-		record_hero_step_locked();
+		record_hero_step_locked(0);
 		G.curs_x = x;
 		G.curs_y = y;
 	} else if (w == G.win_status || w == WIN_STATUS) {
@@ -1330,10 +1383,9 @@ static void nhw_wait_synch(void) {
 
 #ifdef CLIPPING
 static void nhw_cliparound(int x, int y) {
-	(void)x;
-	(void)y;
 	nh_mutex_lock(&G.mu);
-	record_hero_step_locked();
+	record_hero_step_locked(
+		(x == (int)u.ux && y == (int)u.uy && u.umoved && !gv.vision_full_recalc) ? 1 : 0);
 	nh_mutex_unlock(&G.mu);
 }
 #endif
@@ -1347,7 +1399,7 @@ static void nhw_print_glyph(winid w, coordxy x, coordxy y,
 	if ((w == G.win_map || w == WIN_MAP) && g && x >= 0 && x < NHRT_COLS && y >= 0 && y < NHRT_ROWS) {
 		nh_mutex_lock(&G.mu);
 		G.map_drawn = 1;
-		record_hero_step_locked();
+		record_hero_step_locked(0);
 		struct nhrt_cell *c = &G.cells[y][x];
 		c->glyph = g->glyph;
 		c->ch = g->ttychar;
@@ -2045,6 +2097,9 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 	G.hero_snap_seq++;
 	memset(G.hero_step_x, 0, sizeof(G.hero_step_x));
 	memset(G.hero_step_y, 0, sizeof(G.hero_step_y));
+	memset(G.hero_step_vis, 0, sizeof(G.hero_step_vis));
+	memset(G.hero_step_vis_seq, 0, sizeof(G.hero_step_vis_seq));
+	G.hero_step_vis_pending = 0;
 	memset(G.status, 0, sizeof(G.status));
 	G.status_rows = 0;
 	memset(G.status_buf, 0, sizeof(G.status_buf));
@@ -2180,6 +2235,23 @@ NHRT_API void nhrt_get_snapshot(struct nhrt_snapshot *out) {
 	}
 	out->world = G.world;
 	nh_mutex_unlock(&G.mu);
+}
+
+NHRT_API int nhrt_copy_step_vis(uint32_t seq, uint8_t *out_vis) {
+	if (!out_vis || !G_ptr || !G.initialized || seq == 0) return 0;
+	uint8_t packed[NHRT_VIS_PACKED];
+	nh_mutex_lock(&G.mu);
+	uint32_t slot = seq & (NHRT_HERO_STEP_RING - 1);
+	int ok = (G.hero_step_vis_seq[slot] == seq);
+	if (ok) {
+		memcpy(packed, G.hero_step_vis[slot], NHRT_VIS_PACKED);
+	}
+	nh_mutex_unlock(&G.mu);
+	if (!ok) return 0;
+	for (int i = 0; i < NHRT_ROWS * NHRT_COLS; i++) {
+		out_vis[i] = (uint8_t)((packed[i >> 2] >> ((i & 3) * 2)) & 3u);
+	}
+	return 1;
 }
 
 NHRT_API int32_t nhrt_visit_modal_text(int32_t wid, nhrt_text_line_cb cb, void *ud) {
