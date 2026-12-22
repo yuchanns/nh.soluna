@@ -127,15 +127,14 @@ function Hero:sync(hero_data, level_changed, world_vis, vis_changed)
 	local step_vis <const> = hero_data.step_vis
 	if steps and #steps >= 2 then
 		local n_steps <const> = #steps // 2
-		local final_vis <const> = (vis_changed or step_vis ~= nil) and world_vis or nil
+		local final_vis <const> = (step_vis == nil and vis_changed) and world_vis or nil
 		local prev_x, prev_y = self.tx, self.ty
 		local added = 0
 		for k = 1, n_steps do
 			local sx <const>, sy <const> = steps[k * 2 - 1], steps[k * 2]
 			if sx ~= prev_x or sy ~= prev_y then
-				local sv <const> = (k == n_steps and sx == hx and sy == hy)
-					and final_vis
-					or (step_vis and step_vis[k] or nil)
+				local sv <const> = step_vis and step_vis[k]
+					or ((k == n_steps and sx == hx and sy == hy) and final_vis or nil)
 				if self:_push_waypoint(sx, sy, sv) then
 					self.x, self.y = hx, hy
 					self.tx, self.ty = hx, hy

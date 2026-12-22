@@ -615,14 +615,10 @@ static void record_hero_step_locked(int pack_ready) {
 	int32_t dx = hx - G.hero_track_x;
 	int32_t dy = hy - G.hero_track_y;
 	if (dx == 0 && dy == 0) {
-		if (pack_ready && G.hero_step_vis_pending && G.hero_step_seq > 0) {
+		if (pack_ready && G.hero_step_vis_pending) {
 			uint32_t slot = G.hero_step_seq & (NHRT_HERO_STEP_RING - 1);
-			if (G.hero_step_vis_seq[slot] != G.hero_step_seq
-				&& G.hero_step_x[slot] == (int16_t)hx
-				&& G.hero_step_y[slot] == (int16_t)hy) {
-				pack_current_vis_locked(G.hero_step_vis[slot]);
-				G.hero_step_vis_seq[slot] = G.hero_step_seq;
-			}
+			pack_current_vis_locked(G.hero_step_vis[slot]);
+			G.hero_step_vis_seq[slot] = G.hero_step_seq;
 			G.hero_step_vis_pending = 0;
 		}
 		return;
@@ -667,16 +663,10 @@ static void capture_world_locked(void) {
 	 * spoteffects before moveloop_core's post-vision cliparound), reuse this loop's vis. */
 	uint8_t *fill_vis = NULL;
 	uint32_t fill_slot = 0;
-	if (G.hero_step_vis_pending && G.hero_step_seq > 0) {
+	if (G.hero_step_vis_pending) {
 		fill_slot = G.hero_step_seq & (NHRT_HERO_STEP_RING - 1);
-		if (G.hero_step_vis_seq[fill_slot] != G.hero_step_seq
-			&& G.hero_step_x[fill_slot] == (int16_t)u.ux
-			&& G.hero_step_y[fill_slot] == (int16_t)u.uy) {
-			fill_vis = G.hero_step_vis[fill_slot];
-			memset(fill_vis, 0, NHRT_VIS_PACKED);
-		} else {
-			G.hero_step_vis_pending = 0;
-		}
+		fill_vis = G.hero_step_vis[fill_slot];
+		memset(fill_vis, 0, NHRT_VIS_PACKED);
 	}
 
 	w->ready = 1;
