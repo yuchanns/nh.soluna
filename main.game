@@ -1,5 +1,6 @@
 project : gengshidao
 entry : src/main.lua
+depth : true
 service_path : "src/service/?.lua;/src/service/?.lua"
 extlua_entry : extlua_init
 extlua_preload : extlua_lit
