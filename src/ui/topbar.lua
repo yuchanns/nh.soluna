@@ -126,7 +126,7 @@ end
 
 local topbar_mod <const> = {}
 
-function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig, lang_busy_sig)
+function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig)
 	local self <const> = setmetatable(table_create(0, 4), TopBar)
 	local vw <const> = layout.vw_sig
 	local compact_w <const> = layout.compact_w
@@ -142,7 +142,6 @@ function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig, lang_busy_
 		local ui_cmd <const> = prompt.ui_cmd_sig()
 		local paused <const> = session.paused_sig()
 		local mk <const> = modal_kind_sig()
-		local lang_loading <const> = lang_busy_sig()
 		local is_debug <const> = session.debug == true
 
 		local status_key, badge_bg, badge_fg
@@ -159,7 +158,7 @@ function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig, lang_busy_
 		local pad <const> = cw and 6 or 12
 		local gap <const> = cw and 3 or 6
 
-		local lang_full <const> = lang.t(lang_loading and "hud.btn.lang_loading" or "hud.btn.lang")
+		local lang_full <const> = lang.t("hud.btn.lang")
 		local dbg_full <const> = is_debug and lang.t("hud.btn.debug") or nil
 		local help_full <const> = lang.t("hud.btn.help")
 		local save_full <const> = lang.t("hud.btn.save")
@@ -182,7 +181,7 @@ function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig, lang_busy_
 
 		local use_short <const> = cw or (full_left_w + full_right_w + 12 > w)
 
-		local lang_s <const> = use_short and lang.t(lang_loading and "hud.btn.lang_loading_s" or "hud.btn.lang_s") or lang_full
+		local lang_s <const> = use_short and lang.t("hud.btn.lang_s") or lang_full
 		local dbg_s <const> = is_debug and (use_short and lang.t("hud.btn.debug_s") or dbg_full) or nil
 		local help_s <const> = use_short and lang.t("hud.btn.help_s") or help_full
 		local save_s <const> = use_short and lang.t("hud.btn.save_s") or save_full

@@ -5,6 +5,7 @@ local pairs <const> = pairs
 local require <const> = require
 local setmetatable <const> = setmetatable
 local table_create <const> = table.create
+local table_remove <const> = table.remove
 
 local S <const> = require "ui.signal"
 
@@ -84,6 +85,26 @@ function progress:update(id, fields)
 	end
 	publish_current(self)
 	return stage
+end
+
+function progress:remove(id)
+	local stages <const> = self._stages
+	for i = 1, #stages do
+		if stages[i].id == id then
+			table_remove(stages, i)
+			publish_current(self)
+			return true
+		end
+	end
+	return false
+end
+
+function progress:reset()
+	local stages <const> = self._stages
+	for i = #stages, 1, -1 do
+		stages[i] = nil
+	end
+	publish_current(self)
 end
 
 return progress

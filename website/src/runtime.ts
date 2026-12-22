@@ -423,9 +423,9 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
       }
       const titleMatch = /\[APP-TITLE\]\s+(.+)$/.exec(line)
       if (titleMatch) {
-        const nextTitle = titleMatch[1].trim()
-        document.title = nextTitle
-        ui.canvas.setAttribute('aria-label', nextTitle.replace(/\s+\[DEBUG\]$/, ''))
+        const nextTitle = titleMatch[1]
+        document.title = isDebug ? `${nextTitle} [DEBUG]` : nextTitle
+        ui.canvas.setAttribute('aria-label', nextTitle)
         return
       }
       console.log(line)

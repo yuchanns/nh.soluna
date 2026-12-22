@@ -409,11 +409,11 @@ function lang.init(initial_lang)
 
 	CURRENT = "english"
 	localization.load(DATA.english)
-	lang.apply_title()
 	set_current_sig("english")
 
 	-- Prefer explicit config (settings.lang / Web ?lang= or browser detect), else OS locale.
-	-- Activate synchronously when local pack exists (native), or return pending for async Web load.
+	-- Activate synchronously when local pack exists (native), or return pending for async Web load
+	-- without emitting an intermediate English title that would overwrite the Web shell title.
 	local requested, resolved
 	if initial_lang ~= nil and initial_lang ~= "" then
 		requested = (DATA.setting and DATA.setting[initial_lang]) and initial_lang or "english"
@@ -428,16 +428,17 @@ function lang.init(initial_lang)
 		end
 		return requested, true
 	end
+	lang.apply_title()
 	return nil, resolved
 end
 
 function lang.apply_title()
 	local title <const> = localization.convert "app.title"
-	local full <const> = soluna.settings().debug == true and (title .. " [DEBUG]") or title
-	soluna.set_window_title(full)
 	if soluna.platform == "wasm" then
-		print("[APP-TITLE] " .. full)
+		print("[APP-TITLE] " .. title)
+		return
 	end
+	soluna.set_window_title(soluna.settings().debug == true and (title .. " [DEBUG]") or title)
 end
 
 lang.current = current_sig
