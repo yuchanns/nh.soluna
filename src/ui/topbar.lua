@@ -81,7 +81,7 @@ function TopBar:hit_test(x, y)
 	return nil
 end
 
-function TopBar:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
+function TopBar:draw(batch, ctx, hover_x, hover_y, ui_font)
 	local r <const> = self._rects
 	local r_bar <const> = r.bar
 	if not r_bar or r_bar.w <= 0 then
@@ -94,8 +94,8 @@ function TopBar:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 
 	if vm.show_brand then
 		local rb <const> = r.brand
-		local title_blk <const> = ctx:block(mono_font, 16, UI.accent, ALIGN_LV)
-		batch:add(title_blk("nh.soluna", rb.w, rb.h), rb.x, rb.y)
+		local title_blk <const> = ctx:block(ui_font, 16, UI.accent, ALIGN_LV)
+		batch:add(title_blk(ctx:esc(vm.brand_lbl), rb.w, rb.h), rb.x, rb.y)
 	end
 
 	if vm.status_lbl then
@@ -126,7 +126,7 @@ end
 
 local topbar_mod <const> = {}
 
-function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig, lang_busy_sig)
+function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig)
 	local self <const> = setmetatable(table_create(0, 4), TopBar)
 	local vw <const> = layout.vw_sig
 	local compact_w <const> = layout.compact_w
@@ -142,7 +142,6 @@ function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig, lang_busy_
 		local ui_cmd <const> = prompt.ui_cmd_sig()
 		local paused <const> = session.paused_sig()
 		local mk <const> = modal_kind_sig()
-		local lang_loading <const> = lang_busy_sig()
 		local is_debug <const> = session.debug == true
 
 		local status_key, badge_bg, badge_fg
@@ -159,15 +158,18 @@ function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig, lang_busy_
 		local pad <const> = cw and 6 or 12
 		local gap <const> = cw and 3 or 6
 
-		local lang_full <const> = lang.t(lang_loading and "hud.btn.lang_loading" or "hud.btn.lang")
+		local lang_full <const> = lang.t("hud.btn.lang")
 		local dbg_full <const> = is_debug and lang.t("hud.btn.debug") or nil
 		local help_full <const> = lang.t("hud.btn.help")
 		local save_full <const> = lang.t("hud.btn.save")
 		local pause_full <const> = lang.t(paused and "hud.btn.resume" or "hud.btn.pause")
 
+		local brand_lbl <const> = lang.t("app.title")
+		local brand_w <const> = math_max(48, ctx:ui_text_width(brand_lbl, 16) + 8)
+		local badge_lead_gap <const> = (status_lbl or debug_lbl) and 5 or 0
 		local full_badge_w <const> = status_lbl and btn_width(ctx, 12, status_lbl, 70, 14) or 0
 		local full_dbg_badge_w <const> = debug_lbl and ((status_lbl and 5 or 0) + btn_width(ctx, 12, debug_lbl, 50, 12)) or 0
-		local full_left_w <const> = pad + 104 + full_badge_w + full_dbg_badge_w
+		local full_left_w <const> = pad + brand_w + badge_lead_gap + full_badge_w + full_dbg_badge_w
 
 		local full_w_lang <const> = btn_width(ctx, 12, lang_full, 68, 16)
 		local full_w_dbg <const> = dbg_full and btn_width(ctx, 12, dbg_full, 76, 16) or 0
@@ -179,7 +181,7 @@ function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig, lang_busy_
 
 		local use_short <const> = cw or (full_left_w + full_right_w + 12 > w)
 
-		local lang_s <const> = use_short and lang.t(lang_loading and "hud.btn.lang_loading_s" or "hud.btn.lang_s") or lang_full
+		local lang_s <const> = use_short and lang.t("hud.btn.lang_s") or lang_full
 		local dbg_s <const> = is_debug and (use_short and lang.t("hud.btn.debug_s") or dbg_full) or nil
 		local help_s <const> = use_short and lang.t("hud.btn.help_s") or help_full
 		local save_s <const> = use_short and lang.t("hud.btn.save_s") or save_full
@@ -200,8 +202,8 @@ function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig, lang_busy_
 		local dbg_badge_w <const> = debug_lbl and btn_width(ctx, badge_fs, debug_lbl, cw and 36 or 50, cw and 8 or 12) or 0
 		local dbg_gap <const> = (status_lbl and debug_lbl) and 5 or 0
 		local badges_total <const> = badge_w + dbg_gap + dbg_badge_w
-		local show_brand <const> = (not cw) and (pad + 104 + badges_total + right_w + 10 <= w)
-		local badge_x <const> = show_brand and (pad + 104) or pad
+		local show_brand <const> = (not cw) and (pad + brand_w + badge_lead_gap + badges_total + right_w + 10 <= w)
+		local badge_x <const> = show_brand and (pad + brand_w + badge_lead_gap) or pad
 		local show_dbg_badge <const> = debug_lbl ~= nil and (badge_x + badge_w + dbg_gap + dbg_badge_w + 4 <= w - right_w)
 
 		local no_modal <const> = mk == nil
@@ -223,6 +225,8 @@ function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig, lang_busy_
 			badge_w = badge_w,
 			debug_lbl = debug_lbl,
 			dbg_badge_w = dbg_badge_w,
+			brand_lbl = brand_lbl,
+			brand_w = brand_w,
 			show_brand = show_brand,
 			show_dbg_badge = show_dbg_badge,
 			lang_s = lang_s,
@@ -260,7 +264,7 @@ function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig, lang_busy_
 			gap = 5,
 			Box {
 				id = "brand",
-				width = 104,
+				width = S.memo(function() return vm().brand_w end),
 				height = "100%",
 				display = S.memo(function() return vm().show_brand and "flex" or "none" end),
 			},

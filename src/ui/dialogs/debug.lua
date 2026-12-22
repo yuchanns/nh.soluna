@@ -247,6 +247,10 @@ function mod.new(layout, ctx, shared, open_sig, set_open, is_active_fn)
 	local cancel_w <const> = S.memo(function() return cancel_btn().w end)
 	local scroll_ui <const> = shared.make_scroll_state(m, ctx, page, cancel_w)
 
+	local key_col_w <const> = S.memo(function()
+		return math_max(28, ctx:mono_text_width("w -", m.fs()) + 8)
+	end)
+
 	local body_children <const> = table_create(TOTAL, 0)
 	for i = 1, TOTAL do
 		local idx <const> = i
@@ -257,7 +261,7 @@ function mod.new(layout, ctx, shared, open_sig, set_open, is_active_fn)
 			padding = "0 6 0 8",
 			alignItems = "center",
 			display = S.memo(function() return idx <= page().count and "flex" or "none" end),
-			Box { id = KEY_IDS[i], width = 36, height = "100%" },
+			Box { id = KEY_IDS[i], width = key_col_w, height = "100%" },
 			Box { id = LBL_IDS[i], flex = 1, height = "100%" },
 		}
 	end
@@ -266,7 +270,7 @@ function mod.new(layout, ctx, shared, open_sig, set_open, is_active_fn)
 		Box { id = "cancel", width = cancel_w, height = m.btn_h },
 	}
 	local ready <const> = S.memo(function()
-		return is_active() and m.vw() > 0 and m.vh() > 0 and ctx.ui_font() > 0
+		return is_active() and m.vw() > 0 and m.vh() > 0 and ctx.ui_font() > 0 and ctx.mono_font() > 0
 	end)
 	local view <const> = shared.build_modal_view(m, body_children, footer_right, scroll_ui.scroll_disp, nil, SPEC.body_pad)
 	local tree <const> = V.mount(view, { ready = ready })

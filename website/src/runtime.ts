@@ -8,6 +8,7 @@ const manifest = manifestJson as AssetManifest
 interface BootUi {
   canvas: HTMLCanvasElement
   overlay: HTMLElement
+  title: HTMLElement | null
   status: HTMLElement
   fill: HTMLElement
 }
@@ -18,7 +19,15 @@ function setBootProgress(ui: BootUi, text: string, fraction: number, isError = f
   ui.fill.style.width = `${Math.max(0, Math.min(100, Math.round(fraction * 100)))}%`
 }
 
-function detectBrowserLang(): 'english' | 'schinese' | 'japanese' {
+type LangId = 'english' | 'schinese' | 'japanese'
+
+const LOCALIZED_TITLES: Record<LangId, string> = {
+  english: 'NetHack Renewal',
+  schinese: '更始道',
+  japanese: '更始道',
+}
+
+function detectBrowserLang(): LangId {
   const langs = Array.isArray(navigator.languages) && navigator.languages.length > 0
     ? navigator.languages
     : (navigator.language ? [navigator.language] : [])
@@ -37,7 +46,7 @@ function detectBrowserLang(): 'english' | 'schinese' | 'japanese' {
   return 'english'
 }
 
-function parseQueryArgs(): { entryGame: string, isDebug: boolean, extra: string[] } {
+function parseQueryArgs(): { entryGame: string, isDebug: boolean, resolvedLang: LangId, extra: string[] } {
   const url = new URL(window.location.href)
   const params = url.searchParams
   const debugParam = params.get('debug')
@@ -66,7 +75,7 @@ function parseQueryArgs(): { entryGame: string, isDebug: boolean, extra: string[
       extra.push(`player=${player}`)
     }
   }
-  return { entryGame, isDebug, extra }
+  return { entryGame, isDebug, resolvedLang, extra }
 }
 
 async function ensureCrossOriginIsolation(ui: BootUi): Promise<boolean> {
@@ -318,6 +327,14 @@ function installViewportInputGuards(canvas: HTMLCanvasElement): void {
 }
 
 export async function bootRuntime(ui: BootUi): Promise<void> {
+  const { entryGame, isDebug, resolvedLang, extra } = parseQueryArgs()
+  const localizedTitle = LOCALIZED_TITLES[resolvedLang]
+  document.title = isDebug ? `${localizedTitle} [DEBUG]` : localizedTitle
+  ui.canvas.setAttribute('aria-label', localizedTitle)
+  if (ui.title) {
+    ui.title.textContent = localizedTitle
+  }
+
   installViewportInputGuards(ui.canvas)
   let runtimeMod: SolunaModule | null = null
   const isSolunaImeTextarea = (el: EventTarget | null): boolean => {
@@ -404,10 +421,16 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
         streamer?.invalidateLanguage(invMatch[1])
         return
       }
+      const titleMatch = /\[APP-TITLE\]\s+(.+)$/.exec(line)
+      if (titleMatch) {
+        const nextTitle = titleMatch[1]
+        document.title = isDebug ? `${nextTitle} [DEBUG]` : nextTitle
+        ui.canvas.setAttribute('aria-label', nextTitle)
+        return
+      }
       console.log(line)
     }
 
-    const { entryGame, extra } = parseQueryArgs()
     const args = [entryGame, 'cpath=/runtime/?.wasm', ...extra]
     const mod: SolunaModule = await createApp({
       canvas: ui.canvas,

@@ -67,14 +67,14 @@ function Hud:draw(batch, ctx, world_drawn, mono_font, ui_font)
 	if not world_drawn then
 		batch:add(matquad.quad(self._vw(), self._vh(), UI.bg), 0, 0)
 	end
-	self.topbar:draw(batch, ctx, self.hover_x, self.hover_y, mono_font, ui_font)
+	self.topbar:draw(batch, ctx, self.hover_x, self.hover_y, ui_font)
 	self.promptbar:draw(batch, ctx, self.hover_x, self.hover_y, mono_font, ui_font)
 	self.statusbar:draw(batch, ctx, mono_font, ui_font)
 end
 
 local hud_mod <const> = {}
 
-function hud_mod.new(ui_layout, draw_ctx, session, prompt, modal_kind_sig, hint_key_sig, lang_busy_sig, blink_sig)
+function hud_mod.new(ui_layout, draw_ctx, session, prompt, modal_kind_sig, hint_key_sig, blink_sig)
 	local self <const> = setmetatable(table_create(0, 8), Hud)
 	self.hover_x = -1
 	self.hover_y = -1
@@ -83,7 +83,7 @@ function hud_mod.new(ui_layout, draw_ctx, session, prompt, modal_kind_sig, hint_
 	self._vh = ui_layout.vh_sig
 
 	S.root(function()
-		local tb <const> = topbar_mod.new(ui_layout, draw_ctx, session, prompt, modal_kind_sig, lang_busy_sig)
+		local tb <const> = topbar_mod.new(ui_layout, draw_ctx, session, prompt, modal_kind_sig)
 		local sb <const> = statusbar_mod.new(ui_layout, draw_ctx, session, hint_key_sig)
 		local pb <const> = promptbar_mod.new(ui_layout, draw_ctx, session, prompt, blink_sig, tb.h_sig, sb.h_sig)
 		self.topbar = tb

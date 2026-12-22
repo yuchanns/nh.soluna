@@ -1,6 +1,7 @@
 -- Loading and unsupported-viewport screens built as declarative reactive Yoga
 -- component trees (ui.view + ui.signal) with cached integer rects and signal-derived copy.
 local math_floor <const> = math.floor
+local math_max <const> = math.max
 local math_min <const> = math.min
 local require <const> = require
 local setmetatable <const> = setmetatable
@@ -29,7 +30,9 @@ local function clamp(v, lo, hi)
 	return v
 end
 
-local function LoadingView(rw, rh, compact)
+local TITLE_SIZES <const> = { 28, 24, 22, 20, 18, 16 }
+
+local function LoadingView(rw, rh, compact, card_w, title_h)
 	return Column {
 		width = rw,
 		height = rh,
@@ -37,13 +40,11 @@ local function LoadingView(rw, rh, compact)
 		alignItems = "center",
 		Column {
 			id = "card",
-			width = function() return compact() and "88%" or "50%" end,
-			minWidth = function() return math_min(280, rw() - 16) end,
-			maxWidth = 540,
+			width = card_w,
 			height = function() return compact() and 168 or 194 end,
 			padding = 16,
 			justify = "space-between",
-			Box { id = "title", height = 38 },
+			Box { id = "title", height = title_h },
 			Box { id = "status", height = 46 },
 			Column {
 				padding = 0,
@@ -113,7 +114,7 @@ function Screens:draw_loading(batch, ctx)
 	batch:add(matquad.quad(c.w, c.h, UI.panel), c.x, c.y)
 	draw_border(batch, c.x, c.y, c.w, c.h, UI.panel_border)
 
-	local title_blk <const> = ctx:block(mono_font, compact and 22 or 28, UI.accent, ALIGN_CV)
+	local title_blk <const> = ctx:block(ui_font, vm.title_fs, UI.accent, ALIGN_CV)
 	batch:add(title_blk(ctx:esc(vm.title), t.w, t.h), t.x, t.y)
 
 	local stage_blk <const> = ctx:block(ui_font, compact and 13 or 14, vm.is_err and UI.err_fg or UI.text, ALIGN_CV)
@@ -136,7 +137,7 @@ end
 
 local screens_mod <const> = {}
 
-function screens_mod.new(layout, tracker)
+function screens_mod.new(layout, tracker, draw_ctx)
 	local self <const> = setmetatable(table_create(0, 8), Screens)
 
 	S.root(function()
@@ -145,8 +146,13 @@ function screens_mod.new(layout, tracker)
 		local compact <const> = S.memo(function()
 			return rw() < 460 or rh() < 300
 		end)
+		local card_w <const> = S.memo(function()
+			local w <const> = rw()
+			local target <const> = math_floor(w * (compact() and 0.88 or 0.50))
+			return math_min(540, math_max(math_min(280, w - 16), target))
+		end)
 		local ready <const> = S.memo(function()
-			return rw() > 0 and rh() > 0
+			return rw() > 0 and rh() > 0 and draw_ctx.ui_font() > 0
 		end)
 
 		self._w = rw
@@ -158,7 +164,33 @@ function screens_mod.new(layout, tracker)
 				body = lang.t("screen.unsupported_body"),
 			}
 		end)
-		self._load_vm = S.memo(function()
+		-- Separate memo so progress ticks never re-measure title font size or wrapped height.
+		local title_vm <const> = S.memo(function()
+			local title <const> = lang.t("loading.title")
+			local max_fs <const> = compact() and 22 or 28
+			local inner_w <const> = math_max(64, card_w() - 32)
+			local ui_fid <const> = draw_ctx.ui_font()
+			local title_fs = max_fs
+			local title_h = 38
+			if ui_fid > 0 then
+				for i = 1, #TITLE_SIZES do
+					local fs <const> = TITLE_SIZES[i]
+					if fs <= max_fs then
+						title_fs = fs
+						if draw_ctx:ui_text_width(title, fs) <= inner_w then
+							break
+						end
+					end
+				end
+				title_h = math_max(32, draw_ctx:measure_height(ui_fid, title_fs, title, inner_w, 80) + 6)
+			end
+			return {
+				title = title,
+				title_fs = title_fs,
+				title_h = title_h,
+			}
+		end)
+		local load_vm <const> = S.memo(function()
 			local stage <const> = tracker and tracker.current_sig() or nil
 			local err <const> = stage and stage.error or nil
 			local label
@@ -179,16 +211,20 @@ function screens_mod.new(layout, tracker)
 					frac = clamp(stage.done / stage.total, 0, 1)
 				end
 			end
+			local tv <const> = title_vm()
 			return {
-				title = lang.t("loading.title"),
+				title = tv.title,
+				title_fs = tv.title_fs,
 				label = label,
 				detail = (stage and stage.current) or "",
 				frac = frac,
 				is_err = err ~= nil,
 			}
 		end)
+		self._load_vm = load_vm
+		local title_h_sig <const> = S.memo(function() return title_vm().title_h end)
 
-		local load_tree <const> = V.mount(LoadingView(rw, rh, compact), { ready = ready })
+		local load_tree <const> = V.mount(LoadingView(rw, rh, compact, card_w, title_h_sig), { ready = ready })
 		local unsup_tree <const> = V.mount(UnsupportedView(rw, rh), { ready = ready })
 		self._load_rects = load_tree.rects
 		self._unsup_rects = unsup_tree.rects

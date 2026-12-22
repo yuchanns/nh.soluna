@@ -7,9 +7,11 @@ local math_exp <const> = math.exp
 local math_floor <const> = math.floor
 local math_max <const> = math.max
 local math_min <const> = math.min
+local pairs <const> = pairs
 local pcall <const> = pcall
 local require <const> = require
 local setmetatable <const> = setmetatable
+local string_format <const> = string.format
 local table_create <const> = table.create
 local type <const> = type
 local utf8_codepoint <const> = utf8.codepoint
@@ -59,7 +61,8 @@ local ROLE_DESC_KEY <const> = {
 local RACE_KEY <const> = roles_mod.RACE_KEY
 local ALIGN_KEY <const> = roles_mod.ALIGN_KEY
 
-local EMPTY_TITLE <const> = { name = "", desc = "", text_w = 0 }
+local EMPTY_TITLE <const> = { name = "", desc = "", text_w = 0, font_sz = 24, box_left = 8, box_w = 0 }
+local TITLE_FONT_SIZES <const> = { 24, 20, 18, 16, 14, 12 }
 local EMPTY_NOTICE <const> = { msg = "", msg_w = 0, btn_lbl = "" }
 local EMPTY_DECK <const> = {
 	role_idx = 1,
@@ -489,16 +492,16 @@ end
 local function draw_sky_title(self, rects, batch, ctx, ui_font)
 	local tr <const> = rects.role_title
 	local hide_desc <const> = self._stage_hide_desc
-	local title_sz <const> = self._stage_title_sz
 	local ti <const> = self._role_title()
 	local cx <const> = tr.x + (tr.w // 2)
 	local cy <const> = tr.y + (tr.h // 2)
 
-	pui.outlined_text(batch, ctx, ui_font, title_sz, ti.name, tr.x, tr.y, tr.w, tr.h, pui.GOLD_HI, pui.INK, ALIGN_CV)
+	pui.outlined_text(batch, ctx, ui_font, ti.font_sz, ti.name, tr.x, tr.y, tr.w, tr.h, pui.GOLD_HI, pui.INK, ALIGN_CV)
 
 	local half_t <const> = (ti.text_w // 2) + (hide_desc and 8 or 12)
-	local line_len <const> = math_max(hide_desc and 10 or 18, math_min(64, (tr.w // 2) - half_t - 8))
-	if not hide_desc and line_len >= 16 then
+	local avail_line <const> = (tr.w // 2) - half_t - 4
+	if not hide_desc and avail_line >= 12 then
+		local line_len <const> = math_min(64, avail_line)
 		for s = -1, 1, 2 do
 			local xi <const> = cx + s * half_t
 			local xo <const> = cx + s * (half_t + line_len)
@@ -740,15 +743,20 @@ function CreateScreen:draw(batch, ctx, dt, clock, ui_font)
 		pui.curved_turn_arrows(batch, cx, cy, sc.turn_rx, sc.turn_ry, pt_in(mx, my, tl), pt_in(mx, my, tr))
 	end
 
-	-- Flanking hero names beneath boots
+	-- Flanking hero names beneath boots (measured once per language/font in reactive memo)
 	if self._stage_show_flank_name then
-		for i = 1, slot_n do
-			local hs <const> = self._hero_slots[i]
-			if not hs.is_center and hs.u >= 20 and hs.u <= (vw - 20) and math_abs(hs.u - dais_u) <= 180 then
-				local fcode <const> = roles.roles[hs.role_idx].code
-				local fname <const> = lang.t(ROLE_NAME_KEY[fcode] or "cc.role.Wiz")
-				local tx <const> = math_max(1, math_min(vw - 93, hs.u - 46))
-				pui.outlined_text(batch, ctx, ui_font, 10, fname, tx, hs.v + 4, 92, 14, pui.FLANK, pui.INK, ALIGN_CV)
+		local flabels <const> = self._flank_labels()
+		if flabels then
+			for i = 1, slot_n do
+				local hs <const> = self._hero_slots[i]
+				if not hs.is_center and hs.u >= 20 and hs.u <= (vw - 20) and math_abs(hs.u - dais_u) <= 180 then
+					local fl <const> = flabels[hs.role_idx]
+					if fl then
+						local fw <const> = fl.w
+						local tx <const> = math_max(1, math_min(vw - fw - 1, hs.u - (fw // 2)))
+						pui.outlined_text(batch, ctx, ui_font, 10, fl.name, tx, hs.v + 4, fw, 14, pui.FLANK, pui.INK, ALIGN_CV)
+					end
+				end
 			end
 		end
 	end
@@ -781,6 +789,8 @@ local function NameField(m)
 	return Column {
 		alignItems = "center",
 		width = m.name_w,
+		minWidth = m.name_min_w,
+		flex = m.name_flex,
 		gap = m.label_gap,
 		Box { id = "name_label", width = "100%", height = 12 },
 		Row {
@@ -793,10 +803,10 @@ local function NameField(m)
 	}
 end
 
-local function AttrField(prefix, m)
+local function AttrField(prefix, m, width_sig)
 	return Column {
 		alignItems = "center",
-		width = m.attr_w,
+		width = width_sig,
 		flex = m.attr_flex,
 		gap = m.label_gap,
 		Box { id = prefix .. "_label", width = "100%", height = 12 },
@@ -831,7 +841,7 @@ end
 
 local function ActionButtons(m)
 	return Row {
-		flex = m.act_flex,
+		flex = "0 0 auto",
 		width = m.act_w,
 		justify = "center",
 		alignItems = "center",
@@ -868,12 +878,12 @@ local function TitleWrap(m)
 	return Column {
 		position = "absolute",
 		top = m.title_top,
-		left = 8,
-		right = 8,
-		alignItems = "center",
+		left = 0,
+		right = 0,
+		alignItems = "flex-start",
 		gap = m.title_gap,
-		Box { id = "role_title", width = "100%", height = m.title_h },
-		Box { id = "role_desc", width = "100%", height = 14, display = m.desc_display },
+		Box { id = "role_title", margin = m.title_margin, width = m.title_w, height = m.title_h },
+		Box { id = "role_desc", margin = "0 0 0 8", width = m.desc_w, height = 14, display = m.desc_display },
 	}
 end
 
@@ -940,12 +950,13 @@ local function ResponsiveDeck(m)
 			Row {
 				alignItems = "flex-start",
 				width = m.attrs_w,
+				flex = "0 0 auto",
 				gap = m.attrs_gap,
-				AttrField("race", m),
+				AttrField("race", m, m.race_w),
 				Box { id = "div2", width = 1, height = m.inner_div_h, margin = "2 0 0 0" },
 				GenderField(m),
 				Box { id = "div3", width = 1, height = m.inner_div_h, margin = "2 0 0 0" },
-				AttrField("align", m),
+				AttrField("align", m, m.align_w),
 			},
 			Box { id = "div4", width = m.outer_div_w, height = m.outer_div_h, margin = m.outer_div_margin },
 			ActionButtons(m),
@@ -956,7 +967,6 @@ end
 local function setup_reactive_ui(self)
 	local w0 <const> = self.world
 	local ctx <const> = self._draw_ctx
-	local lang_busy <const> = self._lang_busy
 
 	S.root(function()
 		local vw <const> = w0.vw_sig
@@ -1004,6 +1014,36 @@ local function setup_reactive_ui(self)
 			return tw > 0 and math_max(min_w, tw + pad) or min_w
 		end
 
+		local function max_text_w(key_map, size)
+			local best = 0
+			for _, key in pairs(key_map) do
+				local tw <const> = ctx:ui_text_width(lang.t(key), size)
+				if tw > best then
+					best = tw
+				end
+			end
+			return best
+		end
+
+		local flank_labels <const> = S.memo(function()
+			local r <const> = roles_sig()
+			if not r then
+				return nil
+			end
+			local list <const> = r.roles
+			local n <const> = #list
+			local out <const> = table_create(n, 0)
+			for i = 1, n do
+				local code <const> = list[i].code
+				local name <const> = lang.t(ROLE_NAME_KEY[code] or "cc.role.Wiz")
+				out[i] = {
+					name = name,
+					w = math_max(40, ctx:ui_text_width(name, 10) + 6),
+				}
+			end
+			return out
+		end)
+
 		local name_w <const> = S.memo(function()
 			local r <const> = roles_sig()
 			if not r then
@@ -1012,7 +1052,50 @@ local function setup_reactive_ui(self)
 			return ctx:ui_text_width(r:display_name(), 12)
 		end)
 
-		-- Reactive role title, width, and description derived from role selection + title_sz + language/font.
+		local top_view <const> = S.memo(function()
+			return {
+				tutorial = lang.t("cc.tutorial"),
+				random = lang.t("cc.random"),
+				lang_lbl = lang.short_label(),
+			}
+		end)
+
+		local screen_pad_top <const> = S.memo(function()
+			if is_desktop() then return 11 end
+			if ultra() then return 4 end
+			if compact_m() then return 8 end
+			return (vh() >= 600) and 14 or 10
+		end)
+		local screen_pad_x <const> = S.memo(function()
+			if is_desktop() then return (vw() < 620) and 6 or 14 end
+			if ultra() then return 8 end
+			if compact_m() then return 10 end
+			return (vh() >= 600) and 14 or 10
+		end)
+		local top_h_sig <const> = S.memo(function()
+			return (is_desktop() or compact_m()) and 18 or 20
+		end)
+		local top_tut_w_sig <const> = S.memo(function()
+			if not has_save() then return 48 end
+			return measure_w(top_view().tutorial, 14, 42)
+		end)
+		local random_w_sig <const> = S.memo(function()
+			return measure_w(top_view().random, 22, 46)
+		end)
+		local lang_w_sig <const> = S.memo(function()
+			return measure_w(top_view().lang_lbl, 12, 32)
+		end)
+		local title_top_sig <const> = S.memo(function()
+			local h <const> = vh()
+			if is_desktop() then return (h < 380) and 25 or 35 end
+			if ultra() then return 4 end
+			if h <= 340 then return 8 end
+			if compact_m() then return 12 end
+			return (h >= 600) and 68 or 34
+		end)
+
+		-- Reactive role title, fitted font size, safe horizontal span (clearing same-row top_bar buttons),
+		-- and description derived from role selection + viewport + language/font.
 		local role_title <const> = S.memo(function()
 			local r <const> = roles_sig()
 			if not r then
@@ -1022,10 +1105,44 @@ local function setup_reactive_ui(self)
 			local role <const> = r.roles[idx]
 			local code <const> = role and role.code or "Wiz"
 			local rname <const> = lang.t(ROLE_NAME_KEY[code] or "cc.role.Wiz")
+			local w <const> = vw()
+			local overlaps_top <const> = title_top_sig() < (screen_pad_top() + top_h_sig() + 2)
+			local pad_x <const> = screen_pad_x()
+			local safe_l <const> = overlaps_top and (has_save() and (pad_x + top_tut_w_sig() + 6) or math_max(8, pad_x)) or 8
+			local safe_r <const> = overlaps_top and (pad_x + random_w_sig() + 4 + lang_w_sig() + 6) or 8
+			local avail_w <const> = math_max(60, w - safe_l - safe_r)
+			local max_fs <const> = title_sz()
+			local font_sz = max_fs
+			local tw = ctx:ui_text_width(rname, font_sz)
+			if tw > avail_w then
+				for i = 1, #TITLE_FONT_SIZES do
+					local fs <const> = TITLE_FONT_SIZES[i]
+					if fs <= max_fs then
+						font_sz = fs
+						tw = ctx:ui_text_width(rname, fs)
+						if tw <= avail_w then
+							break
+						end
+					end
+				end
+			end
+			local half_w <const> = w // 2
+			local sym_half <const> = math_min(half_w - safe_l, (w - safe_r) - half_w)
+			local box_left, box_w
+			if sym_half > 0 and tw <= sym_half * 2 then
+				box_left = half_w - sym_half
+				box_w = sym_half * 2
+			else
+				box_left = safe_l
+				box_w = avail_w
+			end
 			return {
 				name = rname,
 				desc = lang.t(ROLE_DESC_KEY[code] or "cc.desc.Wiz"),
-				text_w = ctx:ui_text_width(rname, title_sz()),
+				text_w = tw,
+				font_sz = font_sz,
+				box_left = box_left,
+				box_w = box_w,
 			}
 		end)
 
@@ -1046,14 +1163,6 @@ local function setup_reactive_ui(self)
 				msg = msg,
 				msg_w = ctx:ui_text_width(msg, 10) + 6,
 				btn_lbl = lang.t("prompt.ok"),
-			}
-		end)
-
-		local top_view <const> = S.memo(function()
-			return {
-				tutorial = lang.t("cc.tutorial"),
-				random = lang.t("cc.random"),
-				lang_lbl = lang_busy() and "..." or lang.short_label(),
 			}
 		end)
 
@@ -1084,6 +1193,57 @@ local function setup_reactive_ui(self)
 			}
 		end)
 
+		-- Responsive bottom-deck column & plaque widths derived from measured localized text.
+		-- Depends only on viewport, language/font, and has_save (never re-runs on role/attr cycling).
+		local deck_metrics <const> = S.memo(function()
+			local desktop <const> = is_desktop()
+			local w <const> = vw()
+			local left_action <const> = lang.t(has_save() and "cc.resume" or "cc.tutorial")
+			local start_action <const> = lang.t("cc.start")
+			local gbtn_w <const> = desktop and 23 or (compact_m() and 25 or 29)
+			local act_tw <const> = math_max(
+				ctx:ui_text_width(left_action, 12),
+				ctx:ui_text_width(start_action, 12)
+			)
+			local btn_w = math_max(desktop and 70 or 82, act_tw + 26)
+
+			if desktop then
+				local race_w <const> = math_max(74, ctx:ui_text_width(lang.t("cc.race"), 10) + 8, max_text_w(RACE_KEY, 12) + 28)
+				local align_w <const> = math_max(74, ctx:ui_text_width(lang.t("cc.align"), 10) + 8, max_text_w(ALIGN_KEY, 12) + 28)
+				local gend_col_w <const> = math_max(gbtn_w * 2 + 12, ctx:ui_text_width(lang.t("cc.gender"), 10) + 8)
+				local pad_x <const> = (w < 620) and 6 or 14
+				local max_deck_w <const> = math_max(560, w - pad_x * 2)
+				local attrs_w <const> = race_w + align_w + gend_col_w + 2 + 8 * 4
+				local act_w <const> = btn_w * 2 + 8
+				local name_min_w <const> = math_max(112, ctx:ui_text_width(lang.t("cc.name"), 10) + 8)
+				local need_w <const> = 28 + 2 + 32 + name_min_w + attrs_w + act_w
+				local deck_w <const> = math_min(max_deck_w, math_max(588, need_w))
+				return {
+					deck_w = deck_w,
+					deck_max_w = max_deck_w,
+					race_w = race_w,
+					align_w = align_w,
+					gend_col_w = gend_col_w,
+					gend_btn_w = gbtn_w,
+					btn_w = btn_w,
+				}
+			end
+
+			local pad_x <const> = screen_pad_x()
+			local inner_pad <const> = ultra() and 20 or (compact_m() and 24 or 32)
+			local avail_w <const> = math_max(180, math_min(350, w - pad_x * 2) - inner_pad)
+			btn_w = math_min(btn_w, math_max(60, (avail_w - 18) // 2))
+			return {
+				deck_w = "100%",
+				deck_max_w = 350,
+				race_w = "auto",
+				align_w = "auto",
+				gend_col_w = "auto",
+				gend_btn_w = gbtn_w,
+				btn_w = btn_w,
+			}
+		end)
+
 		local role_count <const> = S.memo(function()
 			local r <const> = roles_sig()
 			return r and math_min(MAX_BEADS, r:role_count()) or 0
@@ -1108,28 +1268,15 @@ local function setup_reactive_ui(self)
 				if h >= 600 then return "14 14 22 14" end
 				return "10 10 8 10"
 			end),
-			top_h = S.memo(function()
-				return (is_desktop() or compact_m()) and 18 or 20
-			end),
+			top_h = top_h_sig,
 			top_tut_display = S.memo(function() return has_save() and "flex" or "none" end),
-			top_tut_w = S.memo(function()
-				if not has_save() then return 48 end
-				return measure_w(top_view().tutorial, 14, 42)
-			end),
-			random_w = S.memo(function()
-				return measure_w(top_view().random, 22, 46)
-			end),
-			lang_w = S.memo(function()
-				return measure_w(top_view().lang_lbl, 12, 32)
-			end),
-			title_top = S.memo(function()
-				local h <const> = vh()
-				if is_desktop() then return (h < 380) and 25 or 35 end
-				if ultra() then return 4 end
-				if h <= 340 then return 8 end
-				if compact_m() then return 12 end
-				return (h >= 600) and 68 or 34
-			end),
+			top_tut_w = top_tut_w_sig,
+			random_w = random_w_sig,
+			lang_w = lang_w_sig,
+			title_top = title_top_sig,
+			title_margin = S.memo(function() return string_format("0 0 0 %d", role_title().box_left) end),
+			title_w = S.memo(function() return math_max(60, role_title().box_w) end),
+			desc_w = S.memo(function() return math_max(60, vw() - 16) end),
 			title_gap = S.memo(function()
 				if is_desktop() then return (vh() < 380) and 2 or 4 end
 				return short_m() and 2 or 4
@@ -1148,8 +1295,8 @@ local function setup_reactive_ui(self)
 				return ultra() and 2 or (compact_m() and 3 or 8)
 			end),
 			notice_display = S.memo(function() return notice_active() and "flex" or "none" end),
-			notice_w = S.memo(function() return is_desktop() and 588 or "100%" end),
-			notice_max_w = S.memo(function() return is_desktop() and 588 or 350 end),
+			notice_w = S.memo(function() return deck_metrics().deck_w end),
+			notice_max_w = S.memo(function() return deck_metrics().deck_max_w end),
 			notice_h = S.memo(function() return ultra() and 20 or 24 end),
 			notice_msg_h = S.memo(function() return ultra() and 14 or 16 end),
 			notice_btn_h = S.memo(function() return ultra() and 16 or 18 end),
@@ -1171,8 +1318,8 @@ local function setup_reactive_ui(self)
 			end),
 			bead_disp = bead_disp,
 			deck_dir = S.memo(function() return is_desktop() and "row" or "column" end),
-			deck_w = S.memo(function() return is_desktop() and 588 or "100%" end),
-			deck_max_w = S.memo(function() return is_desktop() and 588 or 350 end),
+			deck_w = S.memo(function() return deck_metrics().deck_w end),
+			deck_max_w = S.memo(function() return deck_metrics().deck_max_w end),
 			deck_h = S.memo(function() return is_desktop() and 66 or "auto" end),
 			deck_pad = S.memo(function()
 				if is_desktop() then return "8 14 7 14" end
@@ -1184,7 +1331,9 @@ local function setup_reactive_ui(self)
 				if ultra() then return notice_active() and 2 or 3 end
 				return compact_m() and 6 or 10
 			end),
-			name_w = S.memo(function() return is_desktop() and 112 or "100%" end),
+			name_w = S.memo(function() return is_desktop() and "auto" or "100%" end),
+			name_min_w = S.memo(function() return is_desktop() and 84 or 0 end),
+			name_flex = S.memo(function() return is_desktop() and "1 1 0%" or "0 0 auto" end),
 			label_gap = S.memo(function()
 				if is_desktop() then return 5 end
 				return ultra() and 2 or (compact_m() and 3 or 5)
@@ -1196,20 +1345,17 @@ local function setup_reactive_ui(self)
 			outer_div_w = S.memo(function() return is_desktop() and 1 or "100%" end),
 			outer_div_h = S.memo(function() return is_desktop() and 46 or 1 end),
 			outer_div_margin = S.memo(function() return is_desktop() and "2 0 0 0" or "0 0 0 0" end),
-			attrs_w = S.memo(function() return is_desktop() and 248 or "100%" end),
+			attrs_w = S.memo(function() return is_desktop() and "auto" or "100%" end),
 			attrs_gap = S.memo(function() return is_desktop() and 8 or 6 end),
-			attr_w = S.memo(function() return is_desktop() and 78 or "auto" end),
+			race_w = S.memo(function() return deck_metrics().race_w end),
+			align_w = S.memo(function() return deck_metrics().align_w end),
 			attr_flex = S.memo(function() return is_desktop() and "0 0 auto" or "1 1 0%" end),
-			gend_col_w = S.memo(function() return is_desktop() and 58 or "auto" end),
-			gend_btn_w = S.memo(function()
-				if is_desktop() then return 23 end
-				return compact_m() and 25 or 29
-			end),
+			gend_col_w = S.memo(function() return deck_metrics().gend_col_w end),
+			gend_btn_w = S.memo(function() return deck_metrics().gend_btn_w end),
 			inner_div_h = S.memo(function()
 				if is_desktop() then return 46 end
 				return ultra() and 34 or (compact_m() and 38 or 46)
 			end),
-			act_flex = S.memo(function() return is_desktop() and "1 1 0%" or "0 0 auto" end),
 			act_w = S.memo(function() return is_desktop() and "auto" or "100%" end),
 			act_gap = S.memo(function() return is_desktop() and 8 or 18 end),
 			act_pad = S.memo(function()
@@ -1217,7 +1363,7 @@ local function setup_reactive_ui(self)
 				return compact_m() and "1 0 0 0" or "3 0 0 0"
 			end),
 			act_margin = S.memo(function() return is_desktop() and "16 0 0 0" or "0 0 0 0" end),
-			btn_w = S.memo(function() return is_desktop() and 70 or 82 end),
+			btn_w = S.memo(function() return deck_metrics().btn_w end),
 			btn_h = S.memo(function()
 				if is_desktop() then return 26 end
 				return ultra() and 20 or (compact_m() and 22 or 26)
@@ -1279,7 +1425,6 @@ local function setup_reactive_ui(self)
 			self._stage_use_2x = use_2x
 			self._stage_origin_y = oy
 			self._stage_hide_desc = hdesc
-			self._stage_title_sz = title_sz()
 			self._stage_show_flanks = show_flanks
 			self._stage_show_flank_name = show_flanks and (avail >= 88) and ((oy + 6) <= (perm_bot - 2))
 
@@ -1398,6 +1543,7 @@ local function setup_reactive_ui(self)
 		self._set_roles = set_roles
 		self._name_w = name_w
 		self._role_title = role_title
+		self._flank_labels = flank_labels
 
 		-- Reactive IME candidate rect effect: tracks layout/scale strictly while editing.
 		S.on_cleanup(function()
@@ -1422,7 +1568,6 @@ function create_mod.new(opts)
 	self.world = opts.world
 	self.is_debug = opts.is_debug == true
 	self._draw_ctx = opts.draw_ctx
-	self._lang_busy = opts.lang_busy
 	self.on_launch = opts.on_launch
 	self.on_toggle_lang = opts.on_toggle_lang
 	self.roles = nil
@@ -1446,7 +1591,6 @@ function create_mod.new(opts)
 	self._stage_use_2x = true
 	self._stage_origin_y = 244
 	self._stage_hide_desc = false
-	self._stage_title_sz = 24
 	self._stage_show_flanks = true
 	self._stage_show_flank_name = true
 	self._rects = nil

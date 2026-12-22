@@ -396,7 +396,7 @@ function play_mod.new(opts)
 
 	self.hud = hud_mod.new(
 		opts.ui_layout, opts.draw_ctx, opts.session, self.prompt,
-		dialogs.active_kind_sig, hint_key_sig, opts.lang_busy, blink_sig
+		dialogs.active_kind_sig, hint_key_sig, blink_sig
 	)
 	self._suppress_char = nil
 	self._touch_active = false

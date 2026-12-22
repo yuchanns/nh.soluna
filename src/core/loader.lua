@@ -170,46 +170,89 @@ local function stage_playground(src_dir, play_dir)
 	return true
 end
 
+local CORE_STAGES <const> = {
+	extlua = "loading.extlua",
+	nhdata = "loading.nhdata",
+	world = "loading.world",
+}
+
 local function stage_label_key(id, ready, err)
 	if err then return "loading.failed" end
 	if ready then return "loading.ready" end
-	return "loading." .. id
-end
-
-function Loader:request_core()
-	if self.core_requested or not self.is_web then
-		return
+	if string_sub(id, 1, 5) == "lang_" then
+		return "loading.fonts"
 	end
-	self.core_requested = true
-	print("[ASSET-NEED] extlua")
-	print("[ASSET-NEED] nhdata")
-	print("[ASSET-NEED] world")
+	return CORE_STAGES[id] or "loading.boot"
 end
 
--- Request an on-demand language pack (catalog .dl + bundled font). Never prefetched.
--- Returns true if already ready immediately, false if async download started.
-function Loader:request_lang(name)
-	if lang.is_ready(name) then
+function Loader:stage_label_key(id, ready, err)
+	return stage_label_key(id, ready, err)
+end
+
+function Loader:is_ready(id)
+	if id == "extlua" then
+		return self.extlua_ready
+	elseif id == "nhdata" then
+		return self.nhdata_ready
+	elseif id == "world" then
+		return self.world_ready
+	elseif string_sub(id, 1, 5) == "lang_" then
+		return lang.is_ready(string_sub(id, 6))
+	end
+	return self.tier_ready[id] == true
+end
+
+function Loader:is_loading(id)
+	return self.loading[id] == true
+end
+
+-- Synchronously check or load a locally available resource without starting async Web fetches.
+function Loader:ensure_sync(id)
+	if self:is_ready(id) then
 		return true
 	end
-	if not self.is_web then
-		return lang.load_pack(name)
+	if (not self.is_web) and string_sub(id, 1, 5) == "lang_" then
+		return lang.load_pack(string_sub(id, 6))
 	end
-	if self.lang_loading[name] then
-		return false
-	end
-	self.lang_loading[name] = true
-	-- Remove any stale terminal progress file from a prior failed attempt BEFORE
-	-- emitting [ASSET-NEED] so the fresh resource_loader cannot read an old failure
-	-- while Emscripten's print() message is still in flight to the JS main thread.
-	os_remove("/progress_lang_" .. name)
-	print("[ASSET-NEED] lang_" .. name)
-	ltask.spawn("resource_loader", ltask.self(), "lang_" .. name)
 	return false
 end
 
-function Loader:is_lang_loading(name)
-	return self.lang_loading[name] == true
+-- Request any declared resource tier (core, lang_<name>, or future on-demand asset packs).
+-- Returns true if ready immediately, false if async Web download is in flight.
+function Loader:request(id, tracked)
+	if self:ensure_sync(id) then
+		return true
+	end
+	if not self.is_web then
+		return false
+	end
+
+	if tracked then
+		self.tracked[id] = true
+		self.tracker:update(id, {
+			label_key = stage_label_key(id, false, nil),
+			current = "",
+			done = 0,
+			total = 0,
+			ready = false,
+			error = nil,
+		})
+	end
+	if self.loading[id] then
+		return false
+	end
+	self.loading[id] = true
+	if CORE_STAGES[id] then
+		print("[ASSET-NEED] " .. id)
+		return false
+	end
+	-- Remove any stale terminal progress file from a prior failed attempt BEFORE
+	-- emitting [ASSET-NEED] so the fresh resource_loader cannot read an old failure
+	-- while Emscripten's print() message is still in flight to the JS main thread.
+	os_remove("/progress_" .. id)
+	print("[ASSET-NEED] " .. id)
+	ltask.spawn("resource_loader", ltask.self(), id)
+	return false
 end
 
 function Loader:_stage(src_dir)
@@ -261,53 +304,101 @@ end
 
 function Loader:_on_progress(info)
 	local id <const> = info.id
+	local err = info.error and (info.error ~= "" and info.error or true) or nil
+
 	if string_sub(id, 1, 5) == "lang_" then
 		local name <const> = string_sub(id, 6)
+		if not info.ready and not err then
+			if self.tracked[id] then
+				self.tracker:update(id, {
+					label_key = stage_label_key(id, false, nil),
+					current = info.current,
+					done = info.done,
+					total = info.total,
+					ready = false,
+					error = nil,
+				})
+			end
+			return
+		end
+		self.loading[id] = false
+		local was_tracked <const> = self.tracked[id] == true
+		self.tracked[id] = false
+		local ok = false
 		if info.ready then
-			self.lang_loading[name] = false
-			local ok <const> = lang.load_pack(name)
+			ok = lang.load_pack(name)
 			if not ok then
-				os_remove("/progress_lang_" .. name)
-				print("[ASSET-INVALIDATE] lang_" .. name)
+				os_remove("/progress_" .. id)
+				print("[ASSET-INVALIDATE] " .. id)
+				err = "Failed loading language pack: " .. name
 			end
-			if self._on_lang_result then
-				self._on_lang_result(name, ok)
-			end
-		elseif info.error then
-			self.lang_loading[name] = false
-			if self._on_lang_result then
-				self._on_lang_result(name, false, info.error)
-			end
+		end
+		if was_tracked then
+			self.tracker:update(id, {
+				label_key = stage_label_key(id, ok, ok and nil or err),
+				current = info.current,
+				done = info.done,
+				total = info.total,
+				ready = ok,
+				error = ok and nil or err,
+			})
+		end
+		if self._on_resource_done then
+			self._on_resource_done(id, ok, ok and nil or err)
 		end
 		return
 	end
+
 	if id == "nhdata" and info.ready then
+		self.loading[id] = false
+		self.tracked[id] = false
 		if not self.nhdata_ready and not self.error then
 			self:_stage(WEB_NHDATA_DIR)
 		end
+		if self._on_resource_done then
+			self._on_resource_done(id, self.nhdata_ready, self.error)
+		end
 		return
 	end
-	local err <const> = info.error and (info.error ~= "" and info.error or true) or nil
-	self.tracker:update(id, {
-		label_key = stage_label_key(id, info.ready, err),
-		current = info.current,
-		done = info.done,
-		total = info.total,
-		ready = info.ready,
-		error = err,
-	})
+
+	if self.tracked[id] or CORE_STAGES[id] then
+		self.tracker:update(id, {
+			label_key = stage_label_key(id, info.ready, err),
+			current = info.current,
+			done = info.done,
+			total = info.total,
+			ready = info.ready,
+			error = err,
+		})
+	end
 	if err then
-		self.error = self.error or err
-	elseif id == "extlua" and info.ready then
-		self.extlua_ready = true
-	elseif id == "world" and info.ready then
-		self.world_ready = true
+		self.loading[id] = false
+		self.tracked[id] = false
+		if CORE_STAGES[id] then
+			self.error = self.error or err
+		end
+		if self._on_resource_done then
+			self._on_resource_done(id, false, err)
+		end
+	elseif info.ready then
+		self.loading[id] = false
+		self.tracked[id] = false
+		if id == "extlua" then
+			self.extlua_ready = true
+		elseif id == "world" then
+			self.world_ready = true
+		else
+			self.tier_ready[id] = true
+		end
+		if self._on_resource_done then
+			self._on_resource_done(id, true, nil)
+		end
 	end
 end
 
-function loader.new(tracker, on_lang_result)
+function loader.new(tracker, on_resource_done)
 	local is_web <const> = (soluna.platform == "wasm")
-	local self <const> = setmetatable(table_create(0, 12), Loader)
+	local self <const> = setmetatable(table_create(0, 14), Loader)
 	self.is_web = is_web
 	self.tracker = tracker
 	self.play_dir = nil
@@ -315,15 +406,13 @@ function loader.new(tracker, on_lang_result)
 	self.extlua_ready = not is_web
 	self.nhdata_ready = false
 	self.world_ready = not is_web
-	self.core_requested = not is_web
-	self.lang_loading = table_create(0, 4)
+	self.loading = table_create(0, 8)
+	self.tracked = table_create(0, 8)
+	self.tier_ready = table_create(0, 8)
 	self.error = nil
-	self._on_lang_result = on_lang_result
+	self._on_resource_done = on_resource_done
 
 	if is_web then
-		tracker:update("extlua", { label_key = "loading.extlua", done = 0, total = 0, ready = false })
-		tracker:update("nhdata", { label_key = "loading.nhdata", done = 0, total = 0, ready = false })
-		tracker:update("world",  { label_key = "loading.world",  done = 0, total = 0, ready = false })
 		ltask.dispatch {
 			_resource_progress = function(info)
 				self:_on_progress(info)

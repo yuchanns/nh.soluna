@@ -1,4 +1,4 @@
-# nh.soluna
+# 更始道 (NetHack Renewal)
 
 A [NetHack 5.0](https://github.com/NetHack/NetHack) frontend written with [Soluna](https://github.com/cloudwu/soluna).
 
