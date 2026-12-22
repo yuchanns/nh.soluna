@@ -1464,6 +1464,8 @@ static int nhw_nh_poskey(coordxy *px, coordxy *py, int *pmod) {
 				&& uk != (unsigned char)'\033'
 				&& uk != (unsigned char)gc.Cmd.spkeys[NHKF_ESC]
 				&& (!gc.Cmd.num_pad || uk != (unsigned char)gc.Cmd.spkeys[NHKF_COUNT])) {
+				iflags.getdir_click = 0;
+				gc.clicklook_cc.x = gc.clicklook_cc.y = -1;
 				iflags.travelcc.x = u.tx = tx;
 				iflags.travelcc.y = u.ty = ty;
 				return (int)uk;
