@@ -28,12 +28,14 @@ local NAME_POOLS <const> = {
 		"凌霜客", "孤鸿客", "行云客", "问道人",
 	},
 	english = {
-		"Smallfry", "Rowan", "Alden", "Bram", "Kestrel", "Briar",
-		"Orin", "Sable", "Cinder", "Tamsin", "Wren", "Flint",
+		"Pip", "Rook", "Rowan", "Alden", "Bram", "Wren",
+		"Flint", "Briar", "Orin", "Sable", "Tamsin", "Lark",
+		"Reed", "Finn", "Ash", "Kestrel",
 	},
 	japanese = {
-		"ひよっこ", "清雲", "白蓮", "月影", "風雅", "玄武",
-		"朱雀", "白虎", "青龍", "雪風", "朝霧", "松風",
+		"若葉", "風来坊", "旅人", "朔", "凪", "楓",
+		"葵", "蒼", "伊織", "弥生", "小春", "翠",
+		"蓮", "湊", "草介", "平太",
 	},
 }
 

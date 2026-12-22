@@ -70,7 +70,7 @@ body,
 
 .boot-card h1 {
   margin: 0 0 18px;
-  font-size: 28px;
+  font-size: clamp(20px, 6vw, 28px);
   font-weight: 700;
   color: var(--accent);
   letter-spacing: 0.04em;

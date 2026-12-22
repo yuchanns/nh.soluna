@@ -433,7 +433,11 @@ end
 
 function lang.apply_title()
 	local title <const> = localization.convert "app.title"
-	soluna.set_window_title(soluna.settings().debug == true and (title .. " [DEBUG]") or title)
+	local full <const> = soluna.settings().debug == true and (title .. " [DEBUG]") or title
+	soluna.set_window_title(full)
+	if soluna.platform == "wasm" then
+		print("[APP-TITLE] " .. full)
+	end
 end
 
 lang.current = current_sig

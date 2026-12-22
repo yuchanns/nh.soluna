@@ -41,7 +41,7 @@ function app_mod.new(args)
 	local draw_ctx <const> = draw_mod.new()
 	local ui_layout <const> = layout_mod.new(args.width, args.height)
 	local world <const> = world_mod.new(args.width, args.height)
-	local loading_screen <const> = loading_screen_mod.new(ui_layout, tracker)
+	local loading_screen <const> = loading_screen_mod.new(ui_layout, tracker, draw_ctx)
 	local lang_busy_sig <const>, set_lang_busy <const> = S.signal(false)
 
 	local create

@@ -67,7 +67,7 @@ function Hud:draw(batch, ctx, world_drawn, mono_font, ui_font)
 	if not world_drawn then
 		batch:add(matquad.quad(self._vw(), self._vh(), UI.bg), 0, 0)
 	end
-	self.topbar:draw(batch, ctx, self.hover_x, self.hover_y, mono_font, ui_font)
+	self.topbar:draw(batch, ctx, self.hover_x, self.hover_y, ui_font)
 	self.promptbar:draw(batch, ctx, self.hover_x, self.hover_y, mono_font, ui_font)
 	self.statusbar:draw(batch, ctx, mono_font, ui_font)
 end

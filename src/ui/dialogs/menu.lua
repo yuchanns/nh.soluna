@@ -53,9 +53,9 @@ end
 local EMPTY_PAGE <const> = { scroll = 0, count = 0, max_scroll = 0, row_hs = {}, items = nil, total = 0 }
 local EMPTY_SEL <const> = { map = {}, count = 0 }
 
-local function item_height(ctx, mono_font, fs, min_row_h, item, list_w)
+local function item_height(ctx, mono_font, fs, min_row_h, item, dims)
 	local has_pfx <const> = item.selectable and item.ch and item.ch ~= ""
-	local text_w <const> = list_w - (has_pfx and 50 or 14)
+	local text_w <const> = dims.list_w - (has_pfx and (dims.pfx_w + 14) or 14)
 	local h <const> = ctx:measure_height(mono_font, fs, item.text or "", text_w, 120)
 	return math_max(min_row_h, h + 4)
 end
@@ -350,6 +350,17 @@ function mod.new(layout, ctx, prompt, shared, is_active)
 		S.end_batch()
 	end)
 
+	local pfx_col_w <const> = S.memo(function()
+		return math_max(28, ctx:mono_text_width("w + ", m.fs()) + 6)
+	end)
+
+	local dims <const> = S.memo(function()
+		return {
+			list_w = m.list_w(),
+			pfx_w = pfx_col_w(),
+		}
+	end)
+
 	local page <const> = S.memo(function()
 		if not is_active() then
 			return EMPTY_PAGE
@@ -367,7 +378,7 @@ function mod.new(layout, ctx, prompt, shared, is_active)
 		local row_hs <const> = table_create(MAX_ROWS, 0)
 		local sc <const>, cnt_raw <const>, max_sc <const> = draw_mod.measure_page(
 			scroll_sig(), total, m.body_h(), row_hs, items,
-			item_height, ctx, mono_font, m.fs(), m.row_h(), m.list_w())
+			item_height, ctx, mono_font, m.fs(), m.row_h(), dims())
 		local cnt <const> = math_min(MAX_ROWS, cnt_raw)
 		return {
 			scroll = sc,
@@ -448,7 +459,7 @@ function mod.new(layout, ctx, prompt, shared, is_active)
 			display = S.memo(function() return idx <= page().count and "flex" or "none" end),
 			Box {
 				id = PFX_IDS[i],
-				width = 36,
+				width = pfx_col_w,
 				height = "100%",
 				display = S.memo(function()
 					local p <const> = page()
