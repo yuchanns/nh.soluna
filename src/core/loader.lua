@@ -117,8 +117,7 @@ end
 -- Patch staged runtime sysconf copy only (never touches 3rd/nh):
 -- 1. Disable GENERICUSERS so explicit names (play, player, game, games, nethack, ...)
 --    never trigger a secondary askname() prompt that bypasses Character Creation conflict checks.
--- 2. Bind mouse1 to mouseaction so map clicks travel/move directly instead of opening therecmdmenu.
--- 3. Authorize wizard (-D) in debug mode via WIZARDS=*.
+-- 2. Authorize wizard (-D) in debug mode via WIZARDS=*.
 local function patch_runtime_sysconf(content, is_debug)
 	local patched = string_gsub(content, "(\r?\n)GENERICUSERS=[^\r\n]*", "%1#GENERICUSERS=")
 	patched = string_gsub(patched, "^GENERICUSERS=[^\r\n]*", "#GENERICUSERS=")
@@ -132,7 +131,6 @@ local function patch_runtime_sysconf(content, is_debug)
 			patched = patched .. "\nWIZARDS=*\n"
 		end
 	end
-	patched = patched .. "\nBIND=mouse1:mouseaction\n"
 	return patched
 end
 

@@ -10,7 +10,6 @@ local table_create <const> = table.create
 
 local input_mod <const> = require "nh.input"
 local prompt_mod <const> = require "nh.prompt"
-local coords_mod <const> = require "world.coords"
 local S <const> = require "ui.signal"
 local hud_mod <const> = require "ui.hud"
 local dialogs_mod <const> = require "ui.dialogs.host"
@@ -18,37 +17,9 @@ local dialogs_mod <const> = require "ui.dialogs.host"
 global <const> none
 
 local TOUCH_TAP_SLOP <const> = 12
-local MAP_W <const> = coords_mod.MAP_W
-local TERRAIN_CLOSED_DOOR <const> = 7 -- NHRT_TERRAIN_CLOSED_DOOR
--- Delta (dx, dy) in {-1..1} -> NetHack movementdir slot (1=W..8=SW), indexed by (dy + 1) * 3 + dx + 2.
-local DELTA_DIR_SLOT <const> = {
-	2, 3, 4,
-	1, 0, 5,
-	8, 7, 6,
-}
 
 local PlayScreen <const> = {}
 PlayScreen.__index = PlayScreen
-
--- NetHack 5.0 domouseaction() queues doopen/dokick on adjacent doors without cmdq_add_dir(),
--- which forces an extra "In what direction?" prompt; walking into a known adjacent closed door
--- invokes autoopen -> doopen_indir(x, y) directly without prompting.
-local function adjacent_closed_door_walk_byte(self, tx, ty)
-	local snap <const> = self.session.snap
-	local w <const> = snap and snap.world
-	if not w then
-		return nil
-	end
-	local dx <const>, dy <const> = tx - w.hero.x, ty - w.hero.y
-	if dx < -1 or dx > 1 or dy < -1 or dy > 1 or (dx == 0 and dy == 0) then
-		return nil
-	end
-	local idx <const> = ty * MAP_W + tx + 1
-	if w.vis[idx] == 0 or (w.terrain[idx] & 0xff) ~= TERRAIN_CLOSED_DOOR then
-		return nil
-	end
-	return self.inp:dir_slot_byte(DELTA_DIR_SLOT[(dy + 1) * 3 + dx + 2], false)
-end
 
 local function send_poskey_move(self, keycode, byte_val, arm)
 	-- Arm hold before send_key (which synchronously refreshes to transient 'none');
@@ -197,13 +168,6 @@ function PlayScreen:on_pointer_down(x, y)
 		local tx <const>, ty <const> = self.world:screen_to_tile(mx, my)
 		if tx and ty then
 			self.inp:clear_hold()
-			if self.prompt.command and not self.prompt.erase_key then
-				local walk_b <const> = adjacent_closed_door_walk_byte(self, tx, ty)
-				if walk_b then
-					self.session:send_key(walk_b)
-					return
-				end
-			end
 			self.session:send_pos(tx, ty, 1)
 		end
 	end
