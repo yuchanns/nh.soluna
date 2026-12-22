@@ -76,7 +76,6 @@ lm:conf {
 		},
 		links = {
 			"m",
-			(lm.os ~= "windows" and lm.platform ~= "emcc") and "fontconfig",
 		},
 	},
 	emcc = {
@@ -124,6 +123,7 @@ for path in fs.pairs(lm.fs_basedir / "clibs") do
 	end
 end
 
+lm.compile_shader = require "clibs.soluna.compile_shader"
 lm:import "clibs/soluna/make.lua"
 
 lm:exe "soluna" {
