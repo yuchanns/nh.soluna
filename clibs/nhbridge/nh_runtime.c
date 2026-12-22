@@ -182,6 +182,7 @@ struct nhrt_state {
 	int16_t hero_step_y[NHRT_HERO_STEP_RING];
 	uint8_t hero_step_vis[NHRT_HERO_STEP_RING][NHRT_VIS_PACKED];
 	uint32_t hero_step_vis_seq[NHRT_HERO_STEP_RING];
+	int32_t hero_step_vis_pending;
 
 	/* Double-buffered status lines (staging buffer prevents blank mid-turn flashes) */
 	char status[NHRT_STATUS_ROWS][NHRT_LINE_BUF];
@@ -593,7 +594,7 @@ static void pack_current_vis_locked(uint8_t *dst) {
 	}
 }
 
-static void record_hero_step_locked(int refresh_vis) {
+static void record_hero_step_locked(int pack_ready) {
 	if (!G.in_game || u.uz.dlevel <= 0 || !isok(u.ux, u.uy)) {
 		return;
 	}
@@ -608,17 +609,21 @@ static void record_hero_step_locked(int refresh_vis) {
 		G.hero_track_x = hx;
 		G.hero_track_y = hy;
 		G.hero_snap_seq++;
+		G.hero_step_vis_pending = 0;
 		return;
 	}
 	int32_t dx = hx - G.hero_track_x;
 	int32_t dy = hy - G.hero_track_y;
 	if (dx == 0 && dy == 0) {
-		if (refresh_vis && G.hero_step_seq > 0) {
+		if (pack_ready && G.hero_step_vis_pending && G.hero_step_seq > 0) {
 			uint32_t slot = G.hero_step_seq & (NHRT_HERO_STEP_RING - 1);
-			if (G.hero_step_x[slot] == (int16_t)hx && G.hero_step_y[slot] == (int16_t)hy) {
+			if (G.hero_step_vis_seq[slot] != G.hero_step_seq
+				&& G.hero_step_x[slot] == (int16_t)hx
+				&& G.hero_step_y[slot] == (int16_t)hy) {
 				pack_current_vis_locked(G.hero_step_vis[slot]);
 				G.hero_step_vis_seq[slot] = G.hero_step_seq;
 			}
+			G.hero_step_vis_pending = 0;
 		}
 		return;
 	}
@@ -629,10 +634,11 @@ static void record_hero_step_locked(int refresh_vis) {
 		uint32_t slot = seq & (NHRT_HERO_STEP_RING - 1);
 		G.hero_step_x[slot] = (int16_t)hx;
 		G.hero_step_y[slot] = (int16_t)hy;
-		pack_current_vis_locked(G.hero_step_vis[slot]);
-		G.hero_step_vis_seq[slot] = seq;
+		G.hero_step_vis_seq[slot] = 0;
+		G.hero_step_vis_pending = 1;
 	} else {
 		G.hero_snap_seq++;
+		G.hero_step_vis_pending = 0;
 	}
 }
 
@@ -651,11 +657,27 @@ static void capture_world_locked(void) {
 		w->ready = 0;
 		return;
 	}
-	record_hero_step_locked(1);
+	record_hero_step_locked(0);
 	w->hero_step_seq = G.hero_step_seq;
 	w->hero_snap_seq = G.hero_snap_seq;
 	memcpy(w->hero_step_x, G.hero_step_x, sizeof(w->hero_step_x));
 	memcpy(w->hero_step_y, G.hero_step_y, sizeof(w->hero_step_y));
+
+	/* If the latest step has not yet had post-vision packed (e.g. prompt fired inside
+	 * spoteffects before moveloop_core's post-vision cliparound), reuse this loop's vis. */
+	uint8_t *fill_vis = NULL;
+	uint32_t fill_slot = 0;
+	if (G.hero_step_vis_pending && G.hero_step_seq > 0) {
+		fill_slot = G.hero_step_seq & (NHRT_HERO_STEP_RING - 1);
+		if (G.hero_step_vis_seq[fill_slot] != G.hero_step_seq
+			&& G.hero_step_x[fill_slot] == (int16_t)u.ux
+			&& G.hero_step_y[fill_slot] == (int16_t)u.uy) {
+			fill_vis = G.hero_step_vis[fill_slot];
+			memset(fill_vis, 0, NHRT_VIS_PACKED);
+		} else {
+			G.hero_step_vis_pending = 0;
+		}
+	}
 
 	w->ready = 1;
 	w->dnum = (int32_t)u.uz.dnum;
@@ -802,6 +824,10 @@ static void capture_world_locked(void) {
 			wc->room = (int8_t)room_idx;
 			wc->vis = vis;
 			wc->flags = cflags;
+			if (fill_vis) {
+				int vidx = y * NHRT_COLS + x;
+				fill_vis[vidx >> 2] |= (uint8_t)(vis << ((vidx & 3) * 2));
+			}
 
 			if (!floor_sig && (terrain == NHRT_TERRAIN_ROOM_LIT || terrain == NHRT_TERRAIN_ROOM_DARK)) {
 				floor_sig = (uint32_t)(x * 31 + y * 97);
@@ -821,6 +847,10 @@ static void capture_world_locked(void) {
 		}
 	}
 	w->entity_count = ent_n;
+	if (fill_vis) {
+		G.hero_step_vis_seq[fill_slot] = G.hero_step_seq;
+		G.hero_step_vis_pending = 0;
+	}
 
 	w->level_seed = (uint32_t)w->dnum * 1009u + (uint32_t)w->dlevel * 9176u + floor_sig + 2452u;
 	if (hash != G.last_terrain_hash || w->dnum != G.last_dnum || w->dlevel != G.last_dlevel) {
@@ -1364,7 +1394,8 @@ static void nhw_wait_synch(void) {
 #ifdef CLIPPING
 static void nhw_cliparound(int x, int y) {
 	nh_mutex_lock(&G.mu);
-	record_hero_step_locked(x == (int)u.ux && y == (int)u.uy);
+	record_hero_step_locked(
+		(x == (int)u.ux && y == (int)u.uy && u.umoved && !gv.vision_full_recalc) ? 1 : 0);
 	nh_mutex_unlock(&G.mu);
 }
 #endif
@@ -2078,6 +2109,7 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 	memset(G.hero_step_y, 0, sizeof(G.hero_step_y));
 	memset(G.hero_step_vis, 0, sizeof(G.hero_step_vis));
 	memset(G.hero_step_vis_seq, 0, sizeof(G.hero_step_vis_seq));
+	G.hero_step_vis_pending = 0;
 	memset(G.status, 0, sizeof(G.status));
 	G.status_rows = 0;
 	memset(G.status_buf, 0, sizeof(G.status_buf));

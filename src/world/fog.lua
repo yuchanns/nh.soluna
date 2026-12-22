@@ -47,7 +47,7 @@ function Fog:rebuild(terr, vis_src, dummy_sprite)
 	if type(vis_src) == "string" then
 		vis = self._vis_buf
 		for i = 1, MAP_W * MAP_H do
-			vis[i] = string_byte(vis_src, i) or 0
+			vis[i] = string_byte(vis_src, i)
 		end
 	else
 		vis = vis_src

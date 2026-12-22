@@ -74,7 +74,6 @@ function Hero:_push_waypoint(wx, wy, wvis)
 	if self._qcount >= MAX_Q then
 		self:_clear_queue()
 		self.x, self.y = wx, wy
-		self:_set_active_vis(wvis)
 		return true
 	end
 	if self._qcount > 0 then
@@ -128,13 +127,14 @@ function Hero:sync(hero_data, level_changed, world_vis, vis_changed)
 	local step_vis <const> = hero_data.step_vis
 	if steps and #steps >= 2 then
 		local n_steps <const> = #steps // 2
+		local final_vis <const> = (vis_changed or step_vis ~= nil) and world_vis or nil
 		local prev_x, prev_y = self.tx, self.ty
 		local added = 0
 		for k = 1, n_steps do
 			local sx <const>, sy <const> = steps[k * 2 - 1], steps[k * 2]
 			if sx ~= prev_x or sy ~= prev_y then
 				local sv <const> = (k == n_steps and sx == hx and sy == hy)
-					and world_vis
+					and final_vis
 					or (step_vis and step_vis[k] or nil)
 				if self:_push_waypoint(sx, sy, sv) then
 					self.x, self.y = hx, hy
@@ -158,7 +158,7 @@ function Hero:sync(hero_data, level_changed, world_vis, vis_changed)
 				self:_set_active_vis(world_vis)
 				return true
 			end
-			if self:_push_waypoint(hx, hy, world_vis) then
+			if self:_push_waypoint(hx, hy, final_vis) then
 				self.x, self.y = hx, hy
 				self.tx, self.ty = hx, hy
 				self.speed = WALK_SPEED
@@ -167,12 +167,6 @@ function Hero:sync(hero_data, level_changed, world_vis, vis_changed)
 				return true
 			end
 			added = added + 1
-		elseif added == 0 and vis_changed and world_vis ~= nil then
-			if self._qcount == 0 or (self._qcount == 1 and self._qvis_applied) then
-				self:_set_active_vis(world_vis)
-			else
-				self._qvis[self._qtail] = world_vis
-			end
 		end
 		if added >= 2 then
 			self._multi_run = true
@@ -195,9 +189,10 @@ function Hero:sync(hero_data, level_changed, world_vis, vis_changed)
 			return true
 		end
 		self.tx, self.ty = hx, hy
-		if self:_push_waypoint(hx, hy, world_vis) then
+		if self:_push_waypoint(hx, hy, vis_changed and world_vis or nil) then
 			self.speed = WALK_SPEED
 			self._hold_grace = 0
+			self:_set_active_vis(world_vis)
 			return true
 		end
 	elseif vis_changed and world_vis ~= nil then

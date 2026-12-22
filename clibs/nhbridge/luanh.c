@@ -191,6 +191,8 @@ struct lsnap_ud {
 	uint32_t last_step_seq;
 	uint32_t last_snap_seq;
 	uint32_t overflow_snaps;
+	uint8_t last_vis[NHRT_ROWS * NHRT_COLS];
+	int last_vis_valid;
 };
 
 static int lstart(lua_State *L) {
@@ -479,16 +481,31 @@ static int lsnapshot(lua_State *L) {
 				lua_setfield(L, -2, "steps");
 
 				uint8_t step_vis_buf[NHRT_ROWS * NHRT_COLS];
-				lua_createtable(L, (int)(delta - 1), 0);
+				uint8_t emitted_vis[NHRT_ROWS * NHRT_COLS];
+				int have_prev = ud->last_vis_valid;
+				if (have_prev) {
+					memcpy(emitted_vis, ud->last_vis, sizeof(emitted_vis));
+				}
+				int step_vis_tbl = 0;
 				int vis_i = 1;
 				for (uint32_t seq = ud->last_step_seq + 1; seq < w->hero_step_seq; seq++) {
 					if (CORE_CALL(copy_step_vis)(seq, step_vis_buf)) {
-						lua_pushlstring(L, (const char *)step_vis_buf, NHRT_ROWS * NHRT_COLS);
-						lua_rawseti(L, -2, vis_i);
+						if (!have_prev || memcmp(step_vis_buf, emitted_vis, sizeof(step_vis_buf)) != 0) {
+							if (!step_vis_tbl) {
+								lua_createtable(L, (int)(delta - 1), 0);
+								step_vis_tbl = 1;
+							}
+							lua_pushlstring(L, (const char *)step_vis_buf, sizeof(step_vis_buf));
+							lua_rawseti(L, -2, vis_i);
+							memcpy(emitted_vis, step_vis_buf, sizeof(emitted_vis));
+							have_prev = 1;
+						}
 					}
 					vis_i++;
 				}
-				lua_setfield(L, -2, "step_vis");
+				if (step_vis_tbl) {
+					lua_setfield(L, -2, "step_vis");
+				}
 			}
 			ud->last_step_seq = w->hero_step_seq;
 		}
@@ -510,9 +527,11 @@ static int lsnapshot(lua_State *L) {
 				lua_rawseti(L, -3, idx);
 				lua_pushinteger(L, (lua_Integer)wc->vis);
 				lua_rawseti(L, -2, idx);
+				ud->last_vis[idx - 1] = wc->vis;
 				idx++;
 			}
 		}
+		ud->last_vis_valid = 1;
 		lua_setfield(L, -3, "vis");
 		lua_setfield(L, -2, "terrain");
 
