@@ -240,8 +240,21 @@ function PlayScreen:on_key_down(keycode, was_down)
 		return
 	end
 
+	-- Alt+Q/E or Alt+Left/Right orbit the 360-degree camera; Alt+R resets north (works during inline prompts too).
+	if self.inp.alt and not self.inp.ctrl and not self.inp.super then
+		if keycode == input_mod.K_Q or keycode == input_mod.K_E
+			or keycode == input_mod.K_LEFT or keycode == input_mod.K_RIGHT then
+			return
+		elseif keycode == input_mod.K_R then
+			if not was_down then
+				self.world:reset_camera_angle()
+			end
+			return
+		end
+	end
+
 	-- Layer 2: Inline prompt (preserves native OS repeat for line editing only)
-	local p_handled <const>, p_sup <const> = self.prompt:on_key(keycode, self.session, self.inp, was_down)
+	local p_handled <const>, p_sup <const> = self.prompt:on_key(keycode, self.session, self.inp, was_down, self.world:camera_octant())
 	if p_handled then
 		self._suppress_char = p_sup
 		return
@@ -257,19 +270,6 @@ function PlayScreen:on_key_down(keycode, was_down)
 		local kp_ch <const> = self.inp:kp_char_byte(keycode)
 		if kp_ch then
 			self._suppress_char = kp_ch
-		end
-	end
-
-	-- Alt+Q/E or Alt+Left/Right orbit the 360-degree camera; Alt+R resets north (never conflicts with NetHack keys).
-	if self.inp.alt and not self.inp.ctrl and not self.inp.super then
-		if keycode == input_mod.K_Q or keycode == input_mod.K_E
-			or keycode == input_mod.K_LEFT or keycode == input_mod.K_RIGHT then
-			return
-		elseif keycode == input_mod.K_R then
-			if not was_down then
-				self.world:reset_camera_angle()
-			end
-			return
 		end
 	end
 
@@ -336,6 +336,9 @@ function PlayScreen:on_char(codepoint)
 	if codepoint < 32 or codepoint > 126 then
 		return
 	end
+	if self.inp.ctrl or self.inp.alt or self.inp.super then
+		return
+	end
 	local is_repeat <const> = self.inp.last_repeat
 	if not is_repeat and self.prompt.kind == "none" then
 		self.session:refresh(false)
@@ -351,7 +354,7 @@ function PlayScreen:on_char(codepoint)
 		return
 	end
 	-- Layer 3: World exploration & targeting character commands
-	if self.prompt.kind == "poskey" and not (self.inp.ctrl or self.inp.alt or self.inp.super) then
+	if self.prompt.kind == "poskey" then
 		if is_repeat then
 			return
 		end

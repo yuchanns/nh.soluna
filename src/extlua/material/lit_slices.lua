@@ -34,19 +34,12 @@ local cobj <const> = matext.new {
 	label = "lit-slices",
 }
 
-local views <const> = ctx.views
 local base = 0
-local pending_base = 0
-local pending_n = 0
-local pending_ptr = nil
 local m <const> = {}
 
 function m:reset()
 	cobj:reset()
 	base = 0
-	pending_base = 0
-	pending_n = 0
-	pending_ptr = nil
 end
 
 function m:submit(ptr, n)
@@ -54,32 +47,15 @@ function m:submit(ptr, n)
 end
 
 function m:draw(ptr, n, tv, pass)
-	local v0 <const> = views[1]
-	local v1 <const> = views[2]
-	if tv == v0 or tv == v1 then
-		if pending_n == 0 then
-			pending_base = base
-			pending_ptr = ptr
-		end
-		pending_n = pending_n + n
-		base = base + n
-		return
-	end
-	if pending_n > 0 then
-		bind:view(2, lit.view(v1 or v0))
-		bind:base(pending_base)
-		cobj:draw(pending_ptr, 1, v0, pass)
-		if pending_n > 1 then
-			bind:voffset(0, (pending_base + 1) * size)
-			bind:apply()
-			render.draw(0, 4, pending_n - 1)
-			bind:voffset(0, 0)
-		end
-		pending_n = 0
-		pending_ptr = nil
+	cobj:draw(ptr, 1, tv, pass)
+	if n > 1 then
+		bind:voffset(0, (base + 1) * size)
+		bind:apply()
+		render.draw(0, 4, n - 1)
+		bind:voffset(0, 0)
+		bind:base(base + n)
 	end
 	base = base + n
-	bind:base(base)
 end
 
 return { name = "lit_slices", cobj = m }

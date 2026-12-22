@@ -66,7 +66,6 @@ struct model_info {
 };
 
 static int ids[6];
-static int flush_sprite = -1;
 static float prm[NPARAM * 4];
 static struct model_info models[MAX_MODELS];
 static int model_n = 0;
@@ -118,14 +117,8 @@ submit(const struct material_item *item, void *out) {
 static material_error
 submit_slice(const struct material_item *item, void *out) {
 	struct slice_inst *p = (struct slice_inst *)out;
-	if (item->sprite == flush_sprite) {
-		memset(p, 0, sizeof(*p));
-		return NULL;
-	}
 	if (item->sprite < 0 || item->sprite >= MAX_SPRITES || sprite_model[item->sprite] == 0)
 		return "Unregistered slice sprite";
-	if (item->texture < 0 || item->texture > 1)
-		return "Slice texture page out of range";
 	const struct model_info *m = &models[sprite_model[item->sprite] - 1];
 	int layer = item->sprite - m->base;
 	p->pos[0] = item->x;
@@ -144,7 +137,7 @@ submit_slice(const struct material_item *item, void *out) {
 	p->f6[1] = prm[6 * 4 + 1];
 	p->f6[2] = prm[6 * 4 + 2];
 	p->f6[3] = prm[5 * 4 + 0];
-	p->mode = m->flags | ((uint32_t)layer << 16) | ((uint32_t)(item->texture & 1) << 31);
+	p->mode = m->flags | ((uint32_t)layer << 16);
 	return NULL;
 }
 
@@ -272,12 +265,6 @@ lset_id(lua_State *L) {
 }
 
 static int
-lset_flush(lua_State *L) {
-	flush_sprite = (int)luaL_checkinteger(L, 1) - 1;
-	return 0;
-}
-
-static int
 lregister_model(lua_State *L) {
 	int base = (int)luaL_checkinteger(L, 1) - 1;
 	int count = (int)luaL_checkinteger(L, 2);
@@ -366,7 +353,6 @@ luaopen_ext_material_lit(lua_State *L) {
 	luaL_checkversion(L);
 	luaL_Reg l[] = {
 		{ "set_id", lset_id },
-		{ "set_flush", lset_flush },
 		{ "register", lregister_model },
 		{ "reset_models", lreset_models },
 		{ "push", lpush },

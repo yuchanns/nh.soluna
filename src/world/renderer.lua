@@ -1,5 +1,5 @@
 -- Multi-pass 3D voxel-slice GPU lighting, bloom, and scenic Fog-of-War renderer for NetHack 5.0.
--- Supports continuous 360-degree camera orbit with dual-atlas slice coalescing while keeping
+-- Supports continuous 360-degree camera orbit with instanced slice rendering while keeping
 -- CreateScreen's eye-level mountain-gate stage renderer intact.
 local math_abs <const> = math.abs
 local math_ceil <const> = math.ceil
@@ -195,7 +195,6 @@ function Renderer:load_assets()
 
 	if not self._dummy then
 		self._dummy = self:_new_target(4, 4)
-		lit.set_flush(self._dummy.sprite)
 		local gpass <const>, gdep <const>, galb <const>, gnrm <const>, gemi <const> = soluna.target {
 			width = MAX_W,
 			height = MAX_H,
@@ -509,7 +508,6 @@ function Renderer:_draw_gbuffer(batch, clock, cam_wx, cam_wy, angle, ca, sa, ray
 
 	local scale_groups <const> = self._scale_groups
 	local slice_mat <const> = self._slice_mat
-	local flush_spr <const> = self._dummy.sprite | slice_mat
 	for zi = 1, zn do
 		local list <const> = z_list[zi]
 		batch:depth((list.z + 2.0) / 6.5)
@@ -543,7 +541,6 @@ function Renderer:_draw_gbuffer(batch, clock, cam_wx, cam_wy, angle, ca, sa, ray
 				end
 			end
 		end
-		batch:add(flush_spr)
 		batch:depth()
 		list.n = 0
 	end

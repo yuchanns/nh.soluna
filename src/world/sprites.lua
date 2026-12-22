@@ -104,8 +104,8 @@ end
 function sprites_mod.load()
 	local prefix <const> = (soluna.platform == "wasm") and "/" or ""
 
-	-- 1. Load world voxel slice strips FIRST so all slices pack onto atlas pages 0..1
-	-- (views[1] & views[2]) for dual-atlas draw-call coalescing.
+	-- 1. Load world voxel slice strips FIRST so all world sprites pack onto atlas page 0
+	-- for single-page instanced slice rendering.
 	local world_bank <const> = soluna.load_sprites(prefix .. "asset/world/slices/sprites.dl")
 	local world_models_dl <const> = load_dl(prefix .. "asset/world/slices/models.dl")
 

@@ -1,6 +1,6 @@
 [submodule "3rd/soluna"]
 	path = 3rd/soluna
-	url = https://github.com/cloudwu/soluna.git
+	url = https://github.com/yuchanns/soluna.git
 [submodule "3rd/nh"]
 	path = 3rd/nh
 	url = https://github.com/NetHack/NetHack.git

@@ -256,7 +256,7 @@ function Prompt:on_button(action, byte_val, session)
 end
 
 -- Returns (handled, suppress_char_codepoint) for inline prompts (line, yn, msgmenu, key).
-function Prompt:on_key(keycode, session, inp, is_repeat)
+function Prompt:on_key(keycode, session, inp, is_repeat, octant_offset)
 	local k <const> = self.kind
 	if k == "line" then
 		if keycode == input_mod.K_BACKSPACE then
@@ -281,7 +281,7 @@ function Prompt:on_key(keycode, session, inp, is_repeat)
 		end
 		if k == "yn" then
 			if self.is_dir then
-				local dir_b <const> = inp:dir_byte(keycode)
+				local dir_b <const> = inp:dir_byte(keycode, octant_offset)
 				if dir_b then
 					session:send_key(dir_b)
 					return true, inp:kp_char_byte(keycode)
@@ -299,7 +299,7 @@ function Prompt:on_key(keycode, session, inp, is_repeat)
 			end
 		else
 			if k == "key" then
-				local dir_b <const> = inp:dir_byte(keycode)
+				local dir_b <const> = inp:dir_byte(keycode, octant_offset)
 				if dir_b then
 					session:send_key(dir_b)
 					return true, inp:kp_char_byte(keycode)
