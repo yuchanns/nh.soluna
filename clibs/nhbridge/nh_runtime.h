@@ -19,6 +19,7 @@
 #define NHRT_MAX_ENTITIES (NHRT_ROWS * NHRT_COLS)
 #define NHRT_N_DIRS 8
 #define NHRT_HERO_STEP_RING 128
+#define NHRT_VIS_PACKED ((NHRT_ROWS * NHRT_COLS + 3) / 4)
 
 enum nhrt_terrain {
 	NHRT_TERRAIN_STONE = 0,
@@ -96,6 +97,7 @@ enum nhrt_hero_flag {
 	NHRT_HFLAG_STUNNED = 1u << 2,
 	NHRT_HFLAG_HALLU = 1u << 3,
 	NHRT_HFLAG_WIZARD = 1u << 4,
+	NHRT_HFLAG_TUTORIAL = 1u << 5,
 };
 
 enum nhrt_prompt_kind {
@@ -249,6 +251,10 @@ NHRT_API uint64_t nhrt_generation(void);
 
 /* Snapshot core state (map, status, messages, active prompt). */
 NHRT_API void nhrt_get_snapshot(struct nhrt_snapshot *out);
+
+/* Copy unpacked visibility array (NHRT_ROWS * NHRT_COLS bytes of 0/1/2) for a recorded hero step.
+ * Returns 1 if the step sequence is still present in the ring, 0 otherwise. */
+NHRT_API int nhrt_copy_step_vis(uint32_t seq, uint8_t *out_vis);
 
 /* Read text lines of the currently active modal window (TEXT / MENU).
  * Caller passes callback receiving each line while locked. */

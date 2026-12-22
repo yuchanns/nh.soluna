@@ -57,6 +57,9 @@ function TopBar:hit_test_overlay(x, y)
 	if vm.dbg_s and vm.can_dbg and pt_in(x, y, r.btn_debug) then
 		return "debug"
 	end
+	if vm.in_tutorial and vm.can_save and pt_in(x, y, r.btn_save) then
+		return "exit_tutorial"
+	end
 	return nil
 end
 
@@ -72,8 +75,8 @@ function TopBar:hit_test(x, y)
 	if vm.can_help and pt_in(x, y, r.btn_help) then
 		return "help"
 	end
-	if vm.can_cmd and pt_in(x, y, r.btn_save) then
-		return "save"
+	if vm.can_save and pt_in(x, y, r.btn_save) then
+		return vm.in_tutorial and "exit_tutorial" or "save"
 	end
 	if vm.can_pause and pt_in(x, y, r.btn_pause) then
 		return "pause"
@@ -116,7 +119,7 @@ function TopBar:draw(batch, ctx, hover_x, hover_y, ui_font)
 
 	local bfs <const> = vm.btn_fs
 	draw_btn(batch, ctx, r.btn_pause, vm.pause_s, hover_x, hover_y, ui_font, bfs, vm.can_pause)
-	draw_btn(batch, ctx, r.btn_save, vm.save_s, hover_x, hover_y, ui_font, bfs, vm.can_cmd)
+	draw_btn(batch, ctx, r.btn_save, vm.save_s, hover_x, hover_y, ui_font, bfs, vm.can_save)
 	draw_btn(batch, ctx, r.btn_help, vm.help_s, hover_x, hover_y, ui_font, bfs, vm.can_help)
 	if vm.dbg_s then
 		draw_btn(batch, ctx, r.btn_debug, vm.dbg_s, hover_x, hover_y, ui_font, bfs, vm.can_dbg)
@@ -143,6 +146,7 @@ function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig)
 		local paused <const> = session.paused_sig()
 		local mk <const> = modal_kind_sig()
 		local is_debug <const> = session.debug == true
+		local in_tutorial <const> = session:is_tutorial()
 
 		local status_key, badge_bg, badge_fg
 		if pkind == "exited" then
@@ -161,7 +165,7 @@ function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig)
 		local lang_full <const> = lang.t("hud.btn.lang")
 		local dbg_full <const> = is_debug and lang.t("hud.btn.debug") or nil
 		local help_full <const> = lang.t("hud.btn.help")
-		local save_full <const> = lang.t("hud.btn.save")
+		local save_full <const> = lang.t(in_tutorial and "hud.btn.exit_tutorial" or "hud.btn.save")
 		local pause_full <const> = lang.t(paused and "hud.btn.resume" or "hud.btn.pause")
 
 		local brand_lbl <const> = lang.t("app.title")
@@ -184,7 +188,7 @@ function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig)
 		local lang_s <const> = use_short and lang.t("hud.btn.lang_s") or lang_full
 		local dbg_s <const> = is_debug and (use_short and lang.t("hud.btn.debug_s") or dbg_full) or nil
 		local help_s <const> = use_short and lang.t("hud.btn.help_s") or help_full
-		local save_s <const> = use_short and lang.t("hud.btn.save_s") or save_full
+		local save_s <const> = use_short and lang.t(in_tutorial and "hud.btn.exit_tutorial_s" or "hud.btn.save_s") or save_full
 		local pause_s <const> = use_short and lang.t(paused and "hud.btn.resume_s" or "hud.btn.pause_s") or pause_full
 
 		local btn_fs <const> = use_short and 11 or 12
@@ -208,6 +212,7 @@ function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig)
 
 		local no_modal <const> = mk == nil
 		local can_cmd <const> = no_modal and ui_cmd
+		local can_save <const> = (in_tutorial and pkind ~= "exited") or (not in_tutorial and can_cmd)
 		local can_help <const> = no_modal and (ui_cmd or targeting)
 		local can_dbg <const> = mk == "debug" or can_cmd
 		local can_pause <const> = no_modal and pkind ~= "exited"
@@ -229,6 +234,7 @@ function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig)
 			brand_w = brand_w,
 			show_brand = show_brand,
 			show_dbg_badge = show_dbg_badge,
+			in_tutorial = in_tutorial,
 			lang_s = lang_s,
 			dbg_s = dbg_s,
 			help_s = help_s,
@@ -239,7 +245,7 @@ function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig)
 			w_help = w_help,
 			w_save = w_save,
 			w_pause = w_pause,
-			can_cmd = can_cmd,
+			can_save = can_save,
 			can_help = can_help,
 			can_dbg = can_dbg,
 			can_pause = can_pause,

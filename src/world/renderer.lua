@@ -342,16 +342,18 @@ function Renderer:sync_world(snap)
 		self._scene_cached = false
 	end
 
-	if self._hero:sync(world.hero, level_changed) then
+	local vis_ver <const> = world.vis_ver or 0
+	local vis_changed <const> = terrain_changed or (vis_ver ~= self._last_world_vis_ver)
+	self._last_world_vis_ver = vis_ver
+	self._terrain_ref = world.terrain
+
+	if self._hero:sync(world.hero, level_changed, world.vis, vis_changed) then
 		self._snap_cam = true
 		self._scene_cached = false
 	end
 
-	local vis_ver <const> = world.vis_ver or 0
-	if terrain_changed or vis_ver ~= self._fog.vis_ver then
-		self._fog.vis_ver = vis_ver
-		self._fog:rebuild(world, self._dummy.sprite)
-		self._fog_cached_ver = -1
+	if terrain_changed then
+		self._applied_vis_seq = -1
 	end
 end
 
@@ -581,6 +583,15 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 	local hero <const> = self._hero
 	hero:update(dt, key_held, want_run)
 
+	local vis_seq <const> = hero.active_vis_seq
+	if vis_seq ~= self._applied_vis_seq and hero.active_vis and self._terrain_ref then
+		self._applied_vis_seq = vis_seq
+		self._fog_seq = self._fog_seq + 1
+		self._fog.vis_ver = self._fog_seq
+		self._fog:rebuild(self._terrain_ref, hero.active_vis, self._dummy.sprite)
+		self._fog_cached_ver = -1
+	end
+
 	local pv <const> = self._play_view
 	local vw <const>, vh <const> = pv.vw, pv.vh
 	local sc <const> = self._scene
@@ -743,7 +754,7 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 	local cy1 <const> = math_min(self.win_h, math_floor(pv.sy + vh * pv.scale + 0.5))
 	if cx1 > cx0 and cy1 > cy0 then
 		batch:add(matclip.rect(cx1 - cx0, cy1 - cy0), cx0, cy0)
-		self._entities:draw(batch, snap.world, pv, curs_tx, curs_ty)
+		self._entities:draw(batch, snap.world, pv, curs_tx, curs_ty, self._fog.vis)
 		batch:add(matclip.rect())
 	end
 	return true
@@ -756,6 +767,10 @@ local function init_play_state(self)
 	self._dnum = nil
 	self._dlevel = nil
 	self._terrain_ver = nil
+	self._terrain_ref = nil
+	self._last_world_vis_ver = -1
+	self._applied_vis_seq = -1
+	self._fog_seq = 0
 	local prev <const> = self._prev_terrain
 	for i = 1, MAP_W * MAP_H do
 		prev[i] = 0

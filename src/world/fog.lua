@@ -2,8 +2,10 @@
 -- Rebuilds ONLY when terrain_ver or vis_ver changes (zero work on pure modal/prompt frames).
 local require <const> = require
 local setmetatable <const> = setmetatable
+local string_byte <const> = string.byte
 local table_concat <const> = table.concat
 local table_create <const> = table.create
+local type <const> = type
 
 local lit <const> = require "ext.material.lit"
 local coords <const> = require "world.coords"
@@ -40,9 +42,17 @@ end
 local Fog <const> = {}
 Fog.__index = Fog
 
-function Fog:rebuild(world, dummy_sprite)
-	local terr <const> = world.terrain
-	local vis <const> = world.vis
+function Fog:rebuild(terr, vis_src, dummy_sprite)
+	local vis
+	if type(vis_src) == "string" then
+		vis = self._vis_buf
+		for i = 1, MAP_W * MAP_H do
+			vis[i] = string_byte(vis_src, i) or 0
+		end
+	else
+		vis = vis_src
+	end
+	self.vis = vis
 	local buf <const> = self._buf
 	local push <const> = lit.push
 	local n = 0
@@ -135,8 +145,10 @@ end
 local fog_mod <const> = {}
 
 function fog_mod.new()
-	local self <const> = setmetatable(table_create(0, 8), Fog)
+	local self <const> = setmetatable(table_create(0, 10), Fog)
 	self._buf = table_create(2400, 0)
+	self._vis_buf = table_create(MAP_W * MAP_H, 0)
+	self.vis = nil
 	self.str = ""
 	self.vis_ver = -1
 	self.has_exp = false

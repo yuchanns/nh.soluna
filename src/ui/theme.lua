@@ -30,16 +30,11 @@ local theme <const> = {
 	btn_prim_fg  = 0xff8ef2b8,
 	bar_bg       = 0xff1e2736,
 	bar_fill     = 0xff58a6ff,
-	bar_live     = 0xff52b76b,
 	err_fg       = 0xffff7b72,
 	hud_bar_bg   = 0xcc0d131d,
 	hud_panel_bg = 0xd80f1622,
 	prompt_bg    = 0xec17263a,
 	hud_border   = 0xc8394860,
-	hp_bg        = 0xff1e2736,
-	hp_ok        = 0xff4cc47a,
-	hp_mid       = 0xffe5b852,
-	hp_low       = 0xffe05a5a,
 }
 
 return theme

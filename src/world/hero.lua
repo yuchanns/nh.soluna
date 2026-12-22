@@ -46,18 +46,35 @@ end
 local Hero <const> = {}
 Hero.__index = Hero
 
+function Hero:_set_active_vis(vis)
+	if vis ~= nil then
+		self.active_vis = vis
+		self.active_vis_seq = self.active_vis_seq + 1
+	end
+end
+
 function Hero:_clear_queue()
+	if self._qcount > 0 then
+		local qv <const> = self._qvis
+		local idx = self._qhead
+		for _ = 1, self._qcount do
+			qv[idx] = nil
+			idx = (idx % MAX_Q) + 1
+		end
+	end
 	self._qhead = 1
 	self._qtail = 0
 	self._qcount = 0
 	self._qtail_dist = 0.0
+	self._qvis_applied = false
 	self._multi_run = false
 end
 
-function Hero:_push_waypoint(wx, wy)
+function Hero:_push_waypoint(wx, wy, wvis)
 	if self._qcount >= MAX_Q then
 		self:_clear_queue()
 		self.x, self.y = wx, wy
+		self:_set_active_vis(wvis)
 		return true
 	end
 	if self._qcount > 0 then
@@ -69,6 +86,7 @@ function Hero:_push_waypoint(wx, wy)
 	self._qtail = tail
 	self._qx[tail] = wx
 	self._qy[tail] = wy
+	self._qvis[tail] = wvis
 	self._qcount = self._qcount + 1
 	return false
 end
@@ -82,7 +100,7 @@ function Hero:remaining_dist()
 	return math_sqrt(dx * dx + dy * dy) + self._qtail_dist
 end
 
-function Hero:sync(hero_data, level_changed)
+function Hero:sync(hero_data, level_changed, world_vis, vis_changed)
 	if not hero_data then
 		return false
 	end
@@ -100,23 +118,30 @@ function Hero:sync(hero_data, level_changed)
 		self._snap_seq = snap_seq
 		self.speed = WALK_SPEED
 		self._hold_grace = 0
+		self:_set_active_vis(world_vis)
 		return true
 	end
 
 	self._snap_seq = snap_seq
 
 	local steps <const> = hero_data.steps
+	local step_vis <const> = hero_data.step_vis
 	if steps and #steps >= 2 then
+		local n_steps <const> = #steps // 2
 		local prev_x, prev_y = self.tx, self.ty
 		local added = 0
-		for i = 1, #steps - 1, 2 do
-			local sx <const>, sy <const> = steps[i], steps[i + 1]
+		for k = 1, n_steps do
+			local sx <const>, sy <const> = steps[k * 2 - 1], steps[k * 2]
 			if sx ~= prev_x or sy ~= prev_y then
-				if self:_push_waypoint(sx, sy) then
+				local sv <const> = (k == n_steps and sx == hx and sy == hy)
+					and world_vis
+					or (step_vis and step_vis[k] or nil)
+				if self:_push_waypoint(sx, sy, sv) then
 					self.x, self.y = hx, hy
 					self.tx, self.ty = hx, hy
 					self.speed = WALK_SPEED
 					self._hold_grace = 0
+					self:_set_active_vis(world_vis)
 					return true
 				end
 				prev_x, prev_y = sx, sy
@@ -130,16 +155,24 @@ function Hero:sync(hero_data, level_changed)
 				self.tx, self.ty = hx, hy
 				self.speed = WALK_SPEED
 				self._hold_grace = 0
+				self:_set_active_vis(world_vis)
 				return true
 			end
-			if self:_push_waypoint(hx, hy) then
+			if self:_push_waypoint(hx, hy, world_vis) then
 				self.x, self.y = hx, hy
 				self.tx, self.ty = hx, hy
 				self.speed = WALK_SPEED
 				self._hold_grace = 0
+				self:_set_active_vis(world_vis)
 				return true
 			end
 			added = added + 1
+		elseif added == 0 and vis_changed and world_vis ~= nil then
+			if self._qcount == 0 or (self._qcount == 1 and self._qvis_applied) then
+				self:_set_active_vis(world_vis)
+			else
+				self._qvis[self._qtail] = world_vis
+			end
 		end
 		if added >= 2 then
 			self._multi_run = true
@@ -158,13 +191,20 @@ function Hero:sync(hero_data, level_changed)
 			self.x, self.y = hx, hy
 			self.tx, self.ty = hx, hy
 			self.speed = WALK_SPEED
+			self:_set_active_vis(world_vis)
 			return true
 		end
 		self.tx, self.ty = hx, hy
-		if self:_push_waypoint(hx, hy) then
+		if self:_push_waypoint(hx, hy, world_vis) then
 			self.speed = WALK_SPEED
 			self._hold_grace = 0
 			return true
+		end
+	elseif vis_changed and world_vis ~= nil then
+		if self._qcount == 0 or (self._qcount == 1 and self._qvis_applied) then
+			self:_set_active_vis(world_vis)
+		else
+			self._qvis[self._qtail] = world_vis
 		end
 	end
 	return false
@@ -184,6 +224,7 @@ function Hero:update(dt, key_held, want_run)
 		local budget = self.speed * dt
 		local qx <const> = self._qx
 		local qy <const> = self._qy
+		local qv <const> = self._qvis
 		while self._qcount > 0 and budget > 0 do
 			local head <const> = self._qhead
 			local wx <const>, wy <const> = qx[head], qy[head]
@@ -194,6 +235,14 @@ function Hero:update(dt, key_held, want_run)
 			end
 			if budget >= dist then
 				self.x, self.y = wx, wy
+				if not self._qvis_applied then
+					local wv <const> = qv[head]
+					if wv then
+						self:_set_active_vis(wv)
+					end
+				end
+				qv[head] = nil
+				self._qvis_applied = false
 				local next_head <const> = (head % MAX_Q) + 1
 				self._qhead = next_head
 				self._qcount = self._qcount - 1
@@ -208,6 +257,13 @@ function Hero:update(dt, key_held, want_run)
 				local inv <const> = budget / dist
 				self.x = self.x + dx * inv
 				self.y = self.y + dy * inv
+				if not self._qvis_applied and math_floor(self.x + 0.5) == wx and math_floor(self.y + 0.5) == wy then
+					local wv <const> = qv[head]
+					if wv then
+						self:_set_active_vis(wv)
+					end
+					self._qvis_applied = true
+				end
 				budget = 0
 			end
 		end
@@ -283,7 +339,7 @@ end
 local hero_mod <const> = {}
 
 function hero_mod.new()
-	local self <const> = setmetatable(table_create(0, 22), Hero)
+	local self <const> = setmetatable(table_create(0, 26), Hero)
 	self.has_pos = false
 	self.x = 0
 	self.y = 0
@@ -299,10 +355,14 @@ function hero_mod.new()
 	self._snap_seq = nil
 	self._qx = table_create(MAX_Q, 0)
 	self._qy = table_create(MAX_Q, 0)
+	self._qvis = table_create(MAX_Q, 0)
 	self._qhead = 1
 	self._qtail = 0
 	self._qcount = 0
 	self._qtail_dist = 0.0
+	self._qvis_applied = false
+	self.active_vis = nil
+	self.active_vis_seq = 0
 	self.layers = table_create(12, 0)
 	return self
 end

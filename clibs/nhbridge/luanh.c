@@ -44,6 +44,7 @@ struct nh_core_api {
 	void (*shutdown)(void);
 	uint64_t (*generation)(void);
 	void (*get_snapshot)(struct nhrt_snapshot *);
+	int (*copy_step_vis)(uint32_t, uint8_t *);
 	int32_t (*visit_modal_text)(int32_t, nhrt_text_line_cb, void *);
 	int32_t (*visit_modal_menu)(int32_t, nhrt_menu_item_cb, void *);
 	int32_t (*visit_ext_cmds)(nhrt_ext_cmd_cb, void *);
@@ -140,6 +141,7 @@ static int ensure_core(lua_State *L) {
 	LOAD_SYM(shutdown, "nhrt_shutdown");
 	LOAD_SYM(generation, "nhrt_generation");
 	LOAD_SYM(get_snapshot, "nhrt_get_snapshot");
+	LOAD_SYM(copy_step_vis, "nhrt_copy_step_vis");
 	LOAD_SYM(visit_modal_text, "nhrt_visit_modal_text");
 	LOAD_SYM(visit_modal_menu, "nhrt_visit_modal_menu");
 	LOAD_SYM(visit_ext_cmds, "nhrt_visit_ext_cmds");
@@ -427,9 +429,11 @@ static int lsnapshot(lua_State *L) {
 	/* Structured read-only world snapshot (when level is active) */
 	if (snap->world.ready) {
 		const struct nhrt_world *w = &snap->world;
-		lua_createtable(L, 0, 10);
+		lua_createtable(L, 0, 11);
 		lua_pushboolean(L, 1);
 		lua_setfield(L, -2, "ready");
+		lua_pushboolean(L, (w->hero_flags & NHRT_HFLAG_TUTORIAL) != 0);
+		lua_setfield(L, -2, "tutorial");
 		lua_pushinteger(L, (lua_Integer)w->terrain_ver);
 		lua_setfield(L, -2, "terrain_ver");
 		lua_pushinteger(L, (lua_Integer)w->vis_ver);
@@ -442,7 +446,7 @@ static int lsnapshot(lua_State *L) {
 		lua_setfield(L, -2, "dlevel");
 
 		/* Hero state */
-		lua_createtable(L, 0, 15);
+		lua_createtable(L, 0, 16);
 		lua_pushinteger(L, w->hero_x); lua_setfield(L, -2, "x");
 		lua_pushinteger(L, w->hero_y); lua_setfield(L, -2, "y");
 		lua_pushinteger(L, w->hp); lua_setfield(L, -2, "hp");
@@ -473,6 +477,18 @@ static int lsnapshot(lua_State *L) {
 					lua_rawseti(L, -2, out_i++);
 				}
 				lua_setfield(L, -2, "steps");
+
+				uint8_t step_vis_buf[NHRT_ROWS * NHRT_COLS];
+				lua_createtable(L, (int)(delta - 1), 0);
+				int vis_i = 1;
+				for (uint32_t seq = ud->last_step_seq + 1; seq < w->hero_step_seq; seq++) {
+					if (CORE_CALL(copy_step_vis)(seq, step_vis_buf)) {
+						lua_pushlstring(L, (const char *)step_vis_buf, NHRT_ROWS * NHRT_COLS);
+						lua_rawseti(L, -2, vis_i);
+					}
+					vis_i++;
+				}
+				lua_setfield(L, -2, "step_vis");
 			}
 			ud->last_step_seq = w->hero_step_seq;
 		}

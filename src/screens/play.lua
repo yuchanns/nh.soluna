@@ -121,6 +121,10 @@ function PlayScreen:_handle_hud_button(id)
 		if self.prompt.command then
 			self.session:send_key(string_byte("S"))
 		end
+	elseif id == "exit_tutorial" then
+		if self.on_return_to_create then
+			self.on_return_to_create()
+		end
 	elseif id == "help" then
 		if self.prompt.kind == "none" then
 			self.session:refresh(false)
@@ -394,7 +398,7 @@ function play_mod.new(opts)
 			if k == "line" then return "hud.hint.line" end
 			if k == "key" or (ps and ps.targeting) then return "hud.hint.key" end
 			if opts.session.paused_sig() then return "hud.hint.paused" end
-			return "hud.hint.live"
+			return opts.session:is_tutorial() and "hud.hint.live_tutorial" or "hud.hint.live"
 		end)
 	end)
 

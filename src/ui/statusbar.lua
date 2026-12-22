@@ -1,8 +1,6 @@
--- Responsive bottom status bar (HP bar, width-checked status lines, dialog-agnostic hint).
+-- Responsive bottom status bar (width-checked status lines and dialog-agnostic hint).
 -- Declarative reactive Yoga tree (ui.view + ui.signal) driven directly by session.snap_sig.
-local math_floor <const> = math.floor
 local math_max <const> = math.max
-local math_min <const> = math.min
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_format <const> = string.format
@@ -20,22 +18,14 @@ global <const> none
 
 local Box <const> = V.Box
 local Column <const> = V.Column
-local Row <const> = V.Row
 
 local UI <const> = theme
 local ALIGN_LV <const> = draw_mod.ALIGN_LV
 local pt_in <const> = draw_mod.pt_in
 
-local function clamp(v, lo, hi)
-	if v < lo then return lo end
-	if v > hi then return hi end
-	return v
-end
-
 local EMPTY_SNAP <const> = {
 	line1 = "",
 	line2 = "",
-	hp_frac = nil,
 	compact_l1 = nil,
 	compact_l2 = nil,
 }
@@ -57,19 +47,6 @@ function StatusBar:draw(batch, ctx, mono_font, ui_font)
 
 	batch:add(matquad.quad(r_bar.w, r_bar.h, UI.hud_bar_bg), r_bar.x, r_bar.y)
 	batch:add(matquad.quad(r_bar.w, 1, UI.hud_border), r_bar.x, r_bar.y)
-
-	local hp_frac <const> = vm.hp_frac
-	if hp_frac then
-		local r_hp <const> = vm.side_by_side and r.hp_side or r.hp_top
-		if r_hp and r_hp.w > 0 and r_hp.h > 0 then
-			local bar_col <const> = hp_frac > 0.5 and UI.hp_ok or (hp_frac > 0.25 and UI.hp_mid or UI.hp_low)
-			batch:add(matquad.quad(r_hp.w, r_hp.h, UI.hp_bg), r_hp.x, r_hp.y)
-			local fw <const> = math_floor(r_hp.w * hp_frac)
-			if fw > 0 then
-				batch:add(matquad.quad(fw, r_hp.h, bar_col), r_hp.x, r_hp.y)
-			end
-		end
-	end
 
 	local r_clip <const> = r.inner
 	batch:add(matclip.rect(r_clip.w, r_clip.h), r_clip.x, r_clip.y)
@@ -95,7 +72,7 @@ function statusbar_mod.new(layout, ctx, session, hint_key_sig)
 
 	local h_sig <const> = S.memo(function()
 		if compact_h() then return 40 end
-		if compact_w() then return 50 end
+		if compact_w() then return 42 end
 		return 66
 	end)
 
@@ -121,7 +98,6 @@ function statusbar_mod.new(layout, ctx, session, hint_key_sig)
 			return {
 				line1 = line1,
 				line2 = line2,
-				hp_frac = clamp(hp / math_max(1, hpmax), 0, 1),
 				compact_l1 = string_format("HP %d/%d  Pw %d/%d  AC %d", hp, hpmax, pw, pwmax, ac),
 				compact_l2 = string_format("Dlvl:%d  $:%d  T:%d", dlvl, gold, turns),
 			}
@@ -129,7 +105,6 @@ function statusbar_mod.new(layout, ctx, session, hint_key_sig)
 		return {
 			line1 = line1,
 			line2 = line2,
-			hp_frac = nil,
 			compact_l1 = nil,
 			compact_l2 = nil,
 		}
@@ -144,31 +119,26 @@ function statusbar_mod.new(layout, ctx, session, hint_key_sig)
 
 		local pad <const> = cw and 8 or 12
 		local inner_w <const> = math_max(16, w - pad * 2)
-		local side_hp_w <const> = math_min(240, math_floor(w * 0.24))
-		local side_l1_avail <const> = inner_w - side_hp_w - 14
-		local side_fs <const> = ch and 12 or 14
-		local full_l1_w <const> = ctx:mono_text_width(sv.line1, side_fs)
-		local full_l2_w <const> = ctx:mono_text_width(sv.line2, side_fs)
-		local side_by_side <const> = (not cw) and (full_l1_w <= side_l1_avail) and (full_l2_w <= inner_w)
+		local full_fs <const> = ch and 12 or 14
+		local fits_full <const> = (not cw)
+			and (ctx:mono_text_width(sv.line1, full_fs) <= inner_w)
+			and (ctx:mono_text_width(sv.line2, full_fs) <= inner_w)
 
-		local l1, l2, fs, l1_h, l2_h, hint_text, hint_fs, hint_h, bar_pad, hp_top_h, hp_top_margin
+		local l1, l2, fs, l1_h, l2_h, hint_text, hint_fs, hint_h, bar_pad
 		if cw and ch then
 			l1 = sv.compact_l1 or sv.line1
 			l2 = sv.compact_l2 or sv.line2
 			fs = 11
-			l1_h, l2_h = 15, 15
-			bar_pad = "3 8 1 8"
-			hp_top_h = 4
-			hp_top_margin = "0 0 1 0"
+			l1_h, l2_h = 16, 16
+			bar_pad = "4 8 2 8"
 			hint_fs, hint_h = 11, 0
-		elseif not side_by_side then
+		elseif not fits_full then
 			fs = 12
 			l1 = (ctx:mono_text_width(sv.line1, fs) <= inner_w) and sv.line1 or (sv.compact_l1 or sv.line1)
 			l2 = (ctx:mono_text_width(sv.line2, fs) <= inner_w) and sv.line2 or (sv.compact_l2 or sv.line2)
-			l1_h, l2_h = 16, 16
-			bar_pad = cw and "5 8 1 8" or "5 12 1 12"
-			hp_top_h = 5
-			hp_top_margin = "0 0 2 0"
+			l1_h = cw and 16 or 18
+			l2_h = cw and 16 or 18
+			bar_pad = cw and "5 8 5 8" or "6 12 2 12"
 			hint_fs = 11
 			if not cw and not ch and hk then
 				hint_text = lang.t(hk)
@@ -180,17 +150,13 @@ function statusbar_mod.new(layout, ctx, session, hint_key_sig)
 			l1, l2 = sv.line1, sv.line2
 			fs = 12
 			l1_h, l2_h = 17, 17
-			bar_pad = "3 12 1 12"
-			hp_top_h = 0
-			hp_top_margin = "0 0 0 0"
+			bar_pad = "3 12 2 12"
 			hint_fs, hint_h = 12, 0
 		else
 			l1, l2 = sv.line1, sv.line2
 			fs = 14
 			l1_h, l2_h = 20, 20
-			bar_pad = "4 12 1 12"
-			hp_top_h = 0
-			hp_top_margin = "0 0 0 0"
+			bar_pad = "4 12 2 12"
 			hint_fs = 12
 			if hk then
 				hint_text = lang.t(hk)
@@ -201,9 +167,6 @@ function statusbar_mod.new(layout, ctx, session, hint_key_sig)
 		end
 
 		return {
-			hp_frac = sv.hp_frac,
-			side_by_side = side_by_side,
-			side_hp_w = side_hp_w,
 			l1 = l1,
 			l2 = l2,
 			fs = fs,
@@ -213,8 +176,6 @@ function statusbar_mod.new(layout, ctx, session, hint_key_sig)
 			hint_fs = hint_fs,
 			hint_h = hint_h,
 			bar_pad = bar_pad,
-			hp_top_h = hp_top_h,
-			hp_top_margin = hp_top_margin,
 		}
 	end)
 
@@ -237,31 +198,9 @@ function statusbar_mod.new(layout, ctx, session, hint_key_sig)
 				flex = 1,
 				overflow = "hidden",
 				Box {
-					id = "hp_top",
-					width = "100%",
-					height = S.memo(function() return vm().hp_top_h end),
-					margin = S.memo(function() return vm().hp_top_margin end),
-					display = S.memo(function()
-						local v <const> = vm()
-						return (v.hp_frac ~= nil and not v.side_by_side) and "flex" or "none"
-					end),
-				},
-				Row {
-					id = "row1",
+					id = "l1",
 					width = "100%",
 					height = S.memo(function() return vm().l1_h end),
-					alignItems = "center",
-					gap = 14,
-					Box { id = "l1", flex = 1, height = "100%" },
-					Box {
-						id = "hp_side",
-						width = S.memo(function() return vm().side_hp_w end),
-						height = 7,
-						display = S.memo(function()
-							local v <const> = vm()
-							return (v.hp_frac ~= nil and v.side_by_side) and "flex" or "none"
-						end),
-					},
 				},
 				Box {
 					id = "l2",

@@ -142,6 +142,7 @@ function Session:start_new(loader, tracker, cfg)
 		resumed_slot = nil,
 		staged_path = nil,
 		consumed_slot_id = nil,
+		tutorial = cfg.tutorial == true,
 	}
 	local ok <const> = self:_launch(loader, tracker, self:_launch_args(target_player), opts, run_meta)
 	return ok, nil
@@ -289,6 +290,15 @@ end
 function Session:is_command()
 	local snap <const> = self.snap
 	return (snap and snap.prompt and snap.prompt.command) == true
+end
+
+function Session:is_tutorial()
+	local snap <const> = self.snap_sig()
+	local world <const> = snap and snap.world
+	if world and world.ready then
+		return world.tutorial == true
+	end
+	return (self.active_run and self.active_run.tutorial) == true
 end
 
 function Session:reset_idle()
