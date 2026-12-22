@@ -486,9 +486,7 @@ function app_mod.new(args)
 				play:on_touch_cancelled()
 			end,
 			mouse_button = function(btn, pressed)
-				if btn == 0 and pressed == 1 then
-					play:on_pointer_down()
-				end
+				play:on_mouse_button(btn, pressed)
 			end,
 			key = function(keycode, was_down)
 				if keycode == input_mod.K_F2 then

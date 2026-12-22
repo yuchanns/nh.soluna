@@ -1,7 +1,11 @@
--- Data-driven Soluna sprite-bank loader for world tiles and Jianxiu character sheets.
--- Reads native Soluna .dl manifests (asset/world/atlas.dl & asset/char/jianxiu.dl)
--- so zero generated coordinate tables live inside src/.
+-- Data-driven Soluna sprite-bank loader for 3D voxel slice models, seamless top-down ground,
+-- and CreateScreen eye-level mountain-gate stage + 2D character sheets.
+local assert <const> = assert
 local error <const> = error
+local math_floor <const> = math.floor
+local math_max <const> = math.max
+local math_min <const> = math.min
+local math_sqrt <const> = math.sqrt
 local pairs <const> = pairs
 local require <const> = require
 local table_create <const> = table.create
@@ -9,8 +13,14 @@ local table_create <const> = table.create
 local datalist <const> = require "soluna.datalist"
 local file <const> = require "soluna.file"
 local soluna <const> = require "soluna"
+local lit <const> = require "ext.material.lit"
+local coords <const> = require "world.coords"
 
 global <const> none
+
+local HALF <const> = coords.HALF
+local HALF_Y <const> = coords.HALF_Y
+local RISE <const> = coords.RISE
 
 local sprites_mod <const> = {}
 
@@ -44,13 +54,89 @@ local function ensure_dir_table(tbl, action, part)
 	return act
 end
 
+local function register_slice_set(models_dl, bank, models, by_scale, scale_groups)
+	local list <const> = models_dl.models
+	for i = 1, #list do
+		local md <const> = list[i]
+		local name <const> = md.name
+		local slices <const> = assert(bank[name], "Missing slice sprite: " .. name)
+		local scale <const> = md.scale
+		local layers <const> = md.layers
+		local z0 <const> = md.z
+		local flags <const> = md.flags or 8
+		local rise <const> = RISE / scale
+		local rw <const> = math_max(md.ox, md.w - md.ox) / scale
+		local rh <const> = math_max(md.oy, md.h - md.oy) / scale
+		local r <const> = math_sqrt(rw * rw + rh * rh) * 1.41421356
+		local g = by_scale[scale]
+		if not g then
+			g = { scale = scale, rise = rise, prev_map = {}, list = table_create(256, 0), n = 0 }
+			by_scale[scale] = g
+			scale_groups[#scale_groups + 1] = g
+		end
+		lit.register(slices[1], layers, z0, scale, flags)
+		for k = 2, #slices do
+			g.prev_map[slices[k]] = slices[k - 1]
+		end
+		models[name] = {
+			name = name,
+			slices = slices,
+			layers = layers,
+			scale = scale,
+			rise = rise,
+			z = z0,
+			w = md.w,
+			h = md.h,
+			ox = md.ox,
+			oy = md.oy,
+			rx = HALF * r + 4,
+			ry = HALF_Y * r + 4,
+			top = math_max(0, (z0 + layers) * rise) + 4,
+			bot = math_max(0, -z0 * rise) + 4,
+			sh_h = math_min(2.25, math_max(0.05, (z0 + layers) / scale)),
+			footprint = { md.fp_x or 1.0, md.fp_y or 1.0 },
+			flags = flags,
+			group = g,
+		}
+	end
+end
+
 function sprites_mod.load()
 	local prefix <const> = (soluna.platform == "wasm") and "/" or ""
-	local atlas <const> = load_dl(prefix .. "asset/world/atlas.dl")
+
+	-- 1. Load world voxel slice strips FIRST so all slices pack onto atlas pages 0..1
+	-- (views[1] & views[2]) for dual-atlas draw-call coalescing.
+	local world_bank <const> = soluna.load_sprites(prefix .. "asset/world/slices/sprites.dl")
+	local world_models_dl <const> = load_dl(prefix .. "asset/world/slices/models.dl")
+
+	local slice_mat <const> = assert(soluna.material.lit_slices, "Missing lit_slices material")
+	local models <const> = table_create(0, 64)
+	local by_scale <const> = table_create(0, 4)
+	local scale_groups <const> = table_create(4, 0)
+
+	lit.reset_models()
+	register_slice_set(world_models_dl, world_bank, models, by_scale, scale_groups)
+
+	for i = 1, #scale_groups do
+		local g <const> = scale_groups[i]
+		g.step = soluna.transform {
+			match = slice_mat,
+			map = g.prev_map,
+			y = math_floor(g.rise * 256 + 0.5) / 256,
+		}
+		g.prev_map = nil
+	end
+
+	local ground_idx <const> = table_create(0, 16)
+	local gtiles <const> = world_models_dl.ground_tiles
+	for i = 1, #gtiles do
+		ground_idx[gtiles[i]] = i - 1
+	end
+
+	-- 2. Load CreateScreen mountain-gate stage + 2D character sheet into a separate atlas batch
+	-- so CreateScreen remains completely isolated from gameplay voxel slice pages.
 	local char_dl <const> = load_dl(prefix .. "asset/char/jianxiu.dl")
 	local stages_reg <const> = load_dl(prefix .. "asset/stage/stages.dl")
-
-	local tiles_path <const> = prefix .. "asset/world/tiles.png"
 	local char_path <const> = prefix .. "asset/char/jianxiu.png"
 	local char_n_path <const> = prefix .. "asset/char/jianxiu_n.png"
 
@@ -66,40 +152,26 @@ function sprites_mod.load()
 		end
 	end
 
-	local tile_frames <const> = atlas.frames
 	local cell <const> = char_dl.cell
 	local cols <const> = char_dl.cols
 	local foot_x <const> = char_dl.foot_x
 	local foot_y <const> = char_dl.foot_y
 	local groups <const> = char_dl.groups
-
-	-- Count total character cells across the compact group list
 	local char_cells = 0
 	for gi = 1, #groups do
 		local g <const> = groups[gi]
 		char_cells = char_cells + (#g.dirs * g.frames)
 	end
 
-	local bundle <const> = table_create(#tile_frames + char_cells * 2 + stage_count, 0)
+	local bundle <const> = table_create(char_cells * 2 + stage_count, 0)
 	local n = 0
-	for i = 1, #tile_frames do
-		local f <const> = tile_frames[i]
-		n = n + 1
-		bundle[n] = {
-			name = "t" .. i,
-			filename = tiles_path,
-			cx = f[1], cy = f[2],
-			cw = f[3] * 2, ch = f[4] * 2,
-		}
-	end
-
 	local cell_idx = 0
 	for gi = 1, #groups do
 		local g <const> = groups[gi]
 		local dirs <const> = g.dirs
 		local fcount <const> = g.frames
 		for di = 1, #dirs do
-			for fi = 1, fcount do
+			for _ = 1, fcount do
 				local cx <const> = (cell_idx % cols) * cell
 				local cy <const> = (cell_idx // cols) * cell
 				cell_idx = cell_idx + 1
@@ -132,7 +204,7 @@ function sprites_mod.load()
 		}
 	end
 
-	local bank <const> = soluna.load_sprites(bundle)
+	local stage_bank <const> = soluna.load_sprites(bundle)
 
 	local stage_pack <const> = {
 		default = (stages_reg and stages_reg.default) or "mountain_gate",
@@ -142,12 +214,7 @@ function sprites_mod.load()
 	}
 	for si = 1, stage_count do
 		local sid <const> = stage_order[si]
-		stage_pack.sprites[sid] = bank["st_" .. sid]
-	end
-
-	local tile_spr <const> = table_create(#tile_frames, 0)
-	for i = 1, #tile_frames do
-		tile_spr[i] = bank["t" .. i]
+		stage_pack.sprites[sid] = stage_bank["st_" .. sid]
 	end
 
 	local sheets <const> = { base = {}, back = {}, front = {} }
@@ -163,15 +230,18 @@ function sprites_mod.load()
 			for fi = 1, fcount do
 				idx = idx + 1
 				local k <const> = "c" .. idx
-				fr[fi] = { bank[k], bank[k .. "n"] }
+				fr[fi] = { stage_bank[k], stage_bank[k .. "n"] }
 			end
 			dst[d] = fr
 		end
 	end
 
 	return {
-		atlas = atlas,
-		tile_spr = tile_spr,
+		ground_spr = assert(world_bank.ground, "Missing ground sprite"),
+		ground_idx = ground_idx,
+		models = models,
+		scale_groups = scale_groups,
+		slice_mat = slice_mat,
 		sheets = sheets,
 		stages = stage_pack,
 	}

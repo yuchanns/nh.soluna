@@ -15,7 +15,7 @@ local coords <const> = require "world.coords"
 
 global <const> none
 
-local project <const> = coords.project
+local project_rot <const> = coords.project_rot
 local ground_z <const> = coords.ground_z
 
 local ACTIONS <const> = {
@@ -34,9 +34,11 @@ local RUN_DECEL <const> = 14.0
 local RUN_ACT_THRESH <const> = 3.6
 local HOLD_GRACE <const> = 0.045
 
-local function face_dir(dx, dy, fallback)
-	local su <const> = 35.5 * (dx - dy)
-	local sv <const> = 17.75 * (dx + dy) * 2
+local function face_dir_rot(dx, dy, ca, sa, fallback)
+	local rx <const> = ca * dx - sa * dy
+	local ry <const> = sa * dx + ca * dy
+	local su <const> = 35.5 * (rx - ry)
+	local sv <const> = 35.5 * (rx + ry)
 	if su * su + sv * sv < 1e-8 then
 		return fallback
 	end
@@ -225,7 +227,8 @@ function Hero:update(dt, key_held, want_run)
 			local dx <const>, dy <const> = wx - self.x, wy - self.y
 			local dist <const> = math_sqrt(dx * dx + dy * dy)
 			if dist > 1e-6 then
-				self.dir = face_dir(dx, dy, self.dir)
+				self.face_dx = dx / dist
+				self.face_dy = dy / dist
 			end
 			if budget >= dist then
 				self.x, self.y = wx, wy
@@ -292,16 +295,17 @@ function Hero:update(dt, key_held, want_run)
 	end
 end
 
-function Hero:collect_layers(sheets, cells, cam_x, cam_y)
+function Hero:collect_layers(sheets, cells, vw, vh, cam_wx, cam_wy, ca, sa)
 	local act <const> = self.action
 	local info <const> = ACTIONS[act]
 	local fi <const> = math_floor(self._anim_t * info.fps) % info.frames + 1
 	local gz_vis <const>, gz_dep <const> = ground_z(cells, self.x, self.y)
-	local u <const>, v <const> = project(self.x, self.y, gz_vis)
-	local fu <const> = math_floor(u + 0.5) - cam_x
-	local fv <const> = math_floor(v + 0.5) - cam_y
+	local u <const>, v <const> = project_rot(self.x, self.y, gz_vis, vw, vh, cam_wx, cam_wy, ca, sa)
+	local fu <const> = math_floor(u + 0.5)
+	local fv <const> = math_floor(v + 0.5)
 
-	local dir <const> = self.dir
+	local dir <const> = face_dir_rot(self.face_dx, self.face_dy, ca, sa, self.dir)
+	self.dir = dir
 	local swords <const> = self.swords
 	local list <const> = self.layers
 	local ln = 0
@@ -327,7 +331,7 @@ function Hero:collect_layers(sheets, cells, cam_x, cam_y)
 			list[ln] = pair
 		end
 	end
-	return ln, fu, fv, gz_dep, fi
+	return ln, fu, fv, gz_dep, fi, dir
 end
 
 local hero_mod <const> = {}
@@ -340,6 +344,8 @@ function hero_mod.new()
 	self.tx = 0
 	self.ty = 0
 	self.dir = 1
+	self.face_dx = 0.70710678
+	self.face_dy = 0.70710678
 	self.action = "idle"
 	self.speed = WALK_SPEED
 	self.swords = 3

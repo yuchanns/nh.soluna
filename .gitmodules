@@ -4,3 +4,6 @@
 [submodule "3rd/nh"]
 	path = 3rd/nh
 	url = https://github.com/NetHack/NetHack.git
+[submodule "blender"]
+	path = blender
+	url = https://github.com/yuchanns/nh.blender.git

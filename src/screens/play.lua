@@ -17,6 +17,8 @@ local dialogs_mod <const> = require "ui.dialogs.host"
 global <const> none
 
 local TOUCH_TAP_SLOP <const> = 12
+local ORBIT_DRAG_SENS <const> = 0.008
+local ORBIT_KEY_SPEED <const> = 1.8
 
 local PlayScreen <const> = {}
 PlayScreen.__index = PlayScreen
@@ -51,7 +53,32 @@ function PlayScreen:cycle_tod()
 end
 
 function PlayScreen:on_mouse_move(x, y)
+	if self._orbit_drag and self._orbit_x ~= nil and not self.dialogs:is_open() then
+		local dx <const> = x - self._orbit_x
+		self._orbit_x = x
+		if dx ~= 0 then
+			self.world:rotate_camera(-dx * ORBIT_DRAG_SENS)
+		end
+	end
 	self.hud:set_mouse(x, y)
+end
+
+function PlayScreen:on_mouse_button(btn, pressed)
+	if btn == 0 then
+		if pressed == 1 then
+			self:on_pointer_down()
+		end
+	elseif btn == 1 then
+		if pressed == 1 and not self.dialogs:is_open() then
+			self._orbit_drag = true
+			self._orbit_x = self.hud.hover_x
+		else
+			self._orbit_drag = false
+			self._orbit_x = nil
+		end
+	elseif btn == 2 and pressed == 1 and not self.dialogs:is_open() then
+		self.world:reset_camera_angle()
+	end
 end
 
 function PlayScreen:on_mouse_scroll(dy)
@@ -233,6 +260,19 @@ function PlayScreen:on_key_down(keycode, was_down)
 		end
 	end
 
+	-- Alt+Q/E or Alt+Left/Right orbit the 360-degree camera; Alt+R resets north (never conflicts with NetHack keys).
+	if self.inp.alt and not self.inp.ctrl and not self.inp.super then
+		if keycode == input_mod.K_Q or keycode == input_mod.K_E
+			or keycode == input_mod.K_LEFT or keycode == input_mod.K_RIGHT then
+			return
+		elseif keycode == input_mod.K_R then
+			if not was_down then
+				self.world:reset_camera_angle()
+			end
+			return
+		end
+	end
+
 	-- Ignore OS auto-repeat for exploration/targeting keys already physically held.
 	if was_down then
 		if keycode == input_mod.K_SPACE then
@@ -252,7 +292,7 @@ function PlayScreen:on_key_down(keycode, was_down)
 	end
 	if pkind == "poskey" then
 		if dir_poskey then
-			local dir_b <const>, dir_ext <const> = self.inp:dir_byte(keycode)
+			local dir_b <const>, dir_ext <const> = self.inp:dir_byte(keycode, self.world:camera_octant())
 			if dir_b then
 				-- Under number_pad, a physical walk key maps to '1'..'9', which get_count() would
 				-- append as a digit (e.g. n3 + Left -> Count: 34); route it through #move<dir> instead.
@@ -311,7 +351,7 @@ function PlayScreen:on_char(codepoint)
 		return
 	end
 	-- Layer 3: World exploration & targeting character commands
-	if self.prompt.kind == "poskey" and not (self.inp.ctrl or self.inp.super) then
+	if self.prompt.kind == "poskey" and not (self.inp.ctrl or self.inp.alt or self.inp.super) then
 		if is_repeat then
 			return
 		end
@@ -324,6 +364,8 @@ end
 function PlayScreen:deactivate()
 	self.inp:clear_hold()
 	self._suppress_char = nil
+	self._orbit_drag = false
+	self._orbit_x = nil
 	self._touch_active = false
 	self._touch_moved = false
 end
@@ -331,6 +373,8 @@ end
 function PlayScreen:on_focus_lost()
 	self.inp:reset()
 	self._suppress_char = nil
+	self._orbit_drag = false
+	self._orbit_x = nil
 	self._touch_active = false
 	self._touch_moved = false
 end
@@ -340,6 +384,8 @@ function PlayScreen:reset()
 	self.prompt:reset()
 	self.dialogs:reset()
 	self._suppress_char = nil
+	self._orbit_drag = false
+	self._orbit_x = nil
 	self._touch_active = false
 	self._touch_x = nil
 	self._touch_y = nil
@@ -354,6 +400,18 @@ function PlayScreen:draw(batch, draw_ctx, dt, clock, mono_font, ui_font)
 	end
 
 	local modal_open <const> = self.dialogs:is_open()
+	if not modal_open and self.inp.alt and not self.inp.ctrl and not self.inp.super then
+		local rot_dir = 0
+		if self.inp:is_key_down(input_mod.K_Q) or self.inp:is_key_down(input_mod.K_LEFT) then
+			rot_dir = rot_dir + 1
+		end
+		if self.inp:is_key_down(input_mod.K_E) or self.inp:is_key_down(input_mod.K_RIGHT) then
+			rot_dir = rot_dir - 1
+		end
+		if rot_dir ~= 0 then
+			self.world:rotate_camera(rot_dir * ORBIT_KEY_SPEED * dt)
+		end
+	end
 	local hero_rem <const>, hero_tx <const>, hero_ty <const> = self.world:hero_nav_state()
 	self.session:step_realtime(dt, self.inp, modal_open, hero_rem, hero_tx, hero_ty)
 	self.prompt:step_busy(dt)
@@ -407,6 +465,8 @@ function play_mod.new(opts)
 		dialogs.active_kind_sig, hint_key_sig, blink_sig
 	)
 	self._suppress_char = nil
+	self._orbit_drag = false
+	self._orbit_x = nil
 	self._touch_active = false
 	self._touch_x = nil
 	self._touch_y = nil

@@ -4,7 +4,7 @@ depth : true
 service_path : "src/service/?.lua;/src/service/?.lua"
 extlua_entry : extlua_init
 extlua_preload : extlua_lit
-extlua_material : { lit_put lit_max lit_add lit_gbuf lit_gnrm lit_tex }
+extlua_material : { lit_put lit_max lit_add lit_gbuf lit_gnrm lit_tex lit_slices }
 extlua_material_path : "src/extlua/material/?.lua;/src/extlua/material/?.lua"
 width : 1280
 height : 720
@@ -14,7 +14,7 @@ background : 0xff111a27
 texture_size : 4096
 sprite_max : 8192
 draw_instance : 32768
-batch_size : 65536
+batch_size : 131072
 transient_buffer : 0x2000000
 sprite_sampler :
 	max_anisotropy : 0

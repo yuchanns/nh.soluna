@@ -2,6 +2,7 @@
 layout(binding=0) uniform vs_params {
 	vec4 framesize;
 	vec2 texsize;
+	float depth;
 };
 
 in vec4 pos;
@@ -18,6 +19,7 @@ in vec4 p7;
 in uint mode;
 
 out vec2 uv;
+out float side_depth;
 flat out vec4 qs;
 flat out vec4 qr;
 flat out vec2 qz;
@@ -31,11 +33,45 @@ flat out vec4 f6;
 flat out vec4 f7;
 flat out uint kind;
 
+const float VS_RISE = 43.47767245;
+
+vec2 iso_proj(vec2 q, float z) {
+	return vec2(35.5 * (q.x - q.y), 17.75 * (q.x + q.y) - VS_RISE * z);
+}
+
+vec2 turn_xy(vec2 q) {
+	return vec2(p7.x * q.x - p7.y * q.y, p7.y * q.x + p7.x * q.y);
+}
+
 void main() {
+	side_depth = 0.0;
 	vec2 c = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);
-	vec2 wh = (mode & 255u) == 0u ? vec2(0.0) : pos.zw;
-	uv = c * wh;
-	gl_Position = vec4((pos.xy + uv) * framesize.xy + framesize.zw, 0.0, 1.0);
+	uint m = mode & 255u;
+	uint flags = mode >> 8;
+	vec2 xy;
+	if (m == 14u) {
+		// Rotated quarter-res isometric Fog-of-War cell parallelogram
+		vec2 q = (c - 0.5) * 1.14;
+		xy = pos.xy + iso_proj(turn_xy(q), src.z) * 0.25;
+		uv = q;
+	} else if (m == 1u && (flags & 14336u) != 0u) {
+		// Rotated seamless ground tile (2048), soil blend (4096), or cliff side (8192)
+		vec2 q = c - 0.5;
+		float z = (flags & 4096u) != 0u ? -0.46 : 0.0;
+		if ((flags & 8192u) != 0u) {
+			int side = int(flags >> 14);
+			q = side < 2 ? vec2(side == 0 ? 0.5 : -0.5, q.x) : vec2(q.x, side == 2 ? 0.5 : -0.5);
+			side_depth = c.y;
+			z = -0.49 * c.y;
+		}
+		xy = pos.xy + iso_proj(turn_xy(q), z);
+		uv = q;
+	} else {
+		vec2 wh = m == 0u ? vec2(0.0) : pos.zw;
+		uv = c * wh;
+		xy = pos.xy + uv;
+	}
+	gl_Position = vec4(xy * framesize.xy + framesize.zw, 0.0, 1.0);
 	qs = src;
 	qr = rc;
 	qz = pos.zw;
@@ -50,6 +86,7 @@ layout(binding=0) uniform texture2D t0;
 layout(binding=0) uniform sampler smp;
 
 in vec2 uv;
+in float side_depth;
 flat in vec4 qs;
 flat in vec4 qr;
 flat in vec2 qz;
@@ -88,6 +125,10 @@ const uint F_STAIR_GVEG = 64u;
 const uint F_CUSTOM = 128u;
 const uint F_STAGE = 256u;
 const uint F_DIM = 512u;
+const uint F_GROUND_TILE = 2048u;
+const uint F_GROUND_SOIL = 4096u;
+const uint F_GROUND_SIDE = 8192u;
+const uint F_GROUND_MASK = 14336u;
 
 // Per-cell flags for FOG_CELL in (kind >> 8)
 const uint F_FOG_VIS = 1u;
@@ -169,6 +210,23 @@ vec3 rgb2hsv(vec3 c) {
 	}
 	float s = mx > 1e-6 ? d / mx : 0.0;
 	return vec3(h, s, mx);
+}
+
+float hash21(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = hash21(i);
+	float b = hash21(i + vec2(1.0, 0.0));
+	float c = hash21(i + vec2(0.0, 1.0));
+	float d = hash21(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
 @end
@@ -432,23 +490,6 @@ vec2 trace_2d_shadow_and_ao(ivec2 frag, float z, uint alb_a, uint emi_a, vec2 ra
 
 float gauss(float x, float s) {
 	return exp(-x * x / (2.0 * s * s)) / s;
-}
-
-float hash21(vec2 p) {
-	p = fract(p * vec2(123.34, 456.21));
-	p += dot(p, p + 45.32);
-	return fract(p.x * p.y);
-}
-
-float vnoise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	float a = hash21(i);
-	float b = hash21(i + vec2(1.0, 0.0));
-	float c = hash21(i + vec2(0.0, 1.0));
-	float d = hash21(i + vec2(1.0, 1.0));
-	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
 float fog_drift(vec2 wp, float t) {
@@ -749,6 +790,12 @@ void main() {
 			uint alb_a = uint(byte(a.a));
 			uint emi_a = uint(byte(em.a));
 			uint mat = alb_a & 15u;
+			if (f4.w < 0.5 && mat == MAT_WATER && (alb_a & A_FLOOR) == 0u) {
+				float phase = float(byte(a.r) * 256 + byte(a.g)) / 65535.0 + f6.x * 3.0;
+				float crest = smoothstep(0.68, 0.84, fract(phase));
+				a.rgb = floor(mix(vec3(43.0, 183.0, 205.0), vec3(172.0, 243.0, 235.0), crest) + 0.5) / 255.0;
+				em.rgb = floor(mix(vec3(0.0, 18.0, 22.0), vec3(60.0, 75.0, 61.0), crest) + 0.5) / 255.0;
+			}
 			bool is_cust = (emi_a & E_CUSTOM) != 0u;
 			bool is_cust_lf = is_cust && (mat == MAT_LEAF || mat == MAT_PETAL);
 			bool is_cust_rk = is_cust && (mat == MAT_STONE);
@@ -825,7 +872,32 @@ void main() {
 			float glow_l = dot(warm_glow, LUMA);
 			float eff_sh = sh2d * clamp(1.0 - glow_l * 0.80, 0.20, 1.0);
 			vec3 sh_col = mat_shadow_tint(mat, f4.rgb);
+			if (f4.w < 0.5 && (alb_a & A_FLOOR) != 0u) {
+				sh_col *= vec3(0.76, 0.80, 0.85);
+				if (z < -0.4) sh_col *= vec3(0.90, 0.93, 0.96);
+			}
 			vec3 env_light = tint * (1.0 - eff_sh * (1.0 - sh_col));
+
+			// Post-rotation pixel-art contour ink for 3D voxel slices (gameplay world only, skip 2D pixel-art hero)
+			if (f4.w < 0.5 && (emi_a & E_CHAR) == 0u && mat != MAT_WATER) {
+				ivec2 dx = ivec2(1, 0);
+				ivec2 dy = ivec2(0, 1);
+				float dl = fetch(t1, max(frag - dx, ivec2(0))).r;
+				float dr = fetch(t1, min(frag + dx, hi)).r;
+				float du = fetch(t1, max(frag - dy, ivec2(0))).r;
+				float dd = fetch(t1, min(frag + dy, hi)).r;
+				float dz = float(d >> 8) - 255.0 * min(min(dl, dr), min(du, dd));
+				float farZ = 255.0 * max(max(dl, dr), max(du, dd)) - float(d >> 8);
+				if ((alb_a & A_FLOOR) == 0u && dz > (is_cust_lf ? 7.5 : 4.5)) {
+					c *= is_cust_lf ? vec3(0.42, 0.45, 0.52) : vec3(0.32, 0.34, 0.40);
+				} else if (!is_cust_lf && (alb_a & A_FLOOR) == 0u && farZ > 2.5 && farZ < 10.0) {
+					c *= vec3(0.58, 0.58, 0.68);
+				} else if (!is_cust_lf && z > 0.035) {
+					vec3 up = fetch(t3, max(frag - dy, ivec2(0))).rgb * 2.0 - 1.0;
+					if (n.z < 0.55 && up.z > 0.90) c *= 0.62;
+					if (mat == MAT_ROOF && up.z < 0.58 && n.z > 0.72) c *= 1.15;
+				}
+			}
 
 			c = c * (env_light + warm_glow) + warm_glow * 0.032 + em.rgb * f1.w;
 			if ((emi_a & E_DIM) != 0u) {
@@ -878,25 +950,8 @@ void main() {
 		return;
 	}
 
-	// --- Pass 14: FOG_CELL (quarter-res isometric diamond + wall column raster, MAX blend) ---
+	// --- Pass 14: FOG_CELL (quarter-res rotated isometric tile parallelogram, MAX blend) ---
 	if (m == FOG_CELL) {
-		bool cov = false;
-		if ((flags & F_FOG_TALL) != 0u) {
-			vec2 base_c = vec2(qz.x * 0.5, qz.y - 6.0);
-			vec2 p = (uv - base_c) / vec2(qz.x * 0.5, 6.0);
-			if (abs(p.x) + abs(p.y) <= 1.08) {
-				cov = true;
-			} else if (abs(uv.x - base_c.x) <= qz.x * 0.42 && uv.y <= base_c.y && uv.y >= base_c.y - 9.5) {
-				cov = true;
-			}
-		} else {
-			vec2 p = (uv - qz * 0.5) / max(qz * 0.5, vec2(1.0));
-			if (abs(p.x) + abs(p.y) <= 1.08) {
-				cov = true;
-			}
-		}
-		if (!cov)
-			discard;
 		float rv = (flags & F_FOG_VIS) != 0u ? 1.0 : 0.0;
 		float re = (flags & F_FOG_EXP) != 0u ? 1.0 : 0.0;
 		float rb = (flags & F_FOG_BLK) != 0u ? 1.0 : 0.0;
@@ -1081,11 +1136,84 @@ void surface(out vec4 alb, out float z, out uint mat_id, out bool cov) {
 
 
 // Single G-buffer pass into 4 attachments with hardware depth (GREATER_EQUAL keeps the highest
-// surface; equal heights resolve to the later draw). G_NRM redraws characters with their normal
-// sprite into the normal attachment only, gated by EQUAL depth.
+// surface; equal heights resolve to the later draw). Handles rotated seamless ground tiles/cliffs
+// AND CreateScreen eye-level mountain-gate stage + 2D character sheets.
 void main() {
 	uint m = kind & 255u;
 	uint flags = kind >> 8;
+
+	// Fast path: rotated seamless top-down ground tiles, 4-corner mountain soil blend, & cliff sides
+	if ((flags & F_GROUND_MASK) != 0u) {
+		ivec2 base = ivec2(qs.xy);
+		vec4 alb;
+		vec4 nr;
+		float z;
+		uint mat_id;
+		uint hi = A_FLOOR;
+
+		if ((flags & F_GROUND_SIDE) != 0u) {
+			int edge = int(flags >> 14);
+			z = -0.49 * side_depth + qs.z;
+			float lip = side_depth * 21.3;
+			vec3 daub = vec3(104.0, 114.0, 136.0);
+			if (lip < 2.0) daub = vec3(167.0, 138.0, 111.0);
+			else if (lip < 3.3) daub = vec3(120.0, 97.0, 90.0);
+			else if (lip < 4.0) daub = vec3(114.0, 113.0, 131.0);
+			else if (lip > 19.5) daub = vec3(98.0, 105.0, 125.0);
+			alb = vec4(daub / 255.0, 1.0);
+			vec2 wn = edge < 2 ? vec2(edge == 0 ? 1.0 : -1.0, 0.0) : vec2(0.0, edge == 2 ? 1.0 : -1.0);
+			vec2 rn = vec2(f7.x * wn.x - f7.y * wn.y, f7.y * wn.x + f7.x * wn.y);
+			nr = vec4(rn * 0.5 + 0.5, 0.5, 0.45);
+			mat_id = MAT_STONE;
+			hi = A_GATE;
+		} else {
+			int tidx;
+			if ((flags & F_GROUND_SOIL) != 0u) {
+				int mask = int(qz.x + 0.5);
+				int c00 = mask & 3;
+				int c10 = (mask >> 2) & 3;
+				int c01 = (mask >> 4) & 3;
+				int c11 = (mask >> 6) & 3;
+				vec2 t = clamp(uv + 0.5, vec2(0.0), vec2(1.0));
+				float w00 = (1.0 - t.x) * (1.0 - t.y);
+				float w10 = t.x * (1.0 - t.y);
+				float w01 = (1.0 - t.x) * t.y;
+				float w11 = t.x * t.y;
+				float w0 = (c00 == 0 ? w00 : 0.0) + (c10 == 0 ? w10 : 0.0) + (c01 == 0 ? w01 : 0.0) + (c11 == 0 ? w11 : 0.0);
+				float w1 = (c00 == 1 ? w00 : 0.0) + (c10 == 1 ? w10 : 0.0) + (c01 == 1 ? w01 : 0.0) + (c11 == 1 ? w11 : 0.0);
+				float w2 = (c00 == 2 ? w00 : 0.0) + (c10 == 2 ? w10 : 0.0) + (c01 == 2 ? w01 : 0.0) + (c11 == 2 ? w11 : 0.0);
+				int wpack = int(qz.y + 0.5);
+				vec2 wpos = vec2(float(wpack & 63), float((wpack >> 6) & 63)) + uv + 0.5;
+				float jit = (vnoise(wpos * 4.5) - 0.5) * 0.24;
+				w1 += jit;
+				w2 -= jit * 0.5;
+				int best = (w1 >= w0 && w1 >= w2) ? 1 : (w2 >= w0 ? 2 : 0);
+				tidx = 8 + best;
+				z = -0.46 + qs.z;
+			} else {
+				tidx = int(qz.x + 0.5);
+				z = qs.z;
+			}
+			// ground.png cell: 128x128 inner + 4px periodic wrapped border -> 136x136, albedo+normal pairs = 272px stride
+			int ix = clamp(int(floor((uv.x + 0.5) * 128.0)), -4, 131);
+			int iy = clamp(int(floor((0.5 - uv.y) * 128.0)), -4, 131);
+			ivec2 p_alb = base + ivec2(tidx * 272 + 4 + ix, 4 + iy);
+			alb = fetch(t0, p_alb);
+			mat_id = uint(byte(alb.a)) & 15u;
+			nr = fetch(t0, p_alb + ivec2(136, 0));
+			vec2 na = nr.xy - 0.5;
+			nr.xy = 0.5 + vec2(f7.x * na.x - f7.y * na.y, f7.y * na.x + f7.x * na.y);
+		}
+
+		int d = depth(z);
+		gl_FragDepth = float(d) / 65536.0;
+		g_depth = vec4(float(d >> 8) / 255.0, float(d & 255) / 255.0, 0.0, 1.0);
+		g_alb = vec4(alb.rgb, float(mat_id | hi) / 255.0);
+		g_nrm = nr;
+		g_emi = vec4(0.0);
+		return;
+	}
+
 	vec4 alb;
 	float z;
 	uint mat_id;
@@ -1134,5 +1262,173 @@ void main() {
 }
 @end
 
+@vs slice_vs
+@glsl_options fixup_clipspace
+layout(binding=0) uniform vs_params {
+	vec4 framesize;
+	vec2 texsize;
+	float depth;
+};
+
+struct sr_mat {
+	mat2 m;
+};
+
+layout(binding=0) readonly buffer sr_lut {
+	sr_mat sr[];
+};
+
+in vec4 pos;
+in vec4 src;
+in vec4 off;
+in vec4 f6;
+in uint mode;
+
+out vec2 uv;
+flat out vec4 qs;
+flat out vec2 qz;
+flat out vec4 qf6;
+flat out vec2 cs;
+flat out uint qflags;
+
+void main() {
+	vec2 c = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);
+	vec2 wh = src.zw;
+	// 2.5px expanded quad margin covers seamless +-0.56 voxel thickness rays at all angles
+	uv = c * (wh + 2.5) - 1.25;
+	vec2 q = (uv - off.xy) * vec2(1.0, -1.0) * off.z;
+	uint layer = (mode >> 16) & 32767u;
+	uint page = mode >> 31;
+	uint flags = mode & 65535u;
+	float base_z = depth * 6.5 - 2.0;
+	float z_world = base_z + pos.w;
+	if ((flags & 8192u) != 0u) {
+		float sway = sin(f6.x * 2.1 + off.w * 0.77) + 0.4 * sin(4.3 * f6.x + (float(layer) + off.w + 0.5) * 0.09);
+		q.x += sway * smoothstep(0.0, 0.35, float(layer) * off.z) * 0.022;
+	}
+	mat2 m = sr[int(pos.z)].m;
+	vec2 p = q * m;
+	vec2 xy = pos.xy + vec2(35.5 * (p.x - p.y), 17.75 * (p.x + p.y));
+	gl_Position = vec4(xy * framesize.xy + framesize.zw, 0.0, 1.0);
+	qs = vec4(src.xy, z_world, off.z);
+	qz = wh;
+	qf6 = f6;
+	cs = normalize(vec2(m[0][0], m[1][0]));
+	qflags = flags | (page << 16);
+}
+@end
+
+@fs slice_fs
+layout(binding=1) uniform texture2D stex0;
+layout(binding=2) uniform texture2D stex1;
+layout(binding=0) uniform sampler smp;
+
+in vec2 uv;
+flat in vec4 qs;
+flat in vec2 qz;
+flat in vec4 qf6;
+flat in vec2 cs;
+flat in uint qflags;
+
+layout(location=0) out vec4 g_depth;
+layout(location=1) out vec4 g_alb;
+layout(location=2) out vec4 g_nrm;
+layout(location=3) out vec4 g_emi;
+
+const uint F_CHAR = 4u;
+const uint F_FLOOR = 32u;
+const uint F_STAIR_GVEG = 64u;
+const uint MAT_WATER = 6u;
+const float RISE = 43.47767245;
+
+const int BAYER[16] = int[16](
+	0, 8, 2, 10,
+	12, 4, 14, 6,
+	3, 11, 1, 9,
+	15, 7, 13, 5
+);
+
+int byte(float v) {
+	return int(v * 255.0 + 0.5);
+}
+
+int depth(float z) {
+	return max(256, int(clamp((z + 2.0) / 6.5, 0.0, 1.0) * 65535.0));
+}
+
+void main() {
+	uint page = qflags >> 16;
+	uint flags = qflags & 65535u;
+	ivec2 coord = ivec2(0);
+	ivec2 base_tp = ivec2(qs.xy + 0.5);
+	vec2 ray = 1.224744871 * vec2(cs.x + cs.y, cs.y - cs.x);
+	int hit = 5;
+	vec4 nr = vec4(0.0);
+	// 5-tap +-0.56 voxel thickness eliminates inter-slice gaps at every angle and zoom
+	if (page == 0u) {
+		for (int i = 0; i < 5; ++i) {
+			float offset = (2.0 - float(i)) * 0.28;
+			coord = ivec2(floor(uv + ray * offset));
+			if (any(lessThan(coord, ivec2(0))) || any(greaterThanEqual(coord, ivec2(qz)))) continue;
+			ivec2 tp = base_tp + coord * ivec2(2, 1);
+			vec4 n = texelFetch(sampler2D(stex0, smp), tp + ivec2(1, 0), 0);
+			if (n.a > 0.01) { hit = i; nr = n; break; }
+		}
+	} else {
+		for (int i = 0; i < 5; ++i) {
+			float offset = (2.0 - float(i)) * 0.28;
+			coord = ivec2(floor(uv + ray * offset));
+			if (any(lessThan(coord, ivec2(0))) || any(greaterThanEqual(coord, ivec2(qz)))) continue;
+			ivec2 tp = base_tp + coord * ivec2(2, 1);
+			vec4 n = texelFetch(sampler2D(stex1, smp), tp + ivec2(1, 0), 0);
+			if (n.a > 0.01) { hit = i; nr = n; break; }
+		}
+	}
+	if (hit == 5) discard;
+	ivec2 p = base_tp + coord * ivec2(2, 1);
+	float z = qs.z + (2.0 - float(hit)) * 0.28 * qs.w;
+
+	// Bayer cutaway when tall walls/facades/trees occlude the hero
+	ivec2 frag = ivec2(gl_FragCoord.xy);
+	if (qf6.y > -900.0 && (flags & (F_CHAR | F_STAIR_GVEG | F_FLOOR)) == 0u) {
+		vec2 delta = vec2(frag) - qf6.yz;
+		vec2 e = (delta + vec2(0.0, 22.0)) / vec2(22.0, 34.0);
+		if (z > qf6.w + max(0.0, -delta.y / RISE) + 0.04 &&
+			dot(e, e) < 0.65 + 0.035 * float(BAYER[(frag.x & 3) + 4 * (frag.y & 3)])) discard;
+	}
+
+	vec4 alb = page == 0u
+		? texelFetch(sampler2D(stex0, smp), p, 0)
+		: texelFetch(sampler2D(stex1, smp), p, 0);
+	uint mat_id = uint(byte(alb.a)) & 15u;
+	int kindE = byte(alb.a) >> 4;
+	vec3 em = vec3(0.0);
+	if (mat_id == MAT_WATER) {
+		float phase = fract(z * 5.21 + dot(vec2(p) - qs.xy, vec2(0.0355, 0.034)));
+		int seed = int(phase * 65535.0 + 0.5);
+		alb.rgb = vec3(float(seed >> 8), float(seed & 255), 0.0) / 255.0;
+		em = vec3(0.0, 18.0, 22.0) / 255.0;
+	} else if (kindE == 1) {
+		em = vec3(97.0, 80.0, 52.0) / 255.0;
+	} else if (kindE == 2) {
+		em = vec3(147.0, 44.0, 12.0) / 255.0;
+	} else if (kindE == 3) {
+		em = vec3(34.0, 22.0, 8.0) / 255.0;
+	}
+
+	int d = depth(z);
+	gl_FragDepth = float(d) / 65536.0;
+	uint hi = ((flags & 3u) << 4) | ((flags & 48u) << 2);
+	vec2 a = nr.xy - 0.5;
+	nr.xy = 0.5 + vec2(cs.x * a.x - cs.y * a.y, cs.y * a.x + cs.x * a.y);
+	uint ef = ((flags & 4u) >> 2) | ((flags & 128u) >> 6) | ((flags & 64u) >> 4);
+	g_depth = vec4(float(d >> 8) / 255.0, float(d & 255) / 255.0, 0.0, 1.0);
+	g_alb = vec4(alb.rgb, float(mat_id | hi) / 255.0);
+	g_nrm = nr;
+	g_emi = vec4(em, float(ef) / 255.0);
+}
+@end
+
 @program lit vs fs
 @program gbuf vs gfs
+@program slices slice_vs slice_fs
