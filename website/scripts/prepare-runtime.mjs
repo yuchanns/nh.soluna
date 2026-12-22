@@ -16,15 +16,16 @@ const fontsOut = path.join(websiteDir, 'public/fonts')
 
 const NHDATA_FILES = ['nhdat', 'symbols', 'sysconf', 'license']
 const WORLD_FILES = [
-  ['atlas.dl', 'asset/world/atlas.dl'],
   ['tod.dl', 'asset/world/tod.dl'],
   ['jianxiu.dl', 'asset/char/jianxiu.dl'],
-  ['tiles.png', 'asset/world/tiles.png'],
   ['jianxiu.png', 'asset/char/jianxiu.png'],
   ['jianxiu_n.png', 'asset/char/jianxiu_n.png'],
   ['stages.dl', 'asset/stage/stages.dl'],
   ['mountain_gate.dl', 'asset/stage/mountain_gate.dl'],
   ['mountain_gate.png', 'asset/stage/mountain_gate.png'],
+]
+const SLICE_DIRS = [
+  ['world_slices', 'asset/world/slices'],
 ]
 const BOOT_DL_FILES = [
   'localization/setting.dl',
@@ -210,8 +211,19 @@ for (const name of NHDATA_FILES) {
   })
 }
 
-// 4. Stage world .dl manifests + pixel-art/character PNGs (streamed after frame 1 alongside nhdata).
-const worldManifest = await stageHashedList(worldOut, 'asset/world', WORLD_FILES)
+// 4. Stage world .dl manifests + 3D slice strips + stage/character PNGs (streamed after frame 1 alongside nhdata).
+const worldEntries = [...WORLD_FILES]
+for (const [prefix, relDir] of SLICE_DIRS) {
+  const absFiles = await collectFiles(path.join(repoRoot, relDir))
+  for (const absPath of absFiles) {
+    const rel = path.relative(repoRoot, absPath).split(path.sep).join('/')
+    const base = path.basename(absPath)
+    if (base.endsWith('.dl') || base.endsWith('.png')) {
+      worldEntries.push([`${prefix}_${base}`, rel])
+    }
+  }
+}
+const worldManifest = await stageHashedList(worldOut, 'asset/world', worldEntries)
 
 // 5. Stage strictly on-demand language packs (catalog .dl + font; never prefetched on English boot).
 const languagesManifest = {}

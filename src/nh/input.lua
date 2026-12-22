@@ -7,6 +7,9 @@ local table_create <const> = table.create
 global <const> none
 
 local K_SPACE      <const> = 32
+local K_E          <const> = 69
+local K_Q          <const> = 81
+local K_R          <const> = 82
 local K_ESCAPE     <const> = 256
 local K_ENTER      <const> = 257
 local K_TAB        <const> = 258
@@ -192,7 +195,7 @@ function Input:dir_slot_byte(slot, shift)
 	return self._dir_walk[slot]
 end
 
-function Input:dir_byte(keycode)
+function Input:dir_byte(keycode, octant_offset)
 	if self.ctrl or self.alt or self.super then
 		return nil, nil
 	end
@@ -200,8 +203,16 @@ function Input:dir_byte(keycode)
 	if not slot then
 		return nil, nil
 	end
+	local eff_slot = slot
+	if slot > 0 and octant_offset and octant_offset ~= 0 then
+		eff_slot = ((slot - 1 - octant_offset) % 8) + 1
+	end
 	local shift <const> = self.shift
-	return self:dir_slot_byte(slot, shift), (not shift) and DIR_EXT_CMDS[slot] or nil
+	return self:dir_slot_byte(eff_slot, shift), (not shift) and DIR_EXT_CMDS[eff_slot] or nil
+end
+
+function Input:is_key_down(keycode)
+	return self._down[keycode] == true
 end
 
 function Input:ctrl_byte(keycode)
@@ -263,6 +274,9 @@ end
 
 local input <const> = {
 	K_SPACE     = K_SPACE,
+	K_E         = K_E,
+	K_Q         = K_Q,
+	K_R         = K_R,
 	K_ESCAPE    = K_ESCAPE,
 	K_ENTER     = K_ENTER,
 	K_KP_ENTER  = K_KP_ENTER,

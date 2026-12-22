@@ -1,0 +1,591 @@
+ground_tile : 128
+ground_pad : 4
+ground_tiles :
+	floor_stone_0
+	floor_stone_1
+	floor_earth
+	floor_timber
+	corridor_0
+	corridor_1
+	corridor_2
+	corridor_3
+	rock_soil
+	rock_moss
+	rock_crag
+models :
+	---
+	name : wall_straight
+	scale : 72
+	layers : 34
+	w : 76
+	h : 74
+	ox : 38.0000
+	oy : 37.0000
+	z : -1
+	flags : 8
+	fp_x : 1.0444
+	fp_y : 1.0
+	---
+	name : wall_corner
+	scale : 72
+	layers : 34
+	w : 75
+	h : 75
+	ox : 37.0000
+	oy : 38.0000
+	z : -1
+	flags : 8
+	fp_x : 1.0444
+	fp_y : 1.0444
+	---
+	name : wall_t
+	scale : 72
+	layers : 34
+	w : 76
+	h : 75
+	ox : 38.0000
+	oy : 38.0000
+	z : -1
+	flags : 8
+	fp_x : 1.0444
+	fp_y : 1.0444
+	---
+	name : wall_cross
+	scale : 72
+	layers : 34
+	w : 76
+	h : 76
+	ox : 38.0000
+	oy : 38.0000
+	z : -1
+	flags : 8
+	fp_x : 1.0444
+	fp_y : 1.0444
+	---
+	name : doorway
+	scale : 72
+	layers : 36
+	w : 82
+	h : 74
+	ox : 41.0000
+	oy : 37.0000
+	z : -1
+	flags : 9
+	fp_x : 1.134
+	fp_y : 1.0
+	---
+	name : open_door
+	scale : 72
+	layers : 114
+	w : 109
+	h : 80
+	ox : 55.0000
+	oy : 37.0000
+	z : -1
+	flags : 9
+	fp_x : 1.5178
+	fp_y : 1.1841
+	---
+	name : closed_door
+	scale : 72
+	layers : 114
+	w : 108
+	h : 74
+	ox : 54.0000
+	oy : 37.0000
+	z : -1
+	flags : 9
+	fp_x : 1.4951
+	fp_y : 1.0
+	---
+	name : broken_door
+	scale : 72
+	layers : 43
+	w : 82
+	h : 74
+	ox : 41.0000
+	oy : 37.0000
+	z : -1
+	flags : 9
+	fp_x : 1.134
+	fp_y : 1.0
+	---
+	name : facade_timber
+	scale : 72
+	layers : 139
+	w : 88
+	h : 74
+	ox : 44.0000
+	oy : 37.0000
+	z : 0
+	flags : 8
+	fp_x : 1.1981
+	fp_y : 1.0207
+	---
+	name : facade_plaster
+	scale : 72
+	layers : 96
+	w : 82
+	h : 50
+	ox : 41.0000
+	oy : 25.0000
+	z : 0
+	flags : 8
+	fp_x : 1.1314
+	fp_y : 0.6797
+	---
+	name : corner_timber
+	scale : 72
+	layers : 147
+	w : 81
+	h : 81
+	ox : 37.0000
+	oy : 44.0000
+	z : 0
+	flags : 8
+	fp_x : 1.1981
+	fp_y : 1.1981
+	---
+	name : corner_plaster
+	scale : 72
+	layers : 105
+	w : 66
+	h : 66
+	ox : 25.0000
+	oy : 41.0000
+	z : 0
+	flags : 8
+	fp_x : 1.1314
+	fp_y : 1.1314
+	---
+	name : rail
+	scale : 72
+	layers : 28
+	w : 76
+	h : 16
+	ox : 38.0000
+	oy : 8.0000
+	z : 5
+	flags : 8
+	fp_x : 1.0444
+	fp_y : 0.215
+	---
+	name : paper_lamp
+	scale : 72
+	layers : 60
+	w : 30
+	h : 44
+	ox : 15.0000
+	oy : 38.0000
+	z : 63
+	flags : 8
+	fp_x : 0.388
+	fp_y : 1.04
+	---
+	name : stairs_up
+	scale : 72
+	layers : 52
+	w : 73
+	h : 70
+	ox : 36.0000
+	oy : 35.0000
+	z : 0
+	flags : 72
+	fp_x : 1.005
+	fp_y : 0.967
+	---
+	name : stairs_down
+	scale : 72
+	layers : 75
+	w : 92
+	h : 74
+	ox : 37.0000
+	oy : 37.0000
+	z : -34
+	flags : 72
+	fp_x : 1.5078
+	fp_y : 1.0
+	---
+	name : fountain
+	scale : 72
+	layers : 70
+	w : 74
+	h : 75
+	ox : 37.0000
+	oy : 36.0000
+	z : -2
+	flags : 8
+	fp_x : 1.0037
+	fp_y : 1.0851
+	---
+	name : apothecary
+	scale : 72
+	layers : 96
+	w : 94
+	h : 32
+	ox : 47.0000
+	oy : 18.0000
+	z : 0
+	flags : 8
+	fp_x : 1.2791
+	fp_y : 0.4765
+	---
+	name : candle
+	scale : 72
+	layers : 35
+	w : 22
+	h : 22
+	ox : 11.0000
+	oy : 11.0000
+	z : -1
+	flags : 8
+	fp_x : 0.29
+	fp_y : 0.29
+	---
+	name : stone_lamp
+	scale : 72
+	layers : 80
+	w : 36
+	h : 36
+	ox : 18.0000
+	oy : 18.0000
+	z : 0
+	flags : 8
+	fp_x : 0.4876
+	fp_y : 0.4876
+	---
+	name : crate
+	scale : 72
+	layers : 34
+	w : 52
+	h : 41
+	ox : 26.0000
+	oy : 22.0000
+	z : 0
+	flags : 8
+	fp_x : 0.704
+	fp_y : 0.606
+	---
+	name : basket
+	scale : 72
+	layers : 57
+	w : 55
+	h : 53
+	ox : 25.0000
+	oy : 26.0000
+	z : 0
+	flags : 8
+	fp_x : 0.8164
+	fp_y : 0.7308
+	---
+	name : jar_jade
+	scale : 72
+	layers : 22
+	w : 20
+	h : 20
+	ox : 10.0000
+	oy : 10.0000
+	z : 0
+	flags : 8
+	fp_x : 0.2614
+	fp_y : 0.271
+	---
+	name : jar_clay
+	scale : 72
+	layers : 41
+	w : 36
+	h : 37
+	ox : 18.0000
+	oy : 19.0000
+	z : 0
+	flags : 8
+	fp_x : 0.4795
+	fp_y : 0.4973
+	---
+	name : jar_ivory
+	scale : 72
+	layers : 19
+	w : 16
+	h : 17
+	ox : 8.0000
+	oy : 9.0000
+	z : 0
+	flags : 8
+	fp_x : 0.216
+	fp_y : 0.224
+	---
+	name : jar_lime
+	scale : 72
+	layers : 23
+	w : 20
+	h : 21
+	ox : 10.0000
+	oy : 11.0000
+	z : 0
+	flags : 8
+	fp_x : 0.2722
+	fp_y : 0.2822
+	---
+	name : flagstone
+	scale : 72
+	layers : 6
+	w : 60
+	h : 60
+	ox : 30.0000
+	oy : 30.0000
+	z : 0
+	flags : 40
+	fp_x : 0.821
+	fp_y : 0.815
+	---
+	name : gravel
+	scale : 72
+	layers : 7
+	w : 21
+	h : 16
+	ox : 9.0000
+	oy : 5.0000
+	z : -1
+	flags : 72
+	fp_x : 0.3205
+	fp_y : 0.2774
+	---
+	name : litter
+	scale : 72
+	layers : 3
+	w : 22
+	h : 18
+	ox : 13.0000
+	oy : 9.0000
+	z : -1
+	flags : 72
+	fp_x : 0.3473
+	fp_y : 0.2417
+	---
+	name : boulder_large
+	scale : 64
+	layers : 39
+	w : 56
+	h : 47
+	ox : 29.0000
+	oy : 25.0000
+	z : -31
+	flags : 136
+	fp_x : 0.8826
+	fp_y : 0.7647
+	---
+	name : boulder_medium
+	scale : 64
+	layers : 26
+	w : 42
+	h : 34
+	ox : 20.0000
+	oy : 18.0000
+	z : -31
+	flags : 136
+	fp_x : 0.6841
+	fp_y : 0.549
+	---
+	name : boulder_small
+	scale : 64
+	layers : 17
+	w : 37
+	h : 26
+	ox : 18.0000
+	oy : 13.0000
+	z : -31
+	flags : 136
+	fp_x : 0.5713
+	fp_y : 0.3957
+	---
+	name : garden_rock
+	scale : 64
+	layers : 46
+	w : 56
+	h : 47
+	ox : 30.0000
+	oy : 22.0000
+	z : -2
+	flags : 136
+	fp_x : 0.9164
+	fp_y : 0.766
+	---
+	name : maple
+	scale : 48
+	layers : 153
+	w : 120
+	h : 128
+	ox : 63.0000
+	oy : 60.0000
+	z : -2
+	flags : 8330
+	fp_x : 2.5886
+	fp_y : 2.8021
+	---
+	name : pine
+	scale : 48
+	layers : 138
+	w : 120
+	h : 135
+	ox : 56.0000
+	oy : 80.0000
+	z : -2
+	flags : 8330
+	fp_x : 2.6233
+	fp_y : 3.3105
+	---
+	name : pine_small
+	scale : 48
+	layers : 115
+	w : 116
+	h : 97
+	ox : 56.0000
+	oy : 45.0000
+	z : -2
+	flags : 8330
+	fp_x : 2.5007
+	fp_y : 2.1651
+	---
+	name : ginkgo
+	scale : 48
+	layers : 98
+	w : 60
+	h : 60
+	ox : 31.0000
+	oy : 30.0000
+	z : -1
+	flags : 8330
+	fp_x : 1.2862
+	fp_y : 1.243
+	---
+	name : bamboo
+	scale : 48
+	layers : 109
+	w : 51
+	h : 47
+	ox : 22.0000
+	oy : 25.0000
+	z : -1
+	flags : 8344
+	fp_x : 1.1964
+	fp_y : 1.038
+	---
+	name : box
+	scale : 64
+	layers : 33
+	w : 50
+	h : 44
+	ox : 25.0000
+	oy : 22.0000
+	z : 1
+	flags : 8344
+	fp_x : 0.7764
+	fp_y : 0.6811
+	---
+	name : jade
+	scale : 64
+	layers : 31
+	w : 45
+	h : 42
+	ox : 23.0000
+	oy : 21.0000
+	z : 1
+	flags : 8344
+	fp_x : 0.7079
+	fp_y : 0.6348
+	---
+	name : grass
+	scale : 64
+	layers : 18
+	w : 24
+	h : 24
+	ox : 14.0000
+	oy : 10.0000
+	z : -1
+	flags : 8408
+	fp_x : 0.4145
+	fp_y : 0.4093
+	---
+	name : grass_small
+	scale : 64
+	layers : 14
+	w : 15
+	h : 17
+	ox : 10.0000
+	oy : 7.0000
+	z : -1
+	flags : 8408
+	fp_x : 0.2931
+	fp_y : 0.2859
+	---
+	name : fern
+	scale : 64
+	layers : 10
+	w : 36
+	h : 36
+	ox : 17.0000
+	oy : 18.0000
+	z : 4
+	flags : 8408
+	fp_x : 0.562
+	fp_y : 0.5597
+	---
+	name : herb
+	scale : 64
+	layers : 8
+	w : 26
+	h : 25
+	ox : 13.0000
+	oy : 13.0000
+	z : 0
+	flags : 8408
+	fp_x : 0.3878
+	fp_y : 0.3915
+	---
+	name : flowers_white
+	scale : 64
+	layers : 21
+	w : 26
+	h : 26
+	ox : 13.0000
+	oy : 13.0000
+	z : 0
+	flags : 8408
+	fp_x : 0.3938
+	fp_y : 0.3944
+	---
+	name : flowers_pink
+	scale : 64
+	layers : 21
+	w : 26
+	h : 26
+	ox : 13.0000
+	oy : 13.0000
+	z : 0
+	flags : 8408
+	fp_x : 0.3936
+	fp_y : 0.3943
+	---
+	name : flowers_red
+	scale : 64
+	layers : 21
+	w : 26
+	h : 26
+	ox : 13.0000
+	oy : 13.0000
+	z : 0
+	flags : 8408
+	fp_x : 0.3943
+	fp_y : 0.3925
+	---
+	name : flowers_lily
+	scale : 64
+	layers : 24
+	w : 28
+	h : 28
+	ox : 14.0000
+	oy : 14.0000
+	z : 0
+	flags : 8408
+	fp_x : 0.417
+	fp_y : 0.4174

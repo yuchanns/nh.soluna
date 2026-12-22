@@ -41,6 +41,22 @@ local function unproject(u, v)
 	return CX + b + a, CY + b - a
 end
 
+local function project_rot(x, y, z, vw, vh, cx, cy, ca, sa)
+	local dx <const>, dy <const> = x - cx, y - cy
+	local rx <const> = ca * dx - sa * dy
+	local ry <const> = sa * dx + ca * dy
+	return vw * 0.5 + HALF * (rx - ry),
+		vh * 0.5 + HALF_Y * (rx + ry) - RISE * (z or 0)
+end
+
+local function unproject_rot(u, v, vw, vh, cx, cy, ca, sa)
+	local du <const> = u - vw * 0.5
+	local dv <const> = v - vh * 0.5
+	local rx <const> = 0.5 * (dv / HALF_Y + du / HALF)
+	local ry <const> = 0.5 * (dv / HALF_Y - du / HALF)
+	return cx + ca * rx + sa * ry, cy - sa * rx + ca * ry
+end
+
 local function key(x, y)
 	return (y + 64) * 256 + x + 64
 end
@@ -112,6 +128,8 @@ return {
 	FOG_PAD = FOG_PAD,
 	project = project,
 	unproject = unproject,
+	project_rot = project_rot,
+	unproject_rot = unproject_rot,
 	key = key,
 	rint = rint,
 	ground_z = ground_z,

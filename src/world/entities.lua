@@ -1,5 +1,7 @@
 -- Displayed entity badges (monsters, pets, items, traps) and isometric getpos targeting diamond.
+local math_abs <const> = math.abs
 local math_floor <const> = math.floor
+local math_max <const> = math.max
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_char <const> = string.char
@@ -15,7 +17,7 @@ local coords <const> = require "world.coords"
 global <const> none
 
 local MAP_W <const> = coords.MAP_W
-local project <const> = coords.project
+local project_rot <const> = coords.project_rot
 
 local ASCII_GLYPHS <const> = table_create(126, 0)
 for c = 33, 126 do
@@ -29,30 +31,31 @@ local function draw_outline(batch, x, y, w, h, col)
 	batch:add(matquad.quad(1, h, col), x + w - 1, y)
 end
 
--- Exact 2:1 isometric pixel-art diamond aligned with coords.HALF / HALF_Y tile edges.
-local function draw_iso_diamond(batch, cx, cy, ry, fill_col, rim_col, shadow_col)
-	for dy = -ry, ry do
-		local ady <const> = dy < 0 and -dy or dy
-		local sp <const> = (ry - ady) * 2
-		local y <const> = cy + dy
-		if fill_col and sp > 2 then
-			batch:add(matquad.quad(sp * 2 - 4, 1, fill_col), cx - sp + 2, y)
-		end
+-- Pixel-stepped line connecting two rotated isometric tile corners.
+local function draw_pixel_edge(batch, x0, y0, x1, y1, col, shadow_col)
+	local dx <const>, dy <const> = x1 - x0, y1 - y0
+	local steps <const> = math_max(1, math_floor(math_max(math_abs(dx), math_abs(dy)) * 0.5 + 0.5))
+	for i = 0, steps do
+		local t <const> = i / steps
+		local px <const> = math_floor(x0 + dx * t + 0.5)
+		local py <const> = math_floor(y0 + dy * t + 0.5)
 		if shadow_col then
-			if ady == ry then
-				batch:add(matquad.quad(4, 1, shadow_col), cx - 2, y + (dy < 0 and -1 or 1))
-			else
-				batch:add(matquad.quad(2, 1, shadow_col), cx - sp - 2, y)
-				batch:add(matquad.quad(2, 1, shadow_col), cx + sp, y)
-			end
+			batch:add(matquad.quad(2, 2, shadow_col), px - 1, py)
 		end
-		if ady == ry then
-			batch:add(matquad.quad(4, 1, rim_col), cx - 2, y)
-		else
-			batch:add(matquad.quad(2, 1, rim_col), cx - sp, y)
-			batch:add(matquad.quad(2, 1, rim_col), cx + sp - 2, y)
-		end
+		batch:add(matquad.quad(2, 2, col), px - 1, py - 1)
 	end
+end
+
+local function draw_rotated_tile(batch, tx, ty, vw, vh, cwx, cwy, ca, sa, rim_col, shadow_col)
+	local r <const> = 0.46
+	local x0 <const>, y0 <const> = project_rot(tx - r, ty - r, 0.04, vw, vh, cwx, cwy, ca, sa)
+	local x1 <const>, y1 <const> = project_rot(tx + r, ty - r, 0.04, vw, vh, cwx, cwy, ca, sa)
+	local x2 <const>, y2 <const> = project_rot(tx + r, ty + r, 0.04, vw, vh, cwx, cwy, ca, sa)
+	local x3 <const>, y3 <const> = project_rot(tx - r, ty + r, 0.04, vw, vh, cwx, cwy, ca, sa)
+	draw_pixel_edge(batch, x0, y0, x1, y1, rim_col, shadow_col)
+	draw_pixel_edge(batch, x1, y1, x2, y2, rim_col, shadow_col)
+	draw_pixel_edge(batch, x2, y2, x3, y3, rim_col, shadow_col)
+	draw_pixel_edge(batch, x3, y3, x0, y0, rim_col, shadow_col)
 end
 
 local Entities <const> = {}
@@ -75,8 +78,10 @@ end
 
 function Entities:draw(batch, world, view, curs_tx, curs_ty, active_vis)
 	local sx <const>, sy <const>, scale <const> = view.sx, view.sy, view.scale
-	local cx <const>, cy <const> = view.cam_x, view.cam_y
-	local vw_px <const>, vh_px <const> = view.vw * scale, view.vh * scale
+	local vw <const>, vh <const> = view.vw, view.vh
+	local cwx <const>, cwy <const> = view.cam_wx, view.cam_wy
+	local ca <const>, sa <const> = view.ca, view.sa
+	local vw_px <const>, vh_px <const> = vw * scale, vh * scale
 
 	local entities <const> = world.entities
 	if entities and #entities > 0 then
@@ -98,9 +103,9 @@ function Entities:draw(batch, world, view, curs_tx, curs_ty, active_vis)
 			local hide <const> = (wvis > 0 and cell_vis == 0)
 				or ((kind == 1 or kind == 2) and wvis == 2 and cell_vis < 2)
 			if not hide then
-				local su <const>, sv <const> = project(ex, ey, (kind == 3 or kind == 4) and 0.06 or 0.35)
-				local px <const> = sx + math_floor((su - cx) * scale)
-				local py <const> = sy + math_floor((sv - cy) * scale)
+				local su <const>, sv <const> = project_rot(ex, ey, (kind == 3 or kind == 4) and 0.06 or 0.35, vw, vh, cwx, cwy, ca, sa)
+				local px <const> = sx + math_floor(su * scale)
+				local py <const> = sy + math_floor(sv * scale)
 				if px >= sx - 32 and px <= sx + vw_px + 32 and py >= sy - 32 and py <= sy + vh_px + 32 then
 					local ch <const> = e.ch
 					local glyph <const> = (ch and ch > 32 and ch < 127) and ASCII_GLYPHS[ch] or "?"
@@ -142,13 +147,10 @@ function Entities:draw(batch, world, view, curs_tx, curs_ty, active_vis)
 		end
 	end
 
-	-- Isometric tile-aligned targeting cursor (; look / browse_map / travel), drawn above fog & entities.
+	-- Rotated tile-aligned targeting cursor (; look / browse_map / travel), drawn above fog & entities.
 	if curs_tx and curs_ty then
-		local su <const>, sv <const> = project(curs_tx, curs_ty, 0.04)
-		local lu <const> = math_floor(su + 0.5) - cx
-		local lv <const> = math_floor(sv + 0.5) - cy
 		batch:layer(scale, sx, sy)
-		draw_iso_diamond(batch, lu, lv, 15, 0x3861e8ff, 0xff7ae8ff, 0xd00a1420)
+		draw_rotated_tile(batch, curs_tx, curs_ty, vw, vh, cwx, cwy, ca, sa, 0xff7ae8ff, 0xd00a1420)
 		batch:layer()
 	end
 end

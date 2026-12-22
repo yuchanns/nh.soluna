@@ -19,6 +19,13 @@ void materialapi_init(lua_State *L);
 #define NPARAM 8
 #define TILE 8
 #define SCALE2 1024
+#define GROUND_TILE 2048
+#define GROUND_SOIL 4096
+#define GROUND_SIDE 8192
+#define GROUND_MASK (GROUND_TILE | GROUND_SOIL | GROUND_SIDE)
+#define FOG_CELL 14
+#define MAX_MODELS 128
+#define MAX_SPRITES 16384
 
 struct data {
 	uint16_t mode;
@@ -42,14 +49,34 @@ struct inst {
 	uint32_t mode;
 };
 
+struct slice_inst {
+	float pos[4];
+	float src[4];
+	float off[4];
+	float f6[4];
+	uint32_t mode;
+};
+
+struct model_info {
+	int base;
+	int count;
+	float z;
+	float inv_scale;
+	uint32_t flags;
+};
+
 static int ids[6];
 static float prm[NPARAM * 4];
+static struct model_info models[MAX_MODELS];
+static int model_n = 0;
+static uint8_t sprite_model[MAX_SPRITES];
 
 static material_error
 submit(const struct material_item *item, void *out) {
 	struct inst *p = (struct inst *)out;
 	const struct data *d = (const struct data *)item->data;
 	if (d->mode == PARAM) {
+		memset(p, 0, sizeof(*p));
 		const struct pdata *q = (const struct pdata *)item->data;
 		if (q->index < NPARAM * 2) {
 			prm[q->index * 2] = q->v[0];
@@ -58,7 +85,7 @@ submit(const struct material_item *item, void *out) {
 		p->mode = 0;
 		return NULL;
 	}
-	if (d->a) {
+	if (d->mode == FOG_CELL || (d->mode == 1 && (d->flags & GROUND_MASK)) || d->a) {
 		p->pos[0] = item->x;
 		p->pos[1] = item->y;
 		p->pos[2] = (float)d->a;
@@ -84,6 +111,33 @@ submit(const struct material_item *item, void *out) {
 	p->rc[3] = item->rect.oy;
 	memcpy(p->prm, prm, sizeof(prm));
 	p->mode = (uint32_t)d->mode | ((uint32_t)d->flags << 8);
+	return NULL;
+}
+
+static material_error
+submit_slice(const struct material_item *item, void *out) {
+	struct slice_inst *p = (struct slice_inst *)out;
+	if (item->sprite < 0 || item->sprite >= MAX_SPRITES || sprite_model[item->sprite] == 0)
+		return "Unregistered slice sprite";
+	const struct model_info *m = &models[sprite_model[item->sprite] - 1];
+	int layer = item->sprite - m->base;
+	p->pos[0] = item->x;
+	p->pos[1] = item->y;
+	p->pos[2] = (float)item->transform_index;
+	p->pos[3] = (m->z + (float)layer + 0.5f) * m->inv_scale;
+	p->src[0] = item->rect.u;
+	p->src[1] = item->rect.v;
+	p->src[2] = item->rect.w * 0.5f;
+	p->src[3] = item->rect.h;
+	p->off[0] = item->rect.ox * 0.5f;
+	p->off[1] = item->rect.oy;
+	p->off[2] = m->inv_scale;
+	p->off[3] = m->z;
+	p->f6[0] = prm[6 * 4 + 0];
+	p->f6[1] = prm[6 * 4 + 1];
+	p->f6[2] = prm[6 * 4 + 2];
+	p->f6[3] = prm[5 * 4 + 0];
+	p->mode = m->flags | ((uint32_t)layer << 16);
 	return NULL;
 }
 
@@ -147,6 +201,18 @@ pipeline_gnrm(sg_pipeline_desc *desc) {
 	desc->depth.compare = SG_COMPAREFUNC_EQUAL;
 }
 
+static void
+pipeline_slices(sg_pipeline_desc *desc) {
+	desc->layout.attrs[ATTR_slices_pos].format = SG_VERTEXFORMAT_FLOAT4;
+	desc->layout.attrs[ATTR_slices_src].format = SG_VERTEXFORMAT_FLOAT4;
+	desc->layout.attrs[ATTR_slices_off].format = SG_VERTEXFORMAT_FLOAT4;
+	desc->layout.attrs[ATTR_slices_f6].format = SG_VERTEXFORMAT_FLOAT4;
+	desc->layout.attrs[ATTR_slices_mode].format = SG_VERTEXFORMAT_UINT;
+	desc->color_count = 4;
+	desc->depth.compare = SG_COMPAREFUNC_GREATER_EQUAL;
+	desc->depth.write_enabled = true;
+}
+
 static const struct material_hook hooks_put[] = {
 	{ "shader", { .shader = lit_shader_desc } },
 	{ "pipeline", { .pipeline = pipeline_put } },
@@ -182,12 +248,51 @@ static const struct material_hook hooks_gnrm[] = {
 	{ NULL, { NULL } },
 };
 
+static const struct material_hook hooks_slices[] = {
+	{ "shader", { .shader = slices_shader_desc } },
+	{ "pipeline", { .pipeline = pipeline_slices } },
+	{ "submit", { .submit = submit_slice } },
+	{ NULL, { NULL } },
+};
+
 static int
 lset_id(lua_State *L) {
 	int slot = (int)luaL_checkinteger(L, 1);
 	if (slot < 0 || slot >= 6)
 		return luaL_argerror(L, 1, "slot out of range");
 	ids[slot] = (int)luaL_checkinteger(L, 2);
+	return 0;
+}
+
+static int
+lregister_model(lua_State *L) {
+	int base = (int)luaL_checkinteger(L, 1) - 1;
+	int count = (int)luaL_checkinteger(L, 2);
+	float z = (float)luaL_checknumber(L, 3);
+	float scale = (float)luaL_checknumber(L, 4);
+	uint32_t flags = (uint32_t)luaL_checkinteger(L, 5);
+	if (model_n >= MAX_MODELS)
+		return luaL_error(L, "Too many slice models");
+	if (base < 0 || count <= 0 || base + count > MAX_SPRITES)
+		return luaL_error(L, "Invalid slice model range");
+	int idx = model_n++;
+	models[idx] = (struct model_info) {
+		.base = base,
+		.count = count,
+		.z = z,
+		.inv_scale = 1.0f / scale,
+		.flags = flags,
+	};
+	for (int i = 0; i < count; i++)
+		sprite_model[base + i] = (uint8_t)(idx + 1);
+	return 0;
+}
+
+static int
+lreset_models(lua_State *L) {
+	(void)L;
+	model_n = 0;
+	memset(sprite_model, 0, sizeof(sprite_model));
 	return 0;
 }
 
@@ -215,7 +320,7 @@ static int
 lparam(lua_State *L) {
 	struct pdata d;
 	int slot = (int)luaL_checkinteger(L, 1);
-	if (slot < 0 || slot >= 3)
+	if (slot < 0 || slot >= 4)
 		return luaL_argerror(L, 1, "slot out of range");
 	d.mode = PARAM;
 	d.index = (uint16_t)luaL_checkinteger(L, 2);
@@ -248,6 +353,8 @@ luaopen_ext_material_lit(lua_State *L) {
 	luaL_checkversion(L);
 	luaL_Reg l[] = {
 		{ "set_id", lset_id },
+		{ "register", lregister_model },
+		{ "reset_models", lreset_models },
 		{ "push", lpush },
 		{ "param", lparam },
 		{ "tex", ltex },
@@ -257,6 +364,8 @@ luaopen_ext_material_lit(lua_State *L) {
 	luaL_newlib(L, l);
 	lua_pushinteger(L, sizeof(struct inst));
 	lua_setfield(L, -2, "instance_size");
+	lua_pushinteger(L, sizeof(struct slice_inst));
+	lua_setfield(L, -2, "slice_instance_size");
 	material_push_hooks(L, hooks_put);
 	lua_setfield(L, -2, "hooks_put");
 	material_push_hooks(L, hooks_max);
@@ -267,6 +376,8 @@ luaopen_ext_material_lit(lua_State *L) {
 	lua_setfield(L, -2, "hooks_gbuf");
 	material_push_hooks(L, hooks_gnrm);
 	lua_setfield(L, -2, "hooks_gnrm");
+	material_push_hooks(L, hooks_slices);
+	lua_setfield(L, -2, "hooks_slices");
 	return 1;
 }
 

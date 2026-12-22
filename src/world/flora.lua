@@ -386,7 +386,7 @@ local function grove(b)
 end
 
 local function tree_site(b, x, y, tree)
-	local mod <const> = b.atlas.modules[tree]
+	local mod <const> = b.models[tree]
 	if not mod or not mod.footprint then
 		return nil, nil
 	end
@@ -601,7 +601,8 @@ local function lamps(b)
 			end
 			if #west > 0 then
 				local p <const> = west[#west // 2 + 1]
-				b:put("paper_lamp_ns", p[1], p[2])
+				local off <const> = has(mounts[cell_key(p[1], p[2])], "timber") and -0.042 or -0.448
+				b:put("paper_lamp_ns", p[1], p[2], off)
 			elseif room[1] then
 				b:put("candle", room[1][1], room[1][2])
 			end
