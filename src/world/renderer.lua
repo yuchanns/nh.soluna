@@ -137,7 +137,7 @@ function Renderer:adjust_zoom(dy)
 end
 
 function Renderer:_new_target(w, h, color)
-	local pass, sprite = soluna.target(w, h, color)
+	local pass, sprite = soluna.target { width = w, height = h, color0 = color }
 	return { pass = pass, sprite = sprite }
 end
 
