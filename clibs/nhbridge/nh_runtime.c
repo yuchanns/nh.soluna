@@ -966,11 +966,27 @@ static void wait_for_reply_locked(int32_t kind) {
 	}
 }
 
+static const struct ext_func_tab *g_ec_therecmdmenu = NULL;
+static const struct ext_func_tab *g_ec_retravel = NULL;
+
+static void init_mouse_extcmds(void) {
+	if (g_ec_therecmdmenu && g_ec_retravel) return;
+	for (const struct ext_func_tab *e = extcmdlist; e->ef_txt; e++) {
+		if (!strcmp(e->ef_txt, "therecmdmenu")) {
+			g_ec_therecmdmenu = e;
+		} else if (!strcmp(e->ef_txt, "retravel")) {
+			g_ec_retravel = e;
+		}
+		if (g_ec_therecmdmenu && g_ec_retravel) break;
+	}
+}
+
 static void nhw_exit_nhwindows(const char *str);
 
 static void nhw_init_nhwindows(int *argcp, char **argv) {
 	(void)argcp;
 	(void)argv;
+	init_mouse_extcmds();
 	iflags.window_inited = TRUE;
 	iflags.toptenwin = TRUE;
 	windowprocs.wincap2 |= WC2_FLUSH_STATUS;
@@ -1382,6 +1398,11 @@ static int nhw_nhgetch(void) {
 static int nhw_nh_poskey(coordxy *px, coordxy *py, int *pmod) {
 	int ret = 0;
 	int was_cmd = (program_state.input_state == commandInp);
+	int top_cmd = (was_cmd && !G.turn_cmd_read);
+	int is_pos = 0;
+	coordxy tx = 0;
+	coordxy ty = 0;
+	int mod = 0;
 	nh_mutex_lock(&G.mu);
 	wait_for_reply_locked(NHRT_PROMPT_POSKEY);
 	if (G.stopping) {
@@ -1389,9 +1410,10 @@ static int nhw_nh_poskey(coordxy *px, coordxy *py, int *pmod) {
 		G.count_val = 0;
 		ret = '\033';
 	} else if (G.reply.is_pos) {
-		if (px) *px = (coordxy)G.reply.pos_x;
-		if (py) *py = (coordxy)G.reply.pos_y;
-		if (pmod) *pmod = G.reply.pos_mod;
+		is_pos = 1;
+		tx = (coordxy)G.reply.pos_x;
+		ty = (coordxy)G.reply.pos_y;
+		mod = G.reply.pos_mod;
 		G.count_active = 0;
 		G.count_val = 0;
 		ret = 0;
@@ -1422,6 +1444,37 @@ static int nhw_nh_poskey(coordxy *px, coordxy *py, int *pmod) {
 		}
 	}
 	nh_mutex_unlock(&G.mu);
+	if (is_pos) {
+		/* Distant left-click in top-level command mode: travel directly via native #retravel
+		 * without invoking click_to_cmd(), preserving near/self menus and leaving no stale
+		 * iflags.getdir_click / clicklook_cc state for later commands. */
+		if (top_cmd
+			&& mod == CLICK_1
+			&& flags.travelcmd
+			&& isok(tx, ty)
+			&& !next2u(tx, ty)
+			&& g_ec_therecmdmenu
+			&& g_ec_retravel
+			&& gc.Cmd.mousebtn[0] == g_ec_therecmdmenu) {
+			unsigned char uk = (unsigned char)cmd_from_func(g_ec_retravel->ef_funct);
+			if (uk != 0
+				&& uk != 0377
+				&& uk != (unsigned char)'\b'
+				&& uk != (unsigned char)'\177'
+				&& uk != (unsigned char)'\033'
+				&& uk != (unsigned char)gc.Cmd.spkeys[NHKF_ESC]
+				&& (!gc.Cmd.num_pad || uk != (unsigned char)gc.Cmd.spkeys[NHKF_COUNT])) {
+				iflags.getdir_click = 0;
+				gc.clicklook_cc.x = gc.clicklook_cc.y = -1;
+				iflags.travelcc.x = u.tx = tx;
+				iflags.travelcc.y = u.ty = ty;
+				return (int)uk;
+			}
+		}
+		if (px) *px = tx;
+		if (py) *py = ty;
+		if (pmod) *pmod = mod;
+	}
 	return ret;
 }
 

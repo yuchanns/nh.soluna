@@ -304,7 +304,7 @@ function Renderer:screen_to_tile(mx, my)
 	local v <const> = (my - sy) / scale + pv.cam_y
 	local fx <const>, fy <const> = unproject(u, v)
 	local tx <const>, ty <const> = math_floor(fx + 0.5), math_floor(fy + 0.5)
-	if tx >= 0 and tx < MAP_W and ty >= 0 and ty < MAP_H then
+	if tx >= 1 and tx < MAP_W and ty >= 0 and ty < MAP_H then
 		return tx, ty
 	end
 	return nil, nil

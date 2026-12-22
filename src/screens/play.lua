@@ -161,9 +161,13 @@ function PlayScreen:on_pointer_down(x, y)
 	end
 
 	-- Layer 3: World map click
+	if self.prompt.kind == "none" then
+		self.session:refresh(false)
+	end
 	if self.prompt.kind == "poskey" then
 		local tx <const>, ty <const> = self.world:screen_to_tile(mx, my)
 		if tx and ty then
+			self.inp:clear_hold()
 			self.session:send_pos(tx, ty, 1)
 		end
 	end
