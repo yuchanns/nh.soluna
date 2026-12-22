@@ -12,7 +12,7 @@ local S <const> = require "ui.signal"
 
 global <const> none
 
-local BASE_OPTIONS <const> = "color,lit_corridor,showexp,time,hitpointbar,!autopickup"
+local BASE_OPTIONS <const> = "color,lit_corridor,showexp,time,hitpointbar,!autopickup,travel,autoopen"
 local LOGIC_STEP <const> = 0.5     -- 2 Hz real-time world cadence while idle
 local HOLD_MIN_DELAY <const> = 0.15 -- prevents quick single taps from queuing a 2nd tile
 local HOLD_PREFIRE <const> = 0.45   -- tiles remaining before pre-firing next held step
