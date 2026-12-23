@@ -1,6 +1,6 @@
 -- Single-pass forward 3D voxel-slice renderer directly onto Swapchain Pass 1.
--- Zero offscreen render targets, zero post-processing/lighting/shadow/bloom/fog shaders;
--- preserves identical camera, zoom, 360-degree orbit, sprite stacking, hero, CreateScreen, and visibility culling.
+-- Zero offscreen render targets: Pass 1 forward sun + hemisphere ambient + normal-mapped
+-- material ramps + live 24h TOD grading across slices, ground/cliffs, 2D hero, and CreateScreen stage.
 local collectgarbage <const> = collectgarbage
 local math_abs <const> = math.abs
 local math_ceil <const> = math.ceil
@@ -50,6 +50,7 @@ local unproject_rot <const> = coords.unproject_rot
 
 -- Shader draw mode & flags matching clibs/lit/lit.glsl
 local G <const> = 1
+local G_NRM_SET <const> = 2
 local F_CHAR <const> = 4
 local F_GROUND_TILE <const> = 2048
 local F_GROUND_SOIL <const> = 4096
@@ -129,6 +130,55 @@ function Renderer:_add_param(batch, spr, a, b, c, d)
 	batch:add(lit.param(1, c, d, spr))
 end
 
+function Renderer:_eval_tod(hour)
+	local tt <const> = self._tod
+	if self._tod_hour ~= hour then
+		tod_mod.eval(self._tod_data, hour, tt)
+		self._tod_hour = hour
+		local exp_g <const> = tt.expo ^ (1.0 / 2.2)
+		local g <const> = tt.gain
+		local egx <const>, egy <const>, egz <const> = exp_g * g[1], exp_g * g[2], exp_g * g[3]
+		local lit_c <const>, sh_c <const> = tt.lit, tt.shade
+		local emi <const> = tt.emi
+		self._tod_egx = egx
+		self._tod_egy = egy
+		self._tod_egz = egz
+		local sh_r <const>, sh_g <const>, sh_b <const> = sh_c[1] * egx, sh_c[2] * egy, sh_c[3] * egz
+		self._tod_sd_r = lit_c[1] * egx - sh_r
+		self._tod_sd_g = lit_c[2] * egy - sh_g
+		self._tod_sd_b = lit_c[3] * egz - sh_b
+		self._tod_sh_r = sh_r
+		self._tod_sh_g = sh_g
+		self._tod_sh_b = sh_b
+		self._tod_emi_r = emi * egx
+		self._tod_emi_g = emi * egy
+		self._tod_emi_b = emi * egz
+		self._tod_ao_str = 0.45 + 0.35 * tt.bg_lum
+	end
+	return tt
+end
+
+function Renderer:_push_lit_params(batch, spr, tt, sun_x, sun_y, sun_z, clock, horizon_y, center_x)
+	local param <const> = lit.param
+	batch:add(param(2, sun_x, sun_y, spr))
+	batch:add(param(3, sun_z, tt.sat, spr))
+	batch:add(param(4, self._tod_sd_r, self._tod_sd_g, spr))
+	batch:add(param(5, self._tod_sd_b, 0, spr))
+	batch:add(param(6, self._tod_sh_r, self._tod_sh_g, spr))
+	batch:add(param(7, self._tod_sh_b, tt.sh_str, spr))
+	batch:add(param(8, self._tod_emi_r, self._tod_emi_g, spr))
+	batch:add(param(9, self._tod_emi_b, clock, spr))
+	if horizon_y ~= nil then
+		local st <const> = tt.sh_tint
+		batch:add(param(10, st[1], st[2], spr))
+		batch:add(param(11, st[3], self._tod_ao_str, spr))
+		batch:add(param(12, self._tod_egx, self._tod_egy, spr))
+		batch:add(param(13, self._tod_egz, tt.vig, spr))
+		batch:add(param(14, horizon_y, center_x, spr))
+		batch:add(param(15, tt.fog_day, tt.fog_dusk, spr))
+	end
+end
+
 function Renderer:ensure_world_assets()
 	if self.world_ready then
 		return true
@@ -155,6 +205,7 @@ function Renderer:load_assets()
 	self._sheets = spack.sheets
 	self._stages = spack.stages
 	self._tod_data = tod_mod.load()
+	self._gbuf_flush = lit.flush_gbuf()
 
 	self:resize(self.win_w, self.win_h)
 	self.ready = true
@@ -366,7 +417,7 @@ function Renderer:_sync_slice_steps(ps)
 	self._slice_step_ps = ps
 end
 
-function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz)
+function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz, tt, sun_x, sun_y, sun_z, clock)
 	local pv <const> = self._play_view
 	local vw <const>, vh <const> = pv.vw, pv.vh
 	local ps <const> = pv.proj_scale or 1.0
@@ -481,6 +532,7 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	end
 
 	self:_add_param(batch, gspr, ca, sa, ps, 0)
+	self:_push_lit_params(batch, gspr, tt, sun_x, sun_y, sun_z, clock)
 	if gn > 0 then
 		for i = gn + 1, self._last_gbuf_n do
 			gbuf_str[i] = nil
@@ -492,9 +544,12 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	if char_n > 0 then
 		local clist <const> = self._hero.layers
 		for i = 1, char_n do
+			batch:add(push(G_NRM_SET, 0, clist[i][2], 0, 0, 0))
 			batch:add(push(G, F_CHAR, clist[i][1], char_fu, char_fv, char_gz))
 		end
 	end
+	batch:depth()
+	batch:add(self._gbuf_flush)
 
 	local scale_groups <const> = self._scale_groups
 	local slice_mat <const> = self._slice_mat
@@ -618,12 +673,17 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 	pv.ca = ca
 	pv.sa = sa
 
+	local tt <const> = self:_eval_tod(self.hour)
+	local sun <const> = tt.sun
+	local sun_rx <const> = ca * sun[1] - sa * sun[2]
+	local sun_ry <const> = sa * sun[1] + ca * sun[2]
+
 	local ps <const> = pv.proj_scale or 1.0
 	local char_n <const>, char_fu <const>, char_fv <const>, char_gz <const> =
 		hero:collect_layers(self._sheets, sc.cells, vw, vh, cam_wx, cam_wy, ca, sa, ps)
 
-	-- Single main Swapchain Pass 1 (activated by Soluna batch:reset): direct forward ground, hero, slices, and entities
-	self:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz)
+	-- Single main Swapchain Pass 1 (activated by Soluna batch:reset): forward-lit ground, hero, slices, and entities
+	self:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz, tt, sun_rx, sun_ry, sun[3], clock)
 
 	local cx0 <const> = math_max(0, pv.sx)
 	local cy0 <const> = math_max(0, pv.sy)
@@ -668,13 +728,14 @@ function Renderer:reset_play_state()
 end
 
 function renderer_mod.new(win_w, win_h)
-	local self <const> = setmetatable(table_create(0, 48), Renderer)
+	local self <const> = setmetatable(table_create(0, 64), Renderer)
 	self.ready = false
 	self.world_ready = false
 	self.unsupported = false
 	self.win_w = win_w or 1280
 	self.win_h = win_h or 720
 	self._slice_step_ps = nil
+	self._gbuf_flush = nil
 	self._slice_flush = nil
 	self.scale = 2
 	self.vw = 640
@@ -716,6 +777,21 @@ function renderer_mod.new(win_w, win_h)
 	self._sheets = nil
 	self._stages = nil
 	self._tod_data = nil
+	self._tod = tod_mod.new_state()
+	self._tod_hour = nil
+	self._tod_egx = 1.0
+	self._tod_egy = 1.0
+	self._tod_egz = 1.0
+	self._tod_sd_r = 0.0
+	self._tod_sd_g = 0.0
+	self._tod_sd_b = 0.0
+	self._tod_sh_r = 1.0
+	self._tod_sh_g = 1.0
+	self._tod_sh_b = 1.0
+	self._tod_emi_r = 1.0
+	self._tod_emi_g = 1.0
+	self._tod_emi_b = 1.0
+	self._tod_ao_str = 0.80
 	self._prev_terrain = table_create(MAP_W * MAP_H, 0)
 	self._gbuf_str = table_create(1024, 0)
 	self._last_gbuf_n = 0

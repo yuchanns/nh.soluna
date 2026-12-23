@@ -15,8 +15,12 @@ void materialapi_init(lua_State *L);
 #define EXTLUA_EXPORT __attribute__((visibility("default")))
 #endif
 
+#define G_MODE 1
+#define G_NRM_SET 2
 #define PARAM 15
 #define NPARAM 1
+#define LIT_PARAM_N 14
+#define F_CHAR 4
 #define TILE 8
 #define SCALE2 1024
 #define GROUND_TILE 2048
@@ -54,6 +58,7 @@ struct slice_inst {
 };
 
 _Static_assert(sizeof(struct slice_inst) == 32, "slice_inst must be 32 bytes");
+_Static_assert(sizeof(fs_lit_t) == LIT_PARAM_N * 2 * sizeof(float), "fs_lit_t must be 112 bytes");
 
 struct model_info {
 	int base;
@@ -66,25 +71,53 @@ struct model_info {
 static int gbuf_id = 0;
 static int slice_id = 0;
 static float prm[NPARAM * 4];
+static float cur_lit[LIT_PARAM_N * 2];
+_Static_assert(sizeof(cur_lit) == sizeof(fs_lit_t), "cur_lit must match fs_lit_t");
+static int nrm_valid = 0;
+static int nrm_tex = -1;
+static float nrm_u = 0.0f;
+static float nrm_v = 0.0f;
+static float nrm_ox = 0.0f;
+static float nrm_oy = 0.0f;
 static struct model_info models[MAX_MODELS];
 static int model_n = 0;
 static uint8_t sprite_model[MAX_SPRITES];
 
 static material_error
+uniform_lit(const struct material_item *item, void *out) {
+	(void)item;
+	memcpy(out, cur_lit, sizeof(cur_lit));
+	return NULL;
+}
+
+static material_error
 submit(const struct material_item *item, void *out) {
 	struct inst *p = (struct inst *)out;
+	if (item->sprite < 0)
+		return NULL;
 	const struct data *d = (const struct data *)item->data;
 	if (d->mode == PARAM) {
-		memset(p, 0, sizeof(*p));
 		const struct pdata *q = (const struct pdata *)item->data;
 		if (q->index < NPARAM * 2) {
 			prm[q->index * 2] = q->v[0];
 			prm[q->index * 2 + 1] = q->v[1];
+		} else if (q->index < NPARAM * 2 + LIT_PARAM_N) {
+			int off = (q->index - NPARAM * 2) * 2;
+			cur_lit[off] = q->v[0];
+			cur_lit[off + 1] = q->v[1];
 		}
-		p->mode = 0;
 		return NULL;
 	}
-	if ((d->mode == 1 && (d->flags & GROUND_MASK)) || d->a) {
+	if (d->mode == G_NRM_SET) {
+		nrm_valid = (item->texture >= 0);
+		nrm_tex = item->texture;
+		nrm_u = item->rect.u;
+		nrm_v = item->rect.v;
+		nrm_ox = item->rect.ox;
+		nrm_oy = item->rect.oy;
+		return NULL;
+	}
+	if ((d->mode == G_MODE && (d->flags & GROUND_MASK)) || d->a) {
 		p->pos[0] = item->x;
 		p->pos[1] = item->y;
 		p->pos[2] = (float)d->a;
@@ -103,23 +136,36 @@ submit(const struct material_item *item, void *out) {
 	p->src[0] = item->rect.u;
 	p->src[1] = item->rect.v;
 	p->src[2] = d->z;
-	p->src[3] = 0.0f;
 	p->rc[0] = item->rect.w;
 	p->rc[1] = item->rect.h;
 	p->rc[2] = item->rect.ox;
 	p->rc[3] = item->rect.oy;
 	memcpy(p->prm, prm, sizeof(prm));
-	p->mode = (uint32_t)d->mode | ((uint32_t)d->flags << 8);
+	uint32_t mode_bits = (uint32_t)d->mode
+		| ((uint32_t)d->flags << 8)
+		| ((uint32_t)(item->texture & 1) << 24);
+	if (d->mode == G_MODE && (d->flags & F_CHAR)) {
+		if (nrm_valid && ((item->texture <= 1 && nrm_tex <= 1) || nrm_tex == item->texture)) {
+			p->src[3] = nrm_u + (nrm_ox - item->rect.ox);
+			p->prm[3] = nrm_v + (nrm_oy - item->rect.oy);
+			mode_bits |= ((uint32_t)(nrm_tex & 1) << 25);
+		} else {
+			p->src[3] = -1.0f;
+			p->prm[3] = 0.0f;
+		}
+		nrm_valid = 0;
+	} else {
+		p->src[3] = 0.0f;
+	}
+	p->mode = mode_bits;
 	return NULL;
 }
 
 static material_error
 submit_slice(const struct material_item *item, void *out) {
 	struct slice_inst *p = (struct slice_inst *)out;
-	if (item->sprite < 0) {
-		memset(p, 0, sizeof(*p));
+	if (item->sprite < 0)
 		return NULL;
-	}
 	if (item->sprite >= MAX_SPRITES || sprite_model[item->sprite] == 0)
 		return "Unregistered slice sprite";
 	if (item->texture < 0 || item->texture > 1)
@@ -172,6 +218,7 @@ static const struct material_hook hooks_gbuf[] = {
 	{ "shader", { .shader = gbuf_shader_desc } },
 	{ "pipeline", { .pipeline = pipeline_gbuf } },
 	{ "submit", { .submit = submit } },
+	{ "uniform", { .uniform = uniform_lit } },
 	{ NULL, { NULL } },
 };
 
@@ -179,6 +226,7 @@ static const struct material_hook hooks_slices[] = {
 	{ "shader", { .shader = slices_shader_desc } },
 	{ "pipeline", { .pipeline = pipeline_slices } },
 	{ "submit", { .submit = submit_slice } },
+	{ "uniform", { .uniform = uniform_lit } },
 	{ NULL, { NULL } },
 };
 
@@ -192,6 +240,15 @@ static int
 lset_slice_id(lua_State *L) {
 	slice_id = (int)luaL_checkinteger(L, 1);
 	return 0;
+}
+
+static int
+luniform_buf(lua_State *L) {
+	void *p = lua_newuserdatauv(L, sizeof(fs_lit_t), 0);
+	memset(p, 0, sizeof(fs_lit_t));
+	luaL_newmetatable(L, "SOKOL_UNIFORM");
+	lua_setmetatable(L, -2);
+	return 1;
 }
 
 static int
@@ -260,6 +317,14 @@ lparam(lua_State *L) {
 }
 
 static int
+lflush_gbuf(lua_State *L) {
+	struct material_push_item item;
+	memset(&item, 0, sizeof(item));
+	item.sprite = -1;
+	return material_push(L, gbuf_id, &item);
+}
+
+static int
 lflush_slices(lua_State *L) {
 	struct material_push_item item;
 	memset(&item, 0, sizeof(item));
@@ -280,10 +345,12 @@ luaopen_ext_material_lit(lua_State *L) {
 	luaL_Reg l[] = {
 		{ "set_id", lset_id },
 		{ "set_slice_id", lset_slice_id },
+		{ "uniform_buf", luniform_buf },
 		{ "register", lregister_model },
 		{ "reset_models", lreset_models },
 		{ "push", lpush },
 		{ "param", lparam },
+		{ "flush_gbuf", lflush_gbuf },
 		{ "flush_slices", lflush_slices },
 		{ "view", lview },
 		{ NULL, NULL },
@@ -293,6 +360,8 @@ luaopen_ext_material_lit(lua_State *L) {
 	lua_setfield(L, -2, "instance_size");
 	lua_pushinteger(L, sizeof(struct slice_inst));
 	lua_setfield(L, -2, "slice_instance_size");
+	lua_pushinteger(L, UB_fs_lit);
+	lua_setfield(L, -2, "uniform_slot");
 	material_push_hooks(L, hooks_gbuf);
 	lua_setfield(L, -2, "hooks_gbuf");
 	material_push_hooks(L, hooks_slices);
