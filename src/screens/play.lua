@@ -8,6 +8,7 @@ local string_byte <const> = string.byte
 local string_char <const> = string.char
 local table_create <const> = table.create
 
+local ltask <const> = require "ltask"
 local input_mod <const> = require "nh.input"
 local prompt_mod <const> = require "nh.prompt"
 local S <const> = require "ui.signal"
@@ -16,7 +17,8 @@ local dialogs_mod <const> = require "ui.dialogs.host"
 
 global <const> none
 
-local TOUCH_TAP_SLOP <const> = 12
+local POINTER_DRAG_SLOP <const> = 12
+local POINTER_TAP_MAX_SEC <const> = 0.35
 local ORBIT_DRAG_SENS <const> = 0.008
 local ORBIT_KEY_SPEED <const> = 1.8
 
@@ -52,6 +54,87 @@ function PlayScreen:cycle_tod()
 	self.world:cycle_tod()
 end
 
+function PlayScreen:_clear_pointer_state()
+	self._orbit_drag = false
+	self._orbit_x = nil
+	self._map_ptr = nil
+	self._map_down_x = nil
+	self._map_down_y = nil
+	self._map_last_x = nil
+	self._map_down_t = 0
+	self._map_dragging = false
+	self._touch_ui = false
+	self._touch_x = nil
+	self._touch_y = nil
+	self._touch_moved = false
+end
+
+function PlayScreen:_begin_map_pointer(source, x, y)
+	self._map_ptr = source
+	self._map_down_x = x
+	self._map_down_y = y
+	self._map_last_x = x
+	self._map_down_t = ltask.counter()
+	self._map_dragging = false
+end
+
+function PlayScreen:_move_map_pointer(source, x, y)
+	if self._map_ptr ~= source then
+		return
+	end
+	if self.dialogs:is_open() then
+		self._map_ptr = nil
+		self._map_dragging = false
+		return
+	end
+	if not self._map_dragging then
+		if x and y and self._map_down_x and self._map_down_y then
+			local total_dx <const> = x - self._map_down_x
+			local total_dy <const> = y - self._map_down_y
+			if math_abs(total_dx) > POINTER_DRAG_SLOP or math_abs(total_dy) > POINTER_DRAG_SLOP then
+				self._map_dragging = true
+				self._map_last_x = x
+				local excess_dx = 0
+				if total_dx > POINTER_DRAG_SLOP then
+					excess_dx = total_dx - POINTER_DRAG_SLOP
+				elseif total_dx < -POINTER_DRAG_SLOP then
+					excess_dx = total_dx + POINTER_DRAG_SLOP
+				end
+				if excess_dx ~= 0 then
+					self.world:rotate_camera(-excess_dx * ORBIT_DRAG_SENS)
+				end
+			end
+		end
+	elseif x and self._map_last_x then
+		local dx <const> = x - self._map_last_x
+		self._map_last_x = x
+		if dx ~= 0 then
+			self.world:rotate_camera(-dx * ORBIT_DRAG_SENS)
+		end
+	end
+end
+
+function PlayScreen:_end_map_pointer(source, x, y)
+	if self._map_ptr ~= source then
+		return
+	end
+	if x and y then
+		self:_move_map_pointer(source, x, y)
+		if self._map_ptr ~= source then
+			return
+		end
+	end
+	local was_drag <const> = self._map_dragging
+	local elapsed <const> = ltask.counter() - self._map_down_t
+	local tx <const> = x or self._map_down_x
+	local ty <const> = y or self._map_down_y
+	self._map_ptr = nil
+	self._map_dragging = false
+	if not was_drag and elapsed <= POINTER_TAP_MAX_SEC and tx and ty then
+		self:_click_map_tile(tx, ty)
+	end
+end
+
 function PlayScreen:on_mouse_move(x, y)
 	if self._orbit_drag and self._orbit_x ~= nil and not self.dialogs:is_open() then
 		local dx <const> = x - self._orbit_x
@@ -59,14 +142,23 @@ function PlayScreen:on_mouse_move(x, y)
 		if dx ~= 0 then
 			self.world:rotate_camera(-dx * ORBIT_DRAG_SENS)
 		end
+	else
+		self:_move_map_pointer("mouse", x, y)
 	end
 	self.hud:set_mouse(x, y)
 end
 
 function PlayScreen:on_mouse_button(btn, pressed)
 	if btn == 0 then
+		local mx <const>, my <const> = self.hud.hover_x, self.hud.hover_y
 		if pressed == 1 then
-			self:on_pointer_down()
+			if self.dialogs:is_open() or self.hud:hit_test(mx, my) then
+				self:on_pointer_down(mx, my)
+			else
+				self:_begin_map_pointer("mouse", mx, my)
+			end
+		else
+			self:_end_map_pointer("mouse", mx, my)
 		end
 	elseif btn == 1 then
 		if pressed == 1 and not self.dialogs:is_open() then
@@ -98,36 +190,54 @@ function PlayScreen:on_touch_begin(x, y)
 	if x and y then
 		self.hud:set_mouse(x, y)
 	end
-	self._touch_active = true
-	self._touch_x = x
-	self._touch_y = y
-	self._touch_moved = false
+	if self.dialogs:is_open() or (x and y and self.hud:hit_test(x, y)) then
+		self._touch_ui = true
+		self._touch_x = x
+		self._touch_y = y
+		self._touch_moved = false
+	else
+		self._touch_ui = false
+		self:_begin_map_pointer("touch", x, y)
+	end
 end
 
 function PlayScreen:on_touch_moved(x, y)
 	if x and y then
 		self.hud:set_mouse(x, y)
 	end
-	if self._touch_active and not self._touch_moved and x and y and self._touch_x and self._touch_y then
-		if math_abs(x - self._touch_x) > TOUCH_TAP_SLOP or math_abs(y - self._touch_y) > TOUCH_TAP_SLOP then
-			self._touch_moved = true
+	if self._touch_ui then
+		if not self._touch_moved and x and y and self._touch_x and self._touch_y then
+			if math_abs(x - self._touch_x) > POINTER_DRAG_SLOP or math_abs(y - self._touch_y) > POINTER_DRAG_SLOP then
+				self._touch_moved = true
+			end
 		end
+	else
+		self:_move_map_pointer("touch", x, y)
 	end
 end
 
 function PlayScreen:on_touch_end(x, y)
-	local should_tap <const> = self._touch_active and not self._touch_moved
-	local tx <const> = x or self._touch_x
-	local ty <const> = y or self._touch_y
-	self._touch_active = false
-	self._touch_moved = false
-	if should_tap and tx and ty then
-		self:on_pointer_down(tx, ty)
+	if self._touch_ui then
+		local down_x <const>, down_y <const> = self._touch_x, self._touch_y
+		local tx <const> = x or down_x
+		local ty <const> = y or down_y
+		local moved_far <const> = tx and ty and down_x and down_y
+			and (math_abs(tx - down_x) > POINTER_DRAG_SLOP or math_abs(ty - down_y) > POINTER_DRAG_SLOP)
+		local should_tap <const> = not self._touch_moved and not moved_far
+		self._touch_ui = false
+		self._touch_moved = false
+		if should_tap and tx and ty then
+			self:on_pointer_down(tx, ty)
+		end
+		return
 	end
+	self:_end_map_pointer("touch", x, y)
 end
 
 function PlayScreen:on_touch_cancelled()
-	self._touch_active = false
+	self._map_ptr = nil
+	self._map_dragging = false
+	self._touch_ui = false
 	self._touch_moved = false
 end
 
@@ -162,6 +272,22 @@ function PlayScreen:_handle_hud_button(id)
 	end
 end
 
+function PlayScreen:_click_map_tile(mx, my)
+	if self.dialogs:is_open() or self.hud:hit_test(mx, my) then
+		return
+	end
+	if self.prompt.kind == "none" then
+		self.session:refresh(false)
+	end
+	if self.prompt.kind == "poskey" then
+		local tx <const>, ty <const> = self.world:screen_to_tile(mx, my)
+		if tx and ty then
+			self.inp:clear_hold()
+			self.session:send_pos(tx, ty, 1)
+		end
+	end
+end
+
 function PlayScreen:on_pointer_down(x, y)
 	if x and y then
 		self.hud:set_mouse(x, y)
@@ -192,16 +318,7 @@ function PlayScreen:on_pointer_down(x, y)
 	end
 
 	-- Layer 3: World map click
-	if self.prompt.kind == "none" then
-		self.session:refresh(false)
-	end
-	if self.prompt.kind == "poskey" then
-		local tx <const>, ty <const> = self.world:screen_to_tile(mx, my)
-		if tx and ty then
-			self.inp:clear_hold()
-			self.session:send_pos(tx, ty, 1)
-		end
-	end
+	self:_click_map_tile(mx, my)
 end
 
 function PlayScreen:track_key_down(keycode)
@@ -367,19 +484,13 @@ end
 function PlayScreen:deactivate()
 	self.inp:clear_hold()
 	self._suppress_char = nil
-	self._orbit_drag = false
-	self._orbit_x = nil
-	self._touch_active = false
-	self._touch_moved = false
+	self:_clear_pointer_state()
 end
 
 function PlayScreen:on_focus_lost()
 	self.inp:reset()
 	self._suppress_char = nil
-	self._orbit_drag = false
-	self._orbit_x = nil
-	self._touch_active = false
-	self._touch_moved = false
+	self:_clear_pointer_state()
 end
 
 function PlayScreen:reset()
@@ -387,12 +498,7 @@ function PlayScreen:reset()
 	self.prompt:reset()
 	self.dialogs:reset()
 	self._suppress_char = nil
-	self._orbit_drag = false
-	self._orbit_x = nil
-	self._touch_active = false
-	self._touch_x = nil
-	self._touch_y = nil
-	self._touch_moved = false
+	self:_clear_pointer_state()
 end
 
 function PlayScreen:draw(batch, draw_ctx, dt, clock, mono_font, ui_font)
@@ -468,12 +574,7 @@ function play_mod.new(opts)
 		dialogs.active_kind_sig, hint_key_sig, blink_sig
 	)
 	self._suppress_char = nil
-	self._orbit_drag = false
-	self._orbit_x = nil
-	self._touch_active = false
-	self._touch_x = nil
-	self._touch_y = nil
-	self._touch_moved = false
+	self:_clear_pointer_state()
 	self._cycle_tod = function()
 		self.world:cycle_tod()
 	end

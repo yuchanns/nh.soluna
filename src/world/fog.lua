@@ -1,7 +1,9 @@
--- Quarter-res approved v5 scenic 3-state Fog-of-War builder with 360-degree camera support.
--- Recomputes active world-space fog cells ONLY when terrain_ver or vis_ver changes, and
--- emits rotated FOG_CELL quads ONLY when visibility, camera, or viewport changes.
+-- World-space 3-state scenic Fog-of-War builder and 4x4 spatial chunk visibility tracker.
+-- Recomputes active world-space fog cells and explored/rim chunk lists ONLY when vis_ver changes;
+-- camera panning, 360-degree rotation, zooming, and viewport resizing require zero fog passes.
 local math_floor <const> = math.floor
+local math_max <const> = math.max
+local math_min <const> = math.min
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_byte <const> = string.byte
@@ -17,20 +19,31 @@ global <const> none
 local MAP_W <const> = coords.MAP_W
 local MAP_H <const> = coords.MAP_H
 local FOG_PAD <const> = coords.FOG_PAD
-local project_rot <const> = coords.project_rot
 
--- Flat grid covering [-GRID_PAD .. MAP_W - 1 + GRID_PAD] for O(1) explored+shadow-rim culling
+-- Fixed world-space fog map (2 logical texels/tile, >= 11 texels border margin for 21-tap blur)
+local FOG_W <const> = 196
+local FOG_H <const> = 76
+local FOG_OX <const> = 9
+local FOG_OY <const> = 9
+
+-- Flat grid covering [-GRID_PAD .. MAP_W - 1 + GRID_PAD] for O(1) explored+rim culling
 local GRID_PAD <const> = 8
 local GRID_W <const> = MAP_W + GRID_PAD * 2
 local GRID_H <const> = MAP_H + GRID_PAD * 2
-local SHADOW_RIM <const> = 3
+
+-- 4x4 spatial chunk grid matching src/world/scene.lua (BORDER = 4)
+local BORDER <const> = 4
+local CHUNK_SHIFT <const> = 2
+local CHUNK_OX <const> = BORDER
+local CHUNK_W <const> = ((MAP_W + BORDER * 2 - 1) >> CHUNK_SHIFT) + 1
+local CHUNK_H <const> = ((MAP_H + BORDER * 2 - 1) >> CHUNK_SHIFT) + 1
+local CHUNK_N <const> = CHUNK_W * CHUNK_H
 
 local MAX <const> = 1
 local FOG_CELL <const> = 14
 local F_FOG_VIS <const> = 1
 local F_FOG_EXP <const> = 2
 local F_FOG_BLK <const> = 4
-local F_FOG_TALL <const> = 8
 
 -- Precomputed 29-neighbor offsets within scenic_radius = 3.1 (d2 <= 9.61)
 local SCENIC_OFFS <const> = table_create(29, 0)
@@ -42,6 +55,20 @@ do
 			if d2 > 0 and d2 <= 10 then
 				n = n + 1
 				SCENIC_OFFS[n] = { dx, dy, d2 }
+			end
+		end
+	end
+end
+
+-- Precomputed circular 29-cell rim offsets (r <= 3.0 tiles, skips dead corners of 7x7 square)
+local RIM_OFFS <const> = table_create(29, 0)
+do
+	local n = 0
+	for dy = -3, 3 do
+		for dx = -3, 3 do
+			if dx * dx + dy * dy <= 9 then
+				n = n + 1
+				RIM_OFFS[n] = { dx, dy }
 			end
 		end
 	end
@@ -65,11 +92,21 @@ function Fog:rebuild(terr, vis_src)
 	local cx_arr <const> = self._cx
 	local cy_arr <const> = self._cy
 	local fl_arr <const> = self._cfl
-	local tall_arr <const> = self._ctall
 	local rim_grid <const> = self._rim_grid
+	local exp_cstamp <const> = self._exp_cstamp
+	local rim_cstamp <const> = self._rim_cstamp
+	local exp_chunks <const> = self.exp_chunks
+	local exp_cx0 <const> = self.exp_chunk_x0
+	local exp_cx1 <const> = self.exp_chunk_x1
+	local exp_cy0 <const> = self.exp_chunk_y0
+	local exp_cy1 <const> = self.exp_chunk_y1
+	local rim_chunks <const> = self.rim_chunks
 	local stamp <const> = self._rim_stamp + 1
 	self._rim_stamp = stamp
+
 	local n = 0
+	local exp_cn = 0
+	local rim_cn = 0
 	local has_exp = false
 	local exp_x0, exp_x1 = 1e9, -1e9
 	local exp_y0, exp_y1 = 1e9, -1e9
@@ -78,7 +115,6 @@ function Fog:rebuild(terr, vis_src)
 		local in_y <const> = (y >= 0 and y < MAP_H)
 		for x = -FOG_PAD, MAP_W - 1 + FOG_PAD do
 			local fl = 0
-			local is_tall = false
 			if in_y and x >= 0 and x < MAP_W then
 				local idx <const> = y * MAP_W + x + 1
 				local t <const> = (terr[idx] or 0) & 0xff
@@ -86,10 +122,8 @@ function Fog:rebuild(terr, vis_src)
 				if t ~= 0 then
 					if v == 2 then
 						fl = F_FOG_VIS | F_FOG_EXP
-						is_tall = (t == 1 or (t >= 5 and t <= 8) or t == 20)
 					elseif v == 1 then
 						fl = F_FOG_EXP
-						is_tall = (t == 1 or (t >= 5 and t <= 8) or t == 20)
 					else
 						fl = F_FOG_BLK
 					end
@@ -134,27 +168,60 @@ function Fog:rebuild(terr, vis_src)
 					if x > exp_x1 then exp_x1 = x end
 					if y < exp_y0 then exp_y0 = y end
 					if y > exp_y1 then exp_y1 = y end
-					local gy0 <const> = y - SHADOW_RIM + GRID_PAD
-					local gy1 <const> = y + SHADOW_RIM + GRID_PAD
-					local gx0 <const> = x - SHADOW_RIM + GRID_PAD
-					local gx1 <const> = x + SHADOW_RIM + GRID_PAD
-					for gy = gy0 < 0 and 0 or gy0, gy1 >= GRID_H and GRID_H - 1 or gy1 do
-						local row <const> = gy * GRID_W + 1
-						for gx = gx0 < 0 and 0 or gx0, gx1 >= GRID_W and GRID_W - 1 or gx1 do
-							rim_grid[row + gx] = stamp
+
+					local ec_x <const> = math_max(0, math_min(CHUNK_W - 1, (x + CHUNK_OX) >> CHUNK_SHIFT))
+					local ec_y <const> = math_max(0, math_min(CHUNK_H - 1, (y + CHUNK_OX) >> CHUNK_SHIFT))
+					local ecid <const> = ec_y * CHUNK_W + ec_x + 1
+					if exp_cstamp[ecid] ~= stamp then
+						exp_cstamp[ecid] = stamp
+						exp_cn = exp_cn + 1
+						exp_chunks[exp_cn] = ecid
+						exp_cx0[ecid] = x
+						exp_cx1[ecid] = x
+						exp_cy0[ecid] = y
+						exp_cy1[ecid] = y
+					else
+						if x < exp_cx0[ecid] then exp_cx0[ecid] = x end
+						if x > exp_cx1[ecid] then exp_cx1[ecid] = x end
+						if y < exp_cy0[ecid] then exp_cy0[ecid] = y end
+						if y > exp_cy1[ecid] then exp_cy1[ecid] = y end
+					end
+
+					for ri = 1, #RIM_OFFS do
+						local ro <const> = RIM_OFFS[ri]
+						local rx <const> = x + ro[1]
+						local ry <const> = y + ro[2]
+						local gx <const> = rx + GRID_PAD
+						local gy <const> = ry + GRID_PAD
+						if gx >= 0 and gx < GRID_W and gy >= 0 and gy < GRID_H then
+							local ridx <const> = gy * GRID_W + gx + 1
+							if rim_grid[ridx] ~= stamp then
+								rim_grid[ridx] = stamp
+								local rc_x <const> = (rx + CHUNK_OX) >> CHUNK_SHIFT
+								local rc_y <const> = (ry + CHUNK_OX) >> CHUNK_SHIFT
+								if rc_x >= 0 and rc_x < CHUNK_W and rc_y >= 0 and rc_y < CHUNK_H then
+									local rcid <const> = rc_y * CHUNK_W + rc_x + 1
+									if rim_cstamp[rcid] ~= stamp then
+										rim_cstamp[rcid] = stamp
+										rim_cn = rim_cn + 1
+										rim_chunks[rim_cn] = rcid
+									end
+								end
+							end
 						end
 					end
 				end
 				n = n + 1
 				cx_arr[n] = x
 				cy_arr[n] = y
-				fl_arr[n] = is_tall and (fl | F_FOG_TALL) or fl
-				tall_arr[n] = is_tall
+				fl_arr[n] = fl
 			end
 		end
 	end
 
 	self.cell_n = n
+	self.exp_chunk_n = exp_cn
+	self.rim_chunk_n = rim_cn
 	self.has_exp = has_exp
 	self.exp_x0 = exp_x0
 	self.exp_x1 = exp_x1
@@ -171,55 +238,55 @@ function Fog:is_near_exp(wx, wy)
 	return self._rim_grid[gy * GRID_W + gx + 1] == self._rim_stamp
 end
 
-function Fog:emit(dummy_sprite, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+function Fog:emit_world(dummy_sprite)
 	local cell_n <const> = self.cell_n
 	if cell_n == 0 then
 		return ""
 	end
-	local s <const> = ps or 1.0
 	local cx_arr <const> = self._cx
 	local cy_arr <const> = self._cy
 	local fl_arr <const> = self._cfl
-	local tall_arr <const> = self._ctall
 	local buf <const> = self._buf
 	local push <const> = lit.push
-	local pad <const> = math_floor(80 * s + 16)
-	local max_u <const> = vw + pad
-	local max_v <const> = vh + pad
-	local n = 0
 	for i = 1, cell_n do
-		local su <const>, sv <const> = project_rot(cx_arr[i], cy_arr[i], 0, vw, vh, cam_wx, cam_wy, ca, sa, s)
-		if su >= -pad and su <= max_u and sv >= -pad and sv <= max_v then
-			local fl <const> = fl_arr[i]
-			local qx <const>, qy <const> = su * 0.25, sv * 0.25
-			n = n + 1
-			buf[n] = push(MAX, FOG_CELL, fl, dummy_sprite, qx, qy, 0)
-			if tall_arr[i] then
-				n = n + 1
-				buf[n] = push(MAX, FOG_CELL, fl, dummy_sprite, qx, qy, 0.72)
-			end
-		end
+		local qx <const> = (cx_arr[i] + FOG_OX) * 2 - 1
+		local qy <const> = (cy_arr[i] + FOG_OY) * 2 - 1
+		buf[i] = push(MAX, FOG_CELL, fl_arr[i], dummy_sprite, qx, qy, 0, 2, 2)
 	end
-	for i = n + 1, self._last_buf_n do
+	for i = cell_n + 1, self._last_buf_n do
 		buf[i] = nil
 	end
-	self._last_buf_n = n
-	return n > 0 and table_concat(buf, "", 1, n) or ""
+	self._last_buf_n = cell_n
+	return table_concat(buf, "", 1, cell_n)
 end
 
-local fog_mod <const> = {}
+local fog_mod <const> = {
+	FOG_W = FOG_W,
+	FOG_H = FOG_H,
+	FOG_OX = FOG_OX,
+	FOG_OY = FOG_OY,
+}
 
 function fog_mod.new()
-	local self <const> = setmetatable(table_create(0, 16), Fog)
+	local self <const> = setmetatable(table_create(0, 24), Fog)
 	self._cx = table_create(2400, 0)
 	self._cy = table_create(2400, 0)
 	self._cfl = table_create(2400, 0)
-	self._ctall = table_create(2400, 0)
-	self._buf = table_create(3200, 0)
+	self._buf = table_create(2400, 0)
 	self._last_buf_n = 0
 	self._vis_buf = table_create(MAP_W * MAP_H, 0)
 	self._rim_grid = table_create(GRID_W * GRID_H, 0)
 	self._rim_stamp = 0
+	self._exp_cstamp = table_create(CHUNK_N, 0)
+	self._rim_cstamp = table_create(CHUNK_N, 0)
+	self.exp_chunks = table_create(CHUNK_N, 0)
+	self.exp_chunk_x0 = table_create(CHUNK_N, 0)
+	self.exp_chunk_x1 = table_create(CHUNK_N, 0)
+	self.exp_chunk_y0 = table_create(CHUNK_N, 0)
+	self.exp_chunk_y1 = table_create(CHUNK_N, 0)
+	self.exp_chunk_n = 0
+	self.rim_chunks = table_create(CHUNK_N, 0)
+	self.rim_chunk_n = 0
 	self.vis = nil
 	self.cell_n = 0
 	self.vis_ver = -1

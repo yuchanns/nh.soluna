@@ -52,12 +52,7 @@ void main() {
 	uint flags = mode >> 8;
 	float pscale = p7.z > 0.001 ? p7.z : 1.0;
 	vec2 xy;
-	if (m == 14u) {
-		// Rotated quarter-res isometric Fog-of-War cell parallelogram
-		vec2 q = (c - 0.5) * 1.14;
-		xy = pos.xy + iso_proj(turn_xy(q), src.z) * (0.25 * pscale);
-		uv = q;
-	} else if (m == 1u && (flags & 14336u) != 0u) {
+	if (m == 1u && (flags & 14336u) != 0u) {
 		// Rotated seamless ground tile (2048), soil blend (4096), or cliff side (8192)
 		vec2 q = c - 0.5;
 		float z = (flags & 4096u) != 0u ? -0.46 : 0.0;
@@ -123,6 +118,7 @@ const uint FOG_CELL = 14u;
 // 15u is reserved for PARAM in lit.c
 const uint FOG_BLUR_H = 16u;
 const uint FOG_BLUR_V = 17u;
+const uint HERO_LIT = 18u;
 
 // Per-draw flags in (kind >> 8) -- TILE=8 matches lit.c
 const uint F_GATE = 1u;
@@ -157,6 +153,7 @@ const uint E_CHAR = 1u;
 const uint E_CUSTOM = 2u;
 const uint E_STAIR_GVEG = 4u;
 const uint E_DIM = 8u;
+const uint E_BRIGHT = 16u;
 
 // Material IDs
 const uint MAT_WOOD = 1u;
@@ -184,9 +181,23 @@ const int BAYER[16] = int[16](
 	15, 7, 13, 5
 );
 
-const float BLOOM_W[11] = float[11](
-	0.1750498, 0.1488105, 0.0980222, 0.0602450, 0.0397080,
-	0.0269885, 0.0175495, 0.0106218, 0.0059546, 0.0030904, 0.0014848
+const float BLOOM_W[7] = float[7](
+	0.2630653, 0.1855533, 0.0905363, 0.0492926,
+	0.0263734, 0.0120673, 0.0046443
+);
+
+const vec3 FOG_W[11] = vec3[11](
+	vec3(0.1899726, 0.1210615, 0.3626748),
+	vec3(0.1696099, 0.1156288, 0.2399147),
+	vec3(0.1207069, 0.1007502, 0.0694505),
+	vec3(0.0684752, 0.0800839, 0.0087978),
+	vec3(0.0309639, 0.0580718, 0.0004877),
+	vec3(0.0111609, 0.0384153, 0.0000118),
+	vec3(0.0032067, 0.0231827, 0.0000001),
+	vec3(0.0007344, 0.0127627, 0.0000000),
+	vec3(0.0001341, 0.0064098, 0.0000000),
+	vec3(0.0000195, 0.0029367, 0.0000000),
+	vec3(0.0000023, 0.0012274, 0.0000000)
 );
 
 vec4 fetch(texture2D t, ivec2 p) {
@@ -252,17 +263,17 @@ layout(binding=4) uniform texture2D t4;
 layout(binding=5) uniform texture2D t5;
 layout(binding=6) uniform texture2D t6;
 
+int unpack_depth(vec4 v) {
+	int hi = byte(v.r);
+	return hi == 0 ? 0 : (hi * 256 + byte(v.g));
+}
+
 int stored_raw(ivec2 p) {
-	int hi = byte(fetch(t1, p).r);
-	if (hi == 0) return 0;
-	return hi * 256 + byte(fetch(t1, p).g);
+	return unpack_depth(fetch(t1, p));
 }
 
 int stored_lim(ivec2 p, ivec2 lim) {
-	ivec2 q = clamp(p, ivec2(0), lim - 1);
-	int hi = byte(fetch(t1, q).r);
-	if (hi == 0) return 0;
-	return hi * 256 + byte(fetch(t1, q).g);
+	return unpack_depth(fetch(t1, clamp(p, ivec2(0), lim - 1)));
 }
 
 vec3 enc_hdr(vec3 c) {
@@ -370,7 +381,76 @@ vec3 mat_shadow_tint(uint mat, vec3 tod_tint) {
 	return mix(msh, tod_tint, 0.50);
 }
 
-vec2 trace_2d_shadow_and_ao(ivec2 frag, float z, uint alb_a, uint emi_a, vec2 ray_uv, float max_h, ivec2 lim, float dpi) {
+vec2 world_from_screen(vec2 lpos, float z, vec2 full_sz, float inv_ps, vec2 cam_w, vec2 cs) {
+	vec2 d = (lpos - full_sz * 0.5) * inv_ps;
+	float dv = d.y + RISE * z;
+	float rx = 0.5 * (dv / 17.75 + d.x / 35.5);
+	float ry = 0.5 * (dv / 17.75 - d.x / 35.5);
+	return cam_w + vec2(cs.x * rx + cs.y * ry, -cs.y * rx + cs.x * ry);
+}
+
+vec2 sample_world_fog(texture2D ft, vec2 wp, float dpi) {
+	vec2 fl = (wp + vec2(9.0, 9.0)) * 2.0;
+	if (fl.x < 0.0 || fl.y < 0.0 || fl.x >= 196.0 || fl.y >= 76.0) {
+		return vec2(0.0);
+	}
+	vec2 fp = fl - 0.5;
+	vec2 fi = floor(fp);
+	vec2 ff = fp - fi;
+	ivec2 hi = max(ivec2(0), ivec2(floor(vec2(196.0, 76.0) * dpi + 0.5)) - 1);
+	ivec2 p00 = clamp(ivec2(floor((fi + 0.5) * dpi)), ivec2(0), hi);
+	ivec2 p10 = clamp(ivec2(floor((fi + vec2(1.5, 0.5)) * dpi)), ivec2(0), hi);
+	ivec2 p01 = clamp(ivec2(floor((fi + vec2(0.5, 1.5)) * dpi)), ivec2(0), hi);
+	ivec2 p11 = clamp(ivec2(floor((fi + vec2(1.5, 1.5)) * dpi)), ivec2(0), hi);
+	vec2 v00 = fetch(ft, p00).rg;
+	vec2 v10 = fetch(ft, p10).rg;
+	vec2 v01 = fetch(ft, p01).rg;
+	vec2 v11 = fetch(ft, p11).rg;
+	return mix(mix(v00, v10, ff.x), mix(v01, v11, ff.x), ff.y);
+}
+
+vec4 fetch_world_or_hero(ivec2 q, float hzoom, vec2 horg_l, float htw, ivec2 hlim, float dpi) {
+	vec4 s = fetch(t1, q);
+	if (hzoom > 0.001) {
+		vec2 hl = ((vec2(q) + 0.5) / dpi - horg_l) / hzoom;
+		if (hl.x >= 0.0 && hl.y >= 0.0 && hl.x < htw && hl.y < htw) {
+			ivec2 hp = clamp(ivec2(floor(hl * dpi)), ivec2(0), hlim - 1);
+			vec4 hc = fetch(t2, hp);
+			if (unpack_depth(hc) >= unpack_depth(s)) {
+				return hc;
+			}
+		}
+	}
+	return s;
+}
+
+vec4 shadow_tap(ivec2 p, ivec2 lim, float hzoom, vec2 horg_l, float htw, ivec2 hlim, float dpi) {
+	ivec2 q = clamp(p, ivec2(0), lim - 1);
+	return all(equal(p, q)) ? fetch_world_or_hero(q, hzoom, horg_l, htw, hlim, dpi) : vec4(0.0);
+}
+
+float blocker(vec4 cell, float zq, float z, float dz, bool is_floor, bool is_rec) {
+	float ray = z + dz;
+	float shade = 0.0;
+	if (cell.r > 0.001 && zq >= ray - 0.020 && zq <= ray + 0.56 && zq > z + 0.022) {
+		uint qa = uint(byte(cell.b));
+		uint qe = uint(byte(cell.a));
+		if ((qa & A_TREE) != 0u) {
+			if (zq <= ray + 0.34 && zq > z + 0.14) shade = 0.88;
+		} else if ((qa & A_LOW_PLANT) != 0u) {
+			if (is_floor && dz <= 0.65 && zq >= ray - 0.012 && zq <= ray + 0.09) shade = 0.78;
+		} else if ((qe & E_CHAR) != 0u) {
+			if (is_rec && zq <= ray + 0.09) shade = 0.96;
+		} else if (zq > z + 0.030) {
+			bool roof = (qa & 15u) == MAT_ROOF;
+			bool allow = is_rec || ((roof || dz >= 0.22) && zq > z + 0.18);
+			if (allow && zq >= ray - 0.012 && ((roof && ray >= 0.32) || zq <= ray + 0.16)) shade = 1.0;
+		}
+	}
+	return shade;
+}
+
+vec2 trace_2d_shadow_and_ao(ivec2 frag, float z, uint alb_a, uint emi_a, vec2 ray_uv, float max_h, ivec2 lim, float dpi, float hzoom, vec2 horg_l, float htw, ivec2 hlim) {
 	uint mat = alb_a & 15u;
 	bool is_floor = (alb_a & A_FLOOR) != 0u;
 	bool is_tree = (alb_a & A_TREE) != 0u;
@@ -383,72 +463,27 @@ vec2 trace_2d_shadow_and_ao(ivec2 frag, float z, uint alb_a, uint emi_a, vec2 ra
 	if (!is_tree && !is_char && max_h > 0.1) {
 		vec2 pray = ray_uv * dpi;
 		float dz = 0.036;
-		ivec2 last_q = ivec2(-1);
-		int q_hi = 0;
-		float zq_lo = 0.0;
-		float zq_hi = 0.0;
-		float zq = 0.0;
-		bool lo_ok = false;
-		bool mat_ok = false;
-		uint qa = 0u;
-		uint qe = 0u;
-		for (int i = 0; i < 96; i++) {
+		for (int i = 0; i < 68; i += 4) {
 			if (dz > max_h) break;
-			ivec2 q = frag + ivec2(floor(pray * dz + 0.5));
-			if (q.x < 0 || q.y < 0 || q.x >= lim.x || q.y >= lim.y) break;
-			if (q != last_q) {
-				last_q = q;
-				q_hi = byte(fetch(t1, q).r);
-				if (q_hi != 0) {
-					zq_lo = zof(q_hi * 256);
-					zq_hi = zof(q_hi * 256 + 255);
-				}
-				lo_ok = false;
-				mat_ok = false;
-			}
-			if (q_hi != 0) {
-				float ray_z = z + dz;
-				if (zq_hi > z + 0.0219 && zq_hi >= ray_z - 0.0201 && zq_lo <= ray_z + 0.5601) {
-					if (!lo_ok) {
-						zq = zof(q_hi * 256 + byte(fetch(t1, q).g));
-						lo_ok = true;
-					}
-					if (zq > z + 0.022 && zq >= ray_z - 0.020 && zq <= ray_z + 0.56) {
-						if (!mat_ok) {
-							qa = uint(byte(fetch(t2, q).a));
-							qe = uint(byte(fetch(t3, q).a));
-							mat_ok = true;
-						}
-						uint qmat = qa & 15u;
-						bool q_tree = (qa & A_TREE) != 0u;
-						bool q_low = (qa & A_LOW_PLANT) != 0u;
-						bool q_char = (qe & E_CHAR) != 0u;
-
-						if (q_tree) {
-							if (zq <= ray_z + 0.34 && zq > z + 0.14) {
-								cast_sh = max(cast_sh, 0.88);
-							}
-						} else if (q_low) {
-							if (is_floor && dz <= 0.65 && zq >= ray_z - 0.012 && zq <= ray_z + 0.09) {
-								cast_sh = max(cast_sh, 0.78);
-							}
-						} else if (q_char) {
-							if (is_rec && zq <= ray_z + 0.090) {
-								cast_sh = max(cast_sh, 0.96);
-							}
-						} else if (zq > z + 0.030) {
-							bool is_roof_solid = (qmat == MAT_ROOF) && (ray_z >= 0.32);
-							float thick = is_roof_solid ? 0.56 : 0.16;
-							bool allow = is_rec || (qmat == MAT_ROOF && zq > z + 0.18) || (dz >= 0.22 && zq > z + 0.18);
-							if (allow && zq >= ray_z - 0.012 && zq <= ray_z + thick) {
-								cast_sh = 1.0;
-								break;
-							}
-						}
-					}
-				}
-			}
-			dz += (i < 60) ? 0.016 : 0.030;
+			float step_z = (i < 36) ? 0.024 : 0.045;
+			vec4 t;
+			t.x = dz;
+			t.y = t.x + step_z;
+			t.z = t.y + step_z;
+			t.w = t.z + step_z;
+			dz = t.w + step_z;
+			ivec2 p = frag + ivec2(floor(pray * t.x + 0.5));
+			if (any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p, lim))) break;
+			vec4 a = fetch_world_or_hero(p, hzoom, horg_l, htw, hlim, dpi);
+			vec4 b = shadow_tap(frag + ivec2(floor(pray * t.y + 0.5)), lim, hzoom, horg_l, htw, hlim, dpi);
+			vec4 c = shadow_tap(frag + ivec2(floor(pray * t.z + 0.5)), lim, hzoom, horg_l, htw, hlim, dpi);
+			vec4 d = shadow_tap(frag + ivec2(floor(pray * t.w + 0.5)), lim, hzoom, horg_l, htw, hlim, dpi);
+			vec4 h = vec4(zof(unpack_depth(a)), zof(unpack_depth(b)), zof(unpack_depth(c)), zof(unpack_depth(d)));
+			if (all(lessThan(h, z + t - 0.020)) || all(greaterThan(h, z + t + 0.56))) continue;
+			float u = max(blocker(a, h.x, z, t.x, is_floor, is_rec), blocker(b, h.y, z, t.y, is_floor, is_rec));
+			float v = max(blocker(c, h.z, z, t.z, is_floor, is_rec), blocker(d, h.w, z, t.w, is_floor, is_rec));
+			cast_sh = max(cast_sh, max(u, v));
+			if (cast_sh >= 1.0) break;
 		}
 	}
 
@@ -461,17 +496,17 @@ vec2 trace_2d_shadow_and_ao(ivec2 frag, float z, uint alb_a, uint emi_a, vec2 ra
 		for (int k = 0; k < 8; k++) {
 			ivec2 q = frag + ivec2(floor(vec2(offs[k]) * dpi + 0.5));
 			if (q.x < 0 || q.y < 0 || q.x >= lim.x || q.y >= lim.y) continue;
-			int q_hi = byte(fetch(t1, q).r);
-			if (q_hi == 0 || zof(q_hi * 256 + 255) <= z + 0.0149) continue;
-			float dz = zof(q_hi * 256 + byte(fetch(t1, q).g)) - z;
-			if (dz <= 0.015) continue;
-			uint qa = uint(byte(fetch(t2, q).a));
-			uint qe = uint(byte(fetch(t3, q).a));
+			vec4 cell = fetch(t1, q);
+			int dq = unpack_depth(cell);
+			if (dq == 0) continue;
+			float dz_q = zof(dq) - z;
+			if (dz_q <= 0.015) continue;
+			uint qa = uint(byte(cell.b));
+			uint qe = uint(byte(cell.a));
 			if ((qa & A_TREE) != 0u || (qe & E_CHAR) != 0u) continue;
-			bool q_low = (qa & A_LOW_PLANT) != 0u;
-			if (q_low) {
+			if ((qa & A_LOW_PLANT) != 0u) {
 				if (is_floor) ao = max(ao, wts[k] * 0.72);
-			} else if (dz > 0.09) {
+			} else if (dz_q > 0.09) {
 				ao = max(ao, wts[k]);
 			}
 		}
@@ -482,9 +517,10 @@ vec2 trace_2d_shadow_and_ao(ivec2 frag, float z, uint alb_a, uint emi_a, vec2 ra
 		for (int dy = 1; dy <= 5; dy++) {
 			ivec2 q = frag - ivec2(0, max(1, int(floor(float(dy) * dpi + 0.5))));
 			if (q.y < 0) continue;
-			uint qmat = uint(byte(fetch(t2, q).a)) & 15u;
+			vec4 cell = fetch(t1, q);
+			uint qmat = uint(byte(cell.b)) & 15u;
 			if (qmat == MAT_ROOF) {
-				int dq = stored_raw(q);
+				int dq = unpack_depth(cell);
 				if (dq != 0 && zof(dq) > z + 0.05) {
 					ao = max(ao, dy <= 2 ? 0.78 : (dy <= 4 ? 0.50 : 0.28));
 				}
@@ -499,16 +535,11 @@ vec2 trace_2d_shadow_and_ao(ivec2 frag, float z, uint alb_a, uint emi_a, vec2 ra
 	return vec2(cast_sh, ao);
 }
 
-float gauss(float x, float s) {
-	return exp(-x * x / (2.0 * s * s)) / s;
-}
-
 float fog_drift(vec2 wp, float t) {
 	vec2 s = wp * vec2(0.0038, 0.0085) + vec2(t * 0.016, t * 0.003);
 	float n1 = vnoise(s);
 	float n2 = vnoise(s * 2.2 + vec2(13.7, 5.3));
-	float n3 = vnoise(s * 4.4 + vec2(29.1, 17.9));
-	return 0.56 * n1 + 0.30 * n2 + 0.14 * n3;
+	return 0.65 * n1 + 0.35 * n2;
 }
 
 vec3 desat(vec3 c, float keep) {
@@ -605,58 +636,88 @@ void main() {
 	ivec2 frag = ivec2(gl_FragCoord.xy);
 	vec2 lfrag = gl_FragCoord.xy / qdpi;
 
-	// --- Pass 6: DROP (height-proportional cast shadow + Contact AO + character foot oval) ---
+	// --- Pass 6: DROP (half-res cast shadow + Contact AO + character foot oval, single-texture t1) ---
 	if (m == DROP) {
 		if (f6.w > 3.5) {
 			frag_color = vec4(0.0, 0.0, 0.0, 1.0);
 			return;
 		}
+		vec2 full_sz = (f7.x > 0.5 && f7.y > 0.5) ? f7.xy : (qz * 2.0);
+		ivec2 lim = max(ivec2(1), ivec2(floor(full_sz * qdpi + 0.5)));
+		ivec2 gfrag = min(frag * 2, lim - 1);
 		if (f6.w > 1.5) {
-			ivec2 lim = max(ivec2(1), ivec2(floor(qz * qdpi + 0.5)));
-			if (f6.z > 0.5) {
-				ivec2 fhi = max(ivec2(0), ivec2(floor(qz * 0.25 * qdpi + 0.5)) - 1);
-				ivec2 fpos = clamp(ivec2(floor((vec2(frag) + 0.5) / vec2(lim) * vec2(fhi + 1))), ivec2(0), fhi);
-				if (fetch(t4, fpos).g < 0.002) {
-					frag_color = vec4(0.0, 0.0, 0.0, 1.0);
-					return;
-				}
-			}
-			int d = stored_raw(frag);
+			vec4 surf = fetch(t1, gfrag);
+			int d = unpack_depth(surf);
 			if (d == 0) {
 				frag_color = vec4(0.0, 0.0, 0.0, 1.0);
 				return;
 			}
-			uint alb_a = uint(byte(fetch(t2, frag).a));
-			uint emi_a = uint(byte(fetch(t3, frag).a));
+			uint alb_a = uint(byte(surf.b));
+			uint emi_a = uint(byte(surf.a));
 			if (f6.w > 2.5) {
 				if ((emi_a & E_CHAR) != 0u) {
 					frag_color = vec4(0.0, 0.0, 0.0, 1.0);
 					return;
 				}
-				ivec2 l = ivec2(floor(uv));
+				vec2 lpos = (vec2(gfrag) + 0.5) / qdpi - f5.xy;
+				ivec2 l = ivec2(floor(lpos));
+				ivec2 sdim = ivec2(floor(f5.zw + 0.5));
+				if (l.x < 0 || l.y < 0 || l.x >= sdim.x || l.y >= sdim.y) {
+					frag_color = vec4(0.0, 0.0, 0.0, 1.0);
+					return;
+				}
 				ivec2 base = ivec2(qs.xy);
-				float cast_sh = fetch(t0, base + l + ivec2(0, int(qz.y))).a;
-				float ao_sh = float(byte(fetch(t0, base + l + ivec2(qz)).a) >> 4) / 15.0;
+				float cast_sh = fetch(t0, base + l + ivec2(0, sdim.y)).a;
+				float ao_sh = float(byte(fetch(t0, base + l + sdim).a) >> 4) / 15.0;
 				frag_color = vec4(cast_sh, ao_sh, 0.0, 1.0);
 				return;
 			}
 			float z = zof(d);
-			vec2 sh_ao = trace_2d_shadow_and_ao(frag, z, alb_a, emi_a, f5.xy, f5.z, lim, qdpi);
+			vec2 p_xy = (vec2(gfrag) + 0.5) / qdpi;
+			if (f6.z > 0.5) {
+				float inv_ps = 1.0 / (f6.x > 0.001 ? f6.x : 1.0);
+				vec2 wp0 = world_from_screen(p_xy, 0.0, full_sz, inv_ps, f3.xy, f3.zw);
+				float exp_g = sample_world_fog(t4, wp0, qdpi).g;
+				if (exp_g < 0.025 && z > 0.15) {
+					vec2 wpz = world_from_screen(p_xy, z, full_sz, inv_ps, f3.xy, f3.zw);
+					exp_g = max(exp_g, sample_world_fog(t4, wpz, qdpi).g);
+				}
+				if (exp_g < 0.025) {
+					frag_color = vec4(0.0, 0.0, 0.0, 1.0);
+					return;
+				}
+			}
+			float hzoom = f2.z;
+			float htw = f2.w;
+			ivec2 hlim = max(ivec2(1), ivec2(floor(vec2(htw, htw) * qdpi + 0.5)));
+			vec2 sh_ao = trace_2d_shadow_and_ao(gfrag, z, alb_a, emi_a, f5.xy, f5.z, lim, qdpi, hzoom, f2.xy, htw, hlim);
+			if (f4.w > 0.001) {
+				bool is_rec = ((alb_a & A_FLOOR) != 0u) || ((emi_a & E_STAIR_GVEG) != 0u);
+				if (is_rec && (emi_a & E_CHAR) == 0u && z <= f4.z + 0.14) {
+					vec2 p = (p_xy - f4.xy) / (vec2(8.0, 3.2) * f4.w);
+					float r2 = dot(p, p);
+					if (r2 <= 1.0) {
+						sh_ao.y = max(sh_ao.y, r2 < 0.55 ? 0.62 : 0.62 * 0.52);
+					}
+				}
+			}
 			frag_color = vec4(sh_ao.x, sh_ao.y, 0.0, 1.0);
 			return;
 		}
-		int d = stored_raw(frag);
+		vec4 surf = fetch(t1, gfrag);
+		int d = unpack_depth(surf);
 		if (d == 0)
 			discard;
-		uint alb_a = uint(byte(fetch(t2, frag).a));
-		uint emi_a = uint(byte(fetch(t3, frag).a));
+		uint alb_a = uint(byte(surf.b));
+		uint emi_a = uint(byte(surf.a));
 		float z = zof(d);
 		bool is_rec = ((alb_a & A_FLOOR) != 0u) || ((emi_a & E_STAIR_GVEG) != 0u);
 		if (!is_rec || (emi_a & E_CHAR) != 0u)
 			discard;
 		if (z > f6.x + f6.y)
 			discard;
-		vec2 p = (lfrag - f5.xy) / max(f5.zw, vec2(1.0));
+		vec2 p_xy = (vec2(gfrag) + 0.5) / qdpi;
+		vec2 p = (p_xy - f5.xy) / max(f5.zw, vec2(1.0));
 		float r2 = dot(p, p);
 		if (r2 > 1.0)
 			discard;
@@ -665,30 +726,39 @@ void main() {
 		return;
 	}
 
-	// --- Pass 8: LAMP (half-res multi-light pools with per-light 3D shadow raymarching, ADD into _bloom_a) ---
+	// --- Pass 8: LAMP (half-res multi-light pools with single-texture 3D shadow raymarching, ADD into _bloom_a) ---
 	if (m == LAMP) {
 		bool is_stage_lamp = f4.z > 0.5;
 		float ps = f4.w > 0.001 ? f4.w : 1.0;
 		vec2 f4_sz = (f4.x > 1.0 && f4.y > 1.0) ? f4.xy : vec2(800.0, 800.0);
 		ivec2 lim = max(ivec2(1), ivec2(floor(f4_sz * qdpi + 0.5)));
 		ivec2 gfrag = min(frag * 2, lim - 1);
-		if (!is_stage_lamp) {
-			ivec2 fhi = max(ivec2(0), ivec2(floor(f4_sz * 0.25 * qdpi + 0.5)) - 1);
-			ivec2 fpos = clamp(ivec2(floor((vec2(gfrag) + 0.5) / vec2(lim) * vec2(fhi + 1))), ivec2(0), fhi);
-			if (fetch(t5, fpos).g < 0.002)
-				discard;
-		}
-		int d = stored_raw(gfrag);
-		if (d == 0)
-			discard;
 		vec2 p_xy = (vec2(gfrag) + 0.5) / qdpi;
 		vec2 p = (p_xy - f5.xy) / max(f5.zw, vec2(1.0));
 		float r2 = dot(p, p);
 		if (r2 >= 1.0)
 			discard;
+		float hzoom = is_stage_lamp ? 0.0 : f2.z;
+		float htw = f2.w;
+		ivec2 hlim = max(ivec2(1), ivec2(floor(vec2(htw, htw) * qdpi + 0.5)));
+		vec4 surf = fetch_world_or_hero(gfrag, hzoom, f2.xy, htw, hlim, qdpi);
+		int d = unpack_depth(surf);
+		if (d == 0)
+			discard;
+		float z = zof(d);
+		if (!is_stage_lamp) {
+			float inv_ps = 1.0 / ps;
+			vec2 wp0 = world_from_screen(p_xy, 0.0, f4_sz, inv_ps, f3.xy, f3.zw);
+			float exp_g = sample_world_fog(t5, wp0, qdpi).g;
+			if (exp_g < 0.025 && z > 0.15) {
+				vec2 wpz = world_from_screen(p_xy, z, f4_sz, inv_ps, f3.xy, f3.zw);
+				exp_g = max(exp_g, sample_world_fog(t5, wpz, qdpi).g);
+			}
+			if (exp_g < 0.025)
+				discard;
+		}
 		float f = 1.0 - r2;
 		f = f * f * (3.0 - 2.0 * f);
-		float z = zof(d);
 		float zf = is_stage_lamp
 			? clamp(1.0 - abs(z - f7.x) * 1.15, 0.25, 1.0)
 			: clamp(1.0 - abs(z - f7.x) * 0.52, 0.16, 1.0);
@@ -696,70 +766,45 @@ void main() {
 
 		vec2 emit_xy = f7.yz;
 		float ez = f7.w;
-		vec4 em_self = fetch(t4, gfrag);
-		uint emi_a = uint(byte(em_self.a));
+		uint self_alb_a = uint(byte(surf.b));
+		uint emi_a = uint(byte(surf.a));
 		bool self_char = (emi_a & E_CHAR) != 0u;
-		bool self_emi = (em_self.r + em_self.g + em_self.b) > 0.10;
+		bool self_emi = (emi_a & E_BRIGHT) != 0u;
 
-		vec3 n = normalize(fetch(t3, gfrag).rgb * 2.0 - 1.0);
+		vec3 n = self_char ? vec3(0.0, 0.0, 1.0) : normalize(fetch(t3, gfrag).rgb * 2.0 - 1.0);
 		vec2 scr_d = (emit_xy - p_xy) / ps;
 		vec3 ldir = is_stage_lamp
 			? normalize(vec3(scr_d.x * 0.015, -0.35, -scr_d.y * 0.015 + 0.35))
 			: normalize(vec3(scr_d.x * 0.018 + scr_d.y * 0.018, -scr_d.x * 0.018 + scr_d.y * 0.018, max(0.32, ez - z + 0.45)));
 		float nl = self_char ? 1.0 : (0.62 + 0.38 * max(0.0, dot(n, ldir)));
 		f *= nl;
+		if (max(max(f6.r, f6.g), f6.b) * f6.w * f < 2.0 / 255.0)
+			discard;
 
 		float vis = 1.0;
 		float dist = length(scr_d);
-		uint self_alb_a = uint(byte(fetch(t2, gfrag).a));
 		bool self_rec = ((self_alb_a & A_FLOOR) != 0u) || ((emi_a & E_STAIR_GVEG) != 0u);
 		if (!is_stage_lamp && !self_char && !self_emi && dist > 6.0) {
 			int steps = clamp(int(dist * 0.55), 10, 40);
 			float st0 = max(0.05, 3.0 / dist);
 			float st1 = max(st0, 1.0 - 10.0 / dist);
 			float occ = 0.0;
-			ivec2 last_q = ivec2(-1);
-			int q_hi = 0;
-			float zq_lo = 0.0;
-			float zq_hi = 0.0;
-			float zq = 0.0;
-			bool lo_ok = false;
-			bool mat_ok = false;
-			bool q_skip = false;
-			uint qa = 0u;
-			uint qe = 0u;
 			for (int i = 0; i < 40; i++) {
 				if (i >= steps) break;
 				float t = mix(st0, st1, (float(i) + 0.5) / float(steps));
 				vec2 lp = mix(p_xy, emit_xy, t);
 				ivec2 q = ivec2(floor(lp * qdpi));
 				if (q.x < 0 || q.y < 0 || q.x >= lim.x || q.y >= lim.y) break;
-				if (q != last_q) {
-					last_q = q;
-					q_hi = byte(fetch(t1, q).r);
-					if (q_hi != 0) {
-						zq_lo = zof(q_hi * 256);
-						zq_hi = zof(q_hi * 256 + 255);
-					}
-					lo_ok = false;
-					mat_ok = false;
-				}
-				if (q_hi == 0) continue;
+				vec4 cell = fetch_world_or_hero(q, hzoom, f2.xy, htw, hlim, qdpi);
+				int dq = unpack_depth(cell);
+				if (dq == 0) continue;
+				float zq = zof(dq);
 				float ray_z = mix(z, ez, t);
-				if (ray_z < z + 0.018 || zq_hi <= z + 0.0219 || zq_hi < ray_z - 0.0301 || zq_lo > ray_z + 0.5001) continue;
-				if (!lo_ok) {
-					zq = zof(q_hi * 256 + byte(fetch(t1, q).g));
-					lo_ok = true;
-				}
-				if (zq <= z + 0.022 || zq < ray_z - 0.030 || zq > ray_z + 0.50) continue;
-				if (!mat_ok) {
-					vec4 qem = fetch(t4, q);
-					qa = uint(byte(fetch(t2, q).a));
-					qe = uint(byte(qem.a));
-					q_skip = (qem.r + qem.g + qem.b > 0.12) || ((qa & A_LOW_PLANT) != 0u);
-					mat_ok = true;
-				}
-				if (q_skip) continue;
+				if (ray_z < z + 0.018 || zq <= z + 0.022 || zq < ray_z - 0.030 || zq > ray_z + 0.50) continue;
+				uint qe = uint(byte(cell.a));
+				if ((qe & E_BRIGHT) != 0u) continue;
+				uint qa = uint(byte(cell.b));
+				if ((qa & A_LOW_PLANT) != 0u) continue;
 				uint qmat = qa & 15u;
 				bool q_char = (qe & E_CHAR) != 0u;
 				bool q_tree = (qa & A_TREE) != 0u;
@@ -791,9 +836,10 @@ void main() {
 		return;
 	}
 
-	// --- Pass 9: LIT (4-step hue-shifted material ramps + 2D shadows + warm pools) ---
+	// --- Pass 9: LIT (4-step hue-shifted material ramps + bilinear half-res shadows + warm pools) ---
 	if (m == LIT) {
-		ivec2 lim = max(ivec2(1), ivec2(floor(qz * qdpi + 0.5)));
+		vec2 full_sz = (f7.x > 0.5 && f7.y > 0.5) ? f7.xy : qz;
+		ivec2 lim = max(ivec2(1), ivec2(floor(full_sz * qdpi + 0.5)));
 		ivec2 hi = lim - 1;
 		ivec2 lfrag_i = ivec2(floor(lfrag));
 		int st = max(1, int(floor(qdpi + 0.5)));
@@ -822,23 +868,26 @@ void main() {
 
 			vec3 n = normalize(nr.rgb * 2.0 - 1.0);
 			vec3 sun = normalize(f1.xyz);
-			vec2 s0 = fetch(t4, frag).rg;
-			float sL = fetch(t4, clamp(frag + ivec2(-st, 0), ivec2(0), hi)).r;
-			float sR = fetch(t4, clamp(frag + ivec2(st, 0), ivec2(0), hi)).r;
-			float sU = fetch(t4, clamp(frag + ivec2(0, -st), ivec2(0), hi)).r;
-			float sD = fetch(t4, clamp(frag + ivec2(0, st), ivec2(0), hi)).r;
-			float s_avg = (s0.r * 2.0 + sL + sR + sU + sD) / 6.0;
-			float cast_sh = s_avg < 0.14 ? 0.0 : (s_avg < 0.54 ? 0.48 : 0.92);
-			float ao_sh = s0.g;
+			ivec2 dhi = max(ivec2(0), ivec2(floor(full_sz * 0.5 * qdpi + 0.5)) - 1);
+			vec2 dp = (vec2(frag) + 0.5) / vec2(lim) * vec2(dhi + 1) - 0.5;
+			ivec2 di = ivec2(floor(dp));
+			vec2 df = dp - floor(dp);
+			vec2 sh00 = fetch(t4, clamp(di, ivec2(0), dhi)).rg;
+			vec2 sh10 = fetch(t4, clamp(di + ivec2(1, 0), ivec2(0), dhi)).rg;
+			vec2 sh01 = fetch(t4, clamp(di + ivec2(0, 1), ivec2(0), dhi)).rg;
+			vec2 sh11 = fetch(t4, clamp(di + ivec2(1, 1), ivec2(0), dhi)).rg;
+			vec2 sh_bi = mix(mix(sh00, sh10, df.x), mix(sh01, sh11, df.x), df.y);
+			float cast_sh = sh_bi.r < 0.14 ? 0.0 : (sh_bi.r < 0.54 ? 0.48 : 0.92);
+			float ao_sh = sh_bi.g;
 			if (em.r + em.g + em.b > 0.08) { cast_sh = 0.0; ao_sh = 0.0; }
 			float sh2d = clamp(max(cast_sh * f0.z, ao_sh * f0.w) + min(cast_sh * f0.z, ao_sh * f0.w) * 0.25, 0.0, 1.0);
 
 			vec3 warm_glow = vec3(0.0);
 			if (f3.w < 0.5) {
-				ivec2 lhi = max(ivec2(0), ivec2(floor(qz * 0.5 * qdpi + 0.5)) - 1);
-				vec2 lp = (vec2(frag) + 0.5) / vec2(lim) * vec2(lhi + 1) - 0.5;
-				ivec2 li = ivec2(floor(lp));
-				vec2 lf = lp - floor(lp);
+				ivec2 lhi = dhi;
+				vec2 lp = dp;
+				ivec2 li = di;
+				vec2 lf = df;
 				vec3 g00 = fetch(t6, clamp(li, ivec2(0), lhi)).rgb;
 				vec3 g10 = fetch(t6, clamp(li + ivec2(1, 0), ivec2(0), lhi)).rgb;
 				vec3 g01 = fetch(t6, clamp(li + ivec2(0, 1), ivec2(0), lhi)).rgb;
@@ -939,10 +988,93 @@ void main() {
 		return;
 	}
 
+	// --- Pass 18: HERO_LIT (decoupled 80x80 hero shading + exact depth occlusion onto _lit_buf) ---
+	if (m == HERO_LIT) {
+		float hzoom = f5.z > 0.001 ? f5.z : 1.0;
+		float htw = f5.w > 0.5 ? f5.w : 80.0;
+		vec2 hl = ((vec2(frag) + 0.5) / qdpi - f5.xy) / hzoom;
+		if (hl.x < 0.0 || hl.y < 0.0 || hl.x >= htw || hl.y >= htw)
+			discard;
+		ivec2 hlim = max(ivec2(1), ivec2(floor(vec2(htw, htw) * qdpi + 0.5)));
+		ivec2 hfrag = clamp(ivec2(floor(hl * qdpi)), ivec2(0), hlim - 1);
+		vec4 hsurf = fetch(t2, hfrag);
+		int hd = unpack_depth(hsurf);
+		if (hd == 0)
+			discard;
+		int sd = stored_raw(frag);
+		if (sd != 0 && sd > hd)
+			discard;
+
+		vec2 full_sz = (f7.x > 0.5 && f7.y > 0.5) ? f7.xy : qz;
+		ivec2 lim = max(ivec2(1), ivec2(floor(full_sz * qdpi + 0.5)));
+		int st = max(1, int(floor(qdpi + 0.5)));
+		float z = zof(hd);
+		vec4 a = fetch(t3, hfrag);
+		vec4 nr = fetch(t4, hfrag);
+		vec4 em = fetch(t5, hfrag);
+		uint alb_a = uint(byte(a.a));
+		uint emi_a = uint(byte(em.a));
+		uint mat = alb_a & 15u;
+
+		vec3 n = normalize(nr.rgb * 2.0 - 1.0);
+		vec3 sun = normalize(f1.xyz);
+		vec3 warm_glow = vec3(0.0);
+		if (f3.w < 0.5) {
+			ivec2 lhi = max(ivec2(0), ivec2(floor(full_sz * 0.5 * qdpi + 0.5)) - 1);
+			vec2 lp = (vec2(frag) + 0.5) / vec2(lim) * vec2(lhi + 1) - 0.5;
+			ivec2 li = ivec2(floor(lp));
+			vec2 lf = lp - floor(lp);
+			vec3 g00 = fetch(t6, clamp(li, ivec2(0), lhi)).rgb;
+			vec3 g10 = fetch(t6, clamp(li + ivec2(1, 0), ivec2(0), lhi)).rgb;
+			vec3 g01 = fetch(t6, clamp(li + ivec2(0, 1), ivec2(0), lhi)).rgb;
+			vec3 g11 = fetch(t6, clamp(li + ivec2(1, 1), ivec2(0), lhi)).rgb;
+			vec3 raw_glow = mix(mix(g00, g10, lf.x), mix(g01, g11, lf.x), lf.y) * 4.0;
+			float max_c = 1.65;
+			warm_glow = max_c * (1.0 - exp(-raw_glow / max_c));
+		}
+
+		float ndl = dot(n, sun);
+		int step = ndl < -0.05 ? 0 : (ndl < 0.36 ? 1 : 2);
+		if (step == 2 && mat == MAT_METAL) {
+			ivec2 hnb = clamp(hfrag + ivec2(-st, -st), ivec2(0), hlim - 1);
+			vec3 n_nb = normalize(fetch(t4, hnb).rgb * 2.0 - 1.0);
+			uint m_nb = uint(byte(fetch(t3, hnb).a)) & 15u;
+			int d_nb = unpack_depth(fetch(t2, hnb));
+			float z_nb = d_nb != 0 ? zof(d_nb) : -10.0;
+			if (m_nb != mat || dot(n, n_nb) < 0.92 || z_nb < z - 0.08) {
+				step = 3;
+			}
+		}
+
+		vec3 hsv = rgb2hsv(a.rgb);
+		float ref_v = max(nr.a, 0.05);
+		float vv = hsv.z;
+		float det = clamp((vv - ref_v) * 0.85, -0.35, 0.25);
+		vec4 rp = mat_ramp(mat, step);
+		float cool = rp.x;
+		float ns = clamp(hsv.y * rp.y + rp.z, 0.0, 1.0);
+		bool ink_px = vv < 0.30;
+		float nv = ink_px ? (vv * min(rp.w, 1.02)) : clamp((ref_v + det) * rp.w, 0.0, 1.38);
+		vec3 c = hsv2rgb(hsv.x, ns, min(nv, 1.0)) * max(nv, 1.0);
+		float lum = dot(c, LUMA);
+		float f = min(abs(cool) / 85.0, 0.30);
+		c = mix(c, (cool >= 0.0 ? COOL : WARM) * lum, f);
+
+		vec3 tint = step >= 2 ? f2.rgb : (step == 1 ? mix(f3.rgb, f2.rgb, 0.45) : f3.rgb);
+		c = c * (tint + warm_glow) + warm_glow * 0.032 + em.rgb * f1.w;
+		if ((emi_a & E_DIM) != 0u) {
+			c *= 0.78;
+		}
+		vec3 lin = pow(max(c, vec3(0.0)), vec3(2.2));
+		frag_color = vec4(enc_hdr(lin), 1.0);
+		return;
+	}
+
 	// --- Pass 10: BRIGHT (half-res emissive + water glint bloom extract) ---
 	if (m == BRIGHT) {
 		ivec2 p = frag * 2;
-		ivec2 full_hi = max(ivec2(0), ivec2(floor(qz * 2.0 * qdpi + 0.5)) - 1);
+		vec2 full_sz = (f7.x > 0.5 && f7.y > 0.5) ? f7.xy : (qz * 2.0);
+		ivec2 full_hi = max(ivec2(0), ivec2(floor(full_sz * qdpi + 0.5)) - 1);
 		vec3 sum = vec3(0.0);
 		for (int dy = 0; dy < 2; dy++) {
 			for (int dx = 0; dx < 2; dx++) {
@@ -951,9 +1083,10 @@ void main() {
 				float lum = dot(lin, LUMA);
 				if (lum <= 0.25) continue;
 				bool emi_or_water = false;
-				if (byte(fetch(t4, q).r) != 0) {
+				vec4 d4 = fetch(t4, q);
+				if (byte(d4.r) != 0) {
 					vec3 em = fetch(t2, q).rgb;
-					uint mat = uint(byte(fetch(t3, q).a)) & 15u;
+					uint mat = uint(byte(d4.b)) & 15u;
 					emi_or_water = (em.r + em.g + em.b > 0.06) || (mat == MAT_WATER);
 				}
 				float w = emi_or_water ? clamp((lum - 0.25) / 0.55, 0.0, 1.0) : clamp((lum - 0.92) / 0.55, 0.0, 1.0);
@@ -964,13 +1097,14 @@ void main() {
 		return;
 	}
 
-	// --- Pass 11 & 12: Separable Gaussian bloom at half-res (precomputed symmetric kernel) ---
+	// --- Pass 11 & 12: Separable Gaussian bloom at half-res (13-tap precomputed symmetric kernel) ---
 	if (m == BLUR_H || m == BLUR_V) {
-		vec2 fdir = m == BLUR_H ? vec2(qdpi, 0.0) : vec2(0.0, qdpi);
-		ivec2 hi = max(ivec2(0), ivec2(floor(qz * qdpi + 0.5)) - 1);
+		vec2 half_sz = (f7.x > 0.5 && f7.y > 0.5) ? f7.xy : qz;
+		vec2 fdir = m == BLUR_H ? vec2(1.5 * qdpi, 0.0) : vec2(0.0, 1.5 * qdpi);
+		ivec2 hi = max(ivec2(0), ivec2(floor(half_sz * qdpi + 0.5)) - 1);
 		vec2 base_p = vec2(frag) + 0.5;
 		vec3 acc = dec_hdr(fetch(t1, clamp(frag, ivec2(0), hi)).rgb) * BLOOM_W[0];
-		for (int i = 1; i <= 10; i++) {
+		for (int i = 1; i <= 6; i++) {
 			vec3 s0 = dec_hdr(fetch(t1, clamp(ivec2(floor(base_p - fdir * float(i))), ivec2(0), hi)).rgb);
 			vec3 s1 = dec_hdr(fetch(t1, clamp(ivec2(floor(base_p + fdir * float(i))), ivec2(0), hi)).rgb);
 			acc += (s0 + s1) * BLOOM_W[i];
@@ -988,30 +1122,19 @@ void main() {
 		return;
 	}
 
-	// --- Pass 16 & 17: Separable anisotropic Gaussian fog blur (exact isotropic world-space 2-3 tile diffusion) ---
+	// --- Pass 16 & 17: Separable world-space Gaussian fog blur (196x76, 21-tap isotropic kernel) ---
 	if (m == FOG_BLUR_H || m == FOG_BLUR_V) {
-		ivec2 hi = max(ivec2(0), ivec2(floor(qz * qdpi + 0.5)) - 1);
+		vec2 fog_sz = (f7.x > 0.5 && f7.y > 0.5) ? f7.xy : qz;
+		ivec2 hi = max(ivec2(0), ivec2(floor(fog_sz * qdpi + 0.5)) - 1);
 		bool horiz = (m == FOG_BLUR_H);
-		float ps = f7.z > 0.001 ? f7.z : 1.0;
-		// Exact 2:1 iso ratio: sigma_x = 2 * sigma_y matches world-space tile sigmas (vis ~1.05, exp ~1.65, blk ~0.55)
-		float s_vis = horiz ? 13.2 : 6.6;
-		float s_exp = horiz ? 20.6 : 10.3;
-		float s_blk = horiz ? 6.8 : 3.4;
-		int step_px = horiz ? 2 : 1;
-		vec2 fdir = horiz ? vec2(2.0 * qdpi * ps, 0.0) : vec2(0.0, qdpi * ps);
-		vec2 base_p = vec2(frag) + 0.5;
-		vec3 w0 = vec3(1.0 / s_vis, 1.0 / s_exp, 1.0 / s_blk);
-		vec3 acc = fetch(t1, clamp(frag, ivec2(0), hi)).rgb * w0;
-		vec3 wsum = w0;
-		for (int i = 1; i <= 24; i++) {
-			float x = float(i * step_px);
-			vec3 w = vec3(gauss(x, s_vis), gauss(x, s_exp), gauss(x, s_blk));
-			vec3 s0 = fetch(t1, clamp(ivec2(floor(base_p - fdir * float(i))), ivec2(0), hi)).rgb;
-			vec3 s1 = fetch(t1, clamp(ivec2(floor(base_p + fdir * float(i))), ivec2(0), hi)).rgb;
-			acc += (s0 + s1) * w;
-			wsum += 2.0 * w;
+		vec2 lbase = floor(gl_FragCoord.xy / qdpi) + 0.5;
+		vec2 step_l = horiz ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+		vec3 res = fetch(t1, clamp(ivec2(floor(lbase * qdpi)), ivec2(0), hi)).rgb * FOG_W[0];
+		for (int i = 1; i <= 10; i++) {
+			vec3 s0 = fetch(t1, clamp(ivec2(floor((lbase - step_l * float(i)) * qdpi)), ivec2(0), hi)).rgb;
+			vec3 s1 = fetch(t1, clamp(ivec2(floor((lbase + step_l * float(i)) * qdpi)), ivec2(0), hi)).rgb;
+			res += (s0 + s1) * FOG_W[i];
 		}
-		vec3 res = acc / max(wsum, vec3(1e-5));
 		if (!horiz) {
 			// Suppress blur spill onto unvisited playable rooms/corridors so secret rooms NEVER leak early!
 			res.r = clamp(res.r * (1.0 - 0.85 * res.b), 0.0, 1.0);
@@ -1025,37 +1148,25 @@ void main() {
 	vec2 src_sz = f4.x > 0.5 ? f4.xy : qz;
 	float bscale = f4.z > 0.001 ? f4.z : 1.0;
 	vec2 psize = max(vec2(1.0), floor(src_sz * qdpi + 0.5));
-	vec2 src_lfrag = clamp(uv / bscale, vec2(0.0), src_sz - vec2(1e-3));
+	vec2 src_lfrag = clamp((lfrag - f5.xy) / bscale, vec2(0.0), src_sz - vec2(1e-3));
 	ivec2 sfrag = clamp(ivec2(floor(src_lfrag * qdpi)), ivec2(0), ivec2(psize) - 1);
 	bool has_fog = f1.w > 0.5;
 	vec2 fog_ve = vec2(1.0);
+	vec2 fog_wp = vec2(0.0);
 	if (has_fog) {
-		ivec2 fhi = max(ivec2(0), ivec2(floor(src_sz * 0.25 * qdpi + 0.5)) - 1);
-		vec2 fp = (vec2(sfrag) + 0.5) / psize * vec2(fhi + 1) - 0.5;
-		ivec2 fi = ivec2(floor(fp));
-		vec2 ff = fp - floor(fp);
-		vec2 fv00 = fetch(t3, clamp(fi, ivec2(0), fhi)).rg;
-		vec2 fv10 = fetch(t3, clamp(fi + ivec2(1, 0), ivec2(0), fhi)).rg;
-		vec2 fv01 = fetch(t3, clamp(fi + ivec2(0, 1), ivec2(0), fhi)).rg;
-		vec2 fv11 = fetch(t3, clamp(fi + ivec2(1, 1), ivec2(0), fhi)).rg;
-		fog_ve = mix(mix(fv00, fv10, ff.x), mix(fv01, fv11, ff.x), ff.y);
-		if (fog_ve.g < 0.005) {
-			// Fully unexplored pixel: scene is 100% covered by solid mist / night void.
-			// Skip _lit_buf, 4x _bloom_a, and tone-curve work for exact pixel-identical output.
-			float drift = fog_drift(src_lfrag + f3.xy, f3.z);
-			float day_mix = clamp(f2.w, 0.0, 1.0);
-			float dusk_mix = clamp(f3.w, 0.0, 1.0);
-			float v_grad = (float(sfrag.y) + 0.5) / psize.y;
-			vec3 mist_light = mix(vec3(0.84, 0.87, 0.90), vec3(0.74, 0.67, 0.77), dusk_mix);
-			vec3 mist_deep = mix(vec3(0.74, 0.78, 0.83), vec3(0.54, 0.48, 0.64), dusk_mix);
-			float mt = clamp(0.65 + v_grad * 0.20 + (1.0 - drift) * 0.25, 0.0, 1.0);
-			vec3 c_day = mix(mist_light, mist_deep, mt);
-			vec3 c_night = mix(vec3(0.024, 0.020, 0.050), vec3(0.056, 0.046, 0.105), drift * 0.18);
-			vec3 c_fog = mix(c_night, c_day, day_mix);
-			float dith = (float(BAYER[(frag.y & 3) * 4 + (frag.x & 3)]) / 16.0 - 0.5) / 255.0;
-			frag_color = vec4(floor(clamp(c_fog + dith, 0.0, 1.0) * 255.0 + 0.5) / 255.0, 1.0);
-			return;
+		int sd = unpack_depth(fetch(t4, sfrag));
+		float inv_ps = 1.0 / (f4.w > 0.001 ? f4.w : 1.0);
+		fog_wp = world_from_screen(src_lfrag, 0.0, src_sz, inv_ps, f5.zw, f6.xy);
+		fog_ve = sample_world_fog(t3, fog_wp, qdpi);
+		if (sd != 0) {
+			float sz = zof(sd);
+			if (sz > 0.15) {
+				vec2 obj_wp = world_from_screen(src_lfrag, sz, src_sz, inv_ps, f5.zw, f6.xy);
+				fog_ve = max(fog_ve, sample_world_fog(t3, obj_wp, qdpi));
+			}
 		}
+		if (fog_ve.g < 0.025)
+			discard;
 	}
 
 	vec3 lin = dec_hdr(fetch(t1, sfrag).rgb);
@@ -1086,42 +1197,53 @@ void main() {
 	c *= 1.0 - vig * dot(q, q) * 1.6;
 	c = clamp(c, 0.0, 1.0);
 
-	// Scenic 3-state Fog-of-War composite (enabled when f1.w > 0.5)
-	if (has_fog) {
-		float drift = fog_drift(src_lfrag + f3.xy, f3.z);
+	// Scenic 3-state Fog-of-War composite (skip completely on 100% visible interior pixels!)
+	if (has_fog && (fog_ve.r < 0.85 || fog_ve.g < 0.90)) {
+		vec2 drift_p = vec2(fog_wp.x - fog_wp.y, fog_wp.x + fog_wp.y) * vec2(35.5, 17.75);
+		float drift = fog_drift(drift_p, f3.z);
 		float vis_f = smoothstep(0.14, 0.85, fog_ve.r);
 		float exp_s = fog_ve.g;
+		float edge_fade = smoothstep(0.025, 0.16, exp_s);
 		float day_mix = clamp(f2.w, 0.0, 1.0);
 		float dusk_mix = clamp(f3.w, 0.0, 1.0);
 
-		// Day: airy pale grey-white mountain mist (gentle lavender shift at dusk)
-		float exp_mod_d = exp_s + (drift - 0.5) * 0.13 * (1.0 - abs(2.0 * exp_s - 1.0));
-		float unexp_base = clamp(1.0 - smoothstep(0.04, 0.72, exp_mod_d), 0.0, 1.0);
-		float unexp_d = unexp_base <= 0.0 ? 0.0 : pow(unexp_base, 1.15);
-		vec3 mem_mist_col = mix(vec3(0.79, 0.82, 0.86), vec3(0.68, 0.63, 0.75), dusk_mix);
-		vec3 mem_d = mix(desat(c, 0.56), mem_mist_col, 0.34 + 0.04 * drift);
-		vec3 scene_d = mix(mem_d, c, vis_f);
-		float v_grad = (float(sfrag.y) + 0.5) / psize.y;
-		vec3 mist_light = mix(vec3(0.84, 0.87, 0.90), vec3(0.74, 0.67, 0.77), dusk_mix);
-		vec3 mist_deep = mix(vec3(0.74, 0.78, 0.83), vec3(0.54, 0.48, 0.64), dusk_mix);
-		float mt = clamp(unexp_d * 0.65 + v_grad * 0.20 + (1.0 - drift) * 0.25, 0.0, 1.0);
-		vec3 fog_col_d = mix(mist_light, mist_deep, mt);
-		vec3 c_day = mix(scene_d, fog_col_d, unexp_d);
+		vec3 c_day = c;
+		if (day_mix > 0.001) {
+			// Day: airy pale grey-white mountain mist (gentle lavender shift at dusk)
+			float exp_mod_d = exp_s + (drift - 0.5) * 0.13 * (1.0 - abs(2.0 * exp_s - 1.0));
+			float unexp_base = clamp(1.0 - smoothstep(0.04, 0.72, exp_mod_d), 0.0, 1.0);
+			float unexp_d = unexp_base <= 0.0 ? 0.0 : pow(unexp_base, 1.15);
+			vec3 mem_mist_col = mix(vec3(0.79, 0.82, 0.86), vec3(0.68, 0.63, 0.75), dusk_mix);
+			vec3 mem_d = mix(desat(c, 0.56), mem_mist_col, 0.34 + 0.04 * drift);
+			vec3 scene_d = mix(mem_d, c, vis_f);
+			float v_grad = (float(sfrag.y) + 0.5) / psize.y;
+			vec3 mist_light = mix(vec3(0.84, 0.87, 0.90), vec3(0.74, 0.67, 0.77), dusk_mix);
+			vec3 mist_deep = mix(vec3(0.74, 0.78, 0.83), vec3(0.54, 0.48, 0.64), dusk_mix);
+			vec3 bg_day = mix(mist_light, mist_deep, 0.85);
+			float mt = clamp(unexp_d * 0.65 + v_grad * 0.20 + (1.0 - drift) * 0.25, 0.0, 1.0);
+			vec3 fog_col_d = mix(bg_day, mix(mist_light, mist_deep, mt), edge_fade);
+			c_day = mix(scene_d, fog_col_d, unexp_d);
+		}
 
-		// Night: natural lightless plum-indigo gradual darkness falloff
-		float exp_mod_n = exp_s + (drift - 0.5) * 0.07 * (1.0 - abs(2.0 * exp_s - 1.0));
-		float light_base = clamp(smoothstep(0.03, 0.82, exp_mod_n), 0.0, 1.0);
-		float light_rem = light_base <= 0.0 ? 0.0 : pow(light_base, 1.24);
-		vec3 mem_n = c / (1.0 + max(c - 0.44, vec3(0.0)) * 1.2);
-		mem_n = desat(mem_n, 0.54) * vec3(0.46, 0.44, 0.58) + vec3(0.014, 0.011, 0.028);
-		vec3 scene_n = mix(mem_n, c, vis_f);
-		vec3 night_void = mix(vec3(0.024, 0.020, 0.050), vec3(0.056, 0.046, 0.105), drift * (0.18 + 0.30 * light_rem));
-		vec3 c_night = mix(night_void, scene_n, light_rem);
+		vec3 c_night = c;
+		if (day_mix < 0.999) {
+			// Night: natural lightless plum-indigo gradual darkness falloff
+			float exp_mod_n = exp_s + (drift - 0.5) * 0.07 * (1.0 - abs(2.0 * exp_s - 1.0));
+			float light_base = clamp(smoothstep(0.03, 0.82, exp_mod_n), 0.0, 1.0);
+			float light_rem = light_base <= 0.0 ? 0.0 : pow(light_base, 1.24);
+			vec3 mem_n = c / (1.0 + max(c - 0.44, vec3(0.0)) * 1.2);
+			mem_n = desat(mem_n, 0.54) * vec3(0.46, 0.44, 0.58) + vec3(0.014, 0.011, 0.028);
+			vec3 scene_n = mix(mem_n, c, vis_f);
+			vec3 bg_night = vec3(0.024, 0.020, 0.050);
+			vec3 night_void = mix(bg_night, vec3(0.056, 0.046, 0.105), drift * (0.18 + 0.30 * light_rem) * edge_fade);
+			c_night = mix(night_void, scene_n, light_rem);
+		}
 
-		c = mix(c_night, c_day, day_mix);
+		c = day_mix >= 0.999 ? c_day : (day_mix <= 0.001 ? c_night : mix(c_night, c_day, day_mix));
 	}
 
-	float dith = (float(BAYER[(frag.y & 3) * 4 + (frag.x & 3)]) / 16.0 - 0.5) / 255.0;
+	float dith_w = has_fog ? smoothstep(0.025, 0.08, fog_ve.g) : 1.0;
+	float dith = dith_w * (float(BAYER[(frag.y & 3) * 4 + (frag.x & 3)]) / 16.0 - 0.5) / 255.0;
 	frag_color = vec4(floor(clamp(c + dith, 0.0, 1.0) * 255.0 + 0.5) / 255.0, 1.0);
 }
 @end
@@ -1243,7 +1365,7 @@ void main() {
 
 		int d = depth(z);
 		gl_FragDepth = float(d) / 65536.0;
-		g_depth = vec4(float(d >> 8) / 255.0, float(d & 255) / 255.0, 0.0, 1.0);
+		g_depth = vec4(float(d >> 8), float(d & 255), float(mat_id | hi), 0.0) / 255.0;
 		g_alb = vec4(alb.rgb, float(mat_id | hi) / 255.0);
 		g_nrm = nr;
 		g_emi = vec4(0.0);
@@ -1265,7 +1387,6 @@ void main() {
 		g_nrm = vec4(fetch(t0, base + l).rgb, 168.0 / 255.0);
 		return;
 	}
-	g_depth = vec4(float(d >> 8) / 255.0, float(d & 255) / 255.0, 0.0, 1.0);
 
 	uint hi = 0u;
 	if ((flags & F_STAGE) != 0u && (flags & F_CHAR) == 0u) {
@@ -1294,6 +1415,8 @@ void main() {
 		if ((flags & F_STAIR_GVEG) != 0u) ef |= E_STAIR_GVEG;
 		e = fetch(t0, base + l + ivec2(qz)).rgb;
 	}
+	if (e.r + e.g + e.b > 0.12) ef |= E_BRIGHT;
+	g_depth = vec4(float(d >> 8), float(d & 255), float(mat_id | hi), float(ef)) / 255.0;
 	g_emi = vec4(e, float(ef) / 255.0);
 }
 @end
@@ -1333,28 +1456,25 @@ flat out float qps;
 void main() {
 	vec2 c = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);
 	vec2 wh = src.zw;
-	// 2.5px expanded quad margin covers seamless +-0.56 voxel thickness rays at all angles
-	uv = c * (wh + 2.5) - 1.25;
+	// 2px expanded quad margin covers seamless +-0.50 voxel thickness rays at all angles
+	uv = c * (wh + 2.0) - 1.0;
 	vec2 q = (uv - off.xy) * vec2(1.0, -1.0) * off.z;
-	uint layer = mode >> 16;
+	uint page = mode >> 31;
 	uint flags = mode & 65535u;
 	float base_z = depth * 6.5 - 2.0;
 	float z_world = base_z + pos.w;
-	if ((flags & 8192u) != 0u) {
-		float sway = sin(f6.x * 2.1 + off.w * 0.77) + 0.4 * sin(4.3 * f6.x + (float(layer) + off.w + 0.5) * 0.09);
-		q.x += sway * smoothstep(0.0, 0.35, float(layer) * off.z) * 0.022;
-	}
 	mat2 m = sr[int(pos.z)].m;
 	vec2 col0 = vec2(m[0][0], m[1][0]);
 	float pscale = length(col0);
 	vec2 p = q * m;
 	vec2 xy = pos.xy + vec2(35.5 * (p.x - p.y), 17.75 * (p.x + p.y));
-	gl_Position = vec4(xy * framesize.xy + framesize.zw, 0.0, 1.0);
+	float hw_d = max(256.0, floor(clamp((z_world + 2.0) / 6.5, 0.0, 1.0) * 65535.0)) / 65536.0;
+	gl_Position = vec4(xy * framesize.xy + framesize.zw, hw_d, 1.0);
 	qs = vec4(src.xy, z_world, off.z);
 	qz = wh;
 	qf6 = f6;
 	cs = pscale > 1e-5 ? (col0 / pscale) : vec2(1.0, 0.0);
-	qflags = flags;
+	qflags = flags | (page << 16);
 	qdpi = dpi_scale > 0.0 ? dpi_scale : 1.0;
 	qps = pscale > 1e-5 ? pscale : 1.0;
 }
@@ -1362,6 +1482,7 @@ void main() {
 
 @fs slice_fs
 layout(binding=1) uniform texture2D stex0;
+layout(binding=2) uniform texture2D stex1;
 layout(binding=0) uniform sampler smp;
 
 in vec2 uv;
@@ -1378,18 +1499,7 @@ layout(location=1) out vec4 g_alb;
 layout(location=2) out vec4 g_nrm;
 layout(location=3) out vec4 g_emi;
 
-const uint F_CHAR = 4u;
-const uint F_FLOOR = 32u;
-const uint F_STAIR_GVEG = 64u;
 const uint MAT_WATER = 6u;
-const float RISE = 43.47767245;
-
-const int BAYER[16] = int[16](
-	0, 8, 2, 10,
-	12, 4, 14, 6,
-	3, 11, 1, 9,
-	15, 7, 13, 5
-);
 
 int byte(float v) {
 	return int(v * 255.0 + 0.5);
@@ -1400,36 +1510,40 @@ int depth(float z) {
 }
 
 void main() {
-	uint flags = qflags;
+	uint page = qflags >> 16;
+	uint flags = qflags & 65535u;
 	ivec2 coord = ivec2(0);
 	ivec2 base_tp = ivec2(qs.xy + 0.5);
 	vec2 ray = 1.224744871 * vec2(cs.x + cs.y, cs.y - cs.x);
-	int hit = 5;
+	int hit = 3;
 	vec4 nr = vec4(0.0);
-	// 5-tap +-0.56 voxel thickness eliminates inter-slice gaps at every angle and zoom
-	for (int i = 0; i < 5; ++i) {
-		float offset = (2.0 - float(i)) * 0.28;
-		coord = ivec2(floor(uv + ray * offset));
-		if (any(lessThan(coord, ivec2(0))) || any(greaterThanEqual(coord, ivec2(qz)))) continue;
-		ivec2 tp = base_tp + coord * ivec2(2, 1);
-		vec4 n = texelFetch(sampler2D(stex0, smp), tp + ivec2(1, 0), 0);
-		if (n.a > 0.01) { hit = i; nr = n; break; }
+	// 3-tap +-0.50 voxel thickness (max step 0.866 texels at 45 deg) fills every angle & zoom cleanly
+	if (page == 0u) {
+		for (int i = 0; i < 3; ++i) {
+			float offset = (1.0 - float(i)) * 0.50;
+			coord = ivec2(floor(uv + ray * offset));
+			if (any(lessThan(coord, ivec2(0))) || any(greaterThanEqual(coord, ivec2(qz)))) continue;
+			ivec2 tp = base_tp + coord * ivec2(2, 1);
+			vec4 n = texelFetch(sampler2D(stex0, smp), tp + ivec2(1, 0), 0);
+			if (n.a > 0.01) { hit = i; nr = n; break; }
+		}
+	} else {
+		for (int i = 0; i < 3; ++i) {
+			float offset = (1.0 - float(i)) * 0.50;
+			coord = ivec2(floor(uv + ray * offset));
+			if (any(lessThan(coord, ivec2(0))) || any(greaterThanEqual(coord, ivec2(qz)))) continue;
+			ivec2 tp = base_tp + coord * ivec2(2, 1);
+			vec4 n = texelFetch(sampler2D(stex1, smp), tp + ivec2(1, 0), 0);
+			if (n.a > 0.01) { hit = i; nr = n; break; }
+		}
 	}
-	if (hit == 5) discard;
+	if (hit == 3) discard;
 	ivec2 p = base_tp + coord * ivec2(2, 1);
-	float z = qs.z + (2.0 - float(hit)) * 0.28 * qs.w;
+	float z = qs.z + (1.0 - float(hit)) * 0.50 * qs.w;
 
-	// Bayer cutaway when tall walls/facades/trees occlude the hero
-	vec2 lfrag = gl_FragCoord.xy / qdpi;
-	if (qf6.y > -900.0 && (flags & (F_CHAR | F_STAIR_GVEG | F_FLOOR)) == 0u) {
-		vec2 delta = (lfrag - qf6.yz) / qps;
-		vec2 e = (delta + vec2(0.0, 22.0)) / vec2(22.0, 34.0);
-		ivec2 bcell = ivec2(floor(lfrag));
-		if (z > qf6.w + max(0.0, -delta.y / RISE) + 0.04 &&
-			dot(e, e) < 0.65 + 0.035 * float(BAYER[(bcell.x & 3) + 4 * (bcell.y & 3)])) discard;
-	}
-
-	vec4 alb = texelFetch(sampler2D(stex0, smp), p, 0);
+	vec4 alb = page == 0u
+		? texelFetch(sampler2D(stex0, smp), p, 0)
+		: texelFetch(sampler2D(stex1, smp), p, 0);
 	uint mat_id = uint(byte(alb.a)) & 15u;
 	int kindE = byte(alb.a) >> 4;
 	vec3 em = vec3(0.0);
@@ -1447,12 +1561,12 @@ void main() {
 	}
 
 	int d = depth(z);
-	gl_FragDepth = float(d) / 65536.0;
 	uint hi = ((flags & 3u) << 4) | ((flags & 48u) << 2);
 	vec2 a = nr.xy - 0.5;
 	nr.xy = 0.5 + vec2(cs.x * a.x - cs.y * a.y, cs.y * a.x + cs.x * a.y);
 	uint ef = ((flags & 4u) >> 2) | ((flags & 128u) >> 6) | ((flags & 64u) >> 4);
-	g_depth = vec4(float(d >> 8) / 255.0, float(d & 255) / 255.0, 0.0, 1.0);
+	if (em.r + em.g + em.b > 0.12) ef |= 16u;
+	g_depth = vec4(float(d >> 8), float(d & 255), float(mat_id | hi), float(ef)) / 255.0;
 	g_alb = vec4(alb.rgb, float(mat_id | hi) / 255.0);
 	g_nrm = nr;
 	g_emi = vec4(em, float(ef) / 255.0);
