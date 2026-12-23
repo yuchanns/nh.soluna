@@ -228,8 +228,9 @@ local function emit_pools(pools, uid, x, y, z)
 end
 
 local function ensure_chunk(chunks, x, y)
-	local cx <const> = math_max(0, math_min(CHUNK_W - 1, math_floor(x + CHUNK_OX) >> CHUNK_SHIFT))
-	local cy <const> = math_max(0, math_min(CHUNK_H - 1, math_floor(y + CHUNK_OX) >> CHUNK_SHIFT))
+	-- Match Fog:is_near_exp nearest-tile rounding so fractional prop offsets stay in the same chunk.
+	local cx <const> = math_max(0, math_min(CHUNK_W - 1, (math_floor(x + 0.5) + CHUNK_OX) >> CHUNK_SHIFT))
+	local cy <const> = math_max(0, math_min(CHUNK_H - 1, (math_floor(y + 0.5) + CHUNK_OX) >> CHUNK_SHIFT))
 	local cid <const> = cy * CHUNK_W + cx + 1
 	local ch = chunks[cid]
 	if not ch then

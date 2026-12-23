@@ -88,11 +88,22 @@ function PlayScreen:_move_map_pointer(source, x, y)
 		return
 	end
 	if not self._map_dragging then
-		if x and y and self._map_down_x and self._map_down_y
-			and (math_abs(x - self._map_down_x) > POINTER_DRAG_SLOP
-				or math_abs(y - self._map_down_y) > POINTER_DRAG_SLOP) then
-			self._map_dragging = true
-			self._map_last_x = x
+		if x and y and self._map_down_x and self._map_down_y then
+			local total_dx <const> = x - self._map_down_x
+			local total_dy <const> = y - self._map_down_y
+			if math_abs(total_dx) > POINTER_DRAG_SLOP or math_abs(total_dy) > POINTER_DRAG_SLOP then
+				self._map_dragging = true
+				self._map_last_x = x
+				local excess_dx = 0
+				if total_dx > POINTER_DRAG_SLOP then
+					excess_dx = total_dx - POINTER_DRAG_SLOP
+				elseif total_dx < -POINTER_DRAG_SLOP then
+					excess_dx = total_dx + POINTER_DRAG_SLOP
+				end
+				if excess_dx ~= 0 then
+					self.world:rotate_camera(-excess_dx * ORBIT_DRAG_SENS)
+				end
+			end
 		end
 	elseif x and self._map_last_x then
 		local dx <const> = x - self._map_last_x
@@ -107,16 +118,19 @@ function PlayScreen:_end_map_pointer(source, x, y)
 	if self._map_ptr ~= source then
 		return
 	end
+	if x and y then
+		self:_move_map_pointer(source, x, y)
+		if self._map_ptr ~= source then
+			return
+		end
+	end
 	local was_drag <const> = self._map_dragging
-	local down_x <const>, down_y <const> = self._map_down_x, self._map_down_y
 	local elapsed <const> = ltask.counter() - self._map_down_t
-	local tx <const> = x or down_x
-	local ty <const> = y or down_y
-	local moved_far <const> = tx and ty and down_x and down_y
-		and (math_abs(tx - down_x) > POINTER_DRAG_SLOP or math_abs(ty - down_y) > POINTER_DRAG_SLOP)
+	local tx <const> = x or self._map_down_x
+	local ty <const> = y or self._map_down_y
 	self._map_ptr = nil
 	self._map_dragging = false
-	if not was_drag and not moved_far and elapsed <= POINTER_TAP_MAX_SEC and tx and ty then
+	if not was_drag and elapsed <= POINTER_TAP_MAX_SEC and tx and ty then
 		self:_click_map_tile(tx, ty)
 	end
 end

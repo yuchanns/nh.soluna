@@ -11,6 +11,7 @@ local math_max <const> = math.max
 local math_min <const> = math.min
 local math_pi <const> = math.pi
 local math_sin <const> = math.sin
+local pairs <const> = pairs
 local require <const> = require
 local setmetatable <const> = setmetatable
 local table_concat <const> = table.concat
@@ -33,7 +34,7 @@ local S <const> = require "ui.signal"
 global <const> none
 
 local TWO_PI <const> = math_pi * 2.0
-local STAGE_MAX_W <const> = 960
+local STAGE_MAX_W <const> = 800
 local STAGE_MAX_H <const> = 960
 local MAX_W <const> = 1920
 local MAX_H <const> = 1080
@@ -314,12 +315,13 @@ function Renderer:resize(win_w, win_h)
 	end
 	self.unsupported = false
 
-	-- Keep CreateScreen/stage viewport within min(STAGE_MAX, allocated target) bounds.
-	local smw <const> = math_min(STAGE_MAX_W, self._target_w)
+	-- Keep CreateScreen/stage viewport within active stage art width & allocated target bounds
+	-- so wide viewports dynamically scale up and never expose empty gaps past the stage edges.
+	local stage_def <const> = self._stages and stage_mod.resolve(self._stages) or nil
+	local stage_w <const> = (stage_def and stage_def.w) or STAGE_MAX_W
+	local smw <const> = math_min(stage_w, self._target_w)
 	local smh <const> = math_min(STAGE_MAX_H, self._target_h)
-	local max_s <const> = math_max(1, math_min(win_w // MIN_PLAY_W, win_h // MIN_PLAY_H))
-	local fit_s <const> = math_max(1, math_floor((win_w + smw - 1) / smw), math_floor((win_h + smh - 1) / smh))
-	local s = math_min(fit_s, max_s)
+	local s = 1
 	while (win_w // (s + 1)) >= 480 and (win_h // (s + 1)) >= 320 do
 		s = s + 1
 	end
@@ -432,16 +434,19 @@ function Renderer:_clear_scene_scratch()
 			end
 		end
 	end
+	local z_buckets <const> = self._z_buckets
+	if z_buckets then
+		for _, zl in pairs(z_buckets) do
+			zl.n = 0
+			for k = 1, #zl do
+				zl[k] = nil
+			end
+		end
+	end
 	local z_list <const> = self._z_list
 	if z_list then
 		for i = 1, #z_list do
-			local zl <const> = z_list[i]
-			if zl then
-				zl.n = 0
-				for k = 1, #zl do
-					zl[k] = nil
-				end
-			end
+			z_list[i] = nil
 		end
 	end
 end
@@ -1160,9 +1165,7 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 		self._hero_cached_n = char_n
 	end
 
-	local rect_n <const> = self:_build_active_rects(vw, vh, cam_wx, cam_wy, ca, sa, ps)
-
-	-- 1. Static 3D Slice G-buffer (cached across idle breathing, TOD changes, and hero-only changes)
+	-- 1. Static 3D Slice G-buffer + active screen rects (cached across idle breathing, TOD changes, and hero-only changes)
 	local gbuf_hit <const> = self._gbuf_cached
 		and self._scene_cached_ver == self._terrain_ver
 		and self._scene_cached_vis == fog.vis_ver
@@ -1173,7 +1176,10 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 		and self._scene_cached_vh == vh
 		and self._scene_cached_ps == ps
 
+	local rect_n
 	if not gbuf_hit then
+		rect_n = self:_build_active_rects(vw, vh, cam_wx, cam_wy, ca, sa, ps)
+		self._rect_n = rect_n
 		self:_draw_gbuffer(batch, cam_wx, cam_wy, angle, ca, sa)
 		self._gbuf_cached = true
 		self._scene_cached_ver = self._terrain_ver
@@ -1184,12 +1190,15 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 		self._scene_cached_vw = vw
 		self._scene_cached_vh = vh
 		self._scene_cached_ps = ps
+	else
+		rect_n = self._rect_n
 	end
 
-	-- 2. Half-res DROP shadows/AO (cached across idle breathing; rebuilds on G-buffer/TOD/hero pose move)
+	-- 2. Half-res DROP shadows/AO (cached across 5.5 Hz idle breathing; refreshes on G-buffer/TOD/action/pose move)
 	local drop_hit <const> = gbuf_hit
 		and self._drop_cached
 		and self._scene_cached_hour == self.hour
+		and self._scene_cached_act == hero.action
 		and self._scene_cached_fu == char_fu
 		and self._scene_cached_fv == char_fv
 		and self._scene_cached_gz == char_gz
@@ -1204,6 +1213,7 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 		end
 		self._drop_cached = true
 		self._scene_cached_hour = self.hour
+		self._scene_cached_act = hero.action
 		self._scene_cached_fu = char_fu
 		self._scene_cached_fv = char_fv
 		self._scene_cached_gz = char_gz
@@ -1295,6 +1305,7 @@ local function init_play_state(self)
 	self._hero_cached_n = -1
 	self._gbuf_cached = false
 	self._drop_cached = false
+	self._rect_n = 0
 	self._scene_cached_ver = -1
 	self._scene_cached_vis = -1
 	self._scene_cached_wx = 1e9
@@ -1304,6 +1315,7 @@ local function init_play_state(self)
 	self._scene_cached_vh = -1
 	self._scene_cached_ps = -1
 	self._scene_cached_hour = -1
+	self._scene_cached_act = nil
 	self._scene_cached_fu = 1e9
 	self._scene_cached_fv = 1e9
 	self._scene_cached_gz = 0
