@@ -535,9 +535,10 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 		end
 		batch:depth(d)
 		batch:add(flush_item)
-		batch:depth()
-		batch:depth()
 		list.n = 0
+	end
+	if zn > 0 then
+		batch:depth()
 	end
 end
 
@@ -621,8 +622,7 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 	local char_n <const>, char_fu <const>, char_fv <const>, char_gz <const> =
 		hero:collect_layers(self._sheets, sc.cells, vw, vh, cam_wx, cam_wy, ca, sa, ps)
 
-	-- Single main Swapchain Pass 1: direct forward ground, voxel slices, hero, and entities
-	batch:pass(1)
+	-- Single main Swapchain Pass 1 (activated by Soluna batch:reset): direct forward ground, hero, slices, and entities
 	self:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz)
 
 	local cx0 <const> = math_max(0, pv.sx)
