@@ -7,13 +7,11 @@ local math_max <const> = math.max
 local math_min <const> = math.min
 local math_rad <const> = math.rad
 local math_sin <const> = math.sin
-local math_sqrt <const> = math.sqrt
 local require <const> = require
 local table_create <const> = table.create
 
 local matclip <const> = require "soluna.material.clip"
 local lit <const> = require "ext.material.lit"
-local tod_mod <const> = require "world.tod"
 
 global <const> none
 
@@ -179,19 +177,11 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 		end
 	end
 
-	-- Evaluate live 24h TOD parameters
-	local tt <const> = renderer._tod
+	-- Evaluate live 24h TOD parameters (sun is pre-normalized by tod.eval)
 	local hour <const> = params.hour or renderer.hour
-	if renderer._tod_hour ~= hour then
-		tod_mod.eval(renderer._tod_data, hour, tt)
-		renderer._tod_hour = hour
-	end
+	local tt <const> = renderer:_eval_tod(hour)
 	local sun <const> = tt.sun
-	local slen <const> = math_sqrt(sun[1] * sun[1] + sun[2] * sun[2] + sun[3] * sun[3])
-	local inv_s <const> = slen > 1e-6 and (1.0 / slen) or 1.0
-	local ao_str <const> = 0.45 + 0.35 * tt.bg_lum
 	local horizon_y <const> = oy + (def.horizon_v or 256)
-	local center_x <const> = ox + def.origin_u
 
 	-- Single main Swapchain Pass 1: procedural mountain sky + forward-lit stage & carousel heroes
 	local win_w <const>, win_h <const> = renderer.win_w, renderer.win_h
@@ -206,7 +196,7 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 		local stage_flags <const> = F_STAGE | F_TILE
 		batch:add(matclip.rect(cx1 - cx0, cy1 - cy0), cx0, cy0)
 		renderer:_add_param(batch, stage_spr, sx, sy, scale, 0)
-		renderer:_push_lit_params(batch, stage_spr, tt, sun[1] * inv_s, sun[2] * inv_s, sun[3] * inv_s, clock, ao_str, horizon_y, center_x)
+		renderer:_push_lit_params(batch, stage_spr, tt, sun[1], sun[2], sun[3], clock, horizon_y, center_u)
 		batch:add(push(G_SKY, F_STAGE, stage_spr, 0, 0, 0, vw, vh))
 		batch:add(push(G, stage_flags, stage_spr, ox, oy, 0))
 		for si = 1, slot_n do
@@ -218,6 +208,8 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 				batch:add(push(G, cfl, clist[li][1], hs.u, hs.v, hs.z_occ))
 			end
 		end
+		batch:depth()
+		batch:add(renderer._gbuf_flush)
 		batch:add(matclip.rect())
 	end
 
