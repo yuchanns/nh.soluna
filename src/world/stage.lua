@@ -228,21 +228,31 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 		end
 	end
 
-	-- 2. DROP pass: zero-init active viewport (for dontcare _drop), then pre-baked stage shadow/AO + foot ovals
+	-- 2. Half-res DROP pass: pre-baked stage shadow/AO + foot ovals (_drop clears to 0 on pass load)
+	local hw <const>, hh <const> = renderer.hw, renderer.hh
 	batch:pass(renderer._drop.pass)
 	batch:add(renderer._tex_drop)
-	renderer:_add_param(batch, PUT, 6, 0, 0, 0, 4) -- f6.w > 3.5 clears active stage rect without full-target clear
-	batch:add(push(PUT, DROP, 0, spr, 0, 0, 0, vw, vh))
-	renderer:_add_param(batch, PUT, 6, 0, 0, 0, 3) -- f6.w > 2.5 selects stage shadow/AO readback
-	batch:add(push(PUT, DROP, stage_flags, stage_spr, ox, oy, 0))
+	local sx0 <const> = math_max(0, math_floor(ox * 0.5))
+	local sy0 <const> = math_max(0, math_floor(oy * 0.5))
+	local sx1 <const> = math_min(hw, math_floor((ox + def.w + 1) * 0.5))
+	local sy1 <const> = math_min(hh, math_floor((oy + def.h + 1) * 0.5))
+	if sx1 > sx0 and sy1 > sy0 then
+		renderer:_add_param(batch, PUT, 5, ox, oy, def.w, def.h)
+		renderer:_add_param(batch, PUT, 6, 0, 0, 0, 3) -- f6.w > 2.5 selects stage shadow/AO readback
+		renderer:_add_param(batch, PUT, 7, vw, vh, 0, 0)
+		batch:add(push(PUT, DROP, stage_flags, stage_spr, sx0, sy0, 0, sx1 - sx0, sy1 - sy0))
+	end
+	if slot_n > 0 then
+		renderer:_add_param(batch, MAX, 7, vw, vh, 0, 0)
+	end
 	for si = 1, slot_n do
 		local hs <const> = out_slots[si]
 		local rx <const> = use_scale2 and 17.0 or 9.5
 		local ry <const> = use_scale2 and 5.2 or 3.0
-		local x0 <const> = math_max(0, math_floor(hs.u - rx - 2))
-		local y0 <const> = math_max(0, math_floor(hs.v - ry - 2))
-		local x1 <const> = math_min(vw, math_floor(hs.u + rx + 3))
-		local y1 <const> = math_min(vh, math_floor(hs.v + ry + 3))
+		local x0 <const> = math_max(0, math_floor((hs.u - rx - 2) * 0.5))
+		local y0 <const> = math_max(0, math_floor((hs.v - ry - 2) * 0.5))
+		local x1 <const> = math_min(hw, math_floor((hs.u + rx + 4) * 0.5))
+		local y1 <const> = math_min(hh, math_floor((hs.v + ry + 4) * 0.5))
 		if x1 > x0 and y1 > y0 then
 			renderer:_add_param(batch, MAX, 5, hs.u + 0.5, hs.v - 1.0, rx, ry)
 			renderer:_add_param(batch, MAX, 6, hs.z_occ, 0.14, 0.72, 0)
@@ -254,7 +264,6 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	local has_lamps = false
 	local lights <const> = def.lights
 	if lights then
-		local hw <const>, hh <const> = renderer.hw, renderer.hh
 		local lamp_g <const>, win_g <const> = tt.lamp_g, tt.win_g
 		for i = 1, #lights do
 			local L <const> = lights[i]
@@ -266,7 +275,9 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 				flk = 1.0 + 0.03 * math_sin(clock * 6 + i * 2.1)
 			end
 			local inten <const> = L.inten * g * flk * 0.52
-			if inten > 0.005 then
+			local col <const> = L.col
+			local peak <const> = math_max(col[1], col[2], col[3]) * inten
+			if peak >= (2.0 / 255.0) then
 				local lu <const>, lv <const> = L.u + ox, L.v + oy
 				local rx <const>, ry <const> = L.rx, L.ry
 				local x0 <const> = math_max(0, math_floor((lu - rx - 2) * 0.5))
@@ -280,7 +291,6 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 						renderer:_add_param(batch, ADD, 4, vw, vh, 1, 1.0) -- f4.z = 1 enables stage ambient lamp mode
 						has_lamps = true
 					end
-					local col <const> = L.col
 					renderer:_add_param(batch, ADD, 5, lu, lv, rx, ry)
 					renderer:_add_param(batch, ADD, 6, col[1], col[2], col[3], inten)
 					renderer:_add_param(batch, ADD, 7, L.z, L.eu + ox, L.ev + oy, L.ez)
@@ -303,6 +313,7 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	renderer:_add_param(batch, PUT, 4, tt.sh_tint[1], tt.sh_tint[2], tt.sh_tint[3], 1) -- f4.w = 1 enables stage sky
 	renderer:_add_param(batch, PUT, 5, horizon_y, center_x, tt.fog_day, tt.fog_dusk)
 	renderer:_add_param(batch, PUT, 6, clock, 0, 0, 0)
+	renderer:_add_param(batch, PUT, 7, vw, vh, 0, 0)
 	batch:add(push(PUT, LIT, 0, spr, 0, 0, 0, vw, vh))
 
 	-- 5. Half-res emissive lantern/window bloom

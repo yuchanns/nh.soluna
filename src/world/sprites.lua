@@ -54,7 +54,7 @@ local function ensure_dir_table(tbl, action, part)
 	return act
 end
 
-local function register_slice_set(models_dl, bank, models, by_scale, scale_groups)
+local function register_slice_set(models_dl, bank, models, model_list, by_scale, scale_groups)
 	local list <const> = models_dl.models
 	for i = 1, #list do
 		local md <const> = list[i]
@@ -78,7 +78,7 @@ local function register_slice_set(models_dl, bank, models, by_scale, scale_group
 		for k = 2, #slices do
 			g.prev_map[slices[k]] = slices[k - 1]
 		end
-		models[name] = {
+		local entry <const> = {
 			name = name,
 			slices = slices,
 			layers = layers,
@@ -97,7 +97,11 @@ local function register_slice_set(models_dl, bank, models, by_scale, scale_group
 			footprint = { md.fp_x or 1.0, md.fp_y or 1.0 },
 			flags = flags,
 			group = g,
+			placements = table_create(64, 0),
+			count = 0,
 		}
+		models[name] = entry
+		model_list[#model_list + 1] = entry
 	end
 end
 
@@ -111,11 +115,12 @@ function sprites_mod.load_world()
 
 	local slice_mat <const> = assert(soluna.material.lit_slices, "Missing lit_slices material")
 	local models <const> = table_create(0, 64)
+	local model_list <const> = table_create(64, 0)
 	local by_scale <const> = table_create(0, 4)
 	local scale_groups <const> = table_create(4, 0)
 
 	lit.reset_models()
-	register_slice_set(world_models_dl, world_bank, models, by_scale, scale_groups)
+	register_slice_set(world_models_dl, world_bank, models, model_list, by_scale, scale_groups)
 
 	for i = 1, #scale_groups do
 		local g <const> = scale_groups[i]
@@ -137,6 +142,7 @@ function sprites_mod.load_world()
 		ground_spr = assert(world_bank.ground, "Missing ground sprite"),
 		ground_idx = ground_idx,
 		models = models,
+		model_list = model_list,
 		scale_groups = scale_groups,
 		slice_mat = slice_mat,
 	}
