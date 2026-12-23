@@ -7,11 +7,9 @@ local math_min <const> = math.min
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_byte <const> = string.byte
-local table_concat <const> = table.concat
 local table_create <const> = table.create
 local type <const> = type
 
-local lit <const> = require "ext.material.lit"
 local coords <const> = require "world.coords"
 
 global <const> none
@@ -19,12 +17,6 @@ global <const> none
 local MAP_W <const> = coords.MAP_W
 local MAP_H <const> = coords.MAP_H
 local FOG_PAD <const> = coords.FOG_PAD
-
--- Fixed world-space fog map (2 logical texels/tile, >= 11 texels border margin for 21-tap blur)
-local FOG_W <const> = 196
-local FOG_H <const> = 76
-local FOG_OX <const> = 9
-local FOG_OY <const> = 9
 
 -- Flat grid covering [-GRID_PAD .. MAP_W - 1 + GRID_PAD] for O(1) explored+rim culling
 local GRID_PAD <const> = 8
@@ -39,8 +31,6 @@ local CHUNK_W <const> = ((MAP_W + BORDER * 2 - 1) >> CHUNK_SHIFT) + 1
 local CHUNK_H <const> = ((MAP_H + BORDER * 2 - 1) >> CHUNK_SHIFT) + 1
 local CHUNK_N <const> = CHUNK_W * CHUNK_H
 
-local MAX <const> = 1
-local FOG_CELL <const> = 14
 local F_FOG_VIS <const> = 1
 local F_FOG_EXP <const> = 2
 local F_FOG_BLK <const> = 4
@@ -238,42 +228,13 @@ function Fog:is_near_exp(wx, wy)
 	return self._rim_grid[gy * GRID_W + gx + 1] == self._rim_stamp
 end
 
-function Fog:emit_world(dummy_sprite)
-	local cell_n <const> = self.cell_n
-	if cell_n == 0 then
-		return ""
-	end
-	local cx_arr <const> = self._cx
-	local cy_arr <const> = self._cy
-	local fl_arr <const> = self._cfl
-	local buf <const> = self._buf
-	local push <const> = lit.push
-	for i = 1, cell_n do
-		local qx <const> = (cx_arr[i] + FOG_OX) * 2 - 1
-		local qy <const> = (cy_arr[i] + FOG_OY) * 2 - 1
-		buf[i] = push(MAX, FOG_CELL, fl_arr[i], dummy_sprite, qx, qy, 0, 2, 2)
-	end
-	for i = cell_n + 1, self._last_buf_n do
-		buf[i] = nil
-	end
-	self._last_buf_n = cell_n
-	return table_concat(buf, "", 1, cell_n)
-end
-
-local fog_mod <const> = {
-	FOG_W = FOG_W,
-	FOG_H = FOG_H,
-	FOG_OX = FOG_OX,
-	FOG_OY = FOG_OY,
-}
+local fog_mod <const> = {}
 
 function fog_mod.new()
-	local self <const> = setmetatable(table_create(0, 24), Fog)
+	local self <const> = setmetatable(table_create(0, 20), Fog)
 	self._cx = table_create(2400, 0)
 	self._cy = table_create(2400, 0)
 	self._cfl = table_create(2400, 0)
-	self._buf = table_create(2400, 0)
-	self._last_buf_n = 0
 	self._vis_buf = table_create(MAP_W * MAP_H, 0)
 	self._rim_grid = table_create(GRID_W * GRID_H, 0)
 	self._rim_stamp = 0

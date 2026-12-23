@@ -677,9 +677,11 @@ local function draw_portrait(batch, x, y, size, portrait)
 	local cx <const> = x + (size // 2)
 	local foot_y <const> = y + size + (size >= 34 and 12 or 14)
 	batch:add(matclip.rect(size - 2, size - 2), x + 1, y + 1)
+	batch:depth(1.0)
 	for i = 1, ln do
 		batch:add(sprs[i], cx, foot_y)
 	end
+	batch:depth()
 	batch:add(matclip.rect())
 end
 

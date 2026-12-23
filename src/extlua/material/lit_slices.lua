@@ -7,6 +7,7 @@ local lit <const> = require "ext.material.lit"
 global <const> none
 
 local ctx <const> = ...
+lit.set_slice_id(ctx.id)
 local size <const> = lit.slice_instance_size
 local max_inst <const> = ctx.settings.draw_instance > 131072 and ctx.settings.draw_instance or 131072
 local inst <const> = render.buffer {
