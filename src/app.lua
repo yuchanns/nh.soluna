@@ -282,8 +282,30 @@ function app_mod.new(args)
 		goto_state("create")
 	end
 
+	local function ensure_world_slices()
+		if world.world_ready then
+			return true
+		end
+		local ok <const>, err <const> = pcall(world.ensure_world_assets, world)
+		if not ok then
+			print("[nh.soluna] " .. tostring(err))
+			session.start_error = tostring(err)
+			tracker:update("world", {
+				label_key = "loading.failed",
+				ready = false,
+				error = session.start_error,
+			})
+			return false
+		end
+		return true
+	end
+
 	local function launch_new_game(cfg)
 		if session.started then
+			return
+		end
+		if not ensure_world_slices() then
+			goto_state("loading")
 			return
 		end
 		local ok <const>, err <const> = session:start_new(loader, tracker, cfg)
@@ -298,6 +320,10 @@ function app_mod.new(args)
 
 	local function resume_saved_game(slot)
 		if session.started then
+			return
+		end
+		if not ensure_world_slices() then
+			goto_state("loading")
 			return
 		end
 		local ok <const>, reason <const> = session:start_resume(loader, tracker, slot)

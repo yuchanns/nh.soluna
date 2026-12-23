@@ -50,11 +50,12 @@ void main() {
 	vec2 c = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);
 	uint m = mode & 255u;
 	uint flags = mode >> 8;
+	float pscale = p7.z > 0.001 ? p7.z : 1.0;
 	vec2 xy;
 	if (m == 14u) {
 		// Rotated quarter-res isometric Fog-of-War cell parallelogram
 		vec2 q = (c - 0.5) * 1.14;
-		xy = pos.xy + iso_proj(turn_xy(q), src.z) * 0.25;
+		xy = pos.xy + iso_proj(turn_xy(q), src.z) * (0.25 * pscale);
 		uv = q;
 	} else if (m == 1u && (flags & 14336u) != 0u) {
 		// Rotated seamless ground tile (2048), soil blend (4096), or cliff side (8192)
@@ -66,8 +67,13 @@ void main() {
 			side_depth = c.y;
 			z = -0.49 * c.y;
 		}
-		xy = pos.xy + iso_proj(turn_xy(q), z);
+		xy = pos.xy + iso_proj(turn_xy(q), z) * pscale;
 		uv = q;
+	} else if ((m == 1u || m == 2u) && (flags & 4u) != 0u && (flags & 256u) == 0u) {
+		// Gameplay 2D pixel-art character sprite scaled around foot anchor (pos.xy + rc.zw)
+		vec2 wh = pos.zw;
+		uv = c * wh;
+		xy = pos.xy + rc.zw + (uv - rc.zw) * pscale;
 	} else {
 		vec2 wh = m == 0u ? vec2(0.0) : pos.zw;
 		uv = c * wh;
@@ -659,21 +665,23 @@ void main() {
 		return;
 	}
 
-	// --- Pass 8: LAMP (multi-light pools with per-light 3D shadow raymarching, ADD blend) ---
+	// --- Pass 8: LAMP (half-res multi-light pools with per-light 3D shadow raymarching, ADD into _bloom_a) ---
 	if (m == LAMP) {
 		bool is_stage_lamp = f4.z > 0.5;
+		float ps = f4.w > 0.001 ? f4.w : 1.0;
 		vec2 f4_sz = (f4.x > 1.0 && f4.y > 1.0) ? f4.xy : vec2(800.0, 800.0);
 		ivec2 lim = max(ivec2(1), ivec2(floor(f4_sz * qdpi + 0.5)));
+		ivec2 gfrag = min(frag * 2, lim - 1);
 		if (!is_stage_lamp) {
 			ivec2 fhi = max(ivec2(0), ivec2(floor(f4_sz * 0.25 * qdpi + 0.5)) - 1);
-			ivec2 fpos = clamp(ivec2(floor((vec2(frag) + 0.5) / vec2(lim) * vec2(fhi + 1))), ivec2(0), fhi);
+			ivec2 fpos = clamp(ivec2(floor((vec2(gfrag) + 0.5) / vec2(lim) * vec2(fhi + 1))), ivec2(0), fhi);
 			if (fetch(t5, fpos).g < 0.002)
 				discard;
 		}
-		int d = stored_raw(frag);
+		int d = stored_raw(gfrag);
 		if (d == 0)
 			discard;
-		vec2 p_xy = lfrag;
+		vec2 p_xy = (vec2(gfrag) + 0.5) / qdpi;
 		vec2 p = (p_xy - f5.xy) / max(f5.zw, vec2(1.0));
 		float r2 = dot(p, p);
 		if (r2 >= 1.0)
@@ -688,13 +696,13 @@ void main() {
 
 		vec2 emit_xy = f7.yz;
 		float ez = f7.w;
-		vec4 em_self = fetch(t4, frag);
+		vec4 em_self = fetch(t4, gfrag);
 		uint emi_a = uint(byte(em_self.a));
 		bool self_char = (emi_a & E_CHAR) != 0u;
 		bool self_emi = (em_self.r + em_self.g + em_self.b) > 0.10;
 
-		vec3 n = normalize(fetch(t3, frag).rgb * 2.0 - 1.0);
-		vec2 scr_d = emit_xy - p_xy;
+		vec3 n = normalize(fetch(t3, gfrag).rgb * 2.0 - 1.0);
+		vec2 scr_d = (emit_xy - p_xy) / ps;
 		vec3 ldir = is_stage_lamp
 			? normalize(vec3(scr_d.x * 0.015, -0.35, -scr_d.y * 0.015 + 0.35))
 			: normalize(vec3(scr_d.x * 0.018 + scr_d.y * 0.018, -scr_d.x * 0.018 + scr_d.y * 0.018, max(0.32, ez - z + 0.45)));
@@ -703,7 +711,7 @@ void main() {
 
 		float vis = 1.0;
 		float dist = length(scr_d);
-		uint self_alb_a = uint(byte(fetch(t2, frag).a));
+		uint self_alb_a = uint(byte(fetch(t2, gfrag).a));
 		bool self_rec = ((self_alb_a & A_FLOOR) != 0u) || ((emi_a & E_STAIR_GVEG) != 0u);
 		if (!is_stage_lamp && !self_char && !self_emi && dist > 6.0) {
 			int steps = clamp(int(dist * 0.55), 10, 40);
@@ -766,7 +774,7 @@ void main() {
 						occ = max(occ, 0.68);
 					}
 				} else if (t < 0.78 && dist * (1.0 - t) > 16.0 && zq > z + 0.035) {
-					if (abs(lp.x - emit_xy.x) < 10.0 && lp.y >= emit_xy.y && lp.y < emit_xy.y + 26.0) continue;
+					if (abs(lp.x - emit_xy.x) < 10.0 * ps && lp.y >= emit_xy.y && lp.y < emit_xy.y + 26.0 * ps) continue;
 					bool is_roof_solid = (qmat == MAT_ROOF) && (ray_z >= 0.32);
 					float thick = is_roof_solid ? 0.50 : 0.16;
 					bool allow = self_rec || (t > 0.18 && zq > z + 0.16);
@@ -827,7 +835,15 @@ void main() {
 
 			vec3 warm_glow = vec3(0.0);
 			if (f3.w < 0.5) {
-				vec3 raw_glow = fetch(t6, frag).rgb * 4.0;
+				ivec2 lhi = max(ivec2(0), ivec2(floor(qz * 0.5 * qdpi + 0.5)) - 1);
+				vec2 lp = (vec2(frag) + 0.5) / vec2(lim) * vec2(lhi + 1) - 0.5;
+				ivec2 li = ivec2(floor(lp));
+				vec2 lf = lp - floor(lp);
+				vec3 g00 = fetch(t6, clamp(li, ivec2(0), lhi)).rgb;
+				vec3 g10 = fetch(t6, clamp(li + ivec2(1, 0), ivec2(0), lhi)).rgb;
+				vec3 g01 = fetch(t6, clamp(li + ivec2(0, 1), ivec2(0), lhi)).rgb;
+				vec3 g11 = fetch(t6, clamp(li + ivec2(1, 1), ivec2(0), lhi)).rgb;
+				vec3 raw_glow = mix(mix(g00, g10, lf.x), mix(g01, g11, lf.x), lf.y) * 4.0;
 				float max_c = 1.65;
 				warm_glow = max_c * (1.0 - exp(-raw_glow / max_c));
 			}
@@ -976,12 +992,13 @@ void main() {
 	if (m == FOG_BLUR_H || m == FOG_BLUR_V) {
 		ivec2 hi = max(ivec2(0), ivec2(floor(qz * qdpi + 0.5)) - 1);
 		bool horiz = (m == FOG_BLUR_H);
+		float ps = f7.z > 0.001 ? f7.z : 1.0;
 		// Exact 2:1 iso ratio: sigma_x = 2 * sigma_y matches world-space tile sigmas (vis ~1.05, exp ~1.65, blk ~0.55)
 		float s_vis = horiz ? 13.2 : 6.6;
 		float s_exp = horiz ? 20.6 : 10.3;
 		float s_blk = horiz ? 6.8 : 3.4;
 		int step_px = horiz ? 2 : 1;
-		vec2 fdir = horiz ? vec2(2.0 * qdpi, 0.0) : vec2(0.0, qdpi);
+		vec2 fdir = horiz ? vec2(2.0 * qdpi * ps, 0.0) : vec2(0.0, qdpi * ps);
 		vec2 base_p = vec2(frag) + 0.5;
 		vec3 w0 = vec3(1.0 / s_vis, 1.0 / s_exp, 1.0 / s_blk);
 		vec3 acc = fetch(t1, clamp(frag, ivec2(0), hi)).rgb * w0;
@@ -1004,13 +1021,17 @@ void main() {
 		return;
 	}
 
-	// --- Pass 13: GRADE (bloom composite + tone curve + lift/gain + sat + vignette + scenic TOD fog + Bayer dither) ---
-	vec2 psize = max(vec2(1.0), floor(qz * qdpi + 0.5));
+	// --- Pass 13: GRADE (direct to Swapchain Pass 1: bloom + tone curve + lift/gain + sat + vignette + TOD fog + Bayer dither) ---
+	vec2 src_sz = f4.x > 0.5 ? f4.xy : qz;
+	float bscale = f4.z > 0.001 ? f4.z : 1.0;
+	vec2 psize = max(vec2(1.0), floor(src_sz * qdpi + 0.5));
+	vec2 src_lfrag = clamp(uv / bscale, vec2(0.0), src_sz - vec2(1e-3));
+	ivec2 sfrag = clamp(ivec2(floor(src_lfrag * qdpi)), ivec2(0), ivec2(psize) - 1);
 	bool has_fog = f1.w > 0.5;
 	vec2 fog_ve = vec2(1.0);
 	if (has_fog) {
-		ivec2 fhi = max(ivec2(0), ivec2(floor(qz * 0.25 * qdpi + 0.5)) - 1);
-		vec2 fp = (vec2(frag) + 0.5) / psize * vec2(fhi + 1) - 0.5;
+		ivec2 fhi = max(ivec2(0), ivec2(floor(src_sz * 0.25 * qdpi + 0.5)) - 1);
+		vec2 fp = (vec2(sfrag) + 0.5) / psize * vec2(fhi + 1) - 0.5;
 		ivec2 fi = ivec2(floor(fp));
 		vec2 ff = fp - floor(fp);
 		vec2 fv00 = fetch(t3, clamp(fi, ivec2(0), fhi)).rg;
@@ -1021,10 +1042,10 @@ void main() {
 		if (fog_ve.g < 0.005) {
 			// Fully unexplored pixel: scene is 100% covered by solid mist / night void.
 			// Skip _lit_buf, 4x _bloom_a, and tone-curve work for exact pixel-identical output.
-			float drift = fog_drift(lfrag + f3.xy, f3.z);
+			float drift = fog_drift(src_lfrag + f3.xy, f3.z);
 			float day_mix = clamp(f2.w, 0.0, 1.0);
 			float dusk_mix = clamp(f3.w, 0.0, 1.0);
-			float v_grad = (float(frag.y) + 0.5) / psize.y;
+			float v_grad = (float(sfrag.y) + 0.5) / psize.y;
 			vec3 mist_light = mix(vec3(0.84, 0.87, 0.90), vec3(0.74, 0.67, 0.77), dusk_mix);
 			vec3 mist_deep = mix(vec3(0.74, 0.78, 0.83), vec3(0.54, 0.48, 0.64), dusk_mix);
 			float mt = clamp(0.65 + v_grad * 0.20 + (1.0 - drift) * 0.25, 0.0, 1.0);
@@ -1037,9 +1058,9 @@ void main() {
 		}
 	}
 
-	vec3 lin = dec_hdr(fetch(t1, frag).rgb);
-	ivec2 hi = max(ivec2(0), ivec2(floor(qz * 0.5 * qdpi + 0.5)) - 1);
-	vec2 b = (vec2(frag) + 0.5) / psize * vec2(hi + 1) - 0.5;
+	vec3 lin = dec_hdr(fetch(t1, sfrag).rgb);
+	ivec2 hi = max(ivec2(0), ivec2(floor(src_sz * 0.5 * qdpi + 0.5)) - 1);
+	vec2 b = (vec2(sfrag) + 0.5) / psize * vec2(hi + 1) - 0.5;
 	ivec2 bi = ivec2(floor(b));
 	vec2 bf = b - floor(b);
 	vec3 b00 = dec_hdr(fetch(t2, clamp(bi, ivec2(0), hi)).rgb);
@@ -1061,13 +1082,13 @@ void main() {
 	c = lift + c * (gain - lift);
 	float l = dot(c, LUMA);
 	c = mix(vec3(l), c, sat);
-	vec2 q = (vec2(frag) + 0.5) / psize - 0.5;
+	vec2 q = (vec2(sfrag) + 0.5) / psize - 0.5;
 	c *= 1.0 - vig * dot(q, q) * 1.6;
 	c = clamp(c, 0.0, 1.0);
 
 	// Scenic 3-state Fog-of-War composite (enabled when f1.w > 0.5)
 	if (has_fog) {
-		float drift = fog_drift(lfrag + f3.xy, f3.z);
+		float drift = fog_drift(src_lfrag + f3.xy, f3.z);
 		float vis_f = smoothstep(0.14, 0.85, fog_ve.r);
 		float exp_s = fog_ve.g;
 		float day_mix = clamp(f2.w, 0.0, 1.0);
@@ -1080,7 +1101,7 @@ void main() {
 		vec3 mem_mist_col = mix(vec3(0.79, 0.82, 0.86), vec3(0.68, 0.63, 0.75), dusk_mix);
 		vec3 mem_d = mix(desat(c, 0.56), mem_mist_col, 0.34 + 0.04 * drift);
 		vec3 scene_d = mix(mem_d, c, vis_f);
-		float v_grad = (float(frag.y) + 0.5) / psize.y;
+		float v_grad = (float(sfrag.y) + 0.5) / psize.y;
 		vec3 mist_light = mix(vec3(0.84, 0.87, 0.90), vec3(0.74, 0.67, 0.77), dusk_mix);
 		vec3 mist_deep = mix(vec3(0.74, 0.78, 0.83), vec3(0.54, 0.48, 0.64), dusk_mix);
 		float mt = clamp(unexp_d * 0.65 + v_grad * 0.20 + (1.0 - drift) * 0.25, 0.0, 1.0);
@@ -1307,6 +1328,7 @@ flat out vec4 qf6;
 flat out vec2 cs;
 flat out uint qflags;
 flat out float qdpi;
+flat out float qps;
 
 void main() {
 	vec2 c = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);
@@ -1323,15 +1345,18 @@ void main() {
 		q.x += sway * smoothstep(0.0, 0.35, float(layer) * off.z) * 0.022;
 	}
 	mat2 m = sr[int(pos.z)].m;
+	vec2 col0 = vec2(m[0][0], m[1][0]);
+	float pscale = length(col0);
 	vec2 p = q * m;
 	vec2 xy = pos.xy + vec2(35.5 * (p.x - p.y), 17.75 * (p.x + p.y));
 	gl_Position = vec4(xy * framesize.xy + framesize.zw, 0.0, 1.0);
 	qs = vec4(src.xy, z_world, off.z);
 	qz = wh;
 	qf6 = f6;
-	cs = normalize(vec2(m[0][0], m[1][0]));
+	cs = pscale > 1e-5 ? (col0 / pscale) : vec2(1.0, 0.0);
 	qflags = flags;
 	qdpi = dpi_scale > 0.0 ? dpi_scale : 1.0;
+	qps = pscale > 1e-5 ? pscale : 1.0;
 }
 @end
 
@@ -1346,6 +1371,7 @@ flat in vec4 qf6;
 flat in vec2 cs;
 flat in uint qflags;
 flat in float qdpi;
+flat in float qps;
 
 layout(location=0) out vec4 g_depth;
 layout(location=1) out vec4 g_alb;
@@ -1396,7 +1422,7 @@ void main() {
 	// Bayer cutaway when tall walls/facades/trees occlude the hero
 	vec2 lfrag = gl_FragCoord.xy / qdpi;
 	if (qf6.y > -900.0 && (flags & (F_CHAR | F_STAIR_GVEG | F_FLOOR)) == 0u) {
-		vec2 delta = lfrag - qf6.yz;
+		vec2 delta = (lfrag - qf6.yz) / qps;
 		vec2 e = (delta + vec2(0.0, 22.0)) / vec2(22.0, 34.0);
 		ivec2 bcell = ivec2(floor(lfrag));
 		if (z > qf6.w + max(0.0, -delta.y / RISE) + 0.04 &&

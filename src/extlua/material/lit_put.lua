@@ -14,13 +14,14 @@ if not textures then
 	lit.textures = textures
 end
 
-function lit.make(mctx, slot, hooks, label, views)
+function lit.make(mctx, slot, hooks, label, views, max_inst)
 	lit.set_id(slot, mctx.id)
 	local size <const> = lit.instance_size
+	local cap <const> = max_inst and (max_inst < mctx.settings.draw_instance and max_inst or mctx.settings.draw_instance) or mctx.settings.draw_instance
 	local inst <const> = render.buffer {
 		type = "vertex",
 		label = label,
-		size = size * mctx.settings.draw_instance,
+		size = size * cap,
 	}
 	local bind <const> = render.bindings()
 	bind:vbuffer(0, inst)
@@ -71,4 +72,4 @@ function lit.make(mctx, slot, hooks, label, views)
 	return { cobj = m }
 end
 
-return lit.make(ctx, 0, lit.hooks_put, "lit-put", 7)
+return lit.make(ctx, 0, lit.hooks_put, "lit-put", 7, 1024)

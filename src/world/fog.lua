@@ -171,23 +171,24 @@ function Fog:is_near_exp(wx, wy)
 	return self._rim_grid[gy * GRID_W + gx + 1] == self._rim_stamp
 end
 
-function Fog:emit(dummy_sprite, vw, vh, cam_wx, cam_wy, ca, sa)
+function Fog:emit(dummy_sprite, vw, vh, cam_wx, cam_wy, ca, sa, ps)
 	local cell_n <const> = self.cell_n
 	if cell_n == 0 then
 		return ""
 	end
+	local s <const> = ps or 1.0
 	local cx_arr <const> = self._cx
 	local cy_arr <const> = self._cy
 	local fl_arr <const> = self._cfl
 	local tall_arr <const> = self._ctall
 	local buf <const> = self._buf
 	local push <const> = lit.push
-	local pad <const> = 80
+	local pad <const> = math_floor(80 * s + 16)
 	local max_u <const> = vw + pad
 	local max_v <const> = vh + pad
 	local n = 0
 	for i = 1, cell_n do
-		local su <const>, sv <const> = project_rot(cx_arr[i], cy_arr[i], 0, vw, vh, cam_wx, cam_wy, ca, sa)
+		local su <const>, sv <const> = project_rot(cx_arr[i], cy_arr[i], 0, vw, vh, cam_wx, cam_wy, ca, sa, s)
 		if su >= -pad and su <= max_u and sv >= -pad and sv <= max_v then
 			local fl <const> = fl_arr[i]
 			local qx <const>, qy <const> = su * 0.25, sv * 0.25

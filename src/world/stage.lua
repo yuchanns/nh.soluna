@@ -250,13 +250,12 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 		end
 	end
 
-	-- 3. LAMP pass: real-time hanging paper lantern, glowing windows, and stone garden lantern pools!
-	batch:pass(renderer._lamp.pass)
-	batch:add(renderer._tex_lamp)
+	-- 3. LAMP pass (half-res into _bloom_a before Pass 5 BRIGHT): hanging paper lantern, glowing windows, stone garden lanterns!
+	local has_lamps = false
 	local lights <const> = def.lights
 	if lights then
+		local hw <const>, hh <const> = renderer.hw, renderer.hh
 		local lamp_g <const>, win_g <const> = tt.lamp_g, tt.win_g
-		local pushed_hdr = false
 		for i = 1, #lights do
 			local L <const> = lights[i]
 			local g <const> = (L.kind == 3) and win_g or lamp_g
@@ -270,14 +269,16 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 			if inten > 0.005 then
 				local lu <const>, lv <const> = L.u + ox, L.v + oy
 				local rx <const>, ry <const> = L.rx, L.ry
-				local x0 <const> = math_max(0, math_floor(lu - rx - 1))
-				local y0 <const> = math_max(0, math_floor(lv - ry - 1))
-				local x1 <const> = math_min(vw, math_floor(lu + rx + 2))
-				local y1 <const> = math_min(vh, math_floor(lv + ry + 2))
+				local x0 <const> = math_max(0, math_floor((lu - rx - 2) * 0.5))
+				local y0 <const> = math_max(0, math_floor((lv - ry - 2) * 0.5))
+				local x1 <const> = math_min(hw, math_floor((lu + rx + 4) * 0.5))
+				local y1 <const> = math_min(hh, math_floor((lv + ry + 4) * 0.5))
 				if x1 > x0 and y1 > y0 then
-					if not pushed_hdr then
-						renderer:_add_param(batch, ADD, 4, vw, vh, 1, 0) -- f4.z = 1 enables stage ambient lamp mode
-						pushed_hdr = true
+					if not has_lamps then
+						batch:pass(renderer._bloom_a.pass)
+						batch:add(renderer._tex_lamp)
+						renderer:_add_param(batch, ADD, 4, vw, vh, 1, 1.0) -- f4.z = 1 enables stage ambient lamp mode
+						has_lamps = true
 					end
 					local col <const> = L.col
 					renderer:_add_param(batch, ADD, 5, lu, lv, rx, ry)
@@ -298,7 +299,7 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	renderer:_add_param(batch, PUT, 0, 0, 0, tt.sh_str, ao_str)
 	renderer:_add_param(batch, PUT, 1, tt.sun[1], tt.sun[2], tt.sun[3], tt.emi)
 	renderer:_add_param(batch, PUT, 2, tt.lit[1], tt.lit[2], tt.lit[3], tt.bg_lum)
-	renderer:_add_param(batch, PUT, 3, tt.shade[1], tt.shade[2], tt.shade[3], 0)
+	renderer:_add_param(batch, PUT, 3, tt.shade[1], tt.shade[2], tt.shade[3], has_lamps and 0 or 1)
 	renderer:_add_param(batch, PUT, 4, tt.sh_tint[1], tt.sh_tint[2], tt.sh_tint[3], 1) -- f4.w = 1 enables stage sky
 	renderer:_add_param(batch, PUT, 5, horizon_y, center_x, tt.fog_day, tt.fog_dusk)
 	renderer:_add_param(batch, PUT, 6, clock, 0, 0, 0)
@@ -307,17 +308,8 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	-- 5. Half-res emissive lantern/window bloom
 	renderer:_draw_bloom(batch)
 
-	-- 6. Final grade + bloom + Bayer dither (fog disabled: f1.w = 0)
-	batch:pass(renderer._final.pass)
-	batch:add(renderer._tex_grade)
-	renderer:_add_param(batch, PUT, 0, tt.bloom, tt.expo, tt.sat, tt.vig)
-	renderer:_add_param(batch, PUT, 1, tt.gain[1], tt.gain[2], tt.gain[3], 0.0)
-	renderer:_add_param(batch, PUT, 2, tt.lift[1], tt.lift[2], tt.lift[3], tt.fog_day)
-	renderer:_add_param(batch, PUT, 3, 0, 0, clock, tt.fog_dusk)
-	batch:add(push(PUT, GRADE, 0, spr, 0, 0, 0, vw, vh))
-
-	-- 7. Blit integer-scaled crisp pixel stage into Swapchain Pass 1!
-	renderer:_blit_final(batch)
+	-- 6. Final grade + bloom + Bayer dither directly onto Swapchain Pass 1 (fog disabled: f1.w = 0)
+	renderer:_draw_grade(batch, tt, 0.0, 0, 0, clock, vw, vh, renderer.scale, renderer.sx, renderer.sy)
 
 	return slot_n, dais_u, dais_v
 end

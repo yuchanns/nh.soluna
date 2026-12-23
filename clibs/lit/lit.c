@@ -320,7 +320,7 @@ static int
 lparam(lua_State *L) {
 	struct pdata d;
 	int slot = (int)luaL_checkinteger(L, 1);
-	if (slot < 0 || slot >= 4)
+	if (slot < 0 || slot >= 5)
 		return luaL_argerror(L, 1, "slot out of range");
 	d.mode = PARAM;
 	d.index = (uint16_t)luaL_checkinteger(L, 2);
