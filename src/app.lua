@@ -286,6 +286,15 @@ function app_mod.new(args)
 		if world.world_ready then
 			return true
 		end
+		tracker:update("world", {
+			label_key = "loading.world",
+			current = "",
+			done = 0,
+			total = 0,
+			ready = false,
+			error = nil,
+		})
+		goto_state("loading")
 		local ok <const>, err <const> = pcall(world.ensure_world_assets, world)
 		if not ok then
 			print("[nh.soluna] " .. tostring(err))
@@ -297,6 +306,7 @@ function app_mod.new(args)
 			})
 			return false
 		end
+		tracker:reset()
 		return true
 	end
 
@@ -305,7 +315,6 @@ function app_mod.new(args)
 			return
 		end
 		if not ensure_world_slices() then
-			goto_state("loading")
 			return
 		end
 		local ok <const>, err <const> = session:start_new(loader, tracker, cfg)
@@ -313,8 +322,13 @@ function app_mod.new(args)
 			goto_state("play")
 		elseif session.start_error then
 			goto_state("loading")
-		elseif err then
-			create:show_notice(err)
+		else
+			if flow:name() ~= "create" then
+				goto_state("create")
+			end
+			if err then
+				create:show_notice(err)
+			end
 		end
 	end
 
@@ -323,7 +337,6 @@ function app_mod.new(args)
 			return
 		end
 		if not ensure_world_slices() then
-			goto_state("loading")
 			return
 		end
 		local ok <const>, reason <const> = session:start_resume(loader, tracker, slot)
@@ -331,12 +344,17 @@ function app_mod.new(args)
 			goto_state("play")
 		elseif session.start_error then
 			goto_state("loading")
-		elseif reason then
-			create.savelist:close()
-			if remove_save_by_id(create.saves, slot.id) then
-				create:sync_saves(create.saves)
+		else
+			if flow:name() ~= "create" then
+				goto_state("create")
 			end
-			create:show_notice(reason)
+			if reason then
+				create.savelist:close()
+				if remove_save_by_id(create.saves, slot.id) then
+					create:sync_saves(create.saves)
+				end
+				create:show_notice(reason)
+			end
 		end
 	end
 
