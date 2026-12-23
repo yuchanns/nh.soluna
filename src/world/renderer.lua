@@ -37,10 +37,6 @@ local STAGE_MAX_W <const> = 960
 local STAGE_MAX_H <const> = 960
 local MAX_W <const> = 1600
 local MAX_H <const> = 1200
-local MAX_HW <const> = MAX_W // 2
-local MAX_HH <const> = MAX_H // 2
-local MAX_FW <const> = MAX_W // 4
-local MAX_FH <const> = MAX_H // 4
 
 local MIN_PLAY_W <const> = 320
 local MIN_PLAY_H <const> = 240
@@ -82,14 +78,14 @@ local GNRM <const> = 4
 local WIND_INTERVAL <const> = 0.1
 local SLICE_MAX_BUDGET <const> = 130000
 
-local function play_zoom_bounds(win_w, win_h)
-	local min_s <const> = math_max(PLAY_ZOOM_MIN, win_w / MAX_W, win_h / MAX_H)
+local function play_zoom_bounds(win_w, win_h, max_w, max_h)
+	local min_s <const> = math_max(PLAY_ZOOM_MIN, win_w / max_w, win_h / max_h)
 	local max_s <const> = math_max(min_s, math_min(PLAY_ZOOM_MAX, win_w / MIN_ZOOM_W, win_h / MIN_ZOOM_H))
 	return min_s, max_s
 end
 
-local function default_play_zoom(win_w, win_h)
-	local min_s <const>, max_s <const> = play_zoom_bounds(win_w, win_h)
+local function default_play_zoom(win_w, win_h, max_w, max_h)
+	local min_s <const>, max_s <const> = play_zoom_bounds(win_w, win_h, max_w, max_h)
 	local s
 	if win_w < 640 then
 		s = math_floor((win_w / 520) * 4.0 + 0.5) * 0.25
@@ -108,10 +104,11 @@ Renderer.__index = Renderer
 
 function Renderer:_apply_play_zoom(zoom)
 	local win_w <const>, win_h <const> = self.win_w, self.win_h
-	local min_s <const>, max_s <const> = play_zoom_bounds(win_w, win_h)
+	local max_w <const>, max_h <const> = self._target_w, self._target_h
+	local min_s <const>, max_s <const> = play_zoom_bounds(win_w, win_h, max_w, max_h)
 	local s <const> = math_max(min_s, math_min(max_s, zoom))
-	local vw <const> = math_min(MAX_W, math_max(MIN_ZOOM_W, ((math_ceil(win_w / s - 1e-6) + 3) // 4) * 4))
-	local vh <const> = math_min(MAX_H, math_max(MIN_ZOOM_H, ((math_ceil(win_h / s - 1e-6) + 3) // 4) * 4))
+	local vw <const> = math_min(max_w, math_max(MIN_ZOOM_W, ((math_ceil(win_w / s - 1e-6) + 3) // 4) * 4))
+	local vh <const> = math_min(max_h, math_max(MIN_ZOOM_H, ((math_ceil(win_h / s - 1e-6) + 3) // 4) * 4))
 	local pv <const> = self._play_view
 	local changed <const> = (vw ~= pv.vw or vh ~= pv.vh or math_abs(s - pv.scale) > 1e-5)
 	self._play_zoom = s
@@ -160,7 +157,13 @@ function Renderer:camera_octant()
 end
 
 function Renderer:_new_target(w, h, color)
-	local pass, sprite = soluna.target { width = w, height = h, color0 = color }
+	local pass, sprite = soluna.target {
+		width = w,
+		height = h,
+		color0 = color,
+		depth = false,
+		high_dpi = self._target_hidpi,
+	}
 	return { pass = pass, sprite = sprite }
 end
 
@@ -194,10 +197,28 @@ function Renderer:load_assets()
 	self._tod_data = tod_mod.load()
 
 	if not self._dummy then
+		-- Keep swapchain/UI crisp at native HiDPI while avoiding 3x mobile offscreen VRAM blowup
+		-- (e.g. 1600x1200x3x -> ~939 MiB on iPhone Safari) and sizing mobile targets to viewport bounds.
+		local is_mobile <const> = soluna.platform == "wasm" and math_min(self.win_w, self.win_h) < 640
+		self._target_hidpi = not is_mobile
+		local tw, th
+		if is_mobile then
+			local max_dim <const> = math_max(self.win_w, self.win_h)
+			local side <const> = math_min(MAX_H, math_max(STAGE_MAX_W, ((math_ceil(max_dim / 0.75 - 1e-6) + 3) // 4) * 4))
+			tw, th = side, side
+		else
+			tw, th = MAX_W, MAX_H
+		end
+		self._target_w = tw
+		self._target_h = th
+		local hw <const>, hh <const> = tw // 2, th // 2
+		local fw <const>, fh <const> = tw // 4, th // 4
+
 		self._dummy = self:_new_target(4, 4)
 		local gpass <const>, gdep <const>, galb <const>, gnrm <const>, gemi <const> = soluna.target {
-			width = MAX_W,
-			height = MAX_H,
+			width = tw,
+			height = th,
+			high_dpi = self._target_hidpi,
 			colors = 4,
 			color1 = "dontcare",
 			color2 = "dontcare",
@@ -209,14 +230,14 @@ function Renderer:load_assets()
 		self._alb = { sprite = galb }
 		self._nrm = { sprite = gnrm }
 		self._emi = { sprite = gemi }
-		self._drop = self:_new_target(MAX_W, MAX_H, "dontcare")
-		self._lamp = self:_new_target(MAX_W, MAX_H)
-		self._lit_buf = self:_new_target(MAX_W, MAX_H, "dontcare")
-		self._bloom_a = self:_new_target(MAX_HW, MAX_HH, "dontcare")
-		self._bloom_b = self:_new_target(MAX_HW, MAX_HH, "dontcare")
-		self._fog_a = self:_new_target(MAX_FW, MAX_FH)
-		self._fog_b = self:_new_target(MAX_FW, MAX_FH, "dontcare")
-		self._final = self:_new_target(MAX_W, MAX_H, "dontcare")
+		self._drop = self:_new_target(tw, th, "dontcare")
+		-- _lamp is read in LIT and unused afterwards, so GRADE reuses _lamp as the final blit target.
+		self._lamp = self:_new_target(tw, th)
+		self._lit_buf = self:_new_target(tw, th, "dontcare")
+		self._bloom_a = self:_new_target(hw, hh, "dontcare")
+		self._bloom_b = self:_new_target(hw, hh, "dontcare")
+		self._fog_a = self:_new_target(fw, fh)
+		self._fog_b = self:_new_target(fw, fh, "dontcare")
 
 		self._tex_none = self:_texs {}
 		self._tex_drop = self:_texs { self._dep, self._alb, self._emi, self._fog_a }
@@ -228,6 +249,7 @@ function Renderer:load_assets()
 		self._tex_fog_h = self:_texs { self._fog_a }
 		self._tex_fog_v = self:_texs { self._fog_b }
 		self._tex_grade = self:_texs { self._lit_buf, self._bloom_a, self._fog_a }
+		self:resize(self.win_w, self.win_h)
 	end
 
 	self.ready = true
@@ -247,15 +269,17 @@ function Renderer:resize(win_w, win_h)
 	end
 	self.unsupported = false
 
-	-- Keep CreateScreen/stage viewport pinned to STAGE_MAX_W/H (960x960) integer scaling.
+	-- Keep CreateScreen/stage viewport pinned to STAGE_MAX_W/H (960x960) and target bounds.
+	local smw <const> = math_min(STAGE_MAX_W, self._target_w)
+	local smh <const> = math_min(STAGE_MAX_H, self._target_h)
 	local max_s <const> = math_max(1, math_min(win_w // MIN_PLAY_W, win_h // MIN_PLAY_H))
-	local fit_s <const> = math_max(1, math_floor((math_max(win_w, win_h) + STAGE_MAX_W - 1) / STAGE_MAX_W))
+	local fit_s <const> = math_max(1, math_floor((win_w + smw - 1) / smw), math_floor((win_h + smh - 1) / smh))
 	local s = math_min(fit_s, max_s)
 	while (win_w // (s + 1)) >= 480 and (win_h // (s + 1)) >= 320 do
 		s = s + 1
 	end
-	local vw <const> = math_max(MIN_PLAY_W, math_min(STAGE_MAX_W, (win_w // s) & ~3))
-	local vh <const> = math_max(MIN_PLAY_H, math_min(STAGE_MAX_H, (win_h // s) & ~3))
+	local vw <const> = math_max(MIN_PLAY_W, math_min(smw, (win_w // s) & ~3))
+	local vh <const> = math_max(MIN_PLAY_H, math_min(smh, (win_h // s) & ~3))
 
 	local changed <const> = (vw ~= self.vw or vh ~= self.vh or s ~= self.scale)
 	self.scale = s
@@ -277,7 +301,7 @@ function Renderer:resize(win_w, win_h)
 	if changed then
 		self._scene_cached = false
 	end
-	self:_apply_play_zoom(self._user_zoomed and self._play_zoom or default_play_zoom(win_w, win_h))
+	self:_apply_play_zoom(self._user_zoomed and self._play_zoom or default_play_zoom(win_w, win_h, self._target_w, self._target_h))
 end
 
 function Renderer:cycle_tod()
@@ -649,7 +673,7 @@ function Renderer:_blit_final(batch, scale, sx, sy, vw, vh)
 	batch:add(matquad.quad(self.win_w, self.win_h, 0xff111a27), 0, 0)
 	batch:layer(scale or self.scale, sx or self.sx, sy or self.sy)
 	batch:add(matclip.rect(vw or self.vw, vh or self.vh))
-	batch:add(self._final.sprite)
+	batch:add(self._lamp.sprite)
 	batch:add(matclip.rect())
 	batch:layer()
 end
@@ -841,8 +865,8 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 	-- 5. Half-res emissive & water glint bloom
 	self:_draw_bloom(batch, pv.hw, pv.hh)
 
-	-- 6. Final grade + bloom + TOD scenic Fog-of-War + Bayer dither
-	batch:pass(self._final.pass)
+	-- 6. Final grade + bloom + TOD scenic Fog-of-War + Bayer dither (reuses _lamp after LIT)
+	batch:pass(self._lamp.pass)
 	batch:add(self._tex_grade)
 	self:_add_param(batch, PUT, 0, tt.bloom, tt.expo, tt.sat, tt.vig)
 	self:_add_param(batch, PUT, 1, tt.gain[1], tt.gain[2], tt.gain[3], 1.0)
@@ -970,6 +994,9 @@ function renderer_mod.new(win_w, win_h)
 	self._tod = tod_mod.new_state()
 	self._tod_hour = nil
 	self._dummy = nil
+	self._target_w = MAX_W
+	self._target_h = MAX_H
+	self._target_hidpi = true
 	self._prev_terrain = table_create(MAP_W * MAP_H, 0)
 	self._gbuf_str = table_create(1024, 0)
 	self._last_gbuf_n = 0

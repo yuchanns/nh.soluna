@@ -155,11 +155,12 @@ layout(sg_pipeline_desc *desc) {
 static void
 pipeline_put(sg_pipeline_desc *desc) {
 	layout(desc);
+	desc->depth.pixel_format = SG_PIXELFORMAT_NONE;
 }
 
 static void
 pipeline_max(sg_pipeline_desc *desc) {
-	layout(desc);
+	pipeline_put(desc);
 	desc->colors[0].blend = (sg_blend_state) {
 		.enabled = true,
 		.src_factor_rgb = SG_BLENDFACTOR_ONE,
@@ -173,7 +174,7 @@ pipeline_max(sg_pipeline_desc *desc) {
 
 static void
 pipeline_add(sg_pipeline_desc *desc) {
-	layout(desc);
+	pipeline_put(desc);
 	desc->colors[0].blend = (sg_blend_state) {
 		.enabled = true,
 		.src_factor_rgb = SG_BLENDFACTOR_ONE,
