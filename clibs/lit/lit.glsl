@@ -224,36 +224,42 @@ layout(binding=0) readonly buffer sr_lut {
 };
 
 in vec4 pos;
-in vec4 src;
-in vec4 off;
-in uint mode;
+in uvec4 pack;
 
 out vec2 uv;
-flat out vec4 qs;
-flat out vec2 qz;
-flat out vec2 cs;
+flat out ivec4 qrect;
+flat out vec2 hray;
 flat out uint qflags;
 
 void main() {
 	vec2 c = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);
-	vec2 wh = src.zw;
+	int base_x = int(pack.x & 65535u);
+	int base_y = int(pack.x >> 16);
+	int w_raw = int(pack.y & 65535u);
+	int h_raw = int(pack.y >> 16);
+	int ox_raw = int(pack.z << 16) >> 16;
+	int oy_raw = int(pack.z) >> 16;
+	uint sr_idx = pack.w & 65535u;
+	uint page = pack.w >> 31;
+	uint flags = (pack.w >> 16) & 32767u;
+
+	vec2 wh = vec2(float(w_raw) * 0.5, float(h_raw));
+	vec2 off_xy = vec2(float(ox_raw) * 0.5, float(oy_raw));
 	// 2px expanded quad margin covers seamless +-0.50 voxel thickness rays at all angles
 	uv = c * (wh + 2.0) - 1.0;
-	vec2 q = (uv - off.xy) * vec2(1.0, -1.0) * off.z;
-	uint page = mode >> 31;
-	uint flags = mode & 65535u;
+	vec2 q = (uv - off_xy) * vec2(1.0, -1.0) * pos.w;
 	float base_z = depth * 6.5 - 2.0;
-	float z_world = base_z + pos.w;
-	mat2 m = sr[int(pos.z)].m;
+	float z_world = base_z + pos.z;
+	mat2 m = sr[int(sr_idx)].m;
 	vec2 col0 = vec2(m[0][0], m[1][0]);
 	float pscale = length(col0);
 	vec2 p = q * m;
 	vec2 xy = pos.xy + vec2(35.5 * (p.x - p.y), 17.75 * (p.x + p.y));
 	float hw_d = max(256.0, floor(clamp((z_world + 2.0) / 6.5, 0.0, 1.0) * 65535.0)) / 65536.0;
 	gl_Position = vec4(xy * framesize.xy + framesize.zw, hw_d, 1.0);
-	qs = vec4(src.xy, z_world, off.z);
-	qz = wh;
-	cs = pscale > 1e-5 ? (col0 / pscale) : vec2(1.0, 0.0);
+	vec2 cs = pscale > 1e-5 ? (col0 / pscale) : vec2(1.0, 0.0);
+	qrect = ivec4(base_x, base_y, w_raw >> 1, h_raw);
+	hray = (1.224744871 * 0.50) * vec2(cs.x + cs.y, cs.y - cs.x);
 	qflags = flags | (page << 16);
 }
 @end
@@ -264,9 +270,8 @@ layout(binding=2) uniform texture2D stex1;
 layout(binding=0) uniform sampler smp;
 
 in vec2 uv;
-flat in vec4 qs;
-flat in vec2 qz;
-flat in vec2 cs;
+flat in ivec4 qrect;
+flat in vec2 hray;
 flat in uint qflags;
 
 layout(location=0) out vec4 frag_color;
@@ -279,35 +284,56 @@ int byte(float v) {
 
 void main() {
 	uint page = qflags >> 16;
-	ivec2 coord = ivec2(0);
-	ivec2 base_tp = ivec2(qs.xy + 0.5);
-	vec2 ray = 1.224744871 * vec2(cs.x + cs.y, cs.y - cs.x);
-	int hit = 3;
-	// 3-tap +-0.50 voxel thickness (max step 0.866 texels at 45 deg) fills every angle & zoom cleanly
+	ivec2 base_tp = qrect.xy;
+	ivec2 qzi = qrect.zw;
+	ivec2 c0 = ivec2(floor(uv + hray));
+	ivec2 c1 = ivec2(floor(uv));
+	ivec2 c2 = ivec2(floor(uv - hray));
+	ivec2 coord = c0;
+	bool hit = false;
+	vec4 alb;
+	// Unrolled 3-tap +-0.50 voxel thickness (0-diff vs loop, eliminates WGSL loop overhead)
 	if (page == 0u) {
-		for (int i = 0; i < 3; ++i) {
-			float offset = (1.0 - float(i)) * 0.50;
-			coord = ivec2(floor(uv + ray * offset));
-			if (any(lessThan(coord, ivec2(0))) || any(greaterThanEqual(coord, ivec2(qz)))) continue;
-			ivec2 tp = base_tp + coord * ivec2(2, 1);
-			vec4 n = texelFetch(sampler2D(stex0, smp), tp + ivec2(1, 0), 0);
-			if (n.a > 0.01) { hit = i; break; }
+		if (all(greaterThanEqual(c0, ivec2(0))) && all(lessThan(c0, qzi))) {
+			if (texelFetch(sampler2D(stex0, smp), base_tp + c0 * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) {
+				hit = true;
+			}
 		}
+		if (!hit && all(greaterThanEqual(c1, ivec2(0))) && all(lessThan(c1, qzi))) {
+			if (texelFetch(sampler2D(stex0, smp), base_tp + c1 * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) {
+				coord = c1;
+				hit = true;
+			}
+		}
+		if (!hit && all(greaterThanEqual(c2, ivec2(0))) && all(lessThan(c2, qzi))) {
+			if (texelFetch(sampler2D(stex0, smp), base_tp + c2 * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) {
+				coord = c2;
+				hit = true;
+			}
+		}
+		if (!hit) discard;
+		alb = texelFetch(sampler2D(stex0, smp), base_tp + coord * ivec2(2, 1), 0);
 	} else {
-		for (int i = 0; i < 3; ++i) {
-			float offset = (1.0 - float(i)) * 0.50;
-			coord = ivec2(floor(uv + ray * offset));
-			if (any(lessThan(coord, ivec2(0))) || any(greaterThanEqual(coord, ivec2(qz)))) continue;
-			ivec2 tp = base_tp + coord * ivec2(2, 1);
-			vec4 n = texelFetch(sampler2D(stex1, smp), tp + ivec2(1, 0), 0);
-			if (n.a > 0.01) { hit = i; break; }
+		if (all(greaterThanEqual(c0, ivec2(0))) && all(lessThan(c0, qzi))) {
+			if (texelFetch(sampler2D(stex1, smp), base_tp + c0 * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) {
+				hit = true;
+			}
 		}
+		if (!hit && all(greaterThanEqual(c1, ivec2(0))) && all(lessThan(c1, qzi))) {
+			if (texelFetch(sampler2D(stex1, smp), base_tp + c1 * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) {
+				coord = c1;
+				hit = true;
+			}
+		}
+		if (!hit && all(greaterThanEqual(c2, ivec2(0))) && all(lessThan(c2, qzi))) {
+			if (texelFetch(sampler2D(stex1, smp), base_tp + c2 * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) {
+				coord = c2;
+				hit = true;
+			}
+		}
+		if (!hit) discard;
+		alb = texelFetch(sampler2D(stex1, smp), base_tp + coord * ivec2(2, 1), 0);
 	}
-	if (hit == 3) discard;
-	ivec2 p = base_tp + coord * ivec2(2, 1);
-	vec4 alb = page == 0u
-		? texelFetch(sampler2D(stex0, smp), p, 0)
-		: texelFetch(sampler2D(stex1, smp), p, 0);
 	uint mat_id = uint(byte(alb.a)) & 15u;
 	vec3 col = (mat_id == MAT_WATER) ? (vec3(43.0, 183.0, 205.0) / 255.0) : alb.rgb;
 	frag_color = vec4(col, 1.0);

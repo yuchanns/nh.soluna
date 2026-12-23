@@ -184,7 +184,6 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	local cx1 <const> = math_min(win_w, math_floor(sx + vw * scale + 0.5))
 	local cy1 <const> = math_min(win_h, math_floor(sy + vh * scale + 0.5))
 
-	batch:pass(1)
 	batch:add(matquad.quad(win_w, win_h, 0xff5a7fa6), 0, 0)
 	if cx1 > cx0 and cy1 > cy0 then
 		local push <const> = lit.push

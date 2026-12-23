@@ -50,10 +50,10 @@ struct inst {
 
 struct slice_inst {
 	float pos[4];
-	float src[4];
-	float off[4];
-	uint32_t mode;
+	uint32_t pack[4];
 };
+
+_Static_assert(sizeof(struct slice_inst) == 32, "slice_inst must be 32 bytes");
 
 struct model_info {
 	int base;
@@ -124,21 +124,26 @@ submit_slice(const struct material_item *item, void *out) {
 		return "Unregistered slice sprite";
 	if (item->texture < 0 || item->texture > 1)
 		return "Slice texture out of range";
+	if (item->transform_index < 0 || item->transform_index > 0xffff)
+		return "Slice transform index out of range";
 	const struct model_info *m = &models[sprite_model[item->sprite] - 1];
 	int layer = item->sprite - m->base;
+	uint32_t u = (uint32_t)(uint16_t)(int)item->rect.u;
+	uint32_t v = (uint32_t)(uint16_t)(int)item->rect.v;
+	uint32_t w = (uint32_t)(uint16_t)(int)item->rect.w;
+	uint32_t h = (uint32_t)(uint16_t)(int)item->rect.h;
+	uint32_t ox = (uint32_t)(uint16_t)(int16_t)(int)item->rect.ox;
+	uint32_t oy = (uint32_t)(uint16_t)(int16_t)(int)item->rect.oy;
 	p->pos[0] = item->x;
 	p->pos[1] = item->y;
-	p->pos[2] = (float)item->transform_index;
-	p->pos[3] = (m->z + (float)layer + 0.5f) * m->inv_scale;
-	p->src[0] = item->rect.u;
-	p->src[1] = item->rect.v;
-	p->src[2] = item->rect.w * 0.5f;
-	p->src[3] = item->rect.h;
-	p->off[0] = item->rect.ox * 0.5f;
-	p->off[1] = item->rect.oy;
-	p->off[2] = m->inv_scale;
-	p->off[3] = m->z;
-	p->mode = m->flags | ((uint32_t)(item->texture & 1) << 31);
+	p->pos[2] = (m->z + (float)layer + 0.5f) * m->inv_scale;
+	p->pos[3] = m->inv_scale;
+	p->pack[0] = u | (v << 16);
+	p->pack[1] = w | (h << 16);
+	p->pack[2] = ox | (oy << 16);
+	p->pack[3] = (uint32_t)item->transform_index
+		| ((m->flags & 0x7fffu) << 16)
+		| ((uint32_t)(item->texture & 1) << 31);
 	return NULL;
 }
 
@@ -157,9 +162,7 @@ pipeline_gbuf(sg_pipeline_desc *desc) {
 static void
 pipeline_slices(sg_pipeline_desc *desc) {
 	desc->layout.attrs[ATTR_slices_pos].format = SG_VERTEXFORMAT_FLOAT4;
-	desc->layout.attrs[ATTR_slices_src].format = SG_VERTEXFORMAT_FLOAT4;
-	desc->layout.attrs[ATTR_slices_off].format = SG_VERTEXFORMAT_FLOAT4;
-	desc->layout.attrs[ATTR_slices_mode].format = SG_VERTEXFORMAT_UINT;
+	desc->layout.attrs[ATTR_slices_pack].format = SG_VERTEXFORMAT_UINT4;
 	desc->color_count = 1;
 	desc->depth.compare = SG_COMPAREFUNC_GREATER_EQUAL;
 	desc->depth.write_enabled = true;
@@ -202,6 +205,8 @@ lregister_model(lua_State *L) {
 		return luaL_error(L, "Too many slice models");
 	if (base < 0 || count <= 0 || base + count > MAX_SPRITES)
 		return luaL_error(L, "Invalid slice model range");
+	if (flags > 0x7fffu)
+		return luaL_error(L, "Slice flags out of range");
 	int idx = model_n++;
 	models[idx] = (struct model_info) {
 		.base = base,
