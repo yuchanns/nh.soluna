@@ -1,8 +1,68 @@
 local require <const> = require
+
+local render <const> = require "soluna.render"
+local matext <const> = require "soluna.material.ext"
 local lit <const> = require "ext.material.lit"
 
 global <const> none
 
 local ctx <const> = ...
+lit.set_id(ctx.id)
 
-return lit.make(ctx, 3, lit.hooks_gbuf, "lit-gbuf", 0, 8192)
+local size <const> = lit.instance_size
+local cap <const> = ctx.settings.draw_instance < 8192 and ctx.settings.draw_instance or 8192
+local inst <const> = render.buffer {
+	type = "vertex",
+	label = "lit-gbuf",
+	size = size * cap,
+}
+local bind <const> = render.bindings()
+bind:vbuffer(0, inst)
+bind:sampler(0, render.sampler {
+	label = "lit-gbuf",
+	min_filter = "nearest",
+	mag_filter = "nearest",
+	wrap_u = "edge",
+	wrap_v = "edge",
+})
+
+local cobj <const> = matext.new {
+	id = ctx.id,
+	instance_size = size,
+	inst_buffer = inst,
+	transient_buffer = ctx.transient_buffer,
+	bindings = bind,
+	uniform_slot = 0,
+	sr_buffer = ctx.sr_buffer,
+	sprite_bank = ctx.bank_ptr,
+	texture_view_slot = 0,
+	hooks = lit.hooks_gbuf,
+	blend = false,
+	label = "lit-gbuf",
+}
+
+local base = 0
+local m <const> = {}
+
+function m:reset()
+	cobj:reset()
+	base = 0
+end
+
+function m:submit(ptr, n)
+	cobj:submit(ptr, n)
+end
+
+function m:draw(ptr, n, tv, pass)
+	cobj:draw(ptr, 1, tv, pass)
+	if n > 1 then
+		bind:voffset(0, (base + 1) * size)
+		bind:apply()
+		render.draw(0, 4, n - 1)
+		bind:voffset(0, 0)
+		bind:base(base + n)
+	end
+	base = base + n
+end
+
+return { cobj = m }

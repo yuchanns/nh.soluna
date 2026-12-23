@@ -16,14 +16,13 @@ void materialapi_init(lua_State *L);
 #endif
 
 #define PARAM 15
-#define NPARAM 8
+#define NPARAM 1
 #define TILE 8
 #define SCALE2 1024
 #define GROUND_TILE 2048
 #define GROUND_SOIL 4096
 #define GROUND_SIDE 8192
 #define GROUND_MASK (GROUND_TILE | GROUND_SOIL | GROUND_SIDE)
-#define FOG_CELL 14
 #define MAX_MODELS 128
 #define MAX_SPRITES 16384
 
@@ -53,7 +52,6 @@ struct slice_inst {
 	float pos[4];
 	float src[4];
 	float off[4];
-	float f6[4];
 	uint32_t mode;
 };
 
@@ -65,8 +63,8 @@ struct model_info {
 	uint32_t flags;
 };
 
-static int ids[6];
-static int flush_sprite = -1;
+static int gbuf_id = 0;
+static int slice_id = 0;
 static float prm[NPARAM * 4];
 static struct model_info models[MAX_MODELS];
 static int model_n = 0;
@@ -86,7 +84,7 @@ submit(const struct material_item *item, void *out) {
 		p->mode = 0;
 		return NULL;
 	}
-	if (d->mode == FOG_CELL || (d->mode == 1 && (d->flags & GROUND_MASK)) || d->a) {
+	if ((d->mode == 1 && (d->flags & GROUND_MASK)) || d->a) {
 		p->pos[0] = item->x;
 		p->pos[1] = item->y;
 		p->pos[2] = (float)d->a;
@@ -118,11 +116,11 @@ submit(const struct material_item *item, void *out) {
 static material_error
 submit_slice(const struct material_item *item, void *out) {
 	struct slice_inst *p = (struct slice_inst *)out;
-	if (flush_sprite >= 0 && item->sprite == flush_sprite) {
+	if (item->sprite < 0) {
 		memset(p, 0, sizeof(*p));
 		return NULL;
 	}
-	if (item->sprite < 0 || item->sprite >= MAX_SPRITES || sprite_model[item->sprite] == 0)
+	if (item->sprite >= MAX_SPRITES || sprite_model[item->sprite] == 0)
 		return "Unregistered slice sprite";
 	if (item->texture < 0 || item->texture > 1)
 		return "Slice texture out of range";
@@ -140,72 +138,20 @@ submit_slice(const struct material_item *item, void *out) {
 	p->off[1] = item->rect.oy;
 	p->off[2] = m->inv_scale;
 	p->off[3] = m->z;
-	p->f6[0] = prm[6 * 4 + 0];
-	p->f6[1] = prm[6 * 4 + 1];
-	p->f6[2] = prm[6 * 4 + 2];
-	p->f6[3] = prm[5 * 4 + 0];
-	p->mode = m->flags | ((uint32_t)layer << 16) | ((uint32_t)(item->texture & 1) << 31);
+	p->mode = m->flags | ((uint32_t)(item->texture & 1) << 31);
 	return NULL;
 }
 
 static void
-layout(sg_pipeline_desc *desc) {
-	int i;
-	desc->layout.attrs[ATTR_lit_pos].format = SG_VERTEXFORMAT_FLOAT4;
-	desc->layout.attrs[ATTR_lit_src].format = SG_VERTEXFORMAT_FLOAT4;
-	desc->layout.attrs[ATTR_lit_rc].format = SG_VERTEXFORMAT_FLOAT4;
-	for (i = 0; i < NPARAM; i++)
-		desc->layout.attrs[ATTR_lit_p0 + i].format = SG_VERTEXFORMAT_FLOAT4;
-	desc->layout.attrs[ATTR_lit_mode].format = SG_VERTEXFORMAT_UINT;
-}
-
-static void
-pipeline_put(sg_pipeline_desc *desc) {
-	layout(desc);
-}
-
-static void
-pipeline_max(sg_pipeline_desc *desc) {
-	layout(desc);
-	desc->colors[0].blend = (sg_blend_state) {
-		.enabled = true,
-		.src_factor_rgb = SG_BLENDFACTOR_ONE,
-		.dst_factor_rgb = SG_BLENDFACTOR_ONE,
-		.op_rgb = SG_BLENDOP_MAX,
-		.src_factor_alpha = SG_BLENDFACTOR_ONE,
-		.dst_factor_alpha = SG_BLENDFACTOR_ONE,
-		.op_alpha = SG_BLENDOP_MAX,
-	};
-}
-
-static void
-pipeline_add(sg_pipeline_desc *desc) {
-	layout(desc);
-	desc->colors[0].blend = (sg_blend_state) {
-		.enabled = true,
-		.src_factor_rgb = SG_BLENDFACTOR_ONE,
-		.dst_factor_rgb = SG_BLENDFACTOR_ONE,
-		.src_factor_alpha = SG_BLENDFACTOR_ONE,
-		.dst_factor_alpha = SG_BLENDFACTOR_ONE,
-	};
-}
-
-static void
 pipeline_gbuf(sg_pipeline_desc *desc) {
-	layout(desc);
-	desc->color_count = 4;
+	desc->layout.attrs[ATTR_gbuf_pos].format = SG_VERTEXFORMAT_FLOAT4;
+	desc->layout.attrs[ATTR_gbuf_src].format = SG_VERTEXFORMAT_FLOAT4;
+	desc->layout.attrs[ATTR_gbuf_rc].format = SG_VERTEXFORMAT_FLOAT4;
+	desc->layout.attrs[ATTR_gbuf_p0].format = SG_VERTEXFORMAT_FLOAT4;
+	desc->layout.attrs[ATTR_gbuf_mode].format = SG_VERTEXFORMAT_UINT;
+	desc->color_count = 1;
 	desc->depth.compare = SG_COMPAREFUNC_GREATER_EQUAL;
 	desc->depth.write_enabled = true;
-}
-
-static void
-pipeline_gnrm(sg_pipeline_desc *desc) {
-	int i;
-	layout(desc);
-	desc->color_count = 4;
-	for (i = 0; i < 4; i++)
-		desc->colors[i].write_mask = (i == 2) ? SG_COLORMASK_RGBA : SG_COLORMASK_NONE;
-	desc->depth.compare = SG_COMPAREFUNC_EQUAL;
 }
 
 static void
@@ -213,44 +159,15 @@ pipeline_slices(sg_pipeline_desc *desc) {
 	desc->layout.attrs[ATTR_slices_pos].format = SG_VERTEXFORMAT_FLOAT4;
 	desc->layout.attrs[ATTR_slices_src].format = SG_VERTEXFORMAT_FLOAT4;
 	desc->layout.attrs[ATTR_slices_off].format = SG_VERTEXFORMAT_FLOAT4;
-	desc->layout.attrs[ATTR_slices_f6].format = SG_VERTEXFORMAT_FLOAT4;
 	desc->layout.attrs[ATTR_slices_mode].format = SG_VERTEXFORMAT_UINT;
-	desc->color_count = 4;
+	desc->color_count = 1;
 	desc->depth.compare = SG_COMPAREFUNC_GREATER_EQUAL;
 	desc->depth.write_enabled = true;
 }
 
-static const struct material_hook hooks_put[] = {
-	{ "shader", { .shader = lit_shader_desc } },
-	{ "pipeline", { .pipeline = pipeline_put } },
-	{ "submit", { .submit = submit } },
-	{ NULL, { NULL } },
-};
-
-static const struct material_hook hooks_max[] = {
-	{ "shader", { .shader = lit_shader_desc } },
-	{ "pipeline", { .pipeline = pipeline_max } },
-	{ "submit", { .submit = submit } },
-	{ NULL, { NULL } },
-};
-
-static const struct material_hook hooks_add[] = {
-	{ "shader", { .shader = lit_shader_desc } },
-	{ "pipeline", { .pipeline = pipeline_add } },
-	{ "submit", { .submit = submit } },
-	{ NULL, { NULL } },
-};
-
 static const struct material_hook hooks_gbuf[] = {
 	{ "shader", { .shader = gbuf_shader_desc } },
 	{ "pipeline", { .pipeline = pipeline_gbuf } },
-	{ "submit", { .submit = submit } },
-	{ NULL, { NULL } },
-};
-
-static const struct material_hook hooks_gnrm[] = {
-	{ "shader", { .shader = gbuf_shader_desc } },
-	{ "pipeline", { .pipeline = pipeline_gnrm } },
 	{ "submit", { .submit = submit } },
 	{ NULL, { NULL } },
 };
@@ -264,16 +181,13 @@ static const struct material_hook hooks_slices[] = {
 
 static int
 lset_id(lua_State *L) {
-	int slot = (int)luaL_checkinteger(L, 1);
-	if (slot < 0 || slot >= 6)
-		return luaL_argerror(L, 1, "slot out of range");
-	ids[slot] = (int)luaL_checkinteger(L, 2);
+	gbuf_id = (int)luaL_checkinteger(L, 1);
 	return 0;
 }
 
 static int
-lset_flush(lua_State *L) {
-	flush_sprite = (int)luaL_checkinteger(L, 1) - 1;
+lset_slice_id(lua_State *L) {
+	slice_id = (int)luaL_checkinteger(L, 1);
 	return 0;
 }
 
@@ -312,46 +226,40 @@ lreset_models(lua_State *L) {
 static int
 lpush(lua_State *L) {
 	struct data d;
-	int slot = (int)luaL_checkinteger(L, 1);
-	if (slot < 0 || slot >= 5)
-		return luaL_argerror(L, 1, "slot out of range");
-	d.mode = (uint16_t)luaL_checkinteger(L, 2);
-	d.flags = (uint16_t)luaL_checkinteger(L, 3);
-	d.z = (float)luaL_optnumber(L, 7, 0);
-	d.a = (uint16_t)luaL_optinteger(L, 8, 0);
-	d.b = (uint16_t)luaL_optinteger(L, 9, 0);
+	d.mode = (uint16_t)luaL_checkinteger(L, 1);
+	d.flags = (uint16_t)luaL_checkinteger(L, 2);
+	d.z = (float)luaL_optnumber(L, 6, 0);
+	d.a = (uint16_t)luaL_optinteger(L, 7, 0);
+	d.b = (uint16_t)luaL_optinteger(L, 8, 0);
 	struct material_push_item item;
 	memset(&item, 0, sizeof(item));
-	item.x = (float)luaL_checknumber(L, 5);
-	item.y = (float)luaL_checknumber(L, 6);
-	item.sprite = (int)luaL_checkinteger(L, 4) - 1;
+	item.x = (float)luaL_checknumber(L, 4);
+	item.y = (float)luaL_checknumber(L, 5);
+	item.sprite = (int)luaL_checkinteger(L, 3) - 1;
 	item.data = &d;
-	return material_push(L, ids[slot], &item);
+	return material_push(L, gbuf_id, &item);
 }
 
 static int
 lparam(lua_State *L) {
 	struct pdata d;
-	int slot = (int)luaL_checkinteger(L, 1);
-	if (slot < 0 || slot >= 5)
-		return luaL_argerror(L, 1, "slot out of range");
 	d.mode = PARAM;
-	d.index = (uint16_t)luaL_checkinteger(L, 2);
-	d.v[0] = (float)luaL_checknumber(L, 3);
-	d.v[1] = (float)luaL_checknumber(L, 4);
+	d.index = (uint16_t)luaL_checkinteger(L, 1);
+	d.v[0] = (float)luaL_checknumber(L, 2);
+	d.v[1] = (float)luaL_checknumber(L, 3);
 	struct material_push_item item;
 	memset(&item, 0, sizeof(item));
-	item.sprite = (int)luaL_checkinteger(L, 5) - 1;
+	item.sprite = (int)luaL_checkinteger(L, 4) - 1;
 	item.data = &d;
-	return material_push(L, ids[slot], &item);
+	return material_push(L, gbuf_id, &item);
 }
 
 static int
-ltex(lua_State *L) {
+lflush_slices(lua_State *L) {
 	struct material_push_item item;
 	memset(&item, 0, sizeof(item));
-	item.sprite = (int)luaL_checkinteger(L, 1) - 1;
-	return material_push(L, ids[5], &item);
+	item.sprite = -1;
+	return material_push(L, slice_id, &item);
 }
 
 static int
@@ -366,12 +274,12 @@ luaopen_ext_material_lit(lua_State *L) {
 	luaL_checkversion(L);
 	luaL_Reg l[] = {
 		{ "set_id", lset_id },
-		{ "set_flush", lset_flush },
+		{ "set_slice_id", lset_slice_id },
 		{ "register", lregister_model },
 		{ "reset_models", lreset_models },
 		{ "push", lpush },
 		{ "param", lparam },
-		{ "tex", ltex },
+		{ "flush_slices", lflush_slices },
 		{ "view", lview },
 		{ NULL, NULL },
 	};
@@ -380,16 +288,8 @@ luaopen_ext_material_lit(lua_State *L) {
 	lua_setfield(L, -2, "instance_size");
 	lua_pushinteger(L, sizeof(struct slice_inst));
 	lua_setfield(L, -2, "slice_instance_size");
-	material_push_hooks(L, hooks_put);
-	lua_setfield(L, -2, "hooks_put");
-	material_push_hooks(L, hooks_max);
-	lua_setfield(L, -2, "hooks_max");
-	material_push_hooks(L, hooks_add);
-	lua_setfield(L, -2, "hooks_add");
 	material_push_hooks(L, hooks_gbuf);
 	lua_setfield(L, -2, "hooks_gbuf");
-	material_push_hooks(L, hooks_gnrm);
-	lua_setfield(L, -2, "hooks_gnrm");
 	material_push_hooks(L, hooks_slices);
 	lua_setfield(L, -2, "hooks_slices");
 	return 1;
