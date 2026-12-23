@@ -1,6 +1,6 @@
 -- Single-pass forward 3D voxel-slice renderer directly onto Swapchain Pass 1.
--- Zero offscreen render targets, zero post-processing/lighting/shadow/bloom/fog shaders;
--- preserves identical camera, zoom, 360-degree orbit, sprite stacking, hero, CreateScreen, and visibility culling.
+-- Zero offscreen render targets: Pass 1 forward sun + hemisphere ambient + normal-mapped
+-- material ramps + live 24h TOD grading across slices, ground/cliffs, 2D hero, and CreateScreen stage.
 local collectgarbage <const> = collectgarbage
 local math_abs <const> = math.abs
 local math_ceil <const> = math.ceil
@@ -11,6 +11,7 @@ local math_max <const> = math.max
 local math_min <const> = math.min
 local math_pi <const> = math.pi
 local math_sin <const> = math.sin
+local math_sqrt <const> = math.sqrt
 local pairs <const> = pairs
 local require <const> = require
 local setmetatable <const> = setmetatable
@@ -50,6 +51,7 @@ local unproject_rot <const> = coords.unproject_rot
 
 -- Shader draw mode & flags matching clibs/lit/lit.glsl
 local G <const> = 1
+local G_NRM_SET <const> = 2
 local F_CHAR <const> = 4
 local F_GROUND_TILE <const> = 2048
 local F_GROUND_SOIL <const> = 4096
@@ -127,6 +129,30 @@ end
 function Renderer:_add_param(batch, spr, a, b, c, d)
 	batch:add(lit.param(0, a, b, spr))
 	batch:add(lit.param(1, c, d, spr))
+end
+
+function Renderer:_push_lit_params(batch, spr, tt, sun_x, sun_y, sun_z, clock, ao_str, horizon_y, center_x)
+	local param <const> = lit.param
+	local exp_g <const> = tt.expo ^ (1.0 / 2.2)
+	local gx <const>, gy <const>, gz <const> = tt.gain[1], tt.gain[2], tt.gain[3]
+	local egx <const>, egy <const>, egz <const> = exp_g * gx, exp_g * gy, exp_g * gz
+	local emi <const> = tt.emi
+	batch:add(param(2, sun_x, sun_y, spr))
+	batch:add(param(3, sun_z, tt.sat, spr))
+	batch:add(param(4, tt.lit[1] * egx, tt.lit[2] * egy, spr))
+	batch:add(param(5, tt.lit[3] * egz, tt.bg_lum, spr))
+	batch:add(param(6, tt.shade[1] * egx, tt.shade[2] * egy, spr))
+	batch:add(param(7, tt.shade[3] * egz, tt.sh_str, spr))
+	batch:add(param(8, emi * egx, emi * egy, spr))
+	batch:add(param(9, emi * egz, clock, spr))
+	batch:add(param(10, tt.sh_tint[1], tt.sh_tint[2], spr))
+	batch:add(param(11, tt.sh_tint[3], exp_g, spr))
+	batch:add(param(12, gx, gy, spr))
+	batch:add(param(13, gz, ao_str, spr))
+	batch:add(param(14, tt.lift[1], tt.lift[2], spr))
+	batch:add(param(15, tt.lift[3], tt.vig, spr))
+	batch:add(param(16, horizon_y, center_x, spr))
+	batch:add(param(17, tt.fog_day, tt.fog_dusk, spr))
 end
 
 function Renderer:ensure_world_assets()
@@ -366,7 +392,7 @@ function Renderer:_sync_slice_steps(ps)
 	self._slice_step_ps = ps
 end
 
-function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz)
+function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz, tt, sun_x, sun_y, sun_z, clock)
 	local pv <const> = self._play_view
 	local vw <const>, vh <const> = pv.vw, pv.vh
 	local ps <const> = pv.proj_scale or 1.0
@@ -481,6 +507,7 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	end
 
 	self:_add_param(batch, gspr, ca, sa, ps, 0)
+	self:_push_lit_params(batch, gspr, tt, sun_x, sun_y, sun_z, clock, 0.45 + 0.35 * tt.bg_lum, 0, 0)
 	if gn > 0 then
 		for i = gn + 1, self._last_gbuf_n do
 			gbuf_str[i] = nil
@@ -492,6 +519,7 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	if char_n > 0 then
 		local clist <const> = self._hero.layers
 		for i = 1, char_n do
+			batch:add(push(G_NRM_SET, 0, clist[i][2], 0, 0, 0))
 			batch:add(push(G, F_CHAR, clist[i][1], char_fu, char_fv, char_gz))
 		end
 	end
@@ -618,12 +646,24 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 	pv.ca = ca
 	pv.sa = sa
 
+	local tt <const> = self._tod
+	if self._tod_hour ~= self.hour then
+		tod_mod.eval(self._tod_data, self.hour, tt)
+		self._tod_hour = self.hour
+	end
+	local sun <const> = tt.sun
+	local sun_rx <const> = ca * sun[1] - sa * sun[2]
+	local sun_ry <const> = sa * sun[1] + ca * sun[2]
+	local sun_rz <const> = sun[3]
+	local slen <const> = math_sqrt(sun_rx * sun_rx + sun_ry * sun_ry + sun_rz * sun_rz)
+	local inv_s <const> = slen > 1e-6 and (1.0 / slen) or 1.0
+
 	local ps <const> = pv.proj_scale or 1.0
 	local char_n <const>, char_fu <const>, char_fv <const>, char_gz <const> =
 		hero:collect_layers(self._sheets, sc.cells, vw, vh, cam_wx, cam_wy, ca, sa, ps)
 
-	-- Single main Swapchain Pass 1 (activated by Soluna batch:reset): direct forward ground, hero, slices, and entities
-	self:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz)
+	-- Single main Swapchain Pass 1 (activated by Soluna batch:reset): forward-lit ground, hero, slices, and entities
+	self:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz, tt, sun_rx * inv_s, sun_ry * inv_s, sun_rz * inv_s, clock)
 
 	local cx0 <const> = math_max(0, pv.sx)
 	local cy0 <const> = math_max(0, pv.sy)
@@ -716,6 +756,8 @@ function renderer_mod.new(win_w, win_h)
 	self._sheets = nil
 	self._stages = nil
 	self._tod_data = nil
+	self._tod = tod_mod.new_state()
+	self._tod_hour = nil
 	self._prev_terrain = table_create(MAP_W * MAP_H, 0)
 	self._gbuf_str = table_create(1024, 0)
 	self._last_gbuf_n = 0
