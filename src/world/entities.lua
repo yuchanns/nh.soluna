@@ -46,12 +46,12 @@ local function draw_pixel_edge(batch, x0, y0, x1, y1, col, shadow_col)
 	end
 end
 
-local function draw_rotated_tile(batch, tx, ty, vw, vh, cwx, cwy, ca, sa, rim_col, shadow_col)
+local function draw_rotated_tile(batch, tx, ty, vw, vh, cwx, cwy, ca, sa, ps, rim_col, shadow_col)
 	local r <const> = 0.46
-	local x0 <const>, y0 <const> = project_rot(tx - r, ty - r, 0.04, vw, vh, cwx, cwy, ca, sa)
-	local x1 <const>, y1 <const> = project_rot(tx + r, ty - r, 0.04, vw, vh, cwx, cwy, ca, sa)
-	local x2 <const>, y2 <const> = project_rot(tx + r, ty + r, 0.04, vw, vh, cwx, cwy, ca, sa)
-	local x3 <const>, y3 <const> = project_rot(tx - r, ty + r, 0.04, vw, vh, cwx, cwy, ca, sa)
+	local x0 <const>, y0 <const> = project_rot(tx - r, ty - r, 0.04, vw, vh, cwx, cwy, ca, sa, ps)
+	local x1 <const>, y1 <const> = project_rot(tx + r, ty - r, 0.04, vw, vh, cwx, cwy, ca, sa, ps)
+	local x2 <const>, y2 <const> = project_rot(tx + r, ty + r, 0.04, vw, vh, cwx, cwy, ca, sa, ps)
+	local x3 <const>, y3 <const> = project_rot(tx - r, ty + r, 0.04, vw, vh, cwx, cwy, ca, sa, ps)
 	draw_pixel_edge(batch, x0, y0, x1, y1, rim_col, shadow_col)
 	draw_pixel_edge(batch, x1, y1, x2, y2, rim_col, shadow_col)
 	draw_pixel_edge(batch, x2, y2, x3, y3, rim_col, shadow_col)
@@ -78,6 +78,8 @@ end
 
 function Entities:draw(batch, world, view, curs_tx, curs_ty, active_vis)
 	local sx <const>, sy <const>, scale <const> = view.sx, view.sy, view.scale
+	local ps <const> = view.proj_scale or 1.0
+	local eff_zoom <const> = scale * ps
 	local vw <const>, vh <const> = view.vw, view.vh
 	local cwx <const>, cwy <const> = view.cam_wx, view.cam_wy
 	local ca <const>, sa <const> = view.ca, view.sa
@@ -88,10 +90,10 @@ function Entities:draw(batch, world, view, curs_tx, curs_ty, active_vis)
 		local world_vis <const> = world.vis
 		local vis <const> = active_vis or world_vis
 		local color_for <const> = palette.color_for
-		local ent_sz <const> = scale >= 2 and 24 or 18
-		local item_sz <const> = scale >= 2 and 18 or 14
-		local ent_font <const> = scale >= 2 and 16 or 12
-		local item_font <const> = scale >= 2 and 13 or 10
+		local ent_sz <const> = eff_zoom >= 2 and 24 or 18
+		local item_sz <const> = eff_zoom >= 2 and 18 or 14
+		local ent_font <const> = eff_zoom >= 2 and 16 or 12
+		local item_font <const> = eff_zoom >= 2 and 13 or 10
 
 		for i = 1, #entities do
 			local e <const> = entities[i]
@@ -103,7 +105,7 @@ function Entities:draw(batch, world, view, curs_tx, curs_ty, active_vis)
 			local hide <const> = (wvis > 0 and cell_vis == 0)
 				or ((kind == 1 or kind == 2) and wvis == 2 and cell_vis < 2)
 			if not hide then
-				local su <const>, sv <const> = project_rot(ex, ey, (kind == 3 or kind == 4) and 0.06 or 0.35, vw, vh, cwx, cwy, ca, sa)
+				local su <const>, sv <const> = project_rot(ex, ey, (kind == 3 or kind == 4) and 0.06 or 0.35, vw, vh, cwx, cwy, ca, sa, ps)
 				local px <const> = sx + math_floor(su * scale)
 				local py <const> = sy + math_floor(sv * scale)
 				if px >= sx - 32 and px <= sx + vw_px + 32 and py >= sy - 32 and py <= sy + vh_px + 32 then
@@ -150,7 +152,7 @@ function Entities:draw(batch, world, view, curs_tx, curs_ty, active_vis)
 	-- Rotated tile-aligned targeting cursor (; look / browse_map / travel), drawn above fog & entities.
 	if curs_tx and curs_ty then
 		batch:layer(scale, sx, sy)
-		draw_rotated_tile(batch, curs_tx, curs_ty, vw, vh, cwx, cwy, ca, sa, 0xff7ae8ff, 0xd00a1420)
+		draw_rotated_tile(batch, curs_tx, curs_ty, vw, vh, cwx, cwy, ca, sa, ps, 0xff7ae8ff, 0xd00a1420)
 		batch:layer()
 	end
 end

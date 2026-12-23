@@ -101,11 +101,11 @@ local function register_slice_set(models_dl, bank, models, by_scale, scale_group
 	end
 end
 
-function sprites_mod.load()
+-- Load world voxel slice strips + seamless ground on demand when entering Play.
+-- Separated from load_stage() so CreateScreen only decodes/packs character & stage assets.
+function sprites_mod.load_world()
 	local prefix <const> = (soluna.platform == "wasm") and "/" or ""
 
-	-- 1. Load world voxel slice strips FIRST so all world sprites pack onto atlas page 0
-	-- for single-page instanced slice rendering.
 	local world_bank <const> = soluna.load_sprites(prefix .. "asset/world/slices/sprites.dl")
 	local world_models_dl <const> = load_dl(prefix .. "asset/world/slices/models.dl")
 
@@ -133,8 +133,19 @@ function sprites_mod.load()
 		ground_idx[gtiles[i]] = i - 1
 	end
 
-	-- 2. Load CreateScreen mountain-gate stage + 2D character sheet into a separate atlas batch
-	-- so CreateScreen remains completely isolated from gameplay voxel slice pages.
+	return {
+		ground_spr = assert(world_bank.ground, "Missing ground sprite"),
+		ground_idx = ground_idx,
+		models = models,
+		scale_groups = scale_groups,
+		slice_mat = slice_mat,
+	}
+end
+
+-- Load CreateScreen mountain-gate stage + 2D character sheet into an isolated atlas batch.
+function sprites_mod.load_stage()
+	local prefix <const> = (soluna.platform == "wasm") and "/" or ""
+
 	local char_dl <const> = load_dl(prefix .. "asset/char/jianxiu.dl")
 	local stages_reg <const> = load_dl(prefix .. "asset/stage/stages.dl")
 	local char_path <const> = prefix .. "asset/char/jianxiu.png"
@@ -237,11 +248,6 @@ function sprites_mod.load()
 	end
 
 	return {
-		ground_spr = assert(world_bank.ground, "Missing ground sprite"),
-		ground_idx = ground_idx,
-		models = models,
-		scale_groups = scale_groups,
-		slice_mat = slice_mat,
 		sheets = sheets,
 		stages = stage_pack,
 	}

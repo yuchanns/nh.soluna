@@ -41,17 +41,19 @@ local function unproject(u, v)
 	return CX + b + a, CY + b - a
 end
 
-local function project_rot(x, y, z, vw, vh, cx, cy, ca, sa)
+local function project_rot(x, y, z, vw, vh, cx, cy, ca, sa, ps)
+	local s <const> = ps or 1.0
 	local dx <const>, dy <const> = x - cx, y - cy
 	local rx <const> = ca * dx - sa * dy
 	local ry <const> = sa * dx + ca * dy
-	return vw * 0.5 + HALF * (rx - ry),
-		vh * 0.5 + HALF_Y * (rx + ry) - RISE * (z or 0)
+	return vw * 0.5 + (HALF * s) * (rx - ry),
+		vh * 0.5 + (HALF_Y * s) * (rx + ry) - (RISE * s) * (z or 0)
 end
 
-local function unproject_rot(u, v, vw, vh, cx, cy, ca, sa)
-	local du <const> = u - vw * 0.5
-	local dv <const> = v - vh * 0.5
+local function unproject_rot(u, v, vw, vh, cx, cy, ca, sa, ps)
+	local inv <const> = 1.0 / (ps or 1.0)
+	local du <const> = (u - vw * 0.5) * inv
+	local dv <const> = (v - vh * 0.5) * inv
 	local rx <const> = 0.5 * (dv / HALF_Y + du / HALF)
 	local ry <const> = 0.5 * (dv / HALF_Y - du / HALF)
 	return cx + ca * rx + sa * ry, cy - sa * rx + ca * ry

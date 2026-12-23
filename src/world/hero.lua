@@ -295,12 +295,12 @@ function Hero:update(dt, key_held, want_run)
 	end
 end
 
-function Hero:collect_layers(sheets, cells, vw, vh, cam_wx, cam_wy, ca, sa)
+function Hero:collect_layers(sheets, cells, vw, vh, cam_wx, cam_wy, ca, sa, ps)
 	local act <const> = self.action
 	local info <const> = ACTIONS[act]
 	local fi <const> = math_floor(self._anim_t * info.fps) % info.frames + 1
 	local gz_vis <const>, gz_dep <const> = ground_z(cells, self.x, self.y)
-	local u <const>, v <const> = project_rot(self.x, self.y, gz_vis, vw, vh, cam_wx, cam_wy, ca, sa)
+	local u <const>, v <const> = project_rot(self.x, self.y, gz_vis, vw, vh, cam_wx, cam_wy, ca, sa, ps)
 	local fu <const> = math_floor(u + 0.5)
 	local fv <const> = math_floor(v + 0.5)
 
