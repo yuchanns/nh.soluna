@@ -2,6 +2,8 @@
 -- Separates seamless top-down ground tiles + cliff edges from canonical deduplicated
 -- 3D slice models (with rotation offsets) and world-space light pools.
 local math_floor <const> = math.floor
+local math_max <const> = math.max
+local math_min <const> = math.min
 local math_pi <const> = math.pi
 local math_sqrt <const> = math.sqrt
 local require <const> = require
@@ -19,12 +21,18 @@ global <const> none
 local HALF_PI <const> = math_pi * 0.5
 local MAP_W <const> = coords.MAP_W
 local MAP_H <const> = coords.MAP_H
+local RISE <const> = coords.RISE
 local SOIL <const> = coords.SOIL
 local project <const> = coords.project
 local cell_key <const> = coords.key
 local rand_u32 <const> = rand.u32
 
 local BORDER <const> = 4
+local CHUNK_SHIFT <const> = 2
+local CHUNK_OX <const> = BORDER
+local CHUNK_W <const> = ((MAP_W + BORDER * 2 - 1) >> CHUNK_SHIFT) + 1
+local CHUNK_H <const> = ((MAP_H + BORDER * 2 - 1) >> CHUNK_SHIFT) + 1
+local CHUNK_N <const> = CHUNK_W * CHUNK_H
 -- Match C cell_sig (clibs/nhbridge/nh_runtime.c): terrain | orient<<8 | room<<16.
 local CELL_SIG_MASK <const> = 0x00ffffff
 
@@ -219,19 +227,58 @@ local function emit_pools(pools, uid, x, y, z)
 	end
 end
 
-local function index_columns(list)
-	local cols <const> = table_create(0, MAP_W + BORDER * 2 + 4)
-	for i = 1, #list do
-		local item <const> = list[i]
-		local k <const> = math_floor(item.x)
-		local col = cols[k]
-		if not col then
-			col = table_create(32, 0)
-			cols[k] = col
-		end
-		col[#col + 1] = item
+local function ensure_chunk(chunks, x, y)
+	local cx <const> = math_max(0, math_min(CHUNK_W - 1, math_floor(x + CHUNK_OX) >> CHUNK_SHIFT))
+	local cy <const> = math_max(0, math_min(CHUNK_H - 1, math_floor(y + CHUNK_OX) >> CHUNK_SHIFT))
+	local cid <const> = cy * CHUNK_W + cx + 1
+	local ch = chunks[cid]
+	if not ch then
+		ch = {
+			grounds = table_create(16, 0),
+			props = table_create(16, 0),
+			min_x = 1e9, max_x = -1e9,
+			min_y = 1e9, max_y = -1e9,
+			max_rx = 56, max_ry = 64,
+			max_top = 4, max_bot = 26,
+		}
+		chunks[cid] = ch
 	end
-	return cols
+	return ch
+end
+
+local function expand_chunk_prop(ch, p)
+	local m <const> = p.model
+	local ptop <const> = math_max(0, p.z * RISE + m.top)
+	local pbot <const> = math_max(0, -p.z * RISE + m.bot)
+	if m.rx > ch.max_rx then ch.max_rx = m.rx end
+	if m.ry > ch.max_ry then ch.max_ry = m.ry end
+	if ptop > ch.max_top then ch.max_top = ptop end
+	if pbot > ch.max_bot then ch.max_bot = pbot end
+end
+
+local function build_chunks(grounds, props)
+	local chunks <const> = table_create(CHUNK_N, 0)
+	for i = 1, #grounds do
+		local g <const> = grounds[i]
+		local ch <const> = ensure_chunk(chunks, g.x, g.y)
+		ch.grounds[#ch.grounds + 1] = g
+		if g.x < ch.min_x then ch.min_x = g.x end
+		if g.x > ch.max_x then ch.max_x = g.x end
+		if g.y < ch.min_y then ch.min_y = g.y end
+		if g.y > ch.max_y then ch.max_y = g.y end
+	end
+	for i = 1, #props do
+		local p <const> = props[i]
+		local ch <const> = ensure_chunk(chunks, p.x, p.y)
+		ch.props[#ch.props + 1] = p
+		p.chunk = ch
+		if p.x < ch.min_x then ch.min_x = p.x end
+		if p.x > ch.max_x then ch.max_x = p.x end
+		if p.y < ch.min_y then ch.min_y = p.y end
+		if p.y > ch.max_y then ch.max_y = p.y end
+		expand_chunk_prop(ch, p)
+	end
+	return chunks
 end
 
 local Builder <const> = {}
@@ -533,8 +580,10 @@ function scene_mod.build(models, ground_idx, world)
 		cells = b.cells,
 		grounds = b.grounds,
 		props = b.props,
-		ground_cols = index_columns(b.grounds),
-		prop_cols = index_columns(b.props),
+		chunks = build_chunks(b.grounds, b.props),
+		chunk_w = CHUNK_W,
+		chunk_h = CHUNK_H,
+		chunk_ox = CHUNK_OX,
 		pools = b.pools,
 		door_map = b.door_map,
 	}
@@ -605,6 +654,9 @@ function scene_mod.try_update_doors(sc, models, world, prev_terrain)
 		local prop <const> = props[door_map[ck]]
 		prop.model = models[tname]
 		prop.rot = do_ == "NS" and -HALF_PI or 0
+		if prop.chunk then
+			expand_chunk_prop(prop.chunk, prop)
+		end
 	end
 	return true
 end

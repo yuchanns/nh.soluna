@@ -237,8 +237,9 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	local sx1 <const> = math_min(hw, math_floor((ox + def.w + 1) * 0.5))
 	local sy1 <const> = math_min(hh, math_floor((oy + def.h + 1) * 0.5))
 	if sx1 > sx0 and sy1 > sy0 then
+		renderer:_add_param(batch, PUT, 2, 0, 0, 0, 0) -- disable hero shadow lookup on stage
 		renderer:_add_param(batch, PUT, 5, ox, oy, def.w, def.h)
-		renderer:_add_param(batch, PUT, 6, 0, 0, 0, 3) -- f6.w > 2.5 selects stage shadow/AO readback
+		renderer:_add_param(batch, PUT, 6, 1.0, 0, 0, 3) -- f6.w > 2.5 selects stage shadow/AO readback
 		renderer:_add_param(batch, PUT, 7, vw, vh, 0, 0)
 		batch:add(push(PUT, DROP, stage_flags, stage_spr, sx0, sy0, 0, sx1 - sx0, sy1 - sy0))
 	end
@@ -288,6 +289,7 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 					if not has_lamps then
 						batch:pass(renderer._bloom_a.pass)
 						batch:add(renderer._tex_lamp)
+						renderer:_add_param(batch, ADD, 2, 0, 0, 0, 0) -- disable hero lookup on stage
 						renderer:_add_param(batch, ADD, 4, vw, vh, 1, 1.0) -- f4.z = 1 enables stage ambient lamp mode
 						has_lamps = true
 					end
