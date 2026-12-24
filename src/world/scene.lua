@@ -29,7 +29,7 @@ local project <const> = coords.project
 local cell_key <const> = coords.key
 local rand_u32 <const> = rand.u32
 
-local BORDER <const> = 4
+local BORDER <const> = coords.BORDER
 local CHUNK_SHIFT <const> = 2
 local CHUNK_OX <const> = BORDER
 local CHUNK_W <const> = ((MAP_W + BORDER * 2 - 1) >> CHUNK_SHIFT) + 1
