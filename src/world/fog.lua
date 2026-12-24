@@ -24,8 +24,8 @@ local GRID_PAD <const> = 8
 local GRID_W <const> = MAP_W + GRID_PAD * 2
 local GRID_H <const> = MAP_H + GRID_PAD * 2
 
--- 4x4 spatial chunk grid matching src/world/scene.lua (BORDER = 4)
-local BORDER <const> = 4
+-- 4x4 spatial chunk grid matching src/world/scene.lua (coords.BORDER)
+local BORDER <const> = coords.BORDER
 local CHUNK_SHIFT <const> = 2
 local CHUNK_OX <const> = BORDER
 local CHUNK_W <const> = ((MAP_W + BORDER * 2 - 1) >> CHUNK_SHIFT) + 1
@@ -35,6 +35,11 @@ local CHUNK_N <const> = CHUNK_W * CHUNK_H
 local F_FOG_VIS <const> = 1
 local F_FOG_EXP <const> = 2
 local F_FOG_BLK <const> = 4
+
+-- Playable open floor/corridor/open-doorway terrains (excludes stone=0, wall=1, closed_door=7, tree=19, ironbars=20).
+local function is_open_playable(t)
+	return t >= 2 and t ~= 7 and t ~= 19 and t ~= 20
+end
 
 -- Precomputed 29-neighbor offsets within scenic_radius = 3.1 (d2 <= 9.61)
 local SCENIC_OFFS <const> = table_create(29, 0)
@@ -51,15 +56,16 @@ do
 	end
 end
 
--- Precomputed circular 29-cell rim offsets (r <= 3.0 tiles, skips dead corners of 7x7 square)
-local RIM_OFFS <const> = table_create(29, 0)
+-- Precomputed circular 49-cell rim offsets (r <= 4.0 tiles, covers full Gaussian exp tail < 0.025)
+local RIM_OFFS <const> = table_create(49, 0)
 do
 	local n = 0
-	for dy = -3, 3 do
-		for dx = -3, 3 do
-			if dx * dx + dy * dy <= 9 then
+	for dy = -4, 4 do
+		for dx = -4, 4 do
+			local d2 <const> = dx * dx + dy * dy
+			if d2 <= 16 then
 				n = n + 1
-				RIM_OFFS[n] = { dx, dy }
+				RIM_OFFS[n] = { dx, dy, d2 }
 			end
 		end
 	end
@@ -92,7 +98,8 @@ function Fog:rebuild(terr, vis_src)
 	local exp_cy0 <const> = self.exp_chunk_y0
 	local exp_cy1 <const> = self.exp_chunk_y1
 	local rim_chunks <const> = self.rim_chunks
-	local stamp <const> = self._rim_stamp + 1
+	local stamp <const> = self._rim_stamp + 2
+	local blk_stamp <const> = stamp - 1
 	self._rim_stamp = stamp
 
 	local n = 0
@@ -106,6 +113,7 @@ function Fog:rebuild(terr, vis_src)
 		local in_y <const> = (y >= 0 and y < MAP_H)
 		for x = -FOG_PAD, MAP_W - 1 + FOG_PAD do
 			local fl = 0
+			local src_open = false
 			if in_y and x >= 0 and x < MAP_W then
 				local idx <const> = y * MAP_W + x + 1
 				local t <const> = (terr[idx] or 0) & 0xff
@@ -113,8 +121,10 @@ function Fog:rebuild(terr, vis_src)
 				if t ~= 0 then
 					if v == 2 then
 						fl = F_FOG_VIS | F_FOG_EXP
+						src_open = is_open_playable(t)
 					elseif v == 1 then
 						fl = F_FOG_EXP
+						src_open = is_open_playable(t)
 					else
 						fl = F_FOG_BLK
 					end
@@ -186,16 +196,19 @@ function Fog:rebuild(terr, vis_src)
 						local gy <const> = ry + GRID_PAD
 						if gx >= 0 and gx < GRID_W and gy >= 0 and gy < GRID_H then
 							local ridx <const> = gy * GRID_W + gx + 1
-							if rim_grid[ridx] ~= stamp then
-								local blocked = false
+							if (rim_grid[ridx] or 0) < blk_stamp then
+								local is_blk = false
+								local allow_blk = false
 								if rx >= 0 and rx < MAP_W and ry >= 0 and ry < MAP_H then
 									local tidx <const> = ry * MAP_W + rx + 1
-									if ((terr[tidx] or 0) & 0xff) ~= 0 and (vis[tidx] or 0) == 0 then
-										blocked = true
+									local rt <const> = (terr[tidx] or 0) & 0xff
+									if rt ~= 0 and (vis[tidx] or 0) == 0 then
+										is_blk = true
+										allow_blk = src_open and ro[3] == 1 and is_open_playable(rt)
 									end
 								end
-								if not blocked then
-									rim_grid[ridx] = stamp
+								if not is_blk or allow_blk then
+									rim_grid[ridx] = is_blk and blk_stamp or stamp
 									local rc_x <const> = (rx + CHUNK_OX) >> CHUNK_SHIFT
 									local rc_y <const> = (ry + CHUNK_OX) >> CHUNK_SHIFT
 									if rc_x >= 0 and rc_x < CHUNK_W and rc_y >= 0 and rc_y < CHUNK_H then
@@ -229,13 +242,21 @@ function Fog:rebuild(terr, vis_src)
 	self.exp_y1 = exp_y1
 end
 
-function Fog:is_near_exp(wx, wy)
+function Fog:is_near_exp(wx, wy, exclude_blk)
 	local gx <const> = math_floor(wx + 0.5) + GRID_PAD
 	local gy <const> = math_floor(wy + 0.5) + GRID_PAD
 	if gx < 0 or gx >= GRID_W or gy < 0 or gy >= GRID_H then
 		return false
 	end
-	return self._rim_grid[gy * GRID_W + gx + 1] == self._rim_stamp
+	local st <const> = self._rim_stamp
+	if st == 0 then
+		return false
+	end
+	local v <const> = self._rim_grid[gy * GRID_W + gx + 1] or 0
+	if exclude_blk then
+		return v == st
+	end
+	return v >= st - 1
 end
 
 function Fog:build_upload(spr, prev_blend)

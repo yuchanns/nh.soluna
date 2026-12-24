@@ -674,11 +674,14 @@ lbuild_fog(lua_State *L) {
 						ag += sg * FOG_W_K[k][1];
 						ab += sb * FOG_W_K[k][2];
 					}
-					// Suppress blur spill onto unvisited playable rooms/corridors so secret rooms never leak early.
-					float r = ar * (1.0f - 0.85f * ab);
-					float g = ag * (1.0f - 0.90f * ab);
-					if (r < 0.0f) r = 0.0f; else if (r > 1.0f) r = 1.0f;
-					if (g < 0.0f) g = 0.0f; else if (g > 1.0f) g = 1.0f;
+					// Suppress blur spill onto unvisited playable rooms/corridors so secret rooms never leak early
+					// while keeping a tight smooth feather across immediate open doorway/corridor thresholds.
+					float blk_v = 1.0f - 1.50f * ab;
+					float blk_e = 1.0f - 1.80f * ab;
+					float r = blk_v > 0.0f ? ar * blk_v : 0.0f;
+					float g = blk_e > 0.0f ? ag * blk_e : 0.0f;
+					if (r > 1.0f) r = 1.0f;
+					if (g > 1.0f) g = 1.0f;
 					uint8_t *o = &drow[x * 4];
 					o[0] = (uint8_t)(r * 255.0f + 0.5f);
 					o[1] = (uint8_t)(g * 255.0f + 0.5f);

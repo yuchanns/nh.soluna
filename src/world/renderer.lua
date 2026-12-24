@@ -565,7 +565,7 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 		for i = 1, #pools do
 			local p <const> = pools[i]
 			local g <const> = (p.kind == 3) and win_g or lamp_g
-			if g >= 0.025 and fog:is_near_exp(p.wx, p.wy) then
+			if g >= 0.025 and fog:is_near_exp(p.wx, p.wy, true) then
 				local flk = 1.0
 				if p.kind == 2 then
 					flk = 1.0 + 0.06 * math_sin(clock * 14 + p.tick) + 0.04 * math_sin(clock * 27)

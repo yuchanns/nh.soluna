@@ -716,6 +716,7 @@ void main() {
 	vec2 fog_ve;
 	vec2 fog_wp;
 	SAMPLE_WORLD_FOG(fog_ve, fog_wp, cam_wp, t_fog, fog_smp);
+	if (fog_ve.g < 0.025) discard;
 	if (surf_z > 0.15 && (fog_ve.r < 0.85 || fog_ve.g < 0.90)) {
 		vec3 cam_wp0;
 		CALC_CAM_WP(cam_wp0, uv_xy.zw, 0.0);
@@ -724,7 +725,6 @@ void main() {
 		SAMPLE_WORLD_FOG(fog_ve0, fog_wp0, cam_wp0, t_fog, fog_smp);
 		fog_ve = max(fog_ve, fog_ve0);
 	}
-	if (fog_ve.g < 0.025) discard;
 	vec4 alb = texelFetch(sampler2D(stex, smp), base_tp + coord * ivec2(2, 1), 0);
 
 	uint alb_a = uint(alb.a * 255.0 + 0.5);

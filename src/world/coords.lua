@@ -17,6 +17,7 @@ local SOIL <const> = -0.46
 local MAP_W <const> = 80
 local MAP_H <const> = 21
 local FOG_PAD <const> = 3
+local BORDER <const> = 7
 
 local WALKABLE <const> = {
 	room_lit = true, room_dark = true, corridor = true, doorway = true,
@@ -128,6 +129,7 @@ return {
 	MAP_W = MAP_W,
 	MAP_H = MAP_H,
 	FOG_PAD = FOG_PAD,
+	BORDER = BORDER,
 	project = project,
 	unproject = unproject,
 	project_rot = project_rot,
