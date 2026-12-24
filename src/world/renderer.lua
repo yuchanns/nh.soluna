@@ -1,6 +1,6 @@
 -- Single-pass forward 3D voxel-slice renderer directly onto Swapchain Pass 1.
--- Zero offscreen render targets: Pass 1 forward sun + hemisphere ambient + normal-mapped
--- material ramps + live 24h TOD grading across slices, ground/cliffs, 2D hero, and CreateScreen stage.
+-- Zero offscreen render targets: Pass 1 forward sun + hemisphere ambient + point lights +
+-- normal-mapped material ramps + live 24h TOD grading across slices, ground/cliffs, 2D hero, and CreateScreen stage.
 local collectgarbage <const> = collectgarbage
 local math_abs <const> = math.abs
 local math_ceil <const> = math.ceil
@@ -57,6 +57,8 @@ local F_GROUND_SOIL <const> = 4096
 local F_GROUND_SIDE <const> = 8192
 
 local SLICE_MAX_BUDGET <const> = 130000
+local MAX_LIGHTS <const> = 16
+local RISE <const> = coords.RISE
 
 local function play_zoom_bounds(win_w, win_h)
 	local min_s <const> = PLAY_ZOOM_MIN
@@ -158,12 +160,12 @@ function Renderer:_eval_tod(hour)
 	return tt
 end
 
-function Renderer:_push_lit_params(batch, spr, tt, sun_x, sun_y, sun_z, clock, horizon_y, center_x)
+function Renderer:_push_lit_params(batch, spr, tt, sun_x, sun_y, sun_z, clock, light_n, horizon_y, center_x)
 	local param <const> = lit.param
 	batch:add(param(2, sun_x, sun_y, spr))
 	batch:add(param(3, sun_z, tt.sat, spr))
 	batch:add(param(4, self._tod_sd_r, self._tod_sd_g, spr))
-	batch:add(param(5, self._tod_sd_b, 0, spr))
+	batch:add(param(5, self._tod_sd_b, light_n or 0, spr))
 	batch:add(param(6, self._tod_sh_r, self._tod_sh_g, spr))
 	batch:add(param(7, self._tod_sh_b, tt.sh_str, spr))
 	batch:add(param(8, self._tod_emi_r, self._tod_emi_g, spr))
@@ -349,6 +351,12 @@ function Renderer:_clear_scene_scratch()
 			z_list[i] = nil
 		end
 	end
+	local sel_pool <const> = self._sel_pool
+	if sel_pool then
+		for i = 1, MAX_LIGHTS do
+			sel_pool[i] = nil
+		end
+	end
 end
 
 function Renderer:sync_world(snap)
@@ -530,8 +538,90 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 		end
 	end
 
+	local pools <const> = sc.pools
+	local lamp_g <const>, win_g <const> = tt.lamp_g, tt.win_g
+	local light_n = 0
+	if lamp_g >= 0.025 or win_g >= 0.025 then
+		local sel_pool <const> = self._sel_pool
+		local sel_score <const> = self._sel_score
+		local sel_rx <const> = self._sel_rx
+		local sel_ry <const> = self._sel_ry
+		local sel_inten <const> = self._sel_inten
+		local half_vw <const>, half_vh <const> = vw * 0.5, vh * 0.5
+		local k_u <const>, k_v <const>, k_z <const> = 35.5 * ps, 17.75 * ps, RISE * ps
+		for i = 1, #pools do
+			local p <const> = pools[i]
+			local g <const> = (p.kind == 3) and win_g or lamp_g
+			if g >= 0.025 and fog:is_near_exp(p.ox, p.oy) then
+				local flk = 1.0
+				if p.kind == 2 then
+					flk = 1.0 + 0.06 * math_sin(clock * 14 + p.tick) + 0.04 * math_sin(clock * 27)
+				elseif p.kind == 1 then
+					flk = 1.0 + 0.025 * math_sin(clock * 6 + p.tick)
+				end
+				local inten <const> = p.inten * g * flk
+				if inten * (1.0 + p.inner) >= 0.03 then
+					local dx <const>, dy <const> = p.wx - cam_wx, p.wy - cam_wy
+					local rx <const> = ca * dx - sa * dy
+					local ry <const> = sa * dx + ca * dy
+					local lu <const> = half_vw + k_u * (rx - ry)
+					local lv <const> = half_vh + k_v * (rx + ry) - k_z * p.wz
+					local r <const> = p.radius
+					local sx_pad <const> = 51.0 * r * ps
+					local max_dz <const> = r * 1.7
+					local sy_down <const> = (25.2 * r + RISE * math_min(max_dz, math_max(0.0, p.wz + 0.95))) * ps
+					local sy_up <const> = (25.2 * r + RISE * math_min(max_dz, math_max(0.0, 3.25 - p.wz))) * ps
+					if lu + sx_pad > 0 and lu - sx_pad < vw and lv + sy_down > 0 and lv - sy_up < vh then
+						local score <const> = dx * dx + dy * dy + (p.kind == 3 and 4.0 or 0.0)
+						local pos = 0
+						if light_n < MAX_LIGHTS then
+							light_n = light_n + 1
+							pos = light_n
+						elseif score < sel_score[MAX_LIGHTS] then
+							pos = MAX_LIGHTS
+						end
+						if pos > 0 then
+							while pos > 1 and sel_score[pos - 1] > score do
+								sel_score[pos] = sel_score[pos - 1]
+								sel_pool[pos] = sel_pool[pos - 1]
+								sel_rx[pos] = sel_rx[pos - 1]
+								sel_ry[pos] = sel_ry[pos - 1]
+								sel_inten[pos] = sel_inten[pos - 1]
+								pos = pos - 1
+							end
+							sel_score[pos] = score
+							sel_pool[pos] = p
+							sel_rx[pos] = rx
+							sel_ry[pos] = ry
+							sel_inten[pos] = inten
+						end
+					end
+				end
+			end
+		end
+	end
+
 	self:_add_param(batch, gspr, ca, sa, ps, 0)
-	self:_push_lit_params(batch, gspr, tt, sun_x, sun_y, sun_z, clock)
+	self:_push_lit_params(batch, gspr, tt, sun_x, sun_y, sun_z, clock, light_n)
+	if light_n > 0 then
+		local param <const> = lit.param
+		local light_fn <const> = lit.light
+		local egx <const>, egy <const>, egz <const> = self._tod_egx, self._tod_egy, self._tod_egz
+		local sel_pool <const> = self._sel_pool
+		local sel_rx <const> = self._sel_rx
+		local sel_ry <const> = self._sel_ry
+		local sel_inten <const> = self._sel_inten
+		batch:add(param(16, vw * 0.5, vh * 0.5, gspr))
+		batch:add(param(17, 1.0 / (71.0 * ps), 1.0 / (35.5 * ps), gspr))
+		for i = 1, light_n do
+			local p <const> = sel_pool[i]
+			sel_pool[i] = nil
+			local col <const> = p.col
+			local inten <const> = sel_inten[i]
+			batch:add(light_fn(i - 1, sel_rx[i], sel_ry[i], p.wz, p.inv_r2,
+				col[1] * inten * egx, col[2] * inten * egy, col[3] * inten * egz, p.inner, gspr))
+		end
+	end
 	if gn > 0 then
 		for i = gn + 1, self._last_gbuf_n do
 			gbuf_str[i] = nil
@@ -792,6 +882,11 @@ function renderer_mod.new(win_w, win_h)
 	self._last_gbuf_n = 0
 	self._z_buckets = table_create(0, 16)
 	self._z_list = table_create(16, 0)
+	self._sel_pool = table_create(MAX_LIGHTS, 0)
+	self._sel_score = table_create(MAX_LIGHTS, 0)
+	self._sel_rx = table_create(MAX_LIGHTS, 0)
+	self._sel_ry = table_create(MAX_LIGHTS, 0)
+	self._sel_inten = table_create(MAX_LIGHTS, 0)
 	init_play_state(self)
 
 	self:resize(self.win_w, self.win_h)

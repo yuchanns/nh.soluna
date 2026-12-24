@@ -13,7 +13,7 @@ in vec4 p0;
 in uint mode;
 
 out vec2 uv;
-out vec2 v_vig;
+out vec4 v_vig_xy;
 out float side_depth;
 flat out vec4 qs;
 flat out vec4 qr;
@@ -38,6 +38,7 @@ void main() {
 	uint flags = (mode >> 8) & 65535u;
 	float pscale = p0.z > 0.001 ? p0.z : 1.0;
 	vec2 xy;
+	vec2 lxy;
 	if (m == 1u && (flags & 14336u) != 0u) {
 		// Rotated seamless ground tile (2048), soil blend (4096), or cliff side (8192)
 		vec2 q = c - 0.5;
@@ -49,25 +50,29 @@ void main() {
 			z = -0.49 * c.y;
 		}
 		xy = pos.xy + iso_proj(turn_xy(q), z) * pscale;
+		lxy = xy;
 		uv = q;
 	} else if ((m == 1u || m == 3u) && (flags & 256u) != 0u) {
 		// CreateScreen procedural sky (m==3), stage & carousel heroes mapped directly onto Swapchain Pass 1
 		vec2 wh = pos.zw;
 		uv = c * wh;
-		xy = p0.xy + (pos.xy + uv) * pscale;
+		lxy = pos.xy + uv;
+		xy = p0.xy + lxy * pscale;
 	} else if (m == 1u && (flags & 4u) != 0u) {
 		// Gameplay 2D pixel-art character sprite scaled around foot anchor (pos.xy + rc.zw)
 		vec2 wh = pos.zw;
 		uv = c * wh;
 		xy = pos.xy + rc.zw + (uv - rc.zw) * pscale;
+		lxy = xy;
 	} else {
 		vec2 wh = m == 0u ? vec2(0.0) : pos.zw;
 		uv = c * wh;
 		xy = pos.xy + uv;
+		lxy = xy;
 	}
 	vec2 ndc = xy * framesize.xy + framesize.zw;
 	gl_Position = vec4(ndc, 0.0, 1.0);
-	v_vig = ndc * 0.5;
+	v_vig_xy = vec4(ndc * 0.5, lxy);
 	qs = src;
 	qr = rc;
 	qz = pos.zw;
@@ -79,12 +84,15 @@ void main() {
 @block lit_common
 layout(binding=1) uniform fs_lit {
 	vec4 u_sun_sat;   // xyz = unit sun_cam, w = tod.sat
-	vec4 u_sundiff;   // rgb = (tod.lit - tod.shade) * exp_g * gain, w = 0
+	vec4 u_sundiff;   // rgb = (tod.lit - tod.shade) * exp_g * gain, w = active light count (0..16)
 	vec4 u_shade_sh;  // rgb = tod.shade * exp_g * gain, w = tod.sh_str
 	vec4 u_emi_clk;   // rgb = tod.emi * exp_g * gain, w = clock
 	vec4 u_shtint_ao; // rgb = tod.sh_tint, w = ao_str (stage only)
 	vec4 u_egain_vig; // rgb = exp_g * gain, w = tod.vig (stage only)
 	vec4 u_sky;       // x = horizon_y, y = center_u, z = fog_day, w = fog_dusk (stage only)
+	vec4 u_cam;       // x = vw*0.5, y = vh*0.5, z = 1/(71*ps), w = 1/(35.5*ps) (gameplay)
+	vec4 u_lpos[16];  // xyz = rotated cam-space pos (or stage uv,z), w = inv_r2
+	vec4 u_lcol[16];  // rgb = col * inten * tod_g * flk * eg, w = inner_boost
 };
 
 const uint MAT_WOOD = 1u;
@@ -114,6 +122,32 @@ const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 	out_l = (_hemi + u_sundiff.rgb * (0.45 * _s1 + 0.55 * _s2)) * _rw; \
 }
 
+#define EVAL_WORLD_LIGHTS(out_wg, scr_xy, surf_z, n_v) { \
+	int _ln = min(int(u_sundiff.w + 0.5), 16); \
+	if (_ln > 0) { \
+		float _z = (surf_z); \
+		float _a = ((scr_xy).x - u_cam.x) * u_cam.z; \
+		float _b = ((scr_xy).y - u_cam.y) * u_cam.w + 1.224744871 * _z; \
+		vec3 _wp = vec3(_b + _a, _b - _a, _z); \
+		vec3 _pl = vec3(0.0); \
+		for (int _i = 0; _i < _ln; _i++) { \
+			vec4 _lp = u_lpos[_i]; \
+			vec3 _d = _lp.xyz - _wp; \
+			float _r2 = (dot(_d.xy, _d.xy) + _d.z * _d.z * 0.35) * _lp.w; \
+			if (_r2 < 1.0) { \
+				vec4 _lc = u_lcol[_i]; \
+				float _f = 1.0 - _r2; \
+				float _fi = max(0.0, 1.0 - _r2 * 5.2); \
+				float _att = _f * _f + _fi * _fi * _lc.w; \
+				float _ndl = dot((n_v), _d) * inversesqrt(max(dot(_d, _d), 0.04)); \
+				float _nl = 0.14 + 0.86 * clamp(_ndl * 0.65 + 0.35, 0.0, 1.0); \
+				_pl += _lc.rgb * (_att * _nl); \
+			} \
+		} \
+		out_wg = _pl / (1.0 + _pl * 0.42); \
+	} \
+}
+
 #define GRADE_COLOR(c_v) { \
 	c_v = max(c_v, vec3(0.0)); \
 	vec3 _gx = max(c_v - 0.85, vec3(0.0)); \
@@ -129,7 +163,7 @@ layout(binding=1) uniform texture2D t1;
 layout(binding=0) uniform sampler smp;
 
 in vec2 uv;
-in vec2 v_vig;
+in vec4 v_vig_xy;
 in float side_depth;
 flat in vec4 qs;
 flat in vec4 qr;
@@ -149,6 +183,28 @@ const uint F_GROUND_MASK = 14336u;
 const float RISE = 43.47767245;
 
 #define FETCH_PAGE(pg, p) ((pg) == 0u ? texelFetch(sampler2D(t0, smp), (p), 0) : texelFetch(sampler2D(t1, smp), (p), 0))
+
+#define EVAL_STAGE_LIGHTS(out_wg, stg_xy, surf_z, n_v) { \
+	int _ln = min(int(u_sundiff.w + 0.5), 16); \
+	if (_ln > 0) { \
+		vec3 _pl = vec3(0.0); \
+		for (int _i = 0; _i < _ln; _i++) { \
+			vec4 _lp = u_lpos[_i]; \
+			vec2 _sd = _lp.xy - (stg_xy); \
+			vec2 _ed = vec2(_sd.x, _sd.y * 1.3888889); \
+			float _r2 = dot(_ed, _ed) * _lp.w; \
+			if (_r2 < 1.0) { \
+				vec4 _lc = u_lcol[_i]; \
+				float _f = 1.0 - _r2; \
+				float _att = _f * _f * (3.0 - 2.0 * _f) * clamp(1.0 - abs((surf_z) - _lp.z) * 1.15, 0.25, 1.0); \
+				vec3 _ld = SAFE_NORM(vec3(_sd.x * 0.015, -0.35, -_sd.y * 0.015 + 0.35)); \
+				float _nl = 0.62 + 0.38 * max(0.0, dot((n_v), _ld)); \
+				_pl += _lc.rgb * (_att * _nl); \
+			} \
+		} \
+		out_wg = _pl / (1.0 + _pl * 0.42); \
+	} \
+}
 
 int byte(float v) {
 	return int(v * 255.0 + 0.5);
@@ -288,7 +344,7 @@ void main() {
 	if (m == G_SKY) {
 		ivec2 lfrag_i = ivec2(floor(uv));
 		vec3 sky = eval_stage_sky(lfrag_i, u_sky.x, u_sky.y, u_sky.z, u_sky.w, u_emi_clk.w);
-		vec3 c = finish_color(sky * u_egain_vig.rgb, v_vig, true);
+		vec3 c = finish_color(sky * u_egain_vig.rgb, v_vig_xy.xy, true);
 		gl_FragDepth = 0.0;
 		frag_color = vec4(clamp(c + bayer_dither(ivec2(gl_FragCoord.xy)), 0.0, 1.0), 1.0);
 		return;
@@ -359,7 +415,9 @@ void main() {
 		gl_FragDepth = float(depth(z)) / 65536.0;
 		vec3 light;
 		EVAL_FORWARD_LIGHT(light, n);
-		vec3 gc = alb_rgb * light;
+		vec3 wg = vec3(0.0);
+		EVAL_WORLD_LIGHTS(wg, v_vig_xy.zw, z, n);
+		vec3 gc = alb_rgb * (light + wg) + wg * 0.028;
 		GRADE_COLOR(gc);
 		frag_color = vec4(clamp(gc, 0.0, 1.0), 1.0);
 		return;
@@ -418,19 +476,27 @@ void main() {
 	gl_FragDepth = float(depth(z)) / 65536.0;
 	vec3 light;
 	EVAL_FORWARD_LIGHT(light, n);
+	vec3 wg = vec3(0.0);
+	if (is_stage) {
+		EVAL_STAGE_LIGHTS(wg, v_vig_xy.zw, z, n);
+	} else {
+		EVAL_WORLD_LIGHTS(wg, v_vig_xy.zw, z, n);
+	}
 	if (cast_sh > 0.0 || ao_sh > 0.0) {
 		float cs = cast_sh;
 		float ao = ao_sh;
 		if (em.r + em.g + em.b > 0.08) { cs = 0.0; ao = 0.0; }
+		float glow_l = dot(wg, LUMA);
 		float sh2d = clamp(max(cs * u_shade_sh.w, ao * u_shtint_ao.w) + min(cs * u_shade_sh.w, ao * u_shtint_ao.w) * 0.25, 0.0, 1.0);
+		sh2d *= clamp(1.0 - glow_l * 0.80, 0.20, 1.0);
 		vec3 sh_col = mat_shadow_tint(mat_id, u_shtint_ao.rgb);
 		light *= (1.0 - sh2d * (1.0 - sh_col));
 	}
-	vec3 c = alb.rgb * light + em * u_emi_clk.rgb;
+	vec3 c = alb.rgb * (light + wg) + wg * 0.028 + em * u_emi_clk.rgb;
 	if ((flags & F_DIM) != 0u) {
 		c *= 0.78;
 	}
-	frag_color = vec4(finish_color(c, v_vig, is_stage), 1.0);
+	frag_color = vec4(finish_color(c, v_vig_xy.xy, is_stage), 1.0);
 }
 @end
 
@@ -454,8 +520,8 @@ layout(binding=0) readonly buffer sr_lut {
 in vec4 pos;
 in uvec4 pack;
 
-// Four outputs. ray.xy is the half-ray for the first four taps.
-out vec2 uv;
+// Four outputs. uv_xy carries (uv, logical screen xy); ray.xy is the half-ray for the first four taps.
+out vec4 uv_xy;
 flat out ivec4 qrect;
 flat out vec3 ray;
 flat out uint qheight;
@@ -493,7 +559,7 @@ void main() {
 	float span = max(1.0, max(abs(hr.x), abs(hr.y)) / 1.4999);
 	vec2 hray = hr / span;
 	ray = vec3(hray, 2.0 * span - 1.0);
-	uv = uv_geom + (hr - hray);
+	uv_xy = vec4(uv_geom + (hr - hray), xy);
 	qheight = uint(clamp((z_world + 2.0) * 512.0, 0.0, 4095.0));
 }
 @end
@@ -503,7 +569,7 @@ void main() {
 layout(binding=1) uniform texture2D stex;
 layout(binding=0) uniform sampler smp;
 
-in vec2 uv;
+in vec4 uv_xy;
 flat in ivec4 qrect;
 flat in vec3 ray;
 flat in uint qheight;
@@ -513,6 +579,7 @@ layout(location=0) out vec4 frag_color;
 void main() {
 	ivec2 base_tp = qrect.xy;
 	uvec2 qzu = uvec2(qrect.zw);
+	vec2 uv = uv_xy.xy;
 	vec2 hray = ray.xy;
 	vec2 h3 = hray * 0.33333334;
 	ivec2 c0 = ivec2(floor(uv + hray));
@@ -571,10 +638,12 @@ void main() {
 	vec3 n = vec3(cs.x * na.x - cs.y * na.y, cs.y * na.x + cs.x * na.y, nr.z * 2.0 - 1.0);
 	n = SAFE_NORM(n);
 
-	// Shared 4-step forward sun + hemisphere ambient + TOD grading (reads only first 4 vec4s)
+	// Shared 4-step forward sun + hemisphere ambient + forward point lights + TOD grading
 	vec3 light;
 	EVAL_FORWARD_LIGHT(light, n);
-	c = c * light + em * u_emi_clk.rgb;
+	vec3 wg = vec3(0.0);
+	EVAL_WORLD_LIGHTS(wg, uv_xy.zw, float(qheight) * (1.0 / 512.0) - 2.0, n);
+	c = c * (light + wg) + wg * 0.028 + em * u_emi_clk.rgb;
 	GRADE_COLOR(c);
 	frag_color = vec4(clamp(c, 0.0, 1.0), 1.0);
 }

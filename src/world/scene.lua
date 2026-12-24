@@ -1,6 +1,7 @@
 -- Deterministic 80x21 3D voxel-slice scene builder and incremental door updater.
 -- Separates seamless top-down ground tiles + cliff edges from canonical deduplicated
 -- 3D slice models (with rotation offsets) and world-space light pools.
+local math_ceil <const> = math.ceil
 local math_floor <const> = math.floor
 local math_max <const> = math.max
 local math_min <const> = math.min
@@ -11,6 +12,7 @@ local setmetatable <const> = setmetatable
 local string_find <const> = string.find
 local string_sub <const> = string.sub
 local table_create <const> = table.create
+local table_sort <const> = table.sort
 
 local rand <const> = require "core.rand"
 local coords <const> = require "world.coords"
@@ -106,12 +108,9 @@ local UID_ALIAS <const> = {
 	garden_rock_m     = { "garden_rock", math_pi },
 }
 
-local POOL_COL_LAMP_IN <const> = { 1.0, 0.58, 0.18 }
-local POOL_COL_LAMP_OUT <const> = { 1.0, 0.68, 0.26 }
-local POOL_COL_CANDLE_IN <const> = { 1.0, 0.54, 0.16 }
-local POOL_COL_CANDLE_OUT <const> = { 1.0, 0.64, 0.24 }
-local POOL_COL_SLAMP_IN <const> = { 1.0, 0.62, 0.22 }
-local POOL_COL_SLAMP_OUT <const> = { 1.0, 0.70, 0.30 }
+local POOL_COL_LAMP <const> = { 1.0, 0.64, 0.22 }
+local POOL_COL_CANDLE <const> = { 1.0, 0.60, 0.20 }
+local POOL_COL_SLAMP <const> = { 1.0, 0.66, 0.26 }
 local POOL_COL_WIN <const> = { 1.0, 0.72, 0.30 }
 local POOL_COL_FOUNTAIN <const> = { 0.18, 0.72, 1.0 }
 
@@ -197,33 +196,81 @@ local function corridor_tid(ground_idx, seed, c)
 	return (ground_idx.corridor_0 or 4) + v
 end
 
-local function emit_pools(pools, uid, x, y, z)
+local function emit_pools(pools, win_ew, win_ns, uid, x, y, z)
 	local tick <const> = (math_floor(x * 7 + y * 13) & 31)
 	if uid == "paper_lamp_ew" then
-		local ex <const>, ey <const>, ez <const> = x, y + 0.34, z + 1.38
-		pools[#pools + 1] = { wx = x, wy = y + 0.34, wz = z + 0.5, ex = ex, ey = ey, ez = ez, rx = 58, ry = 38, inten = 0.84, col = POOL_COL_LAMP_IN, kind = 1, tick = tick }
-		pools[#pools + 1] = { wx = x, wy = y + 0.48, wz = z, ex = ex, ey = ey, ez = ez, rx = 140, ry = 82, inten = 0.48, col = POOL_COL_LAMP_OUT, kind = 1, tick = tick }
+		pools[#pools + 1] = { wx = x, wy = y + 0.34, wz = z + 1.38, ox = x, oy = y, radius = 3.0, inv_r2 = 1.0 / 9.0, inten = 0.50, inner = 1.65, col = POOL_COL_LAMP, kind = 1, tick = tick }
 	elseif uid == "paper_lamp_ns" then
-		local ex <const>, ey <const>, ez <const> = x + 0.34, y, z + 1.32
-		pools[#pools + 1] = { wx = x + 0.34, wy = y, wz = z + 0.5, ex = ex, ey = ey, ez = ez, rx = 58, ry = 38, inten = 0.84, col = POOL_COL_LAMP_IN, kind = 1, tick = tick }
-		pools[#pools + 1] = { wx = x + 0.48, wy = y, wz = z, ex = ex, ey = ey, ez = ez, rx = 140, ry = 82, inten = 0.48, col = POOL_COL_LAMP_OUT, kind = 1, tick = tick }
+		pools[#pools + 1] = { wx = x + 0.34, wy = y, wz = z + 1.32, ox = x, oy = y, radius = 3.0, inv_r2 = 1.0 / 9.0, inten = 0.50, inner = 1.65, col = POOL_COL_LAMP, kind = 1, tick = tick }
 	elseif uid == "candle" then
-		local ex <const>, ey <const>, ez <const> = x, y, z + 0.30
-		pools[#pools + 1] = { wx = x, wy = y, wz = z + 0.15, ex = ex, ey = ey, ez = ez, rx = 46, ry = 30, inten = 0.90, col = POOL_COL_CANDLE_IN, kind = 2, tick = tick }
-		pools[#pools + 1] = { wx = x, wy = y, wz = 0.0, ex = ex, ey = ey, ez = ez, rx = 124, ry = 72, inten = 0.54, col = POOL_COL_CANDLE_OUT, kind = 2, tick = tick }
+		pools[#pools + 1] = { wx = x, wy = y, wz = z + 0.30, ox = x, oy = y, radius = 2.6, inv_r2 = 1.0 / 6.76, inten = 0.54, inner = 1.60, col = POOL_COL_CANDLE, kind = 2, tick = tick }
 	elseif uid == "stone_lamp" then
-		local ex <const>, ey <const>, ez <const> = x, y, z + 0.64
-		pools[#pools + 1] = { wx = x, wy = y, wz = z + 0.35, ex = ex, ey = ey, ez = ez, rx = 48, ry = 32, inten = 0.80, col = POOL_COL_SLAMP_IN, kind = 1, tick = tick }
-		pools[#pools + 1] = { wx = x, wy = y, wz = z, ex = ex, ey = ey, ez = ez, rx = 116, ry = 66, inten = 0.46, col = POOL_COL_SLAMP_OUT, kind = 1, tick = tick }
+		pools[#pools + 1] = { wx = x, wy = y, wz = z + 0.64, ox = x, oy = y, radius = 2.5, inv_r2 = 1.0 / 6.25, inten = 0.48, inner = 1.60, col = POOL_COL_SLAMP, kind = 1, tick = tick }
 	elseif uid == "facade_timber_ew" then
-		local ex <const>, ey <const>, ez <const> = x, y + 0.14, z + 0.82
-		pools[#pools + 1] = { wx = x, wy = y + 0.55, wz = 0.10, ex = ex, ey = ey, ez = ez, rx = 92, ry = 56, inten = 0.38, col = POOL_COL_WIN, kind = 3, tick = 0 }
+		win_ew[#win_ew + 1] = { x, y, z }
 	elseif uid == "facade_timber_ns" then
-		local ex <const>, ey <const>, ez <const> = x + 0.14, y, z + 0.82
-		pools[#pools + 1] = { wx = x + 0.55, wy = y, wz = 0.10, ex = ex, ey = ey, ez = ez, rx = 92, ry = 56, inten = 0.38, col = POOL_COL_WIN, kind = 3, tick = 0 }
+		win_ns[#win_ns + 1] = { x, y, z }
 	elseif uid == "fountain" then
-		local ex <const>, ey <const>, ez <const> = x, y, z + 0.58
-		pools[#pools + 1] = { wx = x, wy = y, wz = z, ex = ex, ey = ey, ez = ez, rx = 104, ry = 62, inten = 0.50, col = POOL_COL_FOUNTAIN, kind = 1, tick = 0 }
+		pools[#pools + 1] = { wx = x, wy = y, wz = z + 0.58, ox = x, oy = y, radius = 2.3, inv_r2 = 1.0 / 5.29, inten = 0.50, inner = 0.0, col = POOL_COL_FOUNTAIN, kind = 4, tick = 0 }
+	end
+end
+
+local function compare_win_ew(a, b)
+	if a[2] ~= b[2] then return a[2] < b[2] end
+	if a[3] ~= b[3] then return a[3] < b[3] end
+	return a[1] < b[1]
+end
+
+local function compare_win_ns(a, b)
+	if a[1] ~= b[1] then return a[1] < b[1] end
+	if a[3] ~= b[3] then return a[3] < b[3] end
+	return a[2] < b[2]
+end
+
+-- Merge contiguous timber window facade runs into evenly spaced warm pools (<= 2.5 tiles/pool)
+local function emit_window_runs(pools, list, is_ew)
+	local n <const> = #list
+	if n == 0 then
+		return
+	end
+	table_sort(list, is_ew and compare_win_ew or compare_win_ns)
+	local i = 1
+	while i <= n do
+		local a <const> = list[i]
+		local j = i
+		while j < n do
+			local cur <const>, nxt <const> = list[j], list[j + 1]
+			if is_ew then
+				if nxt[2] == cur[2] and nxt[3] == cur[3] and nxt[1] == cur[1] + 1 then
+					j = j + 1
+				else
+					break
+				end
+			else
+				if nxt[1] == cur[1] and nxt[3] == cur[3] and nxt[2] == cur[2] + 1 then
+					j = j + 1
+				else
+					break
+				end
+			end
+		end
+		local run_len <const> = j - i + 1
+		local count <const> = math_ceil(run_len / 2.5)
+		local span <const> = run_len / count
+		local x0 <const>, y0 <const>, z0 <const> = a[1], a[2], a[3]
+		local r <const> = run_len > 1 and 2.3 or 2.0
+		local inten <const> = run_len > 1 and 0.44 or 0.38
+		for k = 0, count - 1 do
+			local off <const> = (k + 0.5) * span - 0.5
+			if is_ew then
+				local wx <const> = x0 + off
+				pools[#pools + 1] = { wx = wx, wy = y0 + 0.30, wz = z0 + 0.82, ox = math_floor(wx + 0.5), oy = y0, radius = r, inv_r2 = 1.0 / (r * r), inten = inten, inner = 0.0, col = POOL_COL_WIN, kind = 3, tick = 0 }
+			else
+				local wy <const> = y0 + off
+				pools[#pools + 1] = { wx = x0 + 0.30, wy = wy, wz = z0 + 0.82, ox = x0, oy = math_floor(wy + 0.5), radius = r, inv_r2 = 1.0 / (r * r), inten = inten, inner = 0.0, col = POOL_COL_WIN, kind = 3, tick = 0 }
+			end
+		end
+		i = j + 1
 	end
 end
 
@@ -350,7 +397,7 @@ function Builder:put_model(name, x, y, z, rot, door_key, pool_uid)
 	z = z or 0
 	rot = rot or 0
 	if pool_uid then
-		emit_pools(self.pools, pool_uid, x, y, z)
+		emit_pools(self.pools, self.win_ew, self.win_ns, pool_uid, x, y, z)
 	end
 	local props <const> = self.props
 	local idx <const> = #props + 1
@@ -449,6 +496,8 @@ function scene_mod.build(models, ground_idx, world)
 		grounds = table_create(total_cells, 0),
 		props = table_create(total_cells * 2, 0),
 		pools = table_create(32, 0),
+		win_ew = table_create(16, 0),
+		win_ns = table_create(16, 0),
 		door_map = table_create(0, 32),
 		rooms = table_create(16, 0),
 		lanterns = table_create(32, 0),
@@ -575,6 +624,8 @@ function scene_mod.build(models, ground_idx, world)
 	end
 
 	flora.apply(b)
+	emit_window_runs(b.pools, b.win_ew, true)
+	emit_window_runs(b.pools, b.win_ns, false)
 
 	return {
 		seed = b.seed,
