@@ -18,8 +18,12 @@ void materialapi_init(lua_State *L);
 #define G_MODE 1
 #define G_NRM_SET 2
 #define PARAM 15
+#define PARAM_LPOS 16
+#define PARAM_LCOL 17
 #define NPARAM 1
-#define LIT_PARAM_N 14
+#define LIT_HDR_N 16
+#define MAX_LIGHTS 16
+#define LIT_TOTAL_F (LIT_HDR_N * 2 + MAX_LIGHTS * 8)
 #define F_CHAR 4
 #define TILE 8
 #define SCALE2 1024
@@ -58,7 +62,7 @@ struct slice_inst {
 };
 
 _Static_assert(sizeof(struct slice_inst) == 32, "slice_inst must be 32 bytes");
-_Static_assert(sizeof(fs_lit_t) == LIT_PARAM_N * 2 * sizeof(float), "fs_lit_t must be 112 bytes");
+_Static_assert(sizeof(fs_lit_t) == LIT_TOTAL_F * sizeof(float), "fs_lit_t size mismatch");
 
 struct model_info {
 	int base;
@@ -71,7 +75,7 @@ struct model_info {
 
 static int gbuf_id = 0;
 static float prm[NPARAM * 4];
-static float cur_lit[LIT_PARAM_N * 2];
+static float cur_lit[LIT_TOTAL_F];
 _Static_assert(sizeof(cur_lit) == sizeof(fs_lit_t), "cur_lit must match fs_lit_t");
 static int nrm_valid = 0;
 static int nrm_tex = -1;
@@ -101,10 +105,26 @@ submit(const struct material_item *item, void *out) {
 		if (q->index < NPARAM * 2) {
 			prm[q->index * 2] = q->v[0];
 			prm[q->index * 2 + 1] = q->v[1];
-		} else if (q->index < NPARAM * 2 + LIT_PARAM_N) {
+		} else if (q->index < NPARAM * 2 + LIT_HDR_N) {
 			int off = (q->index - NPARAM * 2) * 2;
 			cur_lit[off] = q->v[0];
 			cur_lit[off + 1] = q->v[1];
+		}
+		return NULL;
+	}
+	if (d->mode == PARAM_LPOS || d->mode == PARAM_LCOL) {
+		const struct pdata *q = (const struct pdata *)item->data;
+		if (q->index < MAX_LIGHTS) {
+			int off = (LIT_HDR_N * 2) + (d->mode == PARAM_LCOL ? MAX_LIGHTS * 4 : 0) + q->index * 4;
+			if (d->mode == PARAM_LPOS) {
+				cur_lit[off] = item->x;
+				cur_lit[off + 1] = item->y;
+			} else {
+				cur_lit[off] = item->x * (1.0f / 16.0f);
+				cur_lit[off + 1] = item->y * (1.0f / 16.0f);
+			}
+			cur_lit[off + 2] = q->v[0];
+			cur_lit[off + 3] = q->v[1];
 		}
 		return NULL;
 	}
@@ -309,6 +329,37 @@ lparam(lua_State *L) {
 }
 
 static int
+llight(lua_State *L) {
+	int idx = (int)luaL_checkinteger(L, 1);
+	if (idx < 0 || idx >= MAX_LIGHTS)
+		return luaL_error(L, "Light index out of range");
+	float lx = (float)luaL_checknumber(L, 2);
+	float ly = (float)luaL_checknumber(L, 3);
+	float lz = (float)luaL_checknumber(L, 4);
+	float inv_r2 = (float)luaL_checknumber(L, 5);
+	float r = (float)luaL_checknumber(L, 6);
+	float g = (float)luaL_checknumber(L, 7);
+	float b = (float)luaL_checknumber(L, 8);
+	float inner = (float)luaL_checknumber(L, 9);
+	int spr = (int)luaL_checkinteger(L, 10) - 1;
+	struct pdata d1 = { PARAM_LPOS, (uint16_t)idx, { lz, inv_r2 } };
+	struct pdata d2 = { PARAM_LCOL, (uint16_t)idx, { b, inner } };
+	struct material_push_item item;
+	memset(&item, 0, sizeof(item));
+	item.sprite = spr;
+	item.x = lx;
+	item.y = ly;
+	item.data = &d1;
+	material_push(L, gbuf_id, &item);
+	item.x = r * 16.0f;
+	item.y = g * 16.0f;
+	item.data = &d2;
+	material_push(L, gbuf_id, &item);
+	lua_concat(L, 2);
+	return 1;
+}
+
+static int
 lflush_gbuf(lua_State *L) {
 	struct material_push_item item;
 	memset(&item, 0, sizeof(item));
@@ -333,6 +384,7 @@ luaopen_ext_material_lit(lua_State *L) {
 		{ "reset_models", lreset_models },
 		{ "push", lpush },
 		{ "param", lparam },
+		{ "light", llight },
 		{ "flush_gbuf", lflush_gbuf },
 		{ "view", lview },
 		{ NULL, NULL },

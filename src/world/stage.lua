@@ -1,5 +1,5 @@
 -- Single-pass eye-level mountain-gate stage renderer directly onto Swapchain Pass 1
--- (zero offscreen targets: forward sky, normal-mapped stage with baked shadow/AO, carousel heroes, and live 24h TOD).
+-- (zero offscreen targets: forward sky, normal-mapped stage with baked shadow/AO + point lights, carousel heroes, and live 24h TOD).
 local math_abs <const> = math.abs
 local math_cos <const> = math.cos
 local math_floor <const> = math.floor
@@ -29,6 +29,7 @@ local IDLE_FRAMES <const> = 4
 local IDLE_FPS <const> = 5.5
 local CHAR_SCALE <const> = 2
 local SWORDS <const> = 3
+local MAX_STAGE_LIGHTS <const> = 16
 
 local stage_mod <const> = {}
 
@@ -196,7 +197,39 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 		local stage_flags <const> = F_STAGE | F_TILE
 		batch:add(matclip.rect(cx1 - cx0, cy1 - cy0), cx0, cy0)
 		renderer:_add_param(batch, stage_spr, sx, sy, scale, 0)
-		renderer:_push_lit_params(batch, stage_spr, tt, sun[1], sun[2], sun[3], clock, horizon_y, center_u)
+		local light_n = 0
+		local lights <const> = def.lights
+		if lights then
+			local lamp_g <const>, win_g <const> = tt.lamp_g, tt.win_g
+			if lamp_g >= 0.025 or win_g >= 0.025 then
+				local light_fn <const> = lit.light
+				local egx <const>, egy <const>, egz <const> = renderer._tod_egx, renderer._tod_egy, renderer._tod_egz
+				for i = 1, #lights do
+					if light_n >= MAX_STAGE_LIGHTS then
+						break
+					end
+					local L <const> = lights[i]
+					local g <const> = (L.kind == 3) and win_g or lamp_g
+					if g >= 0.025 then
+						local flk = 1.0
+						if L.kind == 2 then
+							flk = 1.0 + 0.05 * math_sin(clock * 11 + i * 1.7)
+						elseif L.kind == 1 then
+							flk = 1.0 + 0.03 * math_sin(clock * 6 + i * 2.1)
+						end
+						local inten <const> = L.inten * g * flk * 0.52
+						local lu <const>, lv <const> = L.u + ox, L.v + oy
+						if inten >= 0.025 and lu + L.rx > 0 and lu - L.rx < vw and lv + L.ry > 0 and lv - L.ry < vh then
+							local col <const> = L.col
+							batch:add(light_fn(light_n, lu, lv, L.z, 1.0 / (L.rx * L.rx),
+								col[1] * inten * egx, col[2] * inten * egy, col[3] * inten * egz, 0.0, stage_spr))
+							light_n = light_n + 1
+						end
+					end
+				end
+			end
+		end
+		renderer:_push_lit_params(batch, stage_spr, tt, sun[1], sun[2], sun[3], clock, light_n, horizon_y, center_u)
 		batch:add(push(G_SKY, F_STAGE, stage_spr, 0, 0, 0, vw, vh))
 		batch:add(push(G, stage_flags, stage_spr, ox, oy, 0))
 		for si = 1, slot_n do
