@@ -458,7 +458,7 @@ in uvec4 pack;
 out vec2 uv;
 flat out ivec4 qrect;
 flat out vec2 hray;
-flat out uint qflags;
+flat out uint qheight;
 
 void main() {
 	vec2 c = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);
@@ -469,9 +469,7 @@ void main() {
 	int ox_raw = int(pack.z << 16) >> 16;
 	int oy_raw = int(pack.z) >> 16;
 	uint sr_idx = pack.w & 65535u;
-	uint page = pack.w >> 31;
-	uint flags = (pack.w >> 16) & 511u;
-	float z_ratio = float((pack.w >> 25) & 63u) * 0.125;
+	float z_ratio = float(pack.w >> 16) * 0.125;
 	float hstep = (1.224744871 * 0.50) * z_ratio;
 	vec2 wh = vec2(float(w_raw) * 0.5, float(h_raw));
 	vec2 off_xy = vec2(float(ox_raw) * 0.5, float(oy_raw));
@@ -480,10 +478,10 @@ void main() {
 	float pscale = length(col0);
 	vec2 cs = pscale > 1e-5 ? (col0 / pscale) : vec2(1.0, 0.0);
 	vec2 hr = hstep * vec2(cs.x + cs.y, cs.y - cs.x);
-	// Exact tight quad margin covers +-hray voxel thickness rays at all 360 deg angles with minimal overdraw
+	// Exact tight quad margin covers +-hr voxel thickness rays at all 360 deg angles with minimal overdraw
 	float margin = max(abs(hr.x), abs(hr.y)) + 0.25;
-	uv = c * (wh + 2.0 * margin) - margin;
-	vec2 q = (uv - off_xy) * vec2(1.0, -1.0) * pos.w;
+	vec2 uv_geom = c * (wh + 2.0 * margin) - margin;
+	vec2 q = (uv_geom - off_xy) * vec2(1.0, -1.0) * pos.w;
 	float base_z = depth * 6.5 - 2.0;
 	float z_world = base_z + pos.z;
 	vec2 p = q * m;
@@ -491,27 +489,28 @@ void main() {
 	float hw_d = max(256.0, floor(clamp((z_world + 2.0) / 6.5, 0.0, 1.0) * 65535.0)) / 65536.0;
 	gl_Position = vec4(xy * framesize.xy + framesize.zw, hw_d, 1.0);
 	qrect = ivec4(base_x, base_y, w_raw >> 1, h_raw);
-	hray = hr;
-	uint z_enc = uint(clamp((z_world + 2.0) * 512.0, 0.0, 4095.0));
-	qflags = flags | (page << 16) | (z_enc << 17);
+	// Clamp dominant-axis half-ray <= 1.4999 so 4-tap step <= 0.99993 < 1.0 (zero skipped voxels near 45 deg),
+	// shifting uv by (hr - hray) to preserve the exact frontmost c0 sample point.
+	vec2 hr_clamped = hr * min(1.0, 1.4999 / max(abs(hr.x), abs(hr.y)));
+	hray = hr_clamped;
+	uv = uv_geom + (hr - hr_clamped);
+	qheight = uint(clamp((z_world + 2.0) * 512.0, 0.0, 4095.0));
 }
 @end
 
 @fs slice_fs
 @include_block lit_common
-layout(binding=1) uniform texture2D stex0;
-layout(binding=2) uniform texture2D stex1;
+layout(binding=1) uniform texture2D stex;
 layout(binding=0) uniform sampler smp;
 
 in vec2 uv;
 flat in ivec4 qrect;
 flat in vec2 hray;
-flat in uint qflags;
+flat in uint qheight;
 
 layout(location=0) out vec4 frag_color;
 
 void main() {
-	uint page = (qflags >> 16) & 1u;
 	ivec2 base_tp = qrect.xy;
 	uvec2 qzu = uvec2(qrect.zw);
 	vec2 h3 = hray * 0.33333334;
@@ -522,55 +521,33 @@ void main() {
 	ivec2 coord = c0;
 	bool hit = false;
 	vec3 nr = vec3(0.0);
-	vec4 alb;
-	// Unrolled 4-tap +-0.50 * z_ratio thickness (step <= 1.01 texel up to z_ratio=1.75 -> zero vertical sawtooth)
-	if (page == 0u) {
-		if (all(lessThan(uvec2(c0), qzu))) {
-			vec4 t = texelFetch(sampler2D(stex0, smp), base_tp + c0 * ivec2(2, 1) + ivec2(1, 0), 0);
-			if (t.a > 0.01) { nr = t.rgb; hit = true; }
-		}
-		if (!hit && all(lessThan(uvec2(c1), qzu))) {
-			vec4 t = texelFetch(sampler2D(stex0, smp), base_tp + c1 * ivec2(2, 1) + ivec2(1, 0), 0);
-			if (t.a > 0.01) { coord = c1; nr = t.rgb; hit = true; }
-		}
-		if (!hit && all(lessThan(uvec2(c2), qzu))) {
-			vec4 t = texelFetch(sampler2D(stex0, smp), base_tp + c2 * ivec2(2, 1) + ivec2(1, 0), 0);
-			if (t.a > 0.01) { coord = c2; nr = t.rgb; hit = true; }
-		}
-		if (!hit && all(lessThan(uvec2(c3), qzu))) {
-			vec4 t = texelFetch(sampler2D(stex0, smp), base_tp + c3 * ivec2(2, 1) + ivec2(1, 0), 0);
-			if (t.a > 0.01) { coord = c3; nr = t.rgb; hit = true; }
-		}
-		if (!hit) discard;
-		alb = texelFetch(sampler2D(stex0, smp), base_tp + coord * ivec2(2, 1), 0);
-	} else {
-		if (all(lessThan(uvec2(c0), qzu))) {
-			vec4 t = texelFetch(sampler2D(stex1, smp), base_tp + c0 * ivec2(2, 1) + ivec2(1, 0), 0);
-			if (t.a > 0.01) { nr = t.rgb; hit = true; }
-		}
-		if (!hit && all(lessThan(uvec2(c1), qzu))) {
-			vec4 t = texelFetch(sampler2D(stex1, smp), base_tp + c1 * ivec2(2, 1) + ivec2(1, 0), 0);
-			if (t.a > 0.01) { coord = c1; nr = t.rgb; hit = true; }
-		}
-		if (!hit && all(lessThan(uvec2(c2), qzu))) {
-			vec4 t = texelFetch(sampler2D(stex1, smp), base_tp + c2 * ivec2(2, 1) + ivec2(1, 0), 0);
-			if (t.a > 0.01) { coord = c2; nr = t.rgb; hit = true; }
-		}
-		if (!hit && all(lessThan(uvec2(c3), qzu))) {
-			vec4 t = texelFetch(sampler2D(stex1, smp), base_tp + c3 * ivec2(2, 1) + ivec2(1, 0), 0);
-			if (t.a > 0.01) { coord = c3; nr = t.rgb; hit = true; }
-		}
-		if (!hit) discard;
-		alb = texelFetch(sampler2D(stex1, smp), base_tp + coord * ivec2(2, 1), 0);
+	// Unrolled 4-tap +-hray thickness (step < 1.0 texel at all angles -> zero skipped voxels)
+	if (all(lessThan(uvec2(c0), qzu))) {
+		vec4 t = texelFetch(sampler2D(stex, smp), base_tp + c0 * ivec2(2, 1) + ivec2(1, 0), 0);
+		if (t.a > 0.01) { nr = t.rgb; hit = true; }
 	}
+	if (!hit && all(lessThan(uvec2(c1), qzu))) {
+		vec4 t = texelFetch(sampler2D(stex, smp), base_tp + c1 * ivec2(2, 1) + ivec2(1, 0), 0);
+		if (t.a > 0.01) { coord = c1; nr = t.rgb; hit = true; }
+	}
+	if (!hit && all(lessThan(uvec2(c2), qzu))) {
+		vec4 t = texelFetch(sampler2D(stex, smp), base_tp + c2 * ivec2(2, 1) + ivec2(1, 0), 0);
+		if (t.a > 0.01) { coord = c2; nr = t.rgb; hit = true; }
+	}
+	if (!hit && all(lessThan(uvec2(c3), qzu))) {
+		vec4 t = texelFetch(sampler2D(stex, smp), base_tp + c3 * ivec2(2, 1) + ivec2(1, 0), 0);
+		if (t.a > 0.01) { coord = c3; nr = t.rgb; hit = true; }
+	}
+	if (!hit) discard;
+	vec4 alb = texelFetch(sampler2D(stex, smp), base_tp + coord * ivec2(2, 1), 0);
 
 	uint alb_a = uint(alb.a * 255.0 + 0.5);
 	uint mat_id = alb_a & 15u;
 	uint kindE = alb_a >> 4;
 	vec3 c = alb.rgb;
 	vec3 em = vec3(0.0);
-	if (mat_id == MAT_WATER && (qflags & 32u) == 0u) {
-		float z = float(qflags >> 17) * (1.0 / 512.0) - 2.0;
+	if (mat_id == MAT_WATER) {
+		float z = float(qheight) * (1.0 / 512.0) - 2.0;
 		float crest = smoothstep(0.68, 0.84, fract(z * 5.21 + dot(vec2(coord), vec2(0.071, 0.034)) + u_emi_clk.w * 3.0));
 		c = mix(vec3(0.1686, 0.7176, 0.8039), vec3(0.6745, 0.9529, 0.9216), crest);
 		em = mix(vec3(0.0, 0.0706, 0.0863), vec3(0.2353, 0.2941, 0.2392), crest);

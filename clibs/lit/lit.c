@@ -66,12 +66,10 @@ struct model_info {
 	float z;
 	float inv_scale_xy;
 	float inv_scale_z;
-	uint32_t packed_flags;
 	uint32_t thick_q;
 };
 
 static int gbuf_id = 0;
-static int slice_id = 0;
 static float prm[NPARAM * 4];
 static float cur_lit[LIT_PARAM_N * 2];
 _Static_assert(sizeof(cur_lit) == sizeof(fs_lit_t), "cur_lit must match fs_lit_t");
@@ -166,12 +164,8 @@ submit(const struct material_item *item, void *out) {
 static material_error
 submit_slice(const struct material_item *item, void *out) {
 	struct slice_inst *p = (struct slice_inst *)out;
-	if (item->sprite < 0)
-		return NULL;
-	if (item->sprite >= MAX_SPRITES || sprite_model[item->sprite] == 0)
+	if (item->sprite < 0 || item->sprite >= MAX_SPRITES || sprite_model[item->sprite] == 0)
 		return "Unregistered slice sprite";
-	if (item->texture < 0 || item->texture > 1)
-		return "Slice texture out of range";
 	if (item->transform_index < 0 || item->transform_index > 0xffff)
 		return "Slice transform index out of range";
 	const struct model_info *m = &models[sprite_model[item->sprite] - 1];
@@ -189,10 +183,7 @@ submit_slice(const struct material_item *item, void *out) {
 	p->pack[0] = u | (v << 16);
 	p->pack[1] = w | (h << 16);
 	p->pack[2] = ox | (oy << 16);
-	p->pack[3] = (uint32_t)item->transform_index
-		| (m->packed_flags << 16)
-		| (m->thick_q << 25)
-		| ((uint32_t)(item->texture & 1) << 31);
+	p->pack[3] = (uint32_t)item->transform_index | m->thick_q;
 	return NULL;
 }
 
@@ -240,12 +231,6 @@ lset_id(lua_State *L) {
 }
 
 static int
-lset_slice_id(lua_State *L) {
-	slice_id = (int)luaL_checkinteger(L, 1);
-	return 0;
-}
-
-static int
 luniform_buf(lua_State *L) {
 	void *p = lua_newuserdatauv(L, sizeof(fs_lit_t), 0);
 	memset(p, 0, sizeof(fs_lit_t));
@@ -261,19 +246,15 @@ lregister_model(lua_State *L) {
 	float z = (float)luaL_checknumber(L, 3);
 	float scale_xy = (float)luaL_checknumber(L, 4);
 	float scale_z = (float)luaL_checknumber(L, 5);
-	uint32_t flags = (uint32_t)luaL_checkinteger(L, 6);
 	if (model_n >= MAX_MODELS)
 		return luaL_error(L, "Too many slice models");
 	if (base < 0 || count <= 0 || base + count > MAX_SPRITES)
 		return luaL_error(L, "Invalid slice model range");
 	if (scale_xy <= 0.0f || scale_z <= 0.0f)
 		return luaL_error(L, "Invalid slice scale");
-	if (flags > 0x7fffu)
-		return luaL_error(L, "Slice flags out of range");
-	int tq = (int)((scale_xy / scale_z) * 8.0f + 0.5f);
-	if (tq < 1) tq = 1;
-	if (tq > 63) tq = 63;
-	uint32_t pflags = (flags & 0xffu) | ((flags & 8192u) ? 256u : 0u);
+	uint32_t tq = (uint32_t)(scale_xy / scale_z * 8.0f + 0.5f);
+	if (tq < 1u || tq > 0xffffu)
+		return luaL_error(L, "Invalid slice z ratio");
 	int idx = model_n++;
 	models[idx] = (struct model_info) {
 		.base = base,
@@ -281,8 +262,7 @@ lregister_model(lua_State *L) {
 		.z = z,
 		.inv_scale_xy = 1.0f / scale_xy,
 		.inv_scale_z = 1.0f / scale_z,
-		.packed_flags = pflags,
-		.thick_q = (uint32_t)tq,
+		.thick_q = tq << 16,
 	};
 	for (int i = 0; i < count; i++)
 		sprite_model[base + i] = (uint8_t)(idx + 1);
@@ -337,14 +317,6 @@ lflush_gbuf(lua_State *L) {
 }
 
 static int
-lflush_slices(lua_State *L) {
-	struct material_push_item item;
-	memset(&item, 0, sizeof(item));
-	item.sprite = -1;
-	return material_push(L, slice_id, &item);
-}
-
-static int
 lview(lua_State *L) {
 	luaL_checktype(L, 1, LUA_TUSERDATA);
 	lua_getiuservalue(L, 1, 1);
@@ -356,14 +328,12 @@ luaopen_ext_material_lit(lua_State *L) {
 	luaL_checkversion(L);
 	luaL_Reg l[] = {
 		{ "set_id", lset_id },
-		{ "set_slice_id", lset_slice_id },
 		{ "uniform_buf", luniform_buf },
 		{ "register", lregister_model },
 		{ "reset_models", lreset_models },
 		{ "push", lpush },
 		{ "param", lparam },
 		{ "flush_gbuf", lflush_gbuf },
-		{ "flush_slices", lflush_slices },
 		{ "view", lview },
 		{ NULL, NULL },
 	};
