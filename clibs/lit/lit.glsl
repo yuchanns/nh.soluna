@@ -454,10 +454,10 @@ layout(binding=0) readonly buffer sr_lut {
 in vec4 pos;
 in uvec4 pack;
 
-// Exact same 4 outputs (9 scalars) as unlit baseline: zero VS/tiling bloat
+// Four outputs. ray.xy is the half-ray for the first four taps.
 out vec2 uv;
 flat out ivec4 qrect;
-flat out vec2 hray;
+flat out vec3 ray;
 flat out uint qheight;
 
 void main() {
@@ -489,11 +489,11 @@ void main() {
 	float hw_d = max(256.0, floor(clamp((z_world + 2.0) / 6.5, 0.0, 1.0) * 65535.0)) / 65536.0;
 	gl_Position = vec4(xy * framesize.xy + framesize.zw, hw_d, 1.0);
 	qrect = ivec4(base_x, base_y, w_raw >> 1, h_raw);
-	// Clamp dominant-axis half-ray <= 1.4999 so 4-tap step <= 0.99993 < 1.0 (zero skipped voxels near 45 deg),
-	// shifting uv by (hr - hray) to preserve the exact frontmost c0 sample point.
-	vec2 hr_clamped = hr * min(1.0, 1.4999 / max(abs(hr.x), abs(hr.y)));
-	hray = hr_clamped;
-	uv = uv_geom + (hr - hr_clamped);
+	// Keep the front endpoint and carry the original back endpoint as a factor.
+	float span = max(1.0, max(abs(hr.x), abs(hr.y)) / 1.4999);
+	vec2 hray = hr / span;
+	ray = vec3(hray, 2.0 * span - 1.0);
+	uv = uv_geom + (hr - hray);
 	qheight = uint(clamp((z_world + 2.0) * 512.0, 0.0, 4095.0));
 }
 @end
@@ -505,7 +505,7 @@ layout(binding=0) uniform sampler smp;
 
 in vec2 uv;
 flat in ivec4 qrect;
-flat in vec2 hray;
+flat in vec3 ray;
 flat in uint qheight;
 
 layout(location=0) out vec4 frag_color;
@@ -513,6 +513,7 @@ layout(location=0) out vec4 frag_color;
 void main() {
 	ivec2 base_tp = qrect.xy;
 	uvec2 qzu = uvec2(qrect.zw);
+	vec2 hray = ray.xy;
 	vec2 h3 = hray * 0.33333334;
 	ivec2 c0 = ivec2(floor(uv + hray));
 	ivec2 c1 = ivec2(floor(uv + h3));
@@ -521,7 +522,7 @@ void main() {
 	ivec2 coord = c0;
 	bool hit = false;
 	vec3 nr = vec3(0.0);
-	// Unrolled 4-tap +-hray thickness (step < 1.0 texel at all angles -> zero skipped voxels)
+	// Four regular taps, spaced by less than one texel on each axis.
 	if (all(lessThan(uvec2(c0), qzu))) {
 		vec4 t = texelFetch(sampler2D(stex, smp), base_tp + c0 * ivec2(2, 1) + ivec2(1, 0), 0);
 		if (t.a > 0.01) { nr = t.rgb; hit = true; }
@@ -537,6 +538,13 @@ void main() {
 	if (!hit && all(lessThan(uvec2(c3), qzu))) {
 		vec4 t = texelFetch(sampler2D(stex, smp), base_tp + c3 * ivec2(2, 1) + ivec2(1, 0), 0);
 		if (t.a > 0.01) { coord = c3; nr = t.rgb; hit = true; }
+	}
+	if (!hit && ray.z > 1.0) {
+		ivec2 end_cell = ivec2(floor(uv - hray * ray.z));
+		if (any(notEqual(end_cell, c3)) && all(lessThan(uvec2(end_cell), qzu))) {
+			vec4 t = texelFetch(sampler2D(stex, smp), base_tp + end_cell * ivec2(2, 1) + ivec2(1, 0), 0);
+			if (t.a > 0.01) { coord = end_cell; nr = t.rgb; hit = true; }
+		}
 	}
 	if (!hit) discard;
 	vec4 alb = texelFetch(sampler2D(stex, smp), base_tp + coord * ivec2(2, 1), 0);
