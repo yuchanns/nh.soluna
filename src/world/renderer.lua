@@ -624,9 +624,10 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 
 	if char_n > 0 then
 		local clist <const> = self._hero.layers
+		local c_scale_q <const> = self._sheets.scale_q
 		for i = 1, char_n do
 			batch:add(push(G_NRM_SET, 0, clist[i][2], 0, 0, 0))
-			batch:add(push(G, F_CHAR, clist[i][1], char_fu, char_fv, char_gz))
+			batch:add(push(G, F_CHAR, clist[i][1], char_fu, char_fv, char_gz, c_scale_q, 0))
 		end
 	end
 	batch:depth()
@@ -698,7 +699,7 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 	end
 
 	local hero <const> = self._hero
-	hero:update(dt, key_held, want_run)
+	hero:update(dt, key_held, want_run, self._sheets)
 
 	local vis_seq <const> = hero.active_vis_seq
 	if vis_seq ~= self._applied_vis_seq and hero.active_vis and self._terrain_ref then

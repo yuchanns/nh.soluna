@@ -227,13 +227,15 @@ submit(const struct material_item *item, void *out) {
 		nrm_oy = item->rect.oy;
 		return NULL;
 	}
-	if ((d->mode == G_MODE && (d->flags & GROUND_MASK)) || d->a) {
+	if ((d->mode == G_MODE && (d->flags & GROUND_MASK)) || (d->a && !(d->flags & F_CHAR))) {
 		p->pos[0] = item->x;
 		p->pos[1] = item->y;
 		p->pos[2] = (float)d->a;
 		p->pos[3] = (float)d->b;
 	} else {
-		float sc = (d->flags & SCALE2) ? 2.0f : 1.0f;
+		float sc = ((d->flags & F_CHAR) && d->a)
+			? ((float)d->a * (1.0f / 256.0f))
+			: ((d->flags & SCALE2) ? 2.0f : 1.0f);
 		p->pos[0] = item->x - item->rect.ox * sc;
 		p->pos[1] = item->y - item->rect.oy * sc;
 		p->pos[2] = item->rect.w * sc;

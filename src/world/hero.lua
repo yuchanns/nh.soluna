@@ -12,16 +12,18 @@ local setmetatable <const> = setmetatable
 local table_create <const> = table.create
 
 local coords <const> = require "world.coords"
+local sprites_mod <const> = require "world.sprites"
 
 global <const> none
 
 local project_rot <const> = coords.project_rot
 local ground_z <const> = coords.ground_z
+local sample_frame <const> = sprites_mod.sample_frame
 
-local ACTIONS <const> = {
-	idle = { frames = 4, fps = 5.5 },
-	walk = { frames = 8, fps = 10.0 },
-	run = { frames = 8, fps = 14.0 },
+local FALLBACK_ACTIONS <const> = {
+	idle = { frames = 4, fps = 5.5, total = 4 / 5.5 },
+	walk = { frames = 8, fps = 10.0, total = 8 / 10.0 },
+	run = { frames = 8, fps = 14.0, total = 8 / 14.0 },
 }
 
 local OCTANT <const> = { [0] = 3, 2, 1, 8, 7, 6, 5, 4 }
@@ -206,7 +208,7 @@ function Hero:sync(hero_data, level_changed, world_vis, vis_changed)
 	return false
 end
 
-function Hero:update(dt, key_held, want_run)
+function Hero:update(dt, key_held, want_run, sheets)
 	local want_sprint <const> = want_run == true or self._multi_run
 	local moving = false
 
@@ -284,8 +286,11 @@ function Hero:update(dt, key_held, want_run)
 	if next_act ~= self.action then
 		local prev <const> = self.action
 		if (prev == "walk" and next_act == "run") or (prev == "run" and next_act == "walk") then
-			local phase <const> = (self._anim_t * ACTIONS[prev].fps) % 8.0
-			self._anim_t = phase / ACTIONS[next_act].fps
+			local acts <const> = (sheets and sheets.actions) or FALLBACK_ACTIONS
+			local p_info <const> = acts[prev] or FALLBACK_ACTIONS[prev]
+			local n_info <const> = acts[next_act] or FALLBACK_ACTIONS[next_act]
+			local phase <const> = (self._anim_t % p_info.total) / p_info.total
+			self._anim_t = phase * n_info.total
 		else
 			self._anim_t = 0
 		end
@@ -297,8 +302,8 @@ end
 
 function Hero:collect_layers(sheets, cells, vw, vh, cam_wx, cam_wy, ca, sa, ps)
 	local act <const> = self.action
-	local info <const> = ACTIONS[act]
-	local fi <const> = math_floor(self._anim_t * info.fps) % info.frames + 1
+	local info <const> = (sheets.actions and sheets.actions[act]) or FALLBACK_ACTIONS[act]
+	local fi <const> = sample_frame(info, self._anim_t)
 	local gz_vis <const>, gz_dep <const> = ground_z(cells, self.x, self.y)
 	local u <const>, v <const> = project_rot(self.x, self.y, gz_vis, vw, vh, cam_wx, cam_wy, ca, sa, ps)
 	local fu <const> = math_floor(u + 0.5)
@@ -311,11 +316,14 @@ function Hero:collect_layers(sheets, cells, vw, vh, cam_wx, cam_wy, ca, sa, ps)
 	local ln = 0
 
 	local back_act <const> = sheets.back[act]
-	for i = 1, swords + 1 do
-		local pair <const> = back_act[i][dir] and back_act[i][dir][fi]
-		if pair then
-			ln = ln + 1
-			list[ln] = pair
+	if back_act then
+		for i = 1, swords + 1 do
+			local part <const> = back_act[i]
+			local pair <const> = part and part[dir] and part[dir][fi]
+			if pair then
+				ln = ln + 1
+				list[ln] = pair
+			end
 		end
 	end
 	local base_pair <const> = sheets.base[act][dir][fi]
@@ -324,11 +332,14 @@ function Hero:collect_layers(sheets, cells, vw, vh, cam_wx, cam_wy, ca, sa, ps)
 		list[ln] = base_pair
 	end
 	local front_act <const> = sheets.front[act]
-	for i = 1, swords + 1 do
-		local pair <const> = front_act[i][dir] and front_act[i][dir][fi]
-		if pair then
-			ln = ln + 1
-			list[ln] = pair
+	if front_act then
+		for i = 1, swords + 1 do
+			local part <const> = front_act[i]
+			local pair <const> = part and part[dir] and part[dir][fi]
+			if pair then
+				ln = ln + 1
+				list[ln] = pair
+			end
 		end
 	end
 	return ln, fu, fv, gz_dep, fi, dir

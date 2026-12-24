@@ -17,9 +17,9 @@ const fontsOut = path.join(websiteDir, 'public/fonts')
 const NHDATA_FILES = ['nhdat', 'symbols', 'sysconf', 'license']
 const WORLD_FILES = [
   ['tod.dl', 'asset/world/tod.dl'],
-  ['jianxiu.dl', 'asset/char/jianxiu.dl'],
-  ['jianxiu.png', 'asset/char/jianxiu.png'],
-  ['jianxiu_n.png', 'asset/char/jianxiu_n.png'],
+  ['qingyou.dl', 'asset/char/qingyou.dl'],
+  ['qingyou.png', 'asset/char/qingyou.png'],
+  ['qingyou_n.png', 'asset/char/qingyou_n.png'],
   ['stages.dl', 'asset/stage/stages.dl'],
   ['mountain_gate.dl', 'asset/stage/mountain_gate.dl'],
   ['mountain_gate.png', 'asset/stage/mountain_gate.png'],

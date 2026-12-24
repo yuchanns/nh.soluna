@@ -1,0 +1,25 @@
+cell_w : 104
+cell_h : 156
+cols : 16
+foot_x : 52
+foot_y : 152
+scale : 0.42
+groups :
+	---
+	layer : base
+	action : idle
+	dirs : { 1 2 3 4 5 6 7 8 }
+	frames : 4
+	ms : { 880 1350 130 690 }
+	---
+	layer : base
+	action : walk
+	dirs : { 1 2 3 4 5 6 7 8 }
+	frames : 8
+	ms : { 122 122 122 122 122 122 122 122 }
+	---
+	layer : base
+	action : run
+	dirs : { 1 2 3 4 5 6 7 8 }
+	frames : 8
+	ms : { 83 83 84 83 83 84 83 83 }

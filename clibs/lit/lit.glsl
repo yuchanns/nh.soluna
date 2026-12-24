@@ -59,10 +59,11 @@ void main() {
 		lxy = pos.xy + uv;
 		xy = p0.xy + lxy * pscale;
 	} else if (m == 1u && (flags & 4u) != 0u) {
-		// Gameplay 2D pixel-art character sprite scaled around foot anchor (pos.xy + rc.zw)
+		// Gameplay 2D character sprite scaled around foot anchor (pos.xy + scaled rc.zw)
 		vec2 wh = pos.zw;
 		uv = c * wh;
-		xy = pos.xy + rc.zw + (uv - rc.zw) * pscale;
+		vec2 foot_off = rc.zw * (wh / max(rc.xy, vec2(1.0)));
+		xy = pos.xy + foot_off + (uv - foot_off) * pscale;
 		lxy = xy;
 	} else {
 		vec2 wh = m == 0u ? vec2(0.0) : pos.zw;
@@ -342,6 +343,7 @@ vec3 eval_stage_sky(ivec2 frag, float horizon_y, float center_x, float fog_day, 
 }
 
 void main() {
+	vec2 uv_fw = fwidth(uv);
 	uint m = kind & 255u;
 	if (m == 0u) discard;
 	uint flags = (kind >> 8) & 65535u;
@@ -441,17 +443,42 @@ void main() {
 	float ao_sh = 0.0;
 
 	if ((flags & F_CHAR) != 0u) {
-		ivec2 l = ivec2(floor(uv * qr.xy / max(qz, vec2(1.0))));
-		alb = FETCH_PAGE(alb_pg, base + l);
-		if (alb.a <= 0.5) discard;
+		vec2 inv_sc = qr.xy / max(qz, vec2(1.0));
+		vec2 tc = uv * inv_sc;
+		vec2 fw = max(uv_fw * inv_sc, vec2(1e-4));
+		vec2 p = tc - 0.5;
+		vec2 ip = floor(p);
+		vec2 w = clamp((p - ip - 0.5) / fw + 0.5, vec2(0.0), vec2(1.0));
+		ivec2 max_l = max(ivec2(qr.xy) - ivec2(1), ivec2(0));
+		ivec2 l0 = clamp(ivec2(ip), ivec2(0), max_l);
+		ivec2 l1 = min(l0 + ivec2(1), max_l);
+		vec4 c00 = FETCH_PAGE(alb_pg, base + l0);
+		vec4 c10 = FETCH_PAGE(alb_pg, base + ivec2(l1.x, l0.y));
+		vec4 c01 = FETCH_PAGE(alb_pg, base + ivec2(l0.x, l1.y));
+		vec4 c11 = FETCH_PAGE(alb_pg, base + l1);
+		float a = mix(mix(c00.a, c10.a, w.x), mix(c01.a, c11.a, w.x), w.y);
+		if (a <= 0.5) discard;
+		vec3 rgb = mix(
+			mix(c00.rgb * c00.a, c10.rgb * c10.a, w.x),
+			mix(c01.rgb * c01.a, c11.rgb * c11.a, w.x),
+			w.y
+		) / max(a, 1e-4);
+		alb = vec4(rgb, 1.0);
+		float foot_y = qr.w * (qz.y / max(qr.y, 1.0));
+		float h_px = max(0.0, foot_y - uv.y);
 		if (is_stage) {
-			z = qs.z + max(0.0, qr.w - (float(l.y) + 0.5)) * 0.00102 + 0.014;
+			z = qs.z + h_px * ((flags & 1024u) != 0u ? 0.00051 : 0.00102) + 0.014;
 		} else {
-			z = qs.z + max(0.0, qr.w - (float(l.y) + 0.5)) / RISE + 0.032;
+			z = qs.z + h_px / RISE + 0.032;
 		}
 		if (qs.w >= 0.0) {
+			ivec2 l_nrm = clamp(ivec2(floor(tc)), ivec2(0), max_l);
+			if ((l_nrm == l0 && c00.a <= 0.5) || (l_nrm == ivec2(l1.x, l0.y) && c10.a <= 0.5)
+				|| (l_nrm == ivec2(l0.x, l1.y) && c01.a <= 0.5) || (l_nrm == l1 && c11.a <= 0.5)) {
+				l_nrm = c00.a > 0.5 ? l0 : (c10.a > 0.5 ? ivec2(l1.x, l0.y) : (c01.a > 0.5 ? ivec2(l0.x, l1.y) : l1));
+			}
 			ivec2 nbase = ivec2(int(qs.w + 0.5), int(q0.w + 0.5));
-			vec4 nr = FETCH_PAGE(nrm_pg, nbase + l);
+			vec4 nr = FETCH_PAGE(nrm_pg, nbase + l_nrm);
 			vec3 nv = nr.rgb * 2.0 - 1.0;
 			n = SAFE_NORM(nv);
 			if (is_stage) {

@@ -12,8 +12,11 @@ local table_create <const> = table.create
 
 local matclip <const> = require "soluna.material.clip"
 local lit <const> = require "ext.material.lit"
+local sprites_mod <const> = require "world.sprites"
 
 global <const> none
+
+local sample_frame <const> = sprites_mod.sample_frame
 
 -- Shader draw mode & flags matching clibs/lit/lit.glsl
 local G <const> = 1
@@ -25,8 +28,7 @@ local F_STAGE <const> = 256
 local F_DIM <const> = 512
 local F_SCALE2 <const> = 1024
 
-local IDLE_FRAMES <const> = 4
-local IDLE_FPS <const> = 5.5
+local FALLBACK_IDLE <const> = { frames = 4, fps = 5.5, total = 4 / 5.5 }
 local CHAR_SCALE <const> = 2
 local SWORDS <const> = 3
 local MAX_STAGE_LIGHTS <const> = 16
@@ -45,11 +47,14 @@ end
 function stage_mod.collect_char_layers(sheets, dir, fi, out_layers)
 	local ln = 0
 	local back_idle <const> = sheets.back.idle
-	for i = 1, SWORDS + 1 do
-		local pair <const> = back_idle[i][dir] and back_idle[i][dir][fi]
-		if pair then
-			ln = ln + 1
-			out_layers[ln] = pair
+	if back_idle then
+		for i = 1, SWORDS + 1 do
+			local part <const> = back_idle[i]
+			local pair <const> = part and part[dir] and part[dir][fi]
+			if pair then
+				ln = ln + 1
+				out_layers[ln] = pair
+			end
 		end
 	end
 	local base_pair <const> = sheets.base.idle[dir][fi]
@@ -58,11 +63,14 @@ function stage_mod.collect_char_layers(sheets, dir, fi, out_layers)
 		out_layers[ln] = base_pair
 	end
 	local front_idle <const> = sheets.front.idle
-	for i = 1, SWORDS + 1 do
-		local pair <const> = front_idle[i][dir] and front_idle[i][dir][fi]
-		if pair then
-			ln = ln + 1
-			out_layers[ln] = pair
+	if front_idle then
+		for i = 1, SWORDS + 1 do
+			local part <const> = front_idle[i]
+			local pair <const> = part and part[dir] and part[dir][fi]
+			if pair then
+				ln = ln + 1
+				out_layers[ln] = pair
+			end
 		end
 	end
 	return ln
@@ -119,10 +127,12 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	local total_roles <const> = params.role_count or 13
 	local scroll_pos <const> = params.scroll_pos or 1.0
 	local center_dir <const> = params.center_dir or 1
-	local fi <const> = math_floor(clock * IDLE_FPS) % IDLE_FRAMES + 1
+	local sheets <const> = renderer._sheets
+	local idle_anim <const> = (sheets.actions and sheets.actions.idle) or FALLBACK_IDLE
+	local fi <const> = sample_frame(idle_anim, clock)
 	local char_scale <const> = (params.use_2x == false or (params.use_2x == nil and vh < 320)) and 1 or CHAR_SCALE
 	local use_scale2 <const> = (char_scale == 2)
-	local half_vis <const> = use_scale2 and 34 or 18
+	local half_vis <const> = use_scale2 and 38 or 20
 	local show_flanks <const> = (params.show_flanks ~= false)
 	local stride_px <const> = role_stride * scale_px
 	local edge_dx <const> = vw * 0.5 + half_vis + 4.0
@@ -232,13 +242,14 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 		renderer:_push_lit_params(batch, stage_spr, tt, sun[1], sun[2], sun[3], clock, light_n, horizon_y, center_u)
 		batch:add(push(G_SKY, F_STAGE, stage_spr, 0, 0, 0, vw, vh))
 		batch:add(push(G, stage_flags, stage_spr, ox, oy, 0))
+		local c_scale_q <const> = use_scale2 and sheets.scale2_q or sheets.scale_q
 		for si = 1, slot_n do
 			local hs <const> = out_slots[si]
 			local cfl <const> = F_CHAR | F_STAGE | (use_scale2 and F_SCALE2 or 0) | (hs.dim and F_DIM or 0)
 			local clist <const> = hs.layers
 			for li = 1, hs.layer_n do
 				batch:add(push(G_NRM_SET, 0, clist[li][2], 0, 0, 0))
-				batch:add(push(G, cfl, clist[li][1], hs.u, hs.v, hs.z_occ))
+				batch:add(push(G, cfl, clist[li][1], hs.u, hs.v, hs.z_occ, c_scale_q, 0))
 			end
 		end
 		batch:depth()

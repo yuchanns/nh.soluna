@@ -674,13 +674,16 @@ local function draw_portrait(batch, x, y, size, portrait)
 		return
 	end
 	local sprs <const> = portrait.sprites
+	local sc <const> = portrait.scale or 1.0
 	local cx <const> = x + (size // 2)
-	local foot_y <const> = y + size + (size >= 34 and 12 or 14)
+	local foot_y <const> = y + (size >= 34 and 59 or 57)
 	batch:add(matclip.rect(size - 2, size - 2), x + 1, y + 1)
 	batch:depth(1.0)
+	batch:layer(sc, cx, foot_y)
 	for i = 1, ln do
-		batch:add(sprs[i], cx, foot_y)
+		batch:add(sprs[i], 0, 0)
 	end
+	batch:layer()
 	batch:depth()
 	batch:add(matclip.rect())
 end
@@ -741,7 +744,7 @@ local function setup_reactive_ui(self)
 			for i = 1, ln do
 				sprs[i] = pairs_buf[i][1]
 			end
-			return { sprites = sprs, n = ln }
+			return { sprites = sprs, n = ln, scale = w0._sheets.scale or 1.0 }
 		end)
 
 		local copy_sig <const> = S.memo(function()

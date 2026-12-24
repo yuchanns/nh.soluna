@@ -23,6 +23,21 @@ local RISE <const> = coords.RISE
 
 local sprites_mod <const> = {}
 
+function sprites_mod.sample_frame(anim, t)
+	local ends <const> = anim.ends
+	if ends then
+		local u <const> = t % anim.total
+		local n <const> = anim.frames
+		for i = 1, n do
+			if u < ends[i] then
+				return i
+			end
+		end
+		return n
+	end
+	return math_floor(t * anim.fps) % anim.frames + 1
+end
+
 local function load_dl(path)
 	local raw <const> = file.load(path)
 	if not raw then
@@ -144,10 +159,10 @@ end
 function sprites_mod.load_stage()
 	local prefix <const> = (soluna.platform == "wasm") and "/" or ""
 
-	local char_dl <const> = load_dl(prefix .. "asset/char/jianxiu.dl")
+	local char_dl <const> = load_dl(prefix .. "asset/char/qingyou.dl")
 	local stages_reg <const> = load_dl(prefix .. "asset/stage/stages.dl")
-	local char_path <const> = prefix .. "asset/char/jianxiu.png"
-	local char_n_path <const> = prefix .. "asset/char/jianxiu_n.png"
+	local char_path <const> = prefix .. "asset/char/qingyou.png"
+	local char_n_path <const> = prefix .. "asset/char/qingyou_n.png"
 
 	local stage_defs <const> = table_create(0, 4)
 	local stage_order <const> = table_create(4, 0)
@@ -161,10 +176,12 @@ function sprites_mod.load_stage()
 		end
 	end
 
-	local cell <const> = char_dl.cell
+	local cell_w <const> = char_dl.cell_w or char_dl.cell
+	local cell_h <const> = char_dl.cell_h or char_dl.cell
 	local cols <const> = char_dl.cols
 	local foot_x <const> = char_dl.foot_x
 	local foot_y <const> = char_dl.foot_y
+	local scale <const> = char_dl.scale or 1.0
 	local groups <const> = char_dl.groups
 	local char_cells = 0
 	for gi = 1, #groups do
@@ -181,20 +198,20 @@ function sprites_mod.load_stage()
 		local fcount <const> = g.frames
 		for di = 1, #dirs do
 			for _ = 1, fcount do
-				local cx <const> = (cell_idx % cols) * cell
-				local cy <const> = (cell_idx // cols) * cell
+				local cx <const> = (cell_idx % cols) * cell_w
+				local cy <const> = (cell_idx // cols) * cell_h
 				cell_idx = cell_idx + 1
 				local base_key <const> = "c" .. cell_idx
 				n = n + 1
 				bundle[n] = {
 					name = base_key, filename = char_path,
-					cx = cx, cy = cy, cw = cell, ch = cell,
+					cx = cx, cy = cy, cw = cell_w, ch = cell_h,
 					x = foot_x, y = foot_y,
 				}
 				n = n + 1
 				bundle[n] = {
 					name = base_key .. "n", filename = char_n_path,
-					cx = cx, cy = cy, cw = cell, ch = cell,
+					cx = cx, cy = cy, cw = cell_w, ch = cell_h,
 					x = foot_x, y = foot_y,
 				}
 			end
@@ -226,12 +243,34 @@ function sprites_mod.load_stage()
 		stage_pack.sprites[sid] = stage_bank["st_" .. sid]
 	end
 
-	local sheets <const> = { base = {}, back = {}, front = {} }
+	local actions <const> = table_create(0, 4)
+	local sheets <const> = {
+		base = {}, back = {}, front = {},
+		actions = actions,
+		scale = scale,
+		scale_q = math_floor(scale * 256 + 0.5),
+		scale2_q = math_floor(scale * 512 + 0.5),
+	}
 	local idx = 0
 	for gi = 1, #groups do
 		local g <const> = groups[gi]
 		local dirs <const> = g.dirs
 		local fcount <const> = g.frames
+		if g.layer == "base" and not actions[g.action] then
+			local ms <const> = g.ms
+			if ms and #ms == fcount then
+				local ends <const> = table_create(fcount, 0)
+				local acc = 0.0
+				for i = 1, fcount do
+					acc = acc + ms[i] * 0.001
+					ends[i] = acc
+				end
+				actions[g.action] = { frames = fcount, ends = ends, total = acc }
+			else
+				local fps <const> = g.fps or 8.0
+				actions[g.action] = { frames = fcount, fps = fps, total = fcount / fps }
+			end
+		end
 		local dst <const> = ensure_dir_table(sheets[g.layer], g.action, g.part)
 		for di = 1, #dirs do
 			local d <const> = dirs[di]
