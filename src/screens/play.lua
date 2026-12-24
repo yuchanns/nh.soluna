@@ -501,6 +501,19 @@ function PlayScreen:reset()
 	self:_clear_pointer_state()
 end
 
+function PlayScreen:is_animating()
+	if self._orbit_drag or self._map_dragging or self.inp.held_byte ~= nil then
+		return true
+	end
+	if not self.dialogs:is_open() and self.inp.alt and not self.inp.ctrl and not self.inp.super then
+		if self.inp:is_key_down(input_mod.K_Q) or self.inp:is_key_down(input_mod.K_E)
+			or self.inp:is_key_down(input_mod.K_LEFT) or self.inp:is_key_down(input_mod.K_RIGHT) then
+			return true
+		end
+	end
+	return self.world:is_animating()
+end
+
 function PlayScreen:draw(batch, draw_ctx, dt, clock, mono_font, ui_font)
 	local blink <const> = (math_floor(clock * 2) % 2 == 0)
 	if blink ~= self._last_blink then
