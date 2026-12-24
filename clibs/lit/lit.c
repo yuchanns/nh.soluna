@@ -22,8 +22,9 @@ void materialapi_init(lua_State *L);
 #define PARAM_LPOS 16
 #define PARAM_LCOL 17
 #define PARAM_FOG_UPLOAD 18
+#define PARAM_SH_UPLOAD 19
 #define NPARAM 1
-#define LIT_HDR_N 16
+#define LIT_HDR_N 18
 #define MAX_LIGHTS 16
 #define LIT_TOTAL_F (LIT_HDR_N * 2 + MAX_LIGHTS * 8)
 #define FOG_W 196
@@ -33,6 +34,17 @@ void materialapi_init(lua_State *L);
 #define FOG_RING_N 4
 #define FOG_TEXELS (FOG_W * FOG_H)
 #define FOG_BYTES (FOG_TEXELS * 4)
+#define SH_SCALE 4
+#define SH_W (FOG_W * 2)
+#define SH_H (FOG_H * 2)
+#define SH_OX FOG_OX
+#define SH_OY FOG_OY
+#define SH_RING_N 4
+#define SH_TEXELS (SH_W * SH_H)
+#define SH_BYTES (SH_TEXELS * 4)
+#define SH_Z_MIN (-0.60f)
+#define SH_Z_SPAN 4.00f
+#define SH_Z_MAX (SH_Z_MIN + SH_Z_SPAN)
 #define F_CHAR 4
 #define TILE 8
 #define SCALE2 1024
@@ -138,6 +150,15 @@ static int fog_has_prev = 0;
 static const uint8_t *pending_fog_ptr = NULL;
 static const uint8_t *last_fog_buf = NULL;
 
+static uint8_t sh_slots[SH_RING_N][SH_BYTES];
+static uint8_t sh_zero[SH_BYTES];
+static float sh_h[SH_TEXELS];
+static float sh_base[SH_TEXELS];
+static float sh_ao[SH_TEXELS];
+static float sh_ao_tmp[SH_TEXELS];
+static unsigned int sh_write_idx = 0;
+static const uint8_t *pending_sh_ptr = NULL;
+
 static void
 ensure_lcache(void) {
 	if (!lcache_dirty)
@@ -227,7 +248,7 @@ submit(const struct material_item *item, void *out) {
 			int off = (q->index - NPARAM * 2) * 2;
 			cur_lit[off] = q->v[0];
 			cur_lit[off + 1] = q->v[1];
-			if (off == 6 || off >= 28)
+			if (off == 6 || off == 28 || off == 30)
 				lcache_dirty = 1;
 		}
 		return NULL;
@@ -253,6 +274,13 @@ submit(const struct material_item *item, void *out) {
 		const struct pdata *q = (const struct pdata *)item->data;
 		if (q->index < FOG_RING_N) {
 			pending_fog_ptr = fog_slots[q->index];
+		}
+		return NULL;
+	}
+	if (d->mode == PARAM_SH_UPLOAD) {
+		const struct pdata *q = (const struct pdata *)item->data;
+		if (q->index < SH_RING_N) {
+			pending_sh_ptr = sh_slots[q->index];
 		}
 		return NULL;
 	}
@@ -780,6 +808,276 @@ lfog_zero(lua_State *L) {
 	return 1;
 }
 
+static inline float
+sample_sh_h_bilinear(float fx, float fy) {
+	if (fx < 0.0f) fx = 0.0f;
+	else if (fx > (float)(SH_W - 1)) fx = (float)(SH_W - 1);
+	if (fy < 0.0f) fy = 0.0f;
+	else if (fy > (float)(SH_H - 1)) fy = (float)(SH_H - 1);
+	int x0 = (int)fx;
+	int y0 = (int)fy;
+	int x1 = x0 + 1 < SH_W ? x0 + 1 : SH_W - 1;
+	int y1 = y0 + 1 < SH_H ? y0 + 1 : SH_H - 1;
+	float tx = fx - (float)x0;
+	float ty = fy - (float)y0;
+	const float *r0 = &sh_h[y0 * SH_W];
+	const float *r1 = &sh_h[y1 * SH_W];
+	float a = r0[x0] + (r0[x1] - r0[x0]) * tx;
+	float b = r1[x0] + (r1[x1] - r1[x0]) * tx;
+	return a + (b - a) * ty;
+}
+
+static int
+lbuild_shadow(lua_State *L) {
+	// Args: (gx, gy, gn, px, py, pz0, pz1, prx, pry, prot, pkind, pn, sun_x, sun_y, sun_z, spr)
+	luaL_checktype(L, 1, LUA_TTABLE);
+	luaL_checktype(L, 2, LUA_TTABLE);
+	int gn = (int)luaL_checkinteger(L, 3);
+	luaL_checktype(L, 4, LUA_TTABLE);
+	luaL_checktype(L, 5, LUA_TTABLE);
+	luaL_checktype(L, 6, LUA_TTABLE);
+	luaL_checktype(L, 7, LUA_TTABLE);
+	luaL_checktype(L, 8, LUA_TTABLE);
+	luaL_checktype(L, 9, LUA_TTABLE);
+	luaL_checktype(L, 10, LUA_TTABLE);
+	luaL_checktype(L, 11, LUA_TTABLE);
+	int pn = (int)luaL_checkinteger(L, 12);
+	float sun_x = (float)luaL_checknumber(L, 13);
+	float sun_y = (float)luaL_checknumber(L, 14);
+	float sun_z = (float)luaL_checknumber(L, 15);
+	int spr = (int)luaL_checkinteger(L, 16) - 1;
+
+	for (int i = 0; i < SH_TEXELS; i++) {
+		sh_h[i] = -0.46f;
+		sh_base[i] = -0.46f;
+		sh_ao[i] = 0.0f;
+	}
+
+	// 1. Stamp raised walkable terrain / cliff plateaus (z = 0.0 vs lowered soil -0.46).
+	for (int i = 1; i <= gn; i++) {
+		lua_rawgeti(L, 1, i);
+		int gx = (int)lua_tointeger(L, -1);
+		lua_rawgeti(L, 2, i);
+		int gy = (int)lua_tointeger(L, -1);
+		lua_pop(L, 2);
+		int qx = (gx + SH_OX) * SH_SCALE - 2;
+		int qy = (gy + SH_OY) * SH_SCALE - 2;
+		int x0 = qx < 0 ? 0 : qx;
+		int x1 = qx + SH_SCALE - 1 >= SH_W ? SH_W - 1 : qx + SH_SCALE - 1;
+		int y0 = qy < 0 ? 0 : qy;
+		int y1 = qy + SH_SCALE - 1 >= SH_H ? SH_H - 1 : qy + SH_SCALE - 1;
+		for (int y = y0; y <= y1; y++) {
+			float *hr = &sh_h[y * SH_W];
+			float *br = &sh_base[y * SH_W];
+			for (int x = x0; x <= x1; x++) {
+				hr[x] = 0.0f;
+				br[x] = 0.0f;
+			}
+		}
+	}
+
+	// 2. Stamp 3D prop occluders (kind 1 = oriented box, kind 2 = dome/ellipsoid, kind 3 = open doorway jambs).
+	float max_occ_h = 0.0f;
+	for (int i = 1; i <= pn; i++) {
+		lua_rawgeti(L, 4, i);
+		float wx = (float)lua_tonumber(L, -1);
+		lua_rawgeti(L, 5, i);
+		float wy = (float)lua_tonumber(L, -1);
+		lua_rawgeti(L, 6, i);
+		float z0 = (float)lua_tonumber(L, -1);
+		lua_rawgeti(L, 7, i);
+		float z1 = (float)lua_tonumber(L, -1);
+		lua_rawgeti(L, 8, i);
+		float rx = (float)lua_tonumber(L, -1);
+		lua_rawgeti(L, 9, i);
+		float ry = (float)lua_tonumber(L, -1);
+		lua_rawgeti(L, 10, i);
+		float rot = (float)lua_tonumber(L, -1);
+		lua_rawgeti(L, 11, i);
+		int kind = (int)lua_tointeger(L, -1);
+		lua_pop(L, 8);
+		if (kind <= 0 || rx <= 0.01f || ry <= 0.01f || z1 <= -0.46f)
+			continue;
+		if (z1 > max_occ_h)
+			max_occ_h = z1;
+		float cr = cosf(rot);
+		float sr = sinf(rot);
+		float ex = fabsf(cr) * rx + fabsf(sr) * ry;
+		float ey = fabsf(sr) * rx + fabsf(cr) * ry;
+		int x0 = (int)floorf((wx - ex + (float)SH_OX) * (float)SH_SCALE);
+		int x1 = (int)ceilf((wx + ex + (float)SH_OX) * (float)SH_SCALE);
+		int y0 = (int)floorf((wy - ey + (float)SH_OY) * (float)SH_SCALE);
+		int y1 = (int)ceilf((wy + ey + (float)SH_OY) * (float)SH_SCALE);
+		if (x0 < 0) x0 = 0;
+		if (x1 >= SH_W) x1 = SH_W - 1;
+		if (y0 < 0) y0 = 0;
+		if (y1 >= SH_H) y1 = SH_H - 1;
+		float inv_rx = 1.0f / rx;
+		float inv_ry = 1.0f / ry;
+		float h_span = z1 - z0;
+		if (h_span < 0.0f) h_span = 0.0f;
+		for (int py = y0; py <= y1; py++) {
+			float dy = ((float)py + 0.5f) * 0.25f - (float)SH_OY - wy;
+			float *hr = &sh_h[py * SH_W];
+			for (int px = x0; px <= x1; px++) {
+				float dx = ((float)px + 0.5f) * 0.25f - (float)SH_OX - wx;
+				float lx = cr * dx + sr * dy;
+				float ly = -sr * dx + cr * dy;
+				float ph = -10.0f;
+				if (kind == 1) {
+					if (fabsf(lx) <= rx && fabsf(ly) <= ry)
+						ph = z1;
+				} else if (kind == 2) {
+					float nx = lx * inv_rx;
+					float ny = ly * inv_ry;
+					float r2 = nx * nx + ny * ny;
+					if (r2 < 1.0f) {
+						float dome = sqrtf(1.0f - r2);
+						ph = z0 + h_span * (0.35f + 0.65f * dome);
+					}
+				} else if (kind == 3) {
+					// Open doorway: leave center threshold open for sunlit beam, stamp twin jamb pillars.
+					if (fabsf(lx) <= rx && fabsf(ly) <= ry && fabsf(lx) >= 0.28f)
+						ph = z1;
+				}
+				if (ph > hr[px])
+					hr[px] = ph;
+			}
+		}
+	}
+
+	// 3. Bake subtle ground/wall/cliff base Contact AO directly from the world heightfield.
+	for (int y = 0; y < SH_H; y++) {
+		int y_m1 = y > 0 ? y - 1 : 0;
+		int y_p1 = y + 1 < SH_H ? y + 1 : SH_H - 1;
+		int y_m2 = y > 1 ? y - 2 : 0;
+		int y_p2 = y + 2 < SH_H ? y + 2 : SH_H - 1;
+		const float *r0 = &sh_h[y * SH_W];
+		const float *b0 = &sh_base[y * SH_W];
+		const float *rm1 = &sh_h[y_m1 * SH_W];
+		const float *rp1 = &sh_h[y_p1 * SH_W];
+		const float *rm2 = &sh_h[y_m2 * SH_W];
+		const float *rp2 = &sh_h[y_p2 * SH_W];
+		float *aor = &sh_ao_tmp[y * SH_W];
+		for (int x = 0; x < SH_W; x++) {
+			float base_z = b0[x];
+			int xm1 = x > 0 ? x - 1 : 0;
+			int xp1 = x + 1 < SH_W ? x + 1 : SH_W - 1;
+			int xm2 = x > 1 ? x - 2 : 0;
+			int xp2 = x + 2 < SH_W ? x + 2 : SH_W - 1;
+			float s1 = 0.0f;
+			float d;
+			d = r0[xm1] - base_z; if (d > 0.12f) s1 += d < 1.2f ? d : 1.2f;
+			d = r0[xp1] - base_z; if (d > 0.12f) s1 += d < 1.2f ? d : 1.2f;
+			d = rm1[x]  - base_z; if (d > 0.12f) s1 += d < 1.2f ? d : 1.2f;
+			d = rp1[x]  - base_z; if (d > 0.12f) s1 += d < 1.2f ? d : 1.2f;
+			float s2 = 0.0f;
+			d = rm1[xm1] - base_z; if (d > 0.15f) s2 += d < 1.0f ? d : 1.0f;
+			d = rm1[xp1] - base_z; if (d > 0.15f) s2 += d < 1.0f ? d : 1.0f;
+			d = rp1[xm1] - base_z; if (d > 0.15f) s2 += d < 1.0f ? d : 1.0f;
+			d = rp1[xp1] - base_z; if (d > 0.15f) s2 += d < 1.0f ? d : 1.0f;
+			d = r0[xm2]  - base_z; if (d > 0.25f) s2 += (d < 1.0f ? d : 1.0f) * 0.5f;
+			d = r0[xp2]  - base_z; if (d > 0.25f) s2 += (d < 1.0f ? d : 1.0f) * 0.5f;
+			d = rm2[x]   - base_z; if (d > 0.25f) s2 += (d < 1.0f ? d : 1.0f) * 0.5f;
+			d = rp2[x]   - base_z; if (d > 0.25f) s2 += (d < 1.0f ? d : 1.0f) * 0.5f;
+			float ao = s1 * 0.11f + s2 * 0.055f;
+			if (ao > 0.72f) ao = 0.72f;
+			aor[x] = ao;
+		}
+	}
+	// Gentle 3x3 smoothing on Contact AO so wall/cliff creases wrap cleanly at any zoom.
+	for (int y = 0; y < SH_H; y++) {
+		int ym = y > 0 ? y - 1 : 0;
+		int yp = y + 1 < SH_H ? y + 1 : SH_H - 1;
+		const float *rm = &sh_ao_tmp[ym * SH_W];
+		const float *r0 = &sh_ao_tmp[y * SH_W];
+		const float *rp = &sh_ao_tmp[yp * SH_W];
+		float *dst_ao = &sh_ao[y * SH_W];
+		for (int x = 0; x < SH_W; x++) {
+			int xm = x > 0 ? x - 1 : 0;
+			int xp = x + 1 < SH_W ? x + 1 : SH_W - 1;
+			dst_ao[x] = (r0[x] * 4.0f + (r0[xm] + r0[xp] + rm[x] + rp[x]) * 2.0f
+				+ (rm[xm] + rm[xp] + rp[xm] + rp[xp])) * (1.0f / 16.0f);
+		}
+	}
+
+	// 4. Horizon-height raymarch toward sun (world-space 3D shadow volume encoded in R, Contact AO in G).
+	uint32_t slot = (sh_write_idx++) & (SH_RING_N - 1);
+	uint8_t *dst = sh_slots[slot];
+	float horiz = sqrtf(sun_x * sun_x + sun_y * sun_y);
+	int do_cast = (horiz > 1e-4f && sun_z > 0.05f && max_occ_h > -0.45f);
+	float step_x = 0.0f, step_y = 0.0f, step_dz = 0.0f;
+	int max_steps = 0;
+	if (do_cast) {
+		float ds = 0.20f;
+		step_x = (sun_x / horiz) * (ds * (float)SH_SCALE);
+		step_y = (sun_y / horiz) * (ds * (float)SH_SCALE);
+		step_dz = (sun_z / horiz) * ds;
+		float reach = (max_occ_h - SH_Z_MIN) / step_dz;
+		max_steps = (int)ceilf(reach);
+		if (max_steps > 24) max_steps = 24;
+	}
+	float inv_span = 1.0f / SH_Z_SPAN;
+	for (int y = 0; y < SH_H; y++) {
+		uint8_t *drow = &dst[y * SH_W * 4];
+		const float *aor = &sh_ao[y * SH_W];
+		for (int x = 0; x < SH_W; x++) {
+			float best = SH_Z_MIN;
+			if (do_cast) {
+				float fx = (float)x;
+				float fy = (float)y;
+				float drop = 0.0f;
+				for (int k = 1; k <= max_steps; k++) {
+					fx += step_x;
+					fy += step_y;
+					drop += step_dz;
+					if (fx < 0.0f || fx > (float)(SH_W - 1) || fy < 0.0f || fy > (float)(SH_H - 1))
+						break;
+					if (max_occ_h - drop <= best)
+						break;
+					float cand = sample_sh_h_bilinear(fx, fy) - drop;
+					if (cand > best)
+						best = cand;
+				}
+			}
+			float rn = (best - SH_Z_MIN) * inv_span;
+			if (rn < 0.0f) rn = 0.0f;
+			else if (rn > 1.0f) rn = 1.0f;
+			float gn_v = aor[x];
+			if (gn_v < 0.0f) gn_v = 0.0f;
+			else if (gn_v > 1.0f) gn_v = 1.0f;
+			uint8_t *o = &drow[x * 4];
+			o[0] = (uint8_t)(rn * 255.0f + 0.5f);
+			o[1] = (uint8_t)(gn_v * 255.0f + 0.5f);
+			o[2] = 0;
+			o[3] = 255;
+		}
+	}
+
+	struct pdata d = { PARAM_SH_UPLOAD, (uint16_t)slot, { 0.0f, 0.0f } };
+	struct material_push_item item;
+	memset(&item, 0, sizeof(item));
+	item.sprite = spr;
+	item.data = &d;
+	return material_push(L, gbuf_id, &item);
+}
+
+static int
+ltake_shadow_upload(lua_State *L) {
+	if (pending_sh_ptr == NULL)
+		return 0;
+	const uint8_t *p = pending_sh_ptr;
+	pending_sh_ptr = NULL;
+	lua_pushlightuserdata(L, (void *)p);
+	return 1;
+}
+
+static int
+lshadow_zero(lua_State *L) {
+	lua_pushlightuserdata(L, (void *)sh_zero);
+	return 1;
+}
+
 static int
 lview(lua_State *L) {
 	luaL_checktype(L, 1, LUA_TUSERDATA);
@@ -805,6 +1103,9 @@ luaopen_ext_material_lit(lua_State *L) {
 		{ "fog_cell_vis", lfog_cell_vis },
 		{ "take_fog_upload", ltake_fog_upload },
 		{ "fog_zero", lfog_zero },
+		{ "build_shadow", lbuild_shadow },
+		{ "take_shadow_upload", ltake_shadow_upload },
+		{ "shadow_zero", lshadow_zero },
 		{ "view", lview },
 		{ NULL, NULL },
 	};
@@ -819,6 +1120,10 @@ luaopen_ext_material_lit(lua_State *L) {
 	lua_setfield(L, -2, "fog_w");
 	lua_pushinteger(L, FOG_H);
 	lua_setfield(L, -2, "fog_h");
+	lua_pushinteger(L, SH_W);
+	lua_setfield(L, -2, "sh_w");
+	lua_pushinteger(L, SH_H);
+	lua_setfield(L, -2, "sh_h");
 	material_push_hooks(L, hooks_gbuf);
 	lua_setfield(L, -2, "hooks_gbuf");
 	material_push_hooks(L, hooks_slices);

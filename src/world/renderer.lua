@@ -1,6 +1,6 @@
 -- Single-pass forward 3D voxel-slice renderer directly onto Swapchain Pass 1.
 -- Zero offscreen render targets: Pass 1 forward sun + hemisphere ambient + point lights +
--- world-space fog of war + normal-mapped material ramps + live 24h TOD grading across slices, ground/cliffs, 2D hero, and CreateScreen stage.
+-- world-space shadows/Contact AO + fog of war + normal-mapped material ramps + live 24h TOD grading across slices, ground/cliffs, 2D hero, and CreateScreen stage.
 local collectgarbage <const> = collectgarbage
 local math_abs <const> = math.abs
 local math_ceil <const> = math.ceil
@@ -158,6 +158,10 @@ function Renderer:_eval_tod(hour)
 		self._tod_emi_g = emi * egy
 		self._tod_emi_b = emi * egz
 		self._tod_ao_str = 0.45 + 0.35 * tt.bg_lum
+		local st <const> = tt.sh_tint
+		self._tod_sh_tint_r = 0.58 * 0.50 + st[1] * 0.50
+		self._tod_sh_tint_g = 0.64 * 0.50 + st[2] * 0.50
+		self._tod_sh_tint_b = 0.80 * 0.50 + st[3] * 0.50
 	end
 	return tt
 end
@@ -380,13 +384,16 @@ function Renderer:sync_world(snap)
 	local terrain_changed <const> = level_changed or (world.terrain_ver ~= self._terrain_ver) or (self._scene == nil)
 
 	if terrain_changed then
-		local patched = false
+		local patched, doors_changed = false, false
 		if not level_changed and self._scene then
-			patched = scene_mod.try_update_doors(self._scene, self._models, world, self._prev_terrain)
+			patched, doors_changed = scene_mod.try_update_doors(self._scene, self._models, world, self._prev_terrain)
 		end
 		if not patched then
 			self:_clear_scene_scratch()
 			self._scene = scene_mod.build(self._models, self._ground_idx, world)
+			self._shadow_dirty = true
+		elseif doors_changed then
+			self._shadow_dirty = true
 		end
 		self._dnum = world.dnum
 		self._dlevel = world.dlevel
@@ -436,7 +443,53 @@ function Renderer:_sync_slice_steps(ps)
 	self._slice_step_ps = ps
 end
 
-function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz, tt, sun_x, sun_y, sun_z, clock)
+function Renderer:_rebuild_shadow(sun)
+	local sc <const> = self._scene
+	if not sc or not self._ground_spr then
+		return
+	end
+	local grounds <const> = sc.grounds
+	local gx <const>, gy <const> = self._sh_gx, self._sh_gy
+	local gn = 0
+	for i = 1, #grounds do
+		local o <const> = grounds[i]
+		if not o.soil then
+			gn = gn + 1
+			gx[gn] = o.x
+			gy[gn] = o.y
+		end
+	end
+	local props <const> = sc.props
+	local px <const>, py <const> = self._sh_px, self._sh_py
+	local pz0 <const>, pz1 <const> = self._sh_pz0, self._sh_pz1
+	local prx <const>, pry <const> = self._sh_prx, self._sh_pry
+	local prot <const>, pkind <const> = self._sh_prot, self._sh_pkind
+	local pn = 0
+	for i = 1, #props do
+		local b <const> = props[i]
+		local m <const> = b.model
+		local kind <const> = m.sh_kind
+		if kind and kind > 0 then
+			pn = pn + 1
+			px[pn] = b.x
+			py[pn] = b.y
+			pz0[pn] = b.z + m.sh_z0
+			pz1[pn] = b.z + m.sh_z1
+			prx[pn] = m.sh_rx
+			pry[pn] = m.sh_ry
+			prot[pn] = b.rot
+			pkind[pn] = kind
+		end
+	end
+	self._sh_upload = lit.build_shadow(gx, gy, gn, px, py, pz0, pz1, prx, pry, prot, pkind, pn,
+		sun[1], sun[2], sun[3], self._ground_spr)
+	self._shadow_dirty = false
+	self._sh_sun_x = sun[1]
+	self._sh_sun_y = sun[2]
+	self._sh_sun_z = sun[3]
+end
+
+function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz, tt, sun_x, sun_y, sun_z, sun_w, clock)
 	local pv <const> = self._play_view
 	local vw <const>, vh <const> = pv.vw, pv.vh
 	local ps <const> = pv.proj_scale or 1.0
@@ -619,14 +672,29 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	local param <const> = lit.param
 	batch:add(param(10, cam_wx, cam_wy, gspr))
 	batch:add(param(11, ca, sa, gspr))
+	batch:add(param(12, self._tod_sh_tint_r, self._tod_sh_tint_g, gspr))
+	batch:add(param(13, self._tod_sh_tint_b, self._tod_ao_str, gspr))
 	batch:add(param(14, 1.0 / vh, self._fog_blend, gspr))
 	batch:add(param(15, tt.fog_day, tt.fog_dusk, gspr))
 	batch:add(param(16, vw * 0.5, vh * 0.5, gspr))
 	batch:add(param(17, 1.0 / (71.0 * ps), 1.0 / (35.5 * ps), gspr))
+	if char_n > 0 then
+		local hero <const> = self._hero
+		batch:add(param(18, hero.x - sun_w[1] * 0.05, hero.y - sun_w[2] * 0.05, gspr))
+		batch:add(param(19, char_gz, 1.0, gspr))
+	else
+		batch:add(param(18, 0.0, 0.0, gspr))
+		batch:add(param(19, 0.0, 0.0, gspr))
+	end
 	local fog_upload <const> = self._fog_upload
 	if fog_upload ~= nil then
 		batch:add(fog_upload)
 		self._fog_upload = nil
+	end
+	local sh_upload <const> = self._sh_upload
+	if sh_upload ~= nil then
+		batch:add(sh_upload)
+		self._sh_upload = nil
 	end
 	if light_n > 0 then
 		local light_fn <const> = lit.light
@@ -830,6 +898,10 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 
 	local tt <const> = self:_eval_tod(self.hour)
 	local sun <const> = tt.sun
+	if self._shadow_dirty
+		or math_abs(sun[1] - self._sh_sun_x) + math_abs(sun[2] - self._sh_sun_y) + math_abs(sun[3] - self._sh_sun_z) > 0.005 then
+		self:_rebuild_shadow(sun)
+	end
 	local sun_rx <const> = ca * sun[1] - sa * sun[2]
 	local sun_ry <const> = sa * sun[1] + ca * sun[2]
 
@@ -838,7 +910,7 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 		hero:collect_layers(self._sheets, sc.cells, vw, vh, cam_wx, cam_wy, ca, sa, ps)
 
 	-- Single main Swapchain Pass 1 (activated by Soluna batch:reset): forward-lit ground, hero, slices, and entities
-	self:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz, tt, sun_rx, sun_ry, sun[3], clock)
+	self:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz, tt, sun_rx, sun_ry, sun[3], sun, clock)
 
 	local cx0 <const> = math_max(0, pv.sx)
 	local cy0 <const> = math_max(0, pv.sy)
@@ -866,6 +938,11 @@ local function init_play_state(self)
 	self._fog_upload = nil
 	self._fog_fade = 1.0
 	self._fog_blend = 1.0
+	self._shadow_dirty = true
+	self._sh_upload = nil
+	self._sh_sun_x = 99.0
+	self._sh_sun_y = 99.0
+	self._sh_sun_z = 99.0
 	local prev <const> = self._prev_terrain
 	for i = 1, MAP_W * MAP_H do
 		prev[i] = 0
@@ -951,6 +1028,19 @@ function renderer_mod.new(win_w, win_h)
 	self._tod_emi_g = 1.0
 	self._tod_emi_b = 1.0
 	self._tod_ao_str = 0.80
+	self._tod_sh_tint_r = 0.63
+	self._tod_sh_tint_g = 0.70
+	self._tod_sh_tint_b = 0.88
+	self._sh_gx = table_create(1024, 0)
+	self._sh_gy = table_create(1024, 0)
+	self._sh_px = table_create(1024, 0)
+	self._sh_py = table_create(1024, 0)
+	self._sh_pz0 = table_create(1024, 0)
+	self._sh_pz1 = table_create(1024, 0)
+	self._sh_prx = table_create(1024, 0)
+	self._sh_pry = table_create(1024, 0)
+	self._sh_prot = table_create(1024, 0)
+	self._sh_pkind = table_create(1024, 0)
 	self._prev_terrain = table_create(MAP_W * MAP_H, 0)
 	self._gbuf_str = table_create(1024, 0)
 	self._last_gbuf_n = 0

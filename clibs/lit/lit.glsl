@@ -88,9 +88,10 @@ layout(binding=1) uniform fs_lit {
 	vec4 u_shade_sh;  // rgb = tod.shade * exp_g * gain, w = tod.sh_str
 	vec4 u_emi_clk;   // rgb = tod.emi * exp_g * gain, w = clock
 	vec4 u_shtint_ao; // stage: rgb = tod.sh_tint, w = ao_str | gameplay: xy = cam_w, zw = (ca, sa)
-	vec4 u_egain_vig; // stage: rgb = exp_g * gain, w = tod.vig
+	vec4 u_egain_vig; // stage: rgb = exp_g * gain, w = tod.vig | gameplay: rgb = sh_tint, w = ao_str
 	vec4 u_sky;       // stage: horizon_y, center_u, fog_day, fog_dusk | gameplay: inv_vh, fog_blend, fog_day, fog_dusk
 	vec4 u_cam;       // gameplay: x = vw*0.5, y = vh*0.5, z = 1/(71*ps), w = 1/(35.5*ps)
+	vec4 u_hero;      // gameplay: xy = hero shadow world pos, z = hero ground z, w = contact shadow enabled
 	vec4 u_lpos[16];  // xyz = rotated cam-space pos (or stage uv,z), w = inv_r2
 	vec4 u_lcol[16];  // rgb = col * inten * tod_g * flk * eg, w = inner_boost
 };
@@ -182,6 +183,28 @@ const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 	c_v = mix(vec3(dot(c_v, LUMA)), c_v, u_sun_sat.w); \
 }
 
+#define APPLY_WORLD_SHADOW(light_v, wg_v, fog_wp, surf_z, n_bias_xy, sh_tint_mul, em_v, h_occ, shtex, fsmp) { \
+	if ((em_v).r + (em_v).g + (em_v).b <= 0.08) { \
+		vec2 _sh_uv = ((fog_wp) + (n_bias_xy) + vec2(9.0, 9.0)) * vec2(2.0 / 196.0, 2.0 / 76.0); \
+		vec2 _sh_ga = textureLod(sampler2D(shtex, fsmp), _sh_uv, 0.0).rg; \
+		float _h_sh = _sh_ga.r * 4.0 - 0.6; \
+		float _cs = smoothstep(0.03, 0.24, _h_sh - (surf_z)); \
+		float _ao = _sh_ga.g * clamp(1.0 - max(0.0, (surf_z)) * 2.2, 0.0, 1.0); \
+		if ((h_occ) > 0.0) { \
+			_cs = max(_cs, (h_occ) * 0.78); \
+			_ao = max(_ao, (h_occ) * 0.50); \
+		} \
+		float _sh_s = _cs * u_shade_sh.w; \
+		float _ao_s = _ao * u_egain_vig.w; \
+		float _sh2d = clamp(max(_sh_s, _ao_s) + min(_sh_s, _ao_s) * 0.25, 0.0, 1.0); \
+		if (_sh2d > 0.001) { \
+			float _gl = dot((wg_v), LUMA); \
+			_sh2d *= clamp(1.0 - _gl * 0.80, 0.20, 1.0); \
+			light_v *= (1.0 - _sh2d * (1.0 - u_egain_vig.rgb * (sh_tint_mul))); \
+		} \
+	} \
+}
+
 #define APPLY_WORLD_FOG(c_v, fog_ve, fog_wp, scr_y) { \
 	if ((fog_ve).r < 0.85 || (fog_ve).g < 0.90) { \
 		vec2 _ds = vec2((fog_wp).x - (fog_wp).y, (fog_wp).x + (fog_wp).y) * vec2(0.42, 0.48) + vec2(u_emi_clk.w * 0.10, u_emi_clk.w * 0.03); \
@@ -236,6 +259,7 @@ const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 layout(binding=0) uniform texture2D t0;
 layout(binding=1) uniform texture2D t1;
 layout(binding=2) uniform texture2D t_fog;
+layout(binding=3) uniform texture2D t_sh;
 layout(binding=0) uniform sampler smp;
 layout(binding=1) uniform sampler fog_smp;
 
@@ -438,6 +462,8 @@ void main() {
 		ivec2 base = ivec2(qs.xy);
 		vec3 alb_rgb;
 		vec3 n;
+		vec2 sh_bias = vec2(0.0);
+		vec3 sh_mul = vec3(0.78, 0.82, 0.88);
 		if ((flags & F_GROUND_SIDE) != 0u) {
 			int edge = int(flags >> 14);
 			float lip = side_depth * 21.3;
@@ -448,6 +474,8 @@ void main() {
 			else if (lip > 19.5) daub = vec3(98.0, 105.0, 125.0);
 			alb_rgb = daub / 255.0;
 			vec2 wn = edge < 2 ? vec2(edge == 0 ? 1.0 : -1.0, 0.0) : vec2(0.0, edge == 2 ? 1.0 : -1.0);
+			sh_bias = wn * 0.16;
+			sh_mul = vec3(0.88, 0.90, 0.94);
 			vec2 rn = vec2(q0.x * wn.x - q0.y * wn.y, q0.y * wn.x + q0.x * wn.y);
 			n = SAFE_NORM(vec3(rn, 0.0));
 		} else {
@@ -498,6 +526,16 @@ void main() {
 		EVAL_FORWARD_LIGHT(light, n);
 		vec3 wg = vec3(0.0);
 		EVAL_WORLD_LIGHTS_MASK(wg, cam_wp, n, uint(qs.w + 0.5));
+		float h_occ = 0.0;
+		if (u_hero.w > 0.5 && (flags & F_GROUND_SIDE) == 0u) {
+			vec2 _hd = fog_wp - u_hero.xy;
+			float _hr2 = dot(_hd, _hd);
+			if (_hr2 < 0.20) {
+				float _hdh = max(0.0, u_hero.z - z);
+				h_occ = (1.0 - smoothstep(0.015, 0.17, _hr2)) * clamp(1.0 - _hdh * 1.5, 0.0, 1.0);
+			}
+		}
+		APPLY_WORLD_SHADOW(light, wg, fog_wp, z, sh_bias, sh_mul, vec3(0.0), h_occ, t_sh, fog_smp);
 		vec3 gc = alb_rgb * (light + wg) + wg * 0.028;
 		GRADE_COLOR(gc);
 		gc = clamp(gc, 0.0, 1.0);
@@ -570,6 +608,7 @@ void main() {
 		SAMPLE_WORLD_FOG(fog_ve, fog_wp, cam_wp, t_fog, fog_smp);
 		uint _all_lm = (1u << uint(clamp(int(u_sundiff.w + 0.5), 0, 16))) - 1u;
 		EVAL_WORLD_LIGHTS_MASK(wg, cam_wp, n, _all_lm);
+		APPLY_WORLD_SHADOW(light, wg, fog_wp, z, vec2(0.0), vec3(1.0), em, 0.0, t_sh, fog_smp);
 	}
 	if (cast_sh > 0.0 || ao_sh > 0.0) {
 		float cs = cast_sh;
@@ -662,6 +701,7 @@ void main() {
 @include_block lit_common
 layout(binding=1) uniform texture2D stex;
 layout(binding=2) uniform texture2D t_fog;
+layout(binding=3) uniform texture2D t_sh;
 layout(binding=0) uniform sampler smp;
 layout(binding=1) uniform sampler fog_smp;
 
@@ -750,11 +790,13 @@ void main() {
 	vec3 n = vec3(cs.x * na.x - cs.y * na.y, cs.y * na.x + cs.x * na.y, nr.z * 2.0 - 1.0);
 	n = SAFE_NORM(n);
 
-	// Shared 4-step forward sun + hemisphere ambient + forward point lights + TOD grading + world-space fog
+	// Shared 4-step forward sun + hemisphere ambient + forward point lights + world shadows + TOD grading + world-space fog
 	vec3 light;
 	EVAL_FORWARD_LIGHT(light, n);
 	vec3 wg = vec3(0.0);
 	EVAL_WORLD_LIGHTS_MASK(wg, cam_wp, n, (qheight >> 12) & 65535u);
+	vec2 nw_xy = vec2(u_shtint_ao.z * n.x + u_shtint_ao.w * n.y, -u_shtint_ao.w * n.x + u_shtint_ao.z * n.y);
+	APPLY_WORLD_SHADOW(light, wg, fog_wp, surf_z, nw_xy * 0.22, vec3(1.0), em, 0.0, t_sh, fog_smp);
 	c = c * (light + wg) + wg * 0.028 + em * u_emi_clk.rgb;
 	GRADE_COLOR(c);
 	c = clamp(c, 0.0, 1.0);

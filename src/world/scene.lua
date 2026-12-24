@@ -661,7 +661,7 @@ function scene_mod.try_update_doors(sc, models, world, prev_terrain)
 	end
 
 	if cn == 0 then
-		return true
+		return true, false
 	end
 
 	for i = 1, cn do
@@ -691,7 +691,7 @@ function scene_mod.try_update_doors(sc, models, world, prev_terrain)
 			expand_chunk_prop(prop.chunk, prop)
 		end
 	end
-	return true
+	return true, true
 end
 
 return scene_mod

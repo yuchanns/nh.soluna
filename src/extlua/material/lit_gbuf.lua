@@ -32,12 +32,23 @@ local fog_smp <const> = render.sampler {
 	wrap_u = "edge",
 	wrap_v = "edge",
 }
+local sh_img <const> = render.image {
+	width = lit.sh_w,
+	height = lit.sh_h,
+	pixel_format = "RGBA8",
+	label = "lit-shadow",
+}
+local sh_view <const> = render.view {
+	texture = sh_img,
+}
 ctx.views.lit_fog = fog_view
 ctx.views.lit_fog_smp = fog_smp
+ctx.views.lit_sh = sh_view
 
 local bind <const> = render.bindings()
 bind:vbuffer(0, inst)
 bind:view(2, fog_view)
+bind:view(3, sh_view)
 bind:sampler(0, render.sampler {
 	label = "lit-gbuf",
 	min_filter = "nearest",
@@ -67,6 +78,7 @@ local cobj <const> = matext.new {
 local transient_buffer <const> = ctx.transient_buffer
 local views <const> = ctx.views
 local fog_inited = false
+local sh_inited = false
 local base = 0
 local pending_base = 0
 local pending_n = 0
@@ -108,6 +120,14 @@ function m:submit(ptr, n)
 	elseif not fog_inited then
 		fog_img:update(transient_buffer, lit.fog_zero())
 		fog_inited = true
+	end
+	local sh_ptr <const> = lit.take_shadow_upload()
+	if sh_ptr then
+		sh_img:update(transient_buffer, sh_ptr)
+		sh_inited = true
+	elseif not sh_inited then
+		sh_img:update(transient_buffer, lit.shadow_zero())
+		sh_inited = true
 	end
 end
 

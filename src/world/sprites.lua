@@ -21,6 +21,25 @@ local HALF <const> = coords.HALF
 local HALF_Y <const> = coords.HALF_Y
 local RISE <const> = coords.RISE
 
+-- World-space shadow occluder classes: 0=none, 1=oriented box, 2=organic dome/ellipsoid, 3=open doorway jambs
+local SH_NONE <const> = {
+	flagstone = true, gravel = true, litter = true,
+	grass = true, grass_small = true, fern = true, herb = true,
+	flowers_white = true, flowers_pink = true, flowers_red = true, flowers_lily = true,
+	paper_lamp = true, candle = true, stairs_down = true,
+}
+local SH_DOOR_OPEN <const> = {
+	open_door = true, doorway = true, broken_door = true,
+}
+local SH_TREE <const> = {
+	maple = true, pine = true, pine_small = true, ginkgo = true, bamboo = true,
+}
+local SH_DOME <const> = {
+	box = true, jade = true,
+	boulder_large = true, boulder_medium = true, boulder_small = true, garden_rock = true,
+	basket = true, jar_jade = true, jar_clay = true, jar_ivory = true, jar_lime = true,
+}
+
 local sprites_mod <const> = {}
 
 local function load_dl(path)
@@ -77,6 +96,28 @@ local function register_slice_set(models_dl, bank, models, model_list, by_scale,
 		for k = 2, #slices do
 			g.prev_map[slices[k]] = slices[k - 1]
 		end
+		local sh_z0 <const> = z0 / z_scale
+		local sh_z1 = (z0 + layers) / z_scale
+		local sh_rx = (md.fp_x or 1.0) * 0.5
+		local sh_ry = (md.fp_y or 1.0) * 0.5
+		local sh_kind = 1
+		if SH_NONE[name] then
+			sh_kind = 0
+		elseif SH_DOOR_OPEN[name] then
+			sh_kind = 3
+		elseif SH_TREE[name] then
+			sh_kind = 2
+			sh_rx = sh_rx * 0.78
+			sh_ry = sh_ry * 0.78
+			sh_z1 = sh_z0 + (sh_z1 - sh_z0) * 0.85
+		elseif SH_DOME[name] then
+			sh_kind = 2
+			sh_rx = sh_rx * 0.90
+			sh_ry = sh_ry * 0.90
+		else
+			sh_rx = math_max(0.10, sh_rx - 0.03)
+			sh_ry = math_max(0.10, sh_ry - 0.03)
+		end
 		local entry <const> = {
 			name = name,
 			slices = slices,
@@ -88,6 +129,11 @@ local function register_slice_set(models_dl, bank, models, model_list, by_scale,
 			top = math_max(0, (z0 + layers) * rise) + 4,
 			bot = math_max(0, -z0 * rise) + 4,
 			wide = (rw * rw + rh * rh) > 1.25,
+			sh_kind = sh_kind,
+			sh_z0 = sh_z0,
+			sh_z1 = sh_z1,
+			sh_rx = sh_rx,
+			sh_ry = sh_ry,
 			footprint = { md.fp_x or 1.0, md.fp_y or 1.0 },
 			group = g,
 			placements = table_create(64, 0),
