@@ -4,336 +4,336 @@ filename : ground.png
 ---
 name : wall_straight
 filename : wall_straight.png
-number : 34
-size : 152x74
-x : 76
-y : 37
+number : 12
+size : 92x44
+x : 46
+y : 22
 ---
 name : wall_corner
 filename : wall_corner.png
-number : 34
-size : 150x75
-x : 74
-y : 38
+number : 12
+size : 90x45
+x : 44
+y : 23
 ---
 name : wall_t
 filename : wall_t.png
-number : 34
-size : 152x75
-x : 76
-y : 38
+number : 12
+size : 92x45
+x : 46
+y : 23
 ---
 name : wall_cross
 filename : wall_cross.png
-number : 34
-size : 152x76
-x : 76
-y : 38
+number : 12
+size : 92x46
+x : 46
+y : 23
 ---
 name : doorway
 filename : doorway.png
-number : 36
-size : 164x74
-x : 82
-y : 37
+number : 13
+size : 96x44
+x : 48
+y : 22
 ---
 name : open_door
 filename : open_door.png
-number : 114
-size : 218x80
-x : 110
-y : 37
+number : 39
+size : 128x47
+x : 64
+y : 22
 ---
 name : closed_door
 filename : closed_door.png
-number : 114
-size : 216x74
-x : 108
-y : 37
+number : 39
+size : 128x44
+x : 64
+y : 22
 ---
 name : broken_door
 filename : broken_door.png
-number : 43
-size : 164x74
-x : 82
-y : 37
+number : 15
+size : 96x44
+x : 48
+y : 22
 ---
 name : facade_timber
 filename : facade_timber.png
-number : 139
-size : 176x74
-x : 88
-y : 37
+number : 47
+size : 104x44
+x : 52
+y : 22
 ---
 name : facade_plaster
 filename : facade_plaster.png
-number : 96
-size : 164x50
-x : 82
-y : 25
+number : 32
+size : 96x30
+x : 48
+y : 15
 ---
 name : corner_timber
 filename : corner_timber.png
-number : 147
-size : 162x81
-x : 74
-y : 44
+number : 49
+size : 96x48
+x : 44
+y : 26
 ---
 name : corner_plaster
 filename : corner_plaster.png
-number : 105
-size : 132x66
-x : 50
-y : 41
+number : 35
+size : 78x39
+x : 30
+y : 24
 ---
 name : rail
 filename : rail.png
-number : 28
-size : 152x16
-x : 76
-y : 8
+number : 10
+size : 92x10
+x : 46
+y : 5
 ---
 name : paper_lamp
 filename : paper_lamp.png
-number : 60
-size : 60x44
-x : 30
-y : 38
+number : 20
+size : 36x26
+x : 18
+y : 22
 ---
 name : stairs_up
 filename : stairs_up.png
-number : 52
-size : 146x70
-x : 72
-y : 35
+number : 18
+size : 86x42
+x : 42
+y : 21
 ---
 name : stairs_down
 filename : stairs_down.png
-number : 75
-size : 184x74
-x : 74
-y : 37
+number : 26
+size : 108x44
+x : 44
+y : 22
 ---
 name : fountain
 filename : fountain.png
-number : 70
-size : 148x75
-x : 74
-y : 36
+number : 24
+size : 88x44
+x : 44
+y : 21
 ---
 name : apothecary
 filename : apothecary.png
-number : 96
-size : 188x32
-x : 94
-y : 18
+number : 32
+size : 112x20
+x : 56
+y : 11
 ---
 name : candle
 filename : candle.png
-number : 35
+number : 13
+size : 28x14
+x : 14
+y : 7
+---
+name : stone_lamp
+filename : stone_lamp.png
+number : 27
 size : 44x22
 x : 22
 y : 11
 ---
-name : stone_lamp
-filename : stone_lamp.png
-number : 80
-size : 72x36
-x : 36
-y : 18
----
 name : crate
 filename : crate.png
-number : 34
-size : 104x41
-x : 52
-y : 22
+number : 12
+size : 60x24
+x : 30
+y : 13
 ---
 name : basket
 filename : basket.png
-number : 57
-size : 110x53
-x : 50
-y : 26
+number : 19
+size : 66x31
+x : 30
+y : 15
 ---
 name : jar_jade
 filename : jar_jade.png
-number : 22
-size : 40x20
-x : 20
-y : 10
+number : 8
+size : 24x12
+x : 12
+y : 6
 ---
 name : jar_clay
 filename : jar_clay.png
-number : 41
-size : 72x37
-x : 36
-y : 19
+number : 14
+size : 44x22
+x : 22
+y : 11
 ---
 name : jar_ivory
 filename : jar_ivory.png
-number : 19
-size : 32x17
-x : 16
-y : 9
+number : 7
+size : 20x10
+x : 10
+y : 5
 ---
 name : jar_lime
 filename : jar_lime.png
-number : 23
-size : 40x21
-x : 20
-y : 11
+number : 8
+size : 24x13
+x : 12
+y : 7
 ---
 name : flagstone
 filename : flagstone.png
-number : 6
-size : 120x60
-x : 60
-y : 30
+number : 2
+size : 72x36
+x : 36
+y : 18
 ---
 name : gravel
 filename : gravel.png
-number : 7
-size : 42x16
-x : 18
-y : 5
+number : 3
+size : 24x9
+x : 10
+y : 3
 ---
 name : litter
 filename : litter.png
-number : 3
-size : 44x18
-x : 26
-y : 9
+number : 2
+size : 26x11
+x : 16
+y : 5
 ---
 name : boulder_large
 filename : boulder_large.png
-number : 39
-size : 112x47
-x : 58
-y : 25
+number : 15
+size : 64x27
+x : 34
+y : 14
 ---
 name : boulder_medium
 filename : boulder_medium.png
-number : 26
-size : 84x34
-x : 40
-y : 18
+number : 10
+size : 48x19
+x : 22
+y : 10
 ---
 name : boulder_small
 filename : boulder_small.png
-number : 17
-size : 74x26
-x : 36
-y : 13
----
-name : garden_rock
-filename : garden_rock.png
-number : 46
-size : 112x47
-x : 60
-y : 22
----
-name : maple
-filename : maple.png
-number : 153
-size : 240x128
-x : 126
-y : 60
----
-name : pine
-filename : pine.png
-number : 138
-size : 240x135
-x : 112
-y : 80
----
-name : pine_small
-filename : pine_small.png
-number : 115
-size : 232x97
-x : 112
-y : 45
----
-name : ginkgo
-filename : ginkgo.png
-number : 98
-size : 120x60
-x : 62
-y : 30
----
-name : bamboo
-filename : bamboo.png
-number : 109
-size : 102x47
-x : 44
-y : 25
----
-name : box
-filename : box.png
-number : 33
-size : 100x44
-x : 50
-y : 22
----
-name : jade
-filename : jade.png
-number : 31
-size : 90x42
-x : 46
-y : 21
----
-name : grass
-filename : grass.png
-number : 18
-size : 48x24
-x : 28
-y : 10
----
-name : grass_small
-filename : grass_small.png
-number : 14
-size : 30x17
+number : 7
+size : 42x15
 x : 20
 y : 7
 ---
+name : garden_rock
+filename : garden_rock.png
+number : 18
+size : 64x27
+x : 34
+y : 13
+---
+name : maple
+filename : maple.png
+number : 39
+size : 108x57
+x : 56
+y : 27
+---
+name : pine
+filename : pine.png
+number : 35
+size : 106x59
+x : 50
+y : 35
+---
+name : pine_small
+filename : pine_small.png
+number : 30
+size : 104x43
+x : 50
+y : 20
+---
+name : ginkgo
+filename : ginkgo.png
+number : 26
+size : 54x27
+x : 28
+y : 13
+---
+name : bamboo
+filename : bamboo.png
+number : 28
+size : 46x22
+x : 20
+y : 12
+---
+name : box
+filename : box.png
+number : 9
+size : 40x18
+x : 20
+y : 9
+---
+name : jade
+filename : jade.png
+number : 8
+size : 36x16
+x : 18
+y : 8
+---
+name : grass
+filename : grass.png
+number : 6
+size : 20x10
+x : 12
+y : 4
+---
+name : grass_small
+filename : grass_small.png
+number : 5
+size : 12x7
+x : 8
+y : 3
+---
 name : fern
 filename : fern.png
-number : 10
-size : 72x36
-x : 34
-y : 18
+number : 3
+size : 28x14
+x : 14
+y : 7
 ---
 name : herb
 filename : herb.png
-number : 8
-size : 52x25
-x : 26
-y : 13
+number : 2
+size : 20x10
+x : 10
+y : 5
 ---
 name : flowers_white
 filename : flowers_white.png
-number : 21
-size : 52x26
-x : 26
-y : 13
+number : 7
+size : 20x10
+x : 10
+y : 5
 ---
 name : flowers_pink
 filename : flowers_pink.png
-number : 21
-size : 52x26
-x : 26
-y : 13
+number : 7
+size : 20x10
+x : 10
+y : 5
 ---
 name : flowers_red
 filename : flowers_red.png
-number : 21
-size : 52x26
-x : 26
-y : 13
+number : 7
+size : 20x10
+x : 10
+y : 5
 ---
 name : flowers_lily
 filename : flowers_lily.png
-number : 24
-size : 56x28
-x : 28
-y : 14
+number : 7
+size : 24x11
+x : 12
+y : 6

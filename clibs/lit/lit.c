@@ -64,8 +64,10 @@ struct model_info {
 	int base;
 	int count;
 	float z;
-	float inv_scale;
-	uint32_t flags;
+	float inv_scale_xy;
+	float inv_scale_z;
+	uint32_t packed_flags;
+	uint32_t thick_q;
 };
 
 static int gbuf_id = 0;
@@ -182,13 +184,14 @@ submit_slice(const struct material_item *item, void *out) {
 	uint32_t oy = (uint32_t)(uint16_t)(int16_t)(int)item->rect.oy;
 	p->pos[0] = item->x;
 	p->pos[1] = item->y;
-	p->pos[2] = (m->z + (float)layer + 0.5f) * m->inv_scale;
-	p->pos[3] = m->inv_scale;
+	p->pos[2] = (m->z + (float)layer + 0.5f) * m->inv_scale_z;
+	p->pos[3] = m->inv_scale_xy;
 	p->pack[0] = u | (v << 16);
 	p->pack[1] = w | (h << 16);
 	p->pack[2] = ox | (oy << 16);
 	p->pack[3] = (uint32_t)item->transform_index
-		| ((m->flags & 0x7fffu) << 16)
+		| (m->packed_flags << 16)
+		| (m->thick_q << 25)
 		| ((uint32_t)(item->texture & 1) << 31);
 	return NULL;
 }
@@ -256,21 +259,30 @@ lregister_model(lua_State *L) {
 	int base = (int)luaL_checkinteger(L, 1) - 1;
 	int count = (int)luaL_checkinteger(L, 2);
 	float z = (float)luaL_checknumber(L, 3);
-	float scale = (float)luaL_checknumber(L, 4);
-	uint32_t flags = (uint32_t)luaL_checkinteger(L, 5);
+	float scale_xy = (float)luaL_checknumber(L, 4);
+	float scale_z = (float)luaL_checknumber(L, 5);
+	uint32_t flags = (uint32_t)luaL_checkinteger(L, 6);
 	if (model_n >= MAX_MODELS)
 		return luaL_error(L, "Too many slice models");
 	if (base < 0 || count <= 0 || base + count > MAX_SPRITES)
 		return luaL_error(L, "Invalid slice model range");
+	if (scale_xy <= 0.0f || scale_z <= 0.0f)
+		return luaL_error(L, "Invalid slice scale");
 	if (flags > 0x7fffu)
 		return luaL_error(L, "Slice flags out of range");
+	int tq = (int)((scale_xy / scale_z) * 8.0f + 0.5f);
+	if (tq < 1) tq = 1;
+	if (tq > 63) tq = 63;
+	uint32_t pflags = (flags & 0xffu) | ((flags & 8192u) ? 256u : 0u);
 	int idx = model_n++;
 	models[idx] = (struct model_info) {
 		.base = base,
 		.count = count,
 		.z = z,
-		.inv_scale = 1.0f / scale,
-		.flags = flags,
+		.inv_scale_xy = 1.0f / scale_xy,
+		.inv_scale_z = 1.0f / scale_z,
+		.packed_flags = pflags,
+		.thick_q = (uint32_t)tq,
 	};
 	for (int i = 0; i < count; i++)
 		sprite_model[base + i] = (uint8_t)(idx + 1);

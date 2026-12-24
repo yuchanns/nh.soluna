@@ -470,25 +470,28 @@ void main() {
 	int oy_raw = int(pack.z) >> 16;
 	uint sr_idx = pack.w & 65535u;
 	uint page = pack.w >> 31;
-	uint flags = (pack.w >> 16) & 32767u;
-
+	uint flags = (pack.w >> 16) & 511u;
+	float z_ratio = float((pack.w >> 25) & 63u) * 0.125;
+	float hstep = (1.224744871 * 0.50) * z_ratio;
 	vec2 wh = vec2(float(w_raw) * 0.5, float(h_raw));
 	vec2 off_xy = vec2(float(ox_raw) * 0.5, float(oy_raw));
-	// 2px expanded quad margin covers seamless +-0.50 voxel thickness rays at all angles
-	uv = c * (wh + 2.0) - 1.0;
-	vec2 q = (uv - off_xy) * vec2(1.0, -1.0) * pos.w;
-	float base_z = depth * 6.5 - 2.0;
-	float z_world = base_z + pos.z;
 	mat2 m = sr[int(sr_idx)].m;
 	vec2 col0 = vec2(m[0][0], m[1][0]);
 	float pscale = length(col0);
+	vec2 cs = pscale > 1e-5 ? (col0 / pscale) : vec2(1.0, 0.0);
+	vec2 hr = hstep * vec2(cs.x + cs.y, cs.y - cs.x);
+	// Exact tight quad margin covers +-hray voxel thickness rays at all 360 deg angles with minimal overdraw
+	float margin = max(abs(hr.x), abs(hr.y)) + 0.25;
+	uv = c * (wh + 2.0 * margin) - margin;
+	vec2 q = (uv - off_xy) * vec2(1.0, -1.0) * pos.w;
+	float base_z = depth * 6.5 - 2.0;
+	float z_world = base_z + pos.z;
 	vec2 p = q * m;
 	vec2 xy = pos.xy + vec2(35.5 * (p.x - p.y), 17.75 * (p.x + p.y));
 	float hw_d = max(256.0, floor(clamp((z_world + 2.0) / 6.5, 0.0, 1.0) * 65535.0)) / 65536.0;
 	gl_Position = vec4(xy * framesize.xy + framesize.zw, hw_d, 1.0);
-	vec2 cs = pscale > 1e-5 ? (col0 / pscale) : vec2(1.0, 0.0);
 	qrect = ivec4(base_x, base_y, w_raw >> 1, h_raw);
-	hray = (1.224744871 * 0.50) * vec2(cs.x + cs.y, cs.y - cs.x);
+	hray = hr;
 	uint z_enc = uint(clamp((z_world + 2.0) * 512.0, 0.0, 4095.0));
 	qflags = flags | (page << 16) | (z_enc << 17);
 }
@@ -510,42 +513,52 @@ layout(location=0) out vec4 frag_color;
 void main() {
 	uint page = (qflags >> 16) & 1u;
 	ivec2 base_tp = qrect.xy;
-	ivec2 qzi = qrect.zw;
+	uvec2 qzu = uvec2(qrect.zw);
+	vec2 h3 = hray * 0.33333334;
 	ivec2 c0 = ivec2(floor(uv + hray));
-	ivec2 c1 = ivec2(floor(uv));
-	ivec2 c2 = ivec2(floor(uv - hray));
+	ivec2 c1 = ivec2(floor(uv + h3));
+	ivec2 c2 = ivec2(floor(uv - h3));
+	ivec2 c3 = ivec2(floor(uv - hray));
 	ivec2 coord = c0;
 	bool hit = false;
 	vec3 nr = vec3(0.0);
 	vec4 alb;
-	// Unrolled 3-tap +-0.50 voxel thickness; retains winning-tap normal.rgb (ZERO extra normal fetch)
+	// Unrolled 4-tap +-0.50 * z_ratio thickness (step <= 1.01 texel up to z_ratio=1.75 -> zero vertical sawtooth)
 	if (page == 0u) {
-		if (all(greaterThanEqual(c0, ivec2(0))) && all(lessThan(c0, qzi))) {
+		if (all(lessThan(uvec2(c0), qzu))) {
 			vec4 t = texelFetch(sampler2D(stex0, smp), base_tp + c0 * ivec2(2, 1) + ivec2(1, 0), 0);
 			if (t.a > 0.01) { nr = t.rgb; hit = true; }
 		}
-		if (!hit && all(greaterThanEqual(c1, ivec2(0))) && all(lessThan(c1, qzi))) {
+		if (!hit && all(lessThan(uvec2(c1), qzu))) {
 			vec4 t = texelFetch(sampler2D(stex0, smp), base_tp + c1 * ivec2(2, 1) + ivec2(1, 0), 0);
 			if (t.a > 0.01) { coord = c1; nr = t.rgb; hit = true; }
 		}
-		if (!hit && all(greaterThanEqual(c2, ivec2(0))) && all(lessThan(c2, qzi))) {
+		if (!hit && all(lessThan(uvec2(c2), qzu))) {
 			vec4 t = texelFetch(sampler2D(stex0, smp), base_tp + c2 * ivec2(2, 1) + ivec2(1, 0), 0);
 			if (t.a > 0.01) { coord = c2; nr = t.rgb; hit = true; }
+		}
+		if (!hit && all(lessThan(uvec2(c3), qzu))) {
+			vec4 t = texelFetch(sampler2D(stex0, smp), base_tp + c3 * ivec2(2, 1) + ivec2(1, 0), 0);
+			if (t.a > 0.01) { coord = c3; nr = t.rgb; hit = true; }
 		}
 		if (!hit) discard;
 		alb = texelFetch(sampler2D(stex0, smp), base_tp + coord * ivec2(2, 1), 0);
 	} else {
-		if (all(greaterThanEqual(c0, ivec2(0))) && all(lessThan(c0, qzi))) {
+		if (all(lessThan(uvec2(c0), qzu))) {
 			vec4 t = texelFetch(sampler2D(stex1, smp), base_tp + c0 * ivec2(2, 1) + ivec2(1, 0), 0);
 			if (t.a > 0.01) { nr = t.rgb; hit = true; }
 		}
-		if (!hit && all(greaterThanEqual(c1, ivec2(0))) && all(lessThan(c1, qzi))) {
+		if (!hit && all(lessThan(uvec2(c1), qzu))) {
 			vec4 t = texelFetch(sampler2D(stex1, smp), base_tp + c1 * ivec2(2, 1) + ivec2(1, 0), 0);
 			if (t.a > 0.01) { coord = c1; nr = t.rgb; hit = true; }
 		}
-		if (!hit && all(greaterThanEqual(c2, ivec2(0))) && all(lessThan(c2, qzi))) {
+		if (!hit && all(lessThan(uvec2(c2), qzu))) {
 			vec4 t = texelFetch(sampler2D(stex1, smp), base_tp + c2 * ivec2(2, 1) + ivec2(1, 0), 0);
 			if (t.a > 0.01) { coord = c2; nr = t.rgb; hit = true; }
+		}
+		if (!hit && all(lessThan(uvec2(c3), qzu))) {
+			vec4 t = texelFetch(sampler2D(stex1, smp), base_tp + c3 * ivec2(2, 1) + ivec2(1, 0), 0);
+			if (t.a > 0.01) { coord = c3; nr = t.rgb; hit = true; }
 		}
 		if (!hit) discard;
 		alb = texelFetch(sampler2D(stex1, smp), base_tp + coord * ivec2(2, 1), 0);
@@ -566,8 +579,9 @@ void main() {
 			: ((kindE == 2u) ? vec3(0.5765, 0.1725, 0.0471) : vec3(0.1333, 0.0863, 0.0314));
 	}
 
-	// Recover (cos, sin) from hray; rotate winning-tap normal to camera space
-	vec2 cs = vec2(hray.x - hray.y, hray.x + hray.y) * 0.81649658;
+	// Recover unit (cos, sin) from hray (scale-invariant across anisotropic z_ratio); rotate winning-tap normal to camera space
+	vec2 cs_raw = vec2(hray.x - hray.y, hray.x + hray.y);
+	vec2 cs = cs_raw * inversesqrt(max(dot(cs_raw, cs_raw), 1e-8));
 	vec2 na = nr.xy * 2.0 - 1.0;
 	vec3 n = vec3(cs.x * na.x - cs.y * na.y, cs.y * na.x + cs.x * na.y, nr.z * 2.0 - 1.0);
 	n = SAFE_NORM(n);
