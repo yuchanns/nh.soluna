@@ -7,6 +7,7 @@ local lit <const> = require "ext.material.lit"
 global <const> none
 
 local ctx <const> = ...
+lit.set_slice_id(ctx.id)
 local size <const> = lit.slice_instance_size
 local max_inst <const> = ctx.settings.draw_instance > 131072 and ctx.settings.draw_instance or 131072
 local inst <const> = render.buffer {
@@ -49,12 +50,14 @@ function m:submit(ptr, n)
 end
 
 function m:draw(ptr, n, tv, pass)
-	cobj:draw(ptr, 1, tv, pass)
-	if n > 1 then
-		bind:voffset(0, (base + 1) * size)
-		bind:apply()
-		render.draw(0, 4, n - 1)
-		bind:voffset(0, 0)
+	if tv ~= nil then
+		cobj:draw(ptr, 1, tv, pass)
+		if n > 1 then
+			bind:voffset(0, (base + 1) * size)
+			bind:apply()
+			render.draw(0, 4, n - 1)
+			bind:voffset(0, 0)
+		end
 	end
 	base = base + n
 	bind:base(base)

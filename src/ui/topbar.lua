@@ -54,7 +54,7 @@ function TopBar:hit_test_overlay(x, y)
 		return "lang"
 	end
 	local vm <const> = self._vm()
-	if vm.dbg_s and vm.can_dbg and pt_in(x, y, r.btn_debug) then
+	if vm.can_dbg and ((vm.dbg_s and pt_in(x, y, r.btn_debug)) or (vm.show_dbg_badge and pt_in(x, y, r.debug_badge))) then
 		return "debug"
 	end
 	if vm.in_tutorial and vm.can_save and pt_in(x, y, r.btn_save) then
@@ -69,7 +69,7 @@ function TopBar:hit_test(x, y)
 	if pt_in(x, y, r.btn_lang) then
 		return "lang"
 	end
-	if vm.dbg_s and vm.can_dbg and pt_in(x, y, r.btn_debug) then
+	if vm.can_dbg and ((vm.dbg_s and pt_in(x, y, r.btn_debug)) or (vm.show_dbg_badge and pt_in(x, y, r.debug_badge))) then
 		return "debug"
 	end
 	if vm.can_help and pt_in(x, y, r.btn_help) then
@@ -214,7 +214,7 @@ function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig)
 		local can_cmd <const> = no_modal and ui_cmd
 		local can_save <const> = (in_tutorial and pkind ~= "exited") or (not in_tutorial and can_cmd)
 		local can_help <const> = no_modal and (ui_cmd or targeting)
-		local can_dbg <const> = mk == "debug" or can_cmd
+		local can_dbg <const> = mk == "debug" or (no_modal and (ui_cmd or (paused and pkind ~= "exited")))
 		local can_pause <const> = no_modal and pkind ~= "exited"
 
 		return {

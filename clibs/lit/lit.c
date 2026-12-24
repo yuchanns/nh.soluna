@@ -1,5 +1,6 @@
 #include <lua.h>
 #include <lauxlib.h>
+#include <math.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -48,6 +49,12 @@ struct pdata {
 	float v[2];
 };
 
+struct slice_z_data {
+	float z;
+	uint32_t pad[2];
+};
+_Static_assert(sizeof(struct slice_z_data) == 12, "slice_z_data must be 12 bytes");
+
 struct inst {
 	float pos[4];
 	float src[4];
@@ -70,13 +77,26 @@ struct model_info {
 	float z;
 	float inv_scale_xy;
 	float inv_scale_z;
+	float margin_max;
 	uint32_t thick_q;
 };
 
+struct light_cull {
+	float lx;
+	float ly;
+	float lz;
+	float r2;
+};
+
 static int gbuf_id = 0;
+static int slice_id = 0;
+static float cur_slice_base_z = 0.0f;
 static float prm[NPARAM * 4];
 static float cur_lit[LIT_TOTAL_F];
 _Static_assert(sizeof(cur_lit) == sizeof(fs_lit_t), "cur_lit must match fs_lit_t");
+static struct light_cull lcache[MAX_LIGHTS];
+static int lcache_n = 0;
+static int lcache_dirty = 1;
 static int nrm_valid = 0;
 static int nrm_tex = -1;
 static float nrm_u = 0.0f;
@@ -86,6 +106,75 @@ static float nrm_oy = 0.0f;
 static struct model_info models[MAX_MODELS];
 static int model_n = 0;
 static uint8_t sprite_model[MAX_SPRITES];
+
+static void
+ensure_lcache(void) {
+	if (!lcache_dirty)
+		return;
+	lcache_dirty = 0;
+	int ln = (int)(cur_lit[7] + 0.5f);
+	if (ln < 0)
+		ln = 0;
+	if (ln > MAX_LIGHTS)
+		ln = MAX_LIGHTS;
+	lcache_n = ln;
+	for (int i = 0; i < ln; i++) {
+		int off = LIT_HDR_N * 2 + i * 4;
+		float lx = cur_lit[off];
+		float ly = cur_lit[off + 1];
+		float lz = cur_lit[off + 2];
+		float inv_r2 = cur_lit[off + 3];
+		float r2 = (inv_r2 > 1e-8f) ? (1.0f / inv_r2) : 0.0f;
+		lcache[i] = (struct light_cull) {
+			.lx = lx,
+			.ly = ly,
+			.lz = lz,
+			.r2 = r2,
+		};
+	}
+}
+
+static uint32_t
+ground_lmask(float sx, float sy, float d_z, uint16_t flags) {
+	ensure_lcache();
+	if (lcache_n == 0)
+		return 0u;
+	float z_ref, z_min, z_max;
+	if (flags & GROUND_SIDE) {
+		z_ref = d_z;
+		z_min = d_z - 0.49f;
+		z_max = d_z;
+	} else {
+		z_ref = (flags & GROUND_SOIL) ? (-0.46f + d_z) : d_z;
+		z_min = z_ref;
+		z_max = z_ref;
+	}
+	float a = (sx - cur_lit[28]) * cur_lit[30];
+	float b = (sy - cur_lit[29]) * cur_lit[31] + 1.224744871f * z_ref;
+	float wx = b + a;
+	float wy = b - a;
+	uint32_t mask = 0u;
+	for (int i = 0; i < lcache_n; i++) {
+		const struct light_cull *lc = &lcache[i];
+		float dz = 0.0f;
+		if (lc->lz < z_min)
+			dz = z_min - lc->lz;
+		else if (lc->lz > z_max)
+			dz = lc->lz - z_max;
+		float rem = lc->r2 - dz * dz * 0.35f;
+		if (rem <= 0.0f)
+			continue;
+		float dx = lc->lx - wx;
+		float dy = lc->ly - wy;
+		float d2 = dx * dx + dy * dy;
+		// Exact conservative test against 1x1 rotated tile circumradius (sqrt(0.5) = 0.7071, padded to 0.73).
+		float lhs = d2 - rem - (0.73f * 0.73f);
+		if (lhs >= 0.0f && lhs * lhs >= (4.0f * 0.73f * 0.73f) * rem)
+			continue;
+		mask |= (1u << i);
+	}
+	return mask;
+}
 
 static material_error
 uniform_lit(const struct material_item *item, void *out) {
@@ -109,6 +198,8 @@ submit(const struct material_item *item, void *out) {
 			int off = (q->index - NPARAM * 2) * 2;
 			cur_lit[off] = q->v[0];
 			cur_lit[off + 1] = q->v[1];
+			if (off == 6 || off >= 28)
+				lcache_dirty = 1;
 		}
 		return NULL;
 	}
@@ -119,6 +210,7 @@ submit(const struct material_item *item, void *out) {
 			if (d->mode == PARAM_LPOS) {
 				cur_lit[off] = item->x;
 				cur_lit[off + 1] = item->y;
+				lcache_dirty = 1;
 			} else {
 				cur_lit[off] = item->x * (1.0f / 16.0f);
 				cur_lit[off + 1] = item->y * (1.0f / 16.0f);
@@ -174,6 +266,8 @@ submit(const struct material_item *item, void *out) {
 			p->prm[3] = 0.0f;
 		}
 		nrm_valid = 0;
+	} else if (d->mode == G_MODE && (d->flags & GROUND_MASK)) {
+		p->src[3] = (float)ground_lmask(item->x, item->y, d->z, d->flags);
 	} else {
 		p->src[3] = 0.0f;
 	}
@@ -184,7 +278,12 @@ submit(const struct material_item *item, void *out) {
 static material_error
 submit_slice(const struct material_item *item, void *out) {
 	struct slice_inst *p = (struct slice_inst *)out;
-	if (item->sprite < 0 || item->sprite >= MAX_SPRITES || sprite_model[item->sprite] == 0)
+	if (item->sprite < 0) {
+		const struct slice_z_data *sz = (const struct slice_z_data *)item->data;
+		cur_slice_base_z = sz->z;
+		return NULL;
+	}
+	if (item->sprite >= MAX_SPRITES || sprite_model[item->sprite] == 0)
 		return "Unregistered slice sprite";
 	if (item->transform_index < 0 || item->transform_index > 0xffff)
 		return "Slice transform index out of range";
@@ -192,18 +291,55 @@ submit_slice(const struct material_item *item, void *out) {
 	int layer = item->sprite - m->base;
 	uint32_t u = (uint32_t)(uint16_t)(int)item->rect.u;
 	uint32_t v = (uint32_t)(uint16_t)(int)item->rect.v;
+	if (u > 0xfffu || v > 0xfffu)
+		return "Slice atlas coord out of range";
 	uint32_t w = (uint32_t)(uint16_t)(int)item->rect.w;
 	uint32_t h = (uint32_t)(uint16_t)(int)item->rect.h;
 	uint32_t ox = (uint32_t)(uint16_t)(int16_t)(int)item->rect.ox;
 	uint32_t oy = (uint32_t)(uint16_t)(int16_t)(int)item->rect.oy;
+	float pos_z = (m->z + (float)layer + 0.5f) * m->inv_scale_z;
+	uint32_t lmask = 0u;
+	ensure_lcache();
+	if (lcache_n > 0) {
+		float z_world = cur_slice_base_z + pos_z;
+		float wh_x = item->rect.w * 0.5f;
+		float wh_y = item->rect.h;
+		float ox_h = item->rect.ox * 0.5f;
+		float oy_h = item->rect.oy;
+		float qx = (fmaxf(fabsf(ox_h), fabsf(wh_x - ox_h)) + m->margin_max) * m->inv_scale_xy;
+		float qy = (fmaxf(fabsf(oy_h), fabsf(wh_y - oy_h)) + m->margin_max) * m->inv_scale_xy;
+		float sr = sqrtf(qx * qx + qy * qy) + 0.06f;
+		float sr2 = sr * sr;
+		float a = (item->x - cur_lit[28]) * cur_lit[30];
+		float b = (item->y - cur_lit[29]) * cur_lit[31] + 1.224744871f * z_world;
+		float wx = b + a;
+		float wy = b - a;
+		for (int i = 0; i < lcache_n; i++) {
+			const struct light_cull *lc = &lcache[i];
+			float dz = fabsf(lc->lz - z_world) - 0.01f;
+			if (dz < 0.0f)
+				dz = 0.0f;
+			float rem = lc->r2 - dz * dz * 0.35f;
+			if (rem <= 0.0f)
+				continue;
+			float dx = lc->lx - wx;
+			float dy = lc->ly - wy;
+			float d2 = dx * dx + dy * dy;
+			// Exact conservative 3D check against slice horizontal circumradius sr at z_world.
+			float lhs = d2 - rem - sr2;
+			if (lhs >= 0.0f && lhs * lhs >= 4.0f * sr2 * rem)
+				continue;
+			lmask |= (1u << i);
+		}
+	}
 	p->pos[0] = item->x;
 	p->pos[1] = item->y;
-	p->pos[2] = (m->z + (float)layer + 0.5f) * m->inv_scale_z;
+	p->pos[2] = pos_z;
 	p->pos[3] = m->inv_scale_xy;
-	p->pack[0] = u | (v << 16);
+	p->pack[0] = u | (v << 12) | ((lmask & 0xffu) << 24);
 	p->pack[1] = w | (h << 16);
 	p->pack[2] = ox | (oy << 16);
-	p->pack[3] = (uint32_t)item->transform_index | m->thick_q;
+	p->pack[3] = (uint32_t)item->transform_index | m->thick_q | ((lmask & 0xff00u) << 16);
 	return NULL;
 }
 
@@ -251,6 +387,12 @@ lset_id(lua_State *L) {
 }
 
 static int
+lset_slice_id(lua_State *L) {
+	slice_id = (int)luaL_checkinteger(L, 1);
+	return 0;
+}
+
+static int
 luniform_buf(lua_State *L) {
 	void *p = lua_newuserdatauv(L, sizeof(fs_lit_t), 0);
 	memset(p, 0, sizeof(fs_lit_t));
@@ -273,7 +415,7 @@ lregister_model(lua_State *L) {
 	if (scale_xy <= 0.0f || scale_z <= 0.0f)
 		return luaL_error(L, "Invalid slice scale");
 	uint32_t tq = (uint32_t)(scale_xy / scale_z * 8.0f + 0.5f);
-	if (tq < 1u || tq > 0xffffu)
+	if (tq < 1u || tq > 0xffu)
 		return luaL_error(L, "Invalid slice z ratio");
 	int idx = model_n++;
 	models[idx] = (struct model_info) {
@@ -282,6 +424,7 @@ lregister_model(lua_State *L) {
 		.z = z,
 		.inv_scale_xy = 1.0f / scale_xy,
 		.inv_scale_z = 1.0f / scale_z,
+		.margin_max = 0.8661f * ((float)tq * 0.125f) + 0.25f,
 		.thick_q = tq << 16,
 	};
 	for (int i = 0; i < count; i++)
@@ -368,6 +511,16 @@ lflush_gbuf(lua_State *L) {
 }
 
 static int
+lslice_z(lua_State *L) {
+	struct slice_z_data d = { (float)luaL_checknumber(L, 1), { 0u, 0u } };
+	struct material_push_item item;
+	memset(&item, 0, sizeof(item));
+	item.sprite = -1;
+	item.data = &d;
+	return material_push(L, slice_id, &item);
+}
+
+static int
 lview(lua_State *L) {
 	luaL_checktype(L, 1, LUA_TUSERDATA);
 	lua_getiuservalue(L, 1, 1);
@@ -379,6 +532,7 @@ luaopen_ext_material_lit(lua_State *L) {
 	luaL_checkversion(L);
 	luaL_Reg l[] = {
 		{ "set_id", lset_id },
+		{ "set_slice_id", lset_slice_id },
 		{ "uniform_buf", luniform_buf },
 		{ "register", lregister_model },
 		{ "reset_models", lreset_models },
@@ -386,6 +540,7 @@ luaopen_ext_material_lit(lua_State *L) {
 		{ "param", lparam },
 		{ "light", llight },
 		{ "flush_gbuf", lflush_gbuf },
+		{ "slice_z", lslice_z },
 		{ "view", lview },
 		{ NULL, NULL },
 	};

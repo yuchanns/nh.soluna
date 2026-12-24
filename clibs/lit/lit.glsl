@@ -122,15 +122,22 @@ const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 	out_l = (_hemi + u_sundiff.rgb * (0.45 * _s1 + 0.55 * _s2)) * _rw; \
 }
 
-#define EVAL_WORLD_LIGHTS(out_wg, scr_xy, surf_z, n_v) { \
-	int _ln = min(int(u_sundiff.w + 0.5), 16); \
-	if (_ln > 0) { \
+#define EVAL_WORLD_LIGHTS_MASK(out_wg, scr_xy, surf_z, n_v, lmask_v) { \
+	uint _lm = (lmask_v); \
+	if (_lm != 0u) { \
 		float _z = (surf_z); \
 		float _a = ((scr_xy).x - u_cam.x) * u_cam.z; \
 		float _b = ((scr_xy).y - u_cam.y) * u_cam.w + 1.224744871 * _z; \
 		vec3 _wp = vec3(_b + _a, _b - _a, _z); \
 		vec3 _pl = vec3(0.0); \
-		for (int _i = 0; _i < _ln; _i++) { \
+		while (_lm != 0u) { \
+			uint _t = _lm & (0u - _lm); \
+			int _i = 0; \
+			if ((_t & 0xff00u) != 0u) _i += 8; \
+			if ((_t & 0xf0f0u) != 0u) _i += 4; \
+			if ((_t & 0xccccu) != 0u) _i += 2; \
+			if ((_t & 0xaaaau) != 0u) _i += 1; \
+			_lm ^= _t; \
 			vec4 _lp = u_lpos[_i]; \
 			vec3 _d = _lp.xyz - _wp; \
 			float _r2 = (dot(_d.xy, _d.xy) + _d.z * _d.z * 0.35) * _lp.w; \
@@ -416,7 +423,7 @@ void main() {
 		vec3 light;
 		EVAL_FORWARD_LIGHT(light, n);
 		vec3 wg = vec3(0.0);
-		EVAL_WORLD_LIGHTS(wg, v_vig_xy.zw, z, n);
+		EVAL_WORLD_LIGHTS_MASK(wg, v_vig_xy.zw, z, n, uint(qs.w + 0.5));
 		vec3 gc = alb_rgb * (light + wg) + wg * 0.028;
 		GRADE_COLOR(gc);
 		frag_color = vec4(clamp(gc, 0.0, 1.0), 1.0);
@@ -480,7 +487,8 @@ void main() {
 	if (is_stage) {
 		EVAL_STAGE_LIGHTS(wg, v_vig_xy.zw, z, n);
 	} else {
-		EVAL_WORLD_LIGHTS(wg, v_vig_xy.zw, z, n);
+		uint _all_lm = (1u << uint(clamp(int(u_sundiff.w + 0.5), 0, 16))) - 1u;
+		EVAL_WORLD_LIGHTS_MASK(wg, v_vig_xy.zw, z, n, _all_lm);
 	}
 	if (cast_sh > 0.0 || ao_sh > 0.0) {
 		float cs = cast_sh;
@@ -528,14 +536,15 @@ flat out uint qheight;
 
 void main() {
 	vec2 c = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);
-	int base_x = int(pack.x & 65535u);
-	int base_y = int(pack.x >> 16);
+	int base_x = int(pack.x & 4095u);
+	int base_y = int((pack.x >> 12) & 4095u);
 	int w_raw = int(pack.y & 65535u);
 	int h_raw = int(pack.y >> 16);
 	int ox_raw = int(pack.z << 16) >> 16;
 	int oy_raw = int(pack.z) >> 16;
 	uint sr_idx = pack.w & 65535u;
-	float z_ratio = float(pack.w >> 16) * 0.125;
+	float z_ratio = float((pack.w >> 16) & 255u) * 0.125;
+	uint lmask = (pack.x >> 24) | ((pack.w >> 16) & 65280u);
 	float hstep = (1.224744871 * 0.50) * z_ratio;
 	vec2 wh = vec2(float(w_raw) * 0.5, float(h_raw));
 	vec2 off_xy = vec2(float(ox_raw) * 0.5, float(oy_raw));
@@ -560,7 +569,7 @@ void main() {
 	vec2 hray = hr / span;
 	ray = vec3(hray, 2.0 * span - 1.0);
 	uv_xy = vec4(uv_geom + (hr - hray), xy);
-	qheight = uint(clamp((z_world + 2.0) * 512.0, 0.0, 4095.0));
+	qheight = uint(clamp((z_world + 2.0) * 512.0, 0.0, 4095.0)) | (lmask << 12);
 }
 @end
 
@@ -621,8 +630,9 @@ void main() {
 	uint kindE = alb_a >> 4;
 	vec3 c = alb.rgb;
 	vec3 em = vec3(0.0);
+	uint qh = qheight & 4095u;
 	if (mat_id == MAT_WATER) {
-		float z = float(qheight) * (1.0 / 512.0) - 2.0;
+		float z = float(qh) * (1.0 / 512.0) - 2.0;
 		float crest = smoothstep(0.68, 0.84, fract(z * 5.21 + dot(vec2(coord), vec2(0.071, 0.034)) + u_emi_clk.w * 3.0));
 		c = mix(vec3(0.1686, 0.7176, 0.8039), vec3(0.6745, 0.9529, 0.9216), crest);
 		em = mix(vec3(0.0, 0.0706, 0.0863), vec3(0.2353, 0.2941, 0.2392), crest);
@@ -642,7 +652,7 @@ void main() {
 	vec3 light;
 	EVAL_FORWARD_LIGHT(light, n);
 	vec3 wg = vec3(0.0);
-	EVAL_WORLD_LIGHTS(wg, uv_xy.zw, float(qheight) * (1.0 / 512.0) - 2.0, n);
+	EVAL_WORLD_LIGHTS_MASK(wg, uv_xy.zw, float(qh) * (1.0 / 512.0) - 2.0, n, (qheight >> 12) & 65535u);
 	c = c * (light + wg) + wg * 0.028 + em * u_emi_clk.rgb;
 	GRADE_COLOR(c);
 	frag_color = vec4(clamp(c, 0.0, 1.0), 1.0);
