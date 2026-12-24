@@ -42,7 +42,8 @@ local MIN_ZOOM_W <const> = 240
 local MIN_ZOOM_H <const> = 180
 local PLAY_ZOOM_MIN <const> = 0.5
 local PLAY_ZOOM_MAX <const> = 6.0
-local PLAY_ZOOM_STEP <const> = 1.12
+local PLAY_ZOOM_STEP <const> = 1.06
+local PLAY_ZOOM_SPEED <const> = 16.0
 local MAP_W <const> = coords.MAP_W
 local MAP_H <const> = coords.MAP_H
 local project_rot <const> = coords.project_rot
@@ -66,15 +67,11 @@ local function play_zoom_bounds(win_w, win_h)
 	return min_s, max_s
 end
 
-local function default_play_zoom(win_w, win_h)
-	local min_s <const>, max_s <const> = play_zoom_bounds(win_w, win_h)
-	local s
+local function default_play_zoom(win_w)
 	if win_w < 640 then
-		s = math_floor((win_w / 520) * 4.0 + 0.5) * 0.25
-	else
-		s = math_max(1.0, math_floor((win_w / 1280) * 2.0 + 0.5) * 0.5)
+		return math_floor((win_w / 520) * 4.0 + 0.5) * 0.25
 	end
-	return math_max(min_s, math_min(max_s, s))
+	return math_max(1.0, math_floor((win_w / 1280) * 2.0 + 0.5) * 0.5)
 end
 
 local function wrap_angle(a)
@@ -84,31 +81,16 @@ end
 local Renderer <const> = {}
 Renderer.__index = Renderer
 
-function Renderer:_apply_play_zoom(zoom)
-	local win_w <const>, win_h <const> = self.win_w, self.win_h
-	local min_s <const>, max_s <const> = play_zoom_bounds(win_w, win_h)
-	local z <const> = math_max(min_s, math_min(max_s, zoom))
-	local pv <const> = self._play_view
-	self._play_zoom = z
-	pv.scale = 1.0
-	pv.proj_scale = z
-	pv.vw = win_w
-	pv.vh = win_h
-	pv.sx = 0
-	pv.sy = 0
-end
-
 function Renderer:adjust_zoom(dy)
 	if not dy or dy == 0 or self.unsupported then
-		return self._play_zoom
+		return self._target_zoom
 	end
-	local steps <const> = math_max(-4, math_min(4, dy))
-	local raw <const> = self._play_zoom * (PLAY_ZOOM_STEP ^ steps)
-	local nearest_half <const> = math_floor(raw * 2.0 + 0.5) * 0.5
-	local next_z <const> = math_abs(raw - nearest_half) <= 0.03 and nearest_half or raw
+	local min_s <const>, max_s <const> = play_zoom_bounds(self.win_w, self.win_h)
+	local steps <const> = math_max(-6, math_min(6, dy))
+	local next_z <const> = math_max(min_s, math_min(max_s, self._target_zoom * (PLAY_ZOOM_STEP ^ steps)))
 	self._user_zoomed = true
-	self:_apply_play_zoom(next_z)
-	return self._play_zoom
+	self._target_zoom = next_z
+	return next_z
 end
 
 function Renderer:rotate_camera(delta_rad)
@@ -165,7 +147,7 @@ function Renderer:_push_lit_params(batch, spr, tt, sun_x, sun_y, sun_z, clock, l
 	batch:add(param(2, sun_x, sun_y, spr))
 	batch:add(param(3, sun_z, tt.sat, spr))
 	batch:add(param(4, self._tod_sd_r, self._tod_sd_g, spr))
-	batch:add(param(5, self._tod_sd_b, light_n or 0, spr))
+	batch:add(param(5, self._tod_sd_b, light_n, spr))
 	batch:add(param(6, self._tod_sh_r, self._tod_sh_g, spr))
 	batch:add(param(7, self._tod_sh_b, tt.sh_str, spr))
 	batch:add(param(8, self._tod_emi_r, self._tod_emi_g, spr))
@@ -254,7 +236,17 @@ function Renderer:resize(win_w, win_h)
 	self._set_sx(self.sx)
 	self._set_sy(self.sy)
 	S.end_batch()
-	self:_apply_play_zoom(self._user_zoomed and self._play_zoom or default_play_zoom(win_w, win_h))
+	local min_s <const>, max_s <const> = play_zoom_bounds(win_w, win_h)
+	local z <const> = math_max(min_s, math_min(max_s, self._user_zoomed and self._target_zoom or default_play_zoom(win_w)))
+	local pv <const> = self._play_view
+	self._target_zoom = z
+	self._play_zoom = z
+	pv.scale = 1.0
+	pv.proj_scale = z
+	pv.vw = win_w
+	pv.vh = win_h
+	pv.sx = 0
+	pv.sy = 0
 end
 
 function Renderer:cycle_tod()
@@ -552,7 +544,7 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 		for i = 1, #pools do
 			local p <const> = pools[i]
 			local g <const> = (p.kind == 3) and win_g or lamp_g
-			if g >= 0.025 and fog:is_near_exp(p.ox, p.oy) then
+			if g >= 0.025 and fog:is_near_exp(p.wx, p.wy) then
 				local flk = 1.0
 				if p.kind == 2 then
 					flk = 1.0 + 0.06 * math_sin(clock * 14 + p.tick) + 0.04 * math_sin(clock * 27)
@@ -642,10 +634,14 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 
 	local scale_groups <const> = self._scale_groups
 	local slice_mat <const> = self._slice_mat
+	local slice_z_fn <const> = lit.slice_z
 	for zi = 1, zn do
 		local list <const> = z_list[zi]
 		local d <const> = (list.z + 2.0) / 6.5
 		batch:depth(d)
+		if light_n > 0 then
+			batch:add(slice_z_fn(list.z))
+		end
 		for i = 1, list.n do
 			local b <const> = list[i]
 			local g <const> = b.model.group
@@ -750,6 +746,15 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 		self.cam_angle = wrap_angle(self.cam_angle + adiff * (1 - math_exp(-dt * 14.0)))
 	end
 
+	local zdiff <const> = self._target_zoom - self._play_zoom
+	if zdiff ~= 0 then
+		local z <const> = math_abs(zdiff) < 0.0008 * self._target_zoom
+			and self._target_zoom
+			or (self._play_zoom + zdiff * (1 - math_exp(-dt * PLAY_ZOOM_SPEED)))
+		self._play_zoom = z
+		pv.proj_scale = z
+	end
+
 	local cam_wx <const>, cam_wy <const> = self._cam_wx, self._cam_wy
 	local angle <const> = self.cam_angle
 	local ca <const>, sa <const> = math_cos(angle), math_sin(angle)
@@ -847,6 +852,7 @@ function renderer_mod.new(win_w, win_h)
 	self._set_ready = set_ready
 	self.hour = 15.0
 	self._play_zoom = 1.0
+	self._target_zoom = 1.0
 	self._user_zoomed = false
 	self._play_view = {
 		scale = 1.0, proj_scale = 1.0, vw = 1280, vh = 720,

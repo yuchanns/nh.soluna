@@ -71,6 +71,7 @@ function DebugDialog:_execute(act, session, on_cycle_tod)
 		if on_cycle_tod then on_cycle_tod() end
 		return
 	end
+	self:close()
 	if not session:is_command() then
 		return
 	end
@@ -87,7 +88,7 @@ function DebugDialog:toggle(prompt, session, inp)
 	end
 	if self.open_sig() then
 		self:close()
-	elseif prompt.command then
+	elseif prompt.command or (session.paused and prompt.kind ~= "exited" and not prompt.targeting) then
 		S.begin_batch()
 		self._set_scroll(0)
 		self._set_open(true)
@@ -134,7 +135,6 @@ function DebugDialog:on_char(_codepoint, ch, _prompt, session, on_cycle_tod, is_
 	end
 	for i = 1, TOTAL do
 		if ACTIONS[i].ch == ch then
-			self:close()
 			self:_execute(ACTIONS[i], session, on_cycle_tod)
 			return true
 		end
@@ -158,9 +158,7 @@ function DebugDialog:handle_click(x, y, _prompt, session, on_cycle_tod)
 	for i = 1, p.count do
 		local rr <const> = r[ROW_IDS[i]]
 		if pt_in(x, y, rr) then
-			local act <const> = ACTIONS[p.scroll + i]
-			self:close()
-			self:_execute(act, session, on_cycle_tod)
+			self:_execute(ACTIONS[p.scroll + i], session, on_cycle_tod)
 			return true
 		end
 	end

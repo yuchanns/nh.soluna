@@ -199,32 +199,26 @@ end
 local function emit_pools(pools, win_ew, win_ns, uid, x, y, z)
 	local tick <const> = (math_floor(x * 7 + y * 13) & 31)
 	if uid == "paper_lamp_ew" then
-		pools[#pools + 1] = { wx = x, wy = y + 0.34, wz = z + 1.38, ox = x, oy = y, radius = 3.0, inv_r2 = 1.0 / 9.0, inten = 0.50, inner = 1.65, col = POOL_COL_LAMP, kind = 1, tick = tick }
+		pools[#pools + 1] = { wx = x, wy = y + 0.34, wz = z + 1.38, radius = 3.0, inv_r2 = 1.0 / 9.0, inten = 0.50, inner = 1.65, col = POOL_COL_LAMP, kind = 1, tick = tick }
 	elseif uid == "paper_lamp_ns" then
-		pools[#pools + 1] = { wx = x + 0.34, wy = y, wz = z + 1.32, ox = x, oy = y, radius = 3.0, inv_r2 = 1.0 / 9.0, inten = 0.50, inner = 1.65, col = POOL_COL_LAMP, kind = 1, tick = tick }
+		pools[#pools + 1] = { wx = x + 0.34, wy = y, wz = z + 1.32, radius = 3.0, inv_r2 = 1.0 / 9.0, inten = 0.50, inner = 1.65, col = POOL_COL_LAMP, kind = 1, tick = tick }
 	elseif uid == "candle" then
-		pools[#pools + 1] = { wx = x, wy = y, wz = z + 0.30, ox = x, oy = y, radius = 2.6, inv_r2 = 1.0 / 6.76, inten = 0.54, inner = 1.60, col = POOL_COL_CANDLE, kind = 2, tick = tick }
+		pools[#pools + 1] = { wx = x, wy = y, wz = z + 0.30, radius = 2.6, inv_r2 = 1.0 / 6.76, inten = 0.54, inner = 1.60, col = POOL_COL_CANDLE, kind = 2, tick = tick }
 	elseif uid == "stone_lamp" then
-		pools[#pools + 1] = { wx = x, wy = y, wz = z + 0.64, ox = x, oy = y, radius = 2.5, inv_r2 = 1.0 / 6.25, inten = 0.48, inner = 1.60, col = POOL_COL_SLAMP, kind = 1, tick = tick }
+		pools[#pools + 1] = { wx = x, wy = y, wz = z + 0.64, radius = 2.5, inv_r2 = 1.0 / 6.25, inten = 0.48, inner = 1.60, col = POOL_COL_SLAMP, kind = 1, tick = tick }
 	elseif uid == "facade_timber_ew" then
 		win_ew[#win_ew + 1] = { x, y, z }
 	elseif uid == "facade_timber_ns" then
-		win_ns[#win_ns + 1] = { x, y, z }
+		win_ns[#win_ns + 1] = { y, x, z }
 	elseif uid == "fountain" then
-		pools[#pools + 1] = { wx = x, wy = y, wz = z + 0.58, ox = x, oy = y, radius = 2.3, inv_r2 = 1.0 / 5.29, inten = 0.50, inner = 0.0, col = POOL_COL_FOUNTAIN, kind = 4, tick = 0 }
+		pools[#pools + 1] = { wx = x, wy = y, wz = z + 0.58, radius = 2.3, inv_r2 = 1.0 / 5.29, inten = 0.50, inner = 0.0, col = POOL_COL_FOUNTAIN, kind = 4, tick = 0 }
 	end
 end
 
-local function compare_win_ew(a, b)
+local function compare_win(a, b)
 	if a[2] ~= b[2] then return a[2] < b[2] end
 	if a[3] ~= b[3] then return a[3] < b[3] end
 	return a[1] < b[1]
-end
-
-local function compare_win_ns(a, b)
-	if a[1] ~= b[1] then return a[1] < b[1] end
-	if a[3] ~= b[3] then return a[3] < b[3] end
-	return a[2] < b[2]
 end
 
 -- Merge contiguous timber window facade runs into evenly spaced warm pools (<= 2.5 tiles/pool)
@@ -233,42 +227,29 @@ local function emit_window_runs(pools, list, is_ew)
 	if n == 0 then
 		return
 	end
-	table_sort(list, is_ew and compare_win_ew or compare_win_ns)
+	table_sort(list, compare_win)
 	local i = 1
 	while i <= n do
 		local a <const> = list[i]
 		local j = i
 		while j < n do
 			local cur <const>, nxt <const> = list[j], list[j + 1]
-			if is_ew then
-				if nxt[2] == cur[2] and nxt[3] == cur[3] and nxt[1] == cur[1] + 1 then
-					j = j + 1
-				else
-					break
-				end
-			else
-				if nxt[1] == cur[1] and nxt[3] == cur[3] and nxt[2] == cur[2] + 1 then
-					j = j + 1
-				else
-					break
-				end
+			if nxt[2] ~= cur[2] or nxt[3] ~= cur[3] or nxt[1] ~= cur[1] + 1 then
+				break
 			end
+			j = j + 1
 		end
 		local run_len <const> = j - i + 1
 		local count <const> = math_ceil(run_len / 2.5)
 		local span <const> = run_len / count
-		local x0 <const>, y0 <const>, z0 <const> = a[1], a[2], a[3]
+		local along <const>, cross <const>, wz <const> = a[1], a[2] + 0.30, a[3] + 0.82
 		local r <const> = run_len > 1 and 2.3 or 2.0
 		local inten <const> = run_len > 1 and 0.44 or 0.38
 		for k = 0, count - 1 do
 			local off <const> = (k + 0.5) * span - 0.5
-			if is_ew then
-				local wx <const> = x0 + off
-				pools[#pools + 1] = { wx = wx, wy = y0 + 0.30, wz = z0 + 0.82, ox = math_floor(wx + 0.5), oy = y0, radius = r, inv_r2 = 1.0 / (r * r), inten = inten, inner = 0.0, col = POOL_COL_WIN, kind = 3, tick = 0 }
-			else
-				local wy <const> = y0 + off
-				pools[#pools + 1] = { wx = x0 + 0.30, wy = wy, wz = z0 + 0.82, ox = x0, oy = math_floor(wy + 0.5), radius = r, inv_r2 = 1.0 / (r * r), inten = inten, inner = 0.0, col = POOL_COL_WIN, kind = 3, tick = 0 }
-			end
+			local u <const> = along + off
+			local wx <const>, wy <const> = is_ew and u or cross, is_ew and cross or u
+			pools[#pools + 1] = { wx = wx, wy = wy, wz = wz, radius = r, inv_r2 = 1.0 / (r * r), inten = inten, inner = 0.0, col = POOL_COL_WIN, kind = 3, tick = 0 }
 		end
 		i = j + 1
 	end
