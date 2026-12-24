@@ -10,6 +10,7 @@ local string_byte <const> = string.byte
 local table_create <const> = table.create
 local type <const> = type
 
+local lit <const> = require "ext.material.lit"
 local coords <const> = require "world.coords"
 
 global <const> none
@@ -186,15 +187,24 @@ function Fog:rebuild(terr, vis_src)
 						if gx >= 0 and gx < GRID_W and gy >= 0 and gy < GRID_H then
 							local ridx <const> = gy * GRID_W + gx + 1
 							if rim_grid[ridx] ~= stamp then
-								rim_grid[ridx] = stamp
-								local rc_x <const> = (rx + CHUNK_OX) >> CHUNK_SHIFT
-								local rc_y <const> = (ry + CHUNK_OX) >> CHUNK_SHIFT
-								if rc_x >= 0 and rc_x < CHUNK_W and rc_y >= 0 and rc_y < CHUNK_H then
-									local rcid <const> = rc_y * CHUNK_W + rc_x + 1
-									if rim_cstamp[rcid] ~= stamp then
-										rim_cstamp[rcid] = stamp
-										rim_cn = rim_cn + 1
-										rim_chunks[rim_cn] = rcid
+								local blocked = false
+								if rx >= 0 and rx < MAP_W and ry >= 0 and ry < MAP_H then
+									local tidx <const> = ry * MAP_W + rx + 1
+									if ((terr[tidx] or 0) & 0xff) ~= 0 and (vis[tidx] or 0) == 0 then
+										blocked = true
+									end
+								end
+								if not blocked then
+									rim_grid[ridx] = stamp
+									local rc_x <const> = (rx + CHUNK_OX) >> CHUNK_SHIFT
+									local rc_y <const> = (ry + CHUNK_OX) >> CHUNK_SHIFT
+									if rc_x >= 0 and rc_x < CHUNK_W and rc_y >= 0 and rc_y < CHUNK_H then
+										local rcid <const> = rc_y * CHUNK_W + rc_x + 1
+										if rim_cstamp[rcid] ~= stamp then
+											rim_cstamp[rcid] = stamp
+											rim_cn = rim_cn + 1
+											rim_chunks[rim_cn] = rcid
+										end
 									end
 								end
 							end
@@ -226,6 +236,10 @@ function Fog:is_near_exp(wx, wy)
 		return false
 	end
 	return self._rim_grid[gy * GRID_W + gx + 1] == self._rim_stamp
+end
+
+function Fog:build_upload(spr, prev_blend)
+	return lit.build_fog(self._cx, self._cy, self._cfl, self.cell_n, spr, prev_blend)
 end
 
 local fog_mod <const> = {}

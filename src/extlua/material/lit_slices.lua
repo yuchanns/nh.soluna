@@ -18,7 +18,9 @@ local inst <const> = render.buffer {
 local bind <const> = render.bindings()
 bind:vbuffer(0, inst)
 bind:view(0, ctx.views.storage)
+bind:view(2, ctx.views.lit_fog)
 bind:sampler(0, ctx.default_sampler)
+bind:sampler(1, ctx.views.lit_fog_smp)
 
 local cobj <const> = matext.new {
 	id = ctx.id,

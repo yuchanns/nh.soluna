@@ -21,10 +21,18 @@ void materialapi_init(lua_State *L);
 #define PARAM 15
 #define PARAM_LPOS 16
 #define PARAM_LCOL 17
+#define PARAM_FOG_UPLOAD 18
 #define NPARAM 1
 #define LIT_HDR_N 16
 #define MAX_LIGHTS 16
 #define LIT_TOTAL_F (LIT_HDR_N * 2 + MAX_LIGHTS * 8)
+#define FOG_W 196
+#define FOG_H 76
+#define FOG_OX 9
+#define FOG_OY 9
+#define FOG_RING_N 4
+#define FOG_TEXELS (FOG_W * FOG_H)
+#define FOG_BYTES (FOG_TEXELS * 4)
 #define F_CHAR 4
 #define TILE 8
 #define SCALE2 1024
@@ -106,6 +114,28 @@ static float nrm_oy = 0.0f;
 static struct model_info models[MAX_MODELS];
 static int model_n = 0;
 static uint8_t sprite_model[MAX_SPRITES];
+
+static const float FOG_W_K[11][3] = {
+	{ 0.1899726f, 0.1210615f, 0.3626748f },
+	{ 0.1696099f, 0.1156288f, 0.2399147f },
+	{ 0.1207069f, 0.1007502f, 0.0694505f },
+	{ 0.0684752f, 0.0800839f, 0.0087978f },
+	{ 0.0309639f, 0.0580718f, 0.0004877f },
+	{ 0.0111609f, 0.0384153f, 0.0000118f },
+	{ 0.0032067f, 0.0231827f, 0.0000001f },
+	{ 0.0007344f, 0.0127627f, 0.0000000f },
+	{ 0.0001341f, 0.0064098f, 0.0000000f },
+	{ 0.0000195f, 0.0029367f, 0.0000000f },
+	{ 0.0000023f, 0.0012274f, 0.0000000f },
+};
+
+static uint8_t fog_slots[FOG_RING_N][FOG_BYTES];
+static uint8_t fog_zero[FOG_BYTES];
+static uint8_t fog_raw[FOG_TEXELS * 3];
+static float fog_tmp[FOG_TEXELS * 3];
+static unsigned int fog_write_idx = 0;
+static int fog_has_prev = 0;
+static const uint8_t *pending_fog_ptr = NULL;
 
 static void
 ensure_lcache(void) {
@@ -215,6 +245,13 @@ submit(const struct material_item *item, void *out) {
 			}
 			cur_lit[off + 2] = q->v[0];
 			cur_lit[off + 3] = q->v[1];
+		}
+		return NULL;
+	}
+	if (d->mode == PARAM_FOG_UPLOAD) {
+		const struct pdata *q = (const struct pdata *)item->data;
+		if (q->index < FOG_RING_N) {
+			pending_fog_ptr = fog_slots[q->index];
 		}
 		return NULL;
 	}
@@ -519,6 +556,184 @@ lslice_z(lua_State *L) {
 }
 
 static int
+lbuild_fog(lua_State *L) {
+	luaL_checktype(L, 1, LUA_TTABLE);
+	luaL_checktype(L, 2, LUA_TTABLE);
+	luaL_checktype(L, 3, LUA_TTABLE);
+	int n = (int)luaL_checkinteger(L, 4);
+	int spr = (int)luaL_checkinteger(L, 5) - 1;
+	float prev_blend = (float)luaL_optnumber(L, 6, -1.0);
+	const uint8_t *prev_src = fog_has_prev ? fog_slots[(fog_write_idx - 1u) & (FOG_RING_N - 1)] : NULL;
+	uint32_t slot = (fog_write_idx++) & (FOG_RING_N - 1);
+	uint8_t *dst = fog_slots[slot];
+	memset(dst, 0, FOG_BYTES);
+	if (n > 0) {
+		memset(fog_raw, 0, sizeof(fog_raw));
+		int x0 = FOG_W, x1 = -1, y0 = FOG_H, y1 = -1;
+		for (int i = 1; i <= n; i++) {
+			lua_rawgeti(L, 1, i);
+			int cx = (int)lua_tointeger(L, -1);
+			lua_rawgeti(L, 2, i);
+			int cy = (int)lua_tointeger(L, -1);
+			lua_rawgeti(L, 3, i);
+			int fl = (int)lua_tointeger(L, -1);
+			lua_pop(L, 3);
+			int qx = (cx + FOG_OX) * 2 - 1;
+			int qy = (cy + FOG_OY) * 2 - 1;
+			uint8_t rv = (fl & 1) ? 1 : 0;
+			uint8_t re = (fl & 2) ? 1 : 0;
+			uint8_t rb = (fl & 4) ? 1 : 0;
+			for (int dy = 0; dy < 2; dy++) {
+				int py = qy + dy;
+				if (py < 0 || py >= FOG_H)
+					continue;
+				if (py < y0) y0 = py;
+				if (py > y1) y1 = py;
+				for (int dx = 0; dx < 2; dx++) {
+					int px = qx + dx;
+					if (px < 0 || px >= FOG_W)
+						continue;
+					if (px < x0) x0 = px;
+					if (px > x1) x1 = px;
+					uint8_t *cell = &fog_raw[(py * FOG_W + px) * 3];
+					cell[0] |= rv;
+					cell[1] |= re;
+					cell[2] |= rb;
+				}
+			}
+		}
+		if (x0 <= x1 && y0 <= y1) {
+			int hx0 = x0 > 10 ? x0 - 10 : 0;
+			int hx1 = x1 + 10 < FOG_W ? x1 + 10 : FOG_W - 1;
+			int vy0 = y0 > 10 ? y0 - 10 : 0;
+			int vy1 = y1 + 10 < FOG_H ? y1 + 10 : FOG_H - 1;
+			for (int y = y0; y <= y1; y++) {
+				const uint8_t *rrow = &fog_raw[y * FOG_W * 3];
+				float *trow = &fog_tmp[y * FOG_W * 3];
+				for (int x = hx0; x <= hx1; x++) {
+					float ar = 0.0f, ag = 0.0f, ab = 0.0f;
+					if (x >= x0 && x <= x1) {
+						const uint8_t *c = &rrow[x * 3];
+						ar = (float)c[0] * FOG_W_K[0][0];
+						ag = (float)c[1] * FOG_W_K[0][1];
+						ab = (float)c[2] * FOG_W_K[0][2];
+					}
+					for (int k = 1; k <= 10; k++) {
+						int lx = x - k;
+						int rx = x + k;
+						float sr = 0.0f, sg = 0.0f, sb = 0.0f;
+						if (lx >= x0 && lx <= x1) {
+							const uint8_t *c = &rrow[lx * 3];
+							sr += (float)c[0];
+							sg += (float)c[1];
+							sb += (float)c[2];
+						}
+						if (rx >= x0 && rx <= x1) {
+							const uint8_t *c = &rrow[rx * 3];
+							sr += (float)c[0];
+							sg += (float)c[1];
+							sb += (float)c[2];
+						}
+						ar += sr * FOG_W_K[k][0];
+						ag += sg * FOG_W_K[k][1];
+						ab += sb * FOG_W_K[k][2];
+					}
+					float *o = &trow[x * 3];
+					o[0] = ar;
+					o[1] = ag;
+					o[2] = ab;
+				}
+			}
+			for (int y = vy0; y <= vy1; y++) {
+				uint8_t *drow = &dst[y * FOG_W * 4];
+				for (int x = hx0; x <= hx1; x++) {
+					float ar = 0.0f, ag = 0.0f, ab = 0.0f;
+					if (y >= y0 && y <= y1) {
+						const float *c = &fog_tmp[(y * FOG_W + x) * 3];
+						ar = c[0] * FOG_W_K[0][0];
+						ag = c[1] * FOG_W_K[0][1];
+						ab = c[2] * FOG_W_K[0][2];
+					}
+					for (int k = 1; k <= 10; k++) {
+						int uy = y - k;
+						int dy = y + k;
+						float sr = 0.0f, sg = 0.0f, sb = 0.0f;
+						if (uy >= y0 && uy <= y1) {
+							const float *c = &fog_tmp[(uy * FOG_W + x) * 3];
+							sr += c[0];
+							sg += c[1];
+							sb += c[2];
+						}
+						if (dy >= y0 && dy <= y1) {
+							const float *c = &fog_tmp[(dy * FOG_W + x) * 3];
+							sr += c[0];
+							sg += c[1];
+							sb += c[2];
+						}
+						ar += sr * FOG_W_K[k][0];
+						ag += sg * FOG_W_K[k][1];
+						ab += sb * FOG_W_K[k][2];
+					}
+					// Suppress blur spill onto unvisited playable rooms/corridors so secret rooms never leak early.
+					float r = ar * (1.0f - 0.85f * ab);
+					float g = ag * (1.0f - 0.90f * ab);
+					if (r < 0.0f) r = 0.0f; else if (r > 1.0f) r = 1.0f;
+					if (g < 0.0f) g = 0.0f; else if (g > 1.0f) g = 1.0f;
+					uint8_t *o = &drow[x * 4];
+					o[0] = (uint8_t)(r * 255.0f + 0.5f);
+					o[1] = (uint8_t)(g * 255.0f + 0.5f);
+				}
+			}
+		}
+	}
+	// Pack previous displayed (vis, exp) into B/A for zero-extra-tap temporal fade in Pass 1.
+	if (prev_src == NULL || prev_blend < 0.0f) {
+		for (int p = 0; p < FOG_TEXELS; p++) {
+			uint8_t *pd = &dst[p * 4];
+			pd[2] = pd[0];
+			pd[3] = pd[1];
+		}
+	} else if (prev_blend >= 1.0f) {
+		for (int p = 0; p < FOG_TEXELS; p++) {
+			const uint8_t *ps = &prev_src[p * 4];
+			uint8_t *pd = &dst[p * 4];
+			pd[2] = ps[0];
+			pd[3] = ps[1];
+		}
+	} else {
+		for (int p = 0; p < FOG_TEXELS; p++) {
+			const uint8_t *ps = &prev_src[p * 4];
+			uint8_t *pd = &dst[p * 4];
+			pd[2] = (uint8_t)((float)ps[2] + ((float)ps[0] - (float)ps[2]) * prev_blend + 0.5f);
+			pd[3] = (uint8_t)((float)ps[3] + ((float)ps[1] - (float)ps[3]) * prev_blend + 0.5f);
+		}
+	}
+	fog_has_prev = 1;
+	struct pdata d = { PARAM_FOG_UPLOAD, (uint16_t)slot, { 0.0f, 0.0f } };
+	struct material_push_item item;
+	memset(&item, 0, sizeof(item));
+	item.sprite = spr;
+	item.data = &d;
+	return material_push(L, gbuf_id, &item);
+}
+
+static int
+ltake_fog_upload(lua_State *L) {
+	if (pending_fog_ptr == NULL)
+		return 0;
+	const uint8_t *p = pending_fog_ptr;
+	pending_fog_ptr = NULL;
+	lua_pushlightuserdata(L, (void *)p);
+	return 1;
+}
+
+static int
+lfog_zero(lua_State *L) {
+	lua_pushlightuserdata(L, (void *)fog_zero);
+	return 1;
+}
+
+static int
 lview(lua_State *L) {
 	luaL_checktype(L, 1, LUA_TUSERDATA);
 	lua_getiuservalue(L, 1, 1);
@@ -539,6 +754,9 @@ luaopen_ext_material_lit(lua_State *L) {
 		{ "light", llight },
 		{ "flush_gbuf", lflush_gbuf },
 		{ "slice_z", lslice_z },
+		{ "build_fog", lbuild_fog },
+		{ "take_fog_upload", ltake_fog_upload },
+		{ "fog_zero", lfog_zero },
 		{ "view", lview },
 		{ NULL, NULL },
 	};
@@ -549,6 +767,10 @@ luaopen_ext_material_lit(lua_State *L) {
 	lua_setfield(L, -2, "slice_instance_size");
 	lua_pushinteger(L, UB_fs_lit);
 	lua_setfield(L, -2, "uniform_slot");
+	lua_pushinteger(L, FOG_W);
+	lua_setfield(L, -2, "fog_w");
+	lua_pushinteger(L, FOG_H);
+	lua_setfield(L, -2, "fog_h");
 	material_push_hooks(L, hooks_gbuf);
 	lua_setfield(L, -2, "hooks_gbuf");
 	material_push_hooks(L, hooks_slices);

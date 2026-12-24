@@ -16,8 +16,28 @@ local inst <const> = render.buffer {
 	label = "lit-gbuf",
 	size = size * cap,
 }
+local fog_img <const> = render.image {
+	width = lit.fog_w,
+	height = lit.fog_h,
+	pixel_format = "RGBA8",
+	label = "lit-fog",
+}
+local fog_view <const> = render.view {
+	texture = fog_img,
+}
+local fog_smp <const> = render.sampler {
+	label = "lit-fog",
+	min_filter = "linear",
+	mag_filter = "linear",
+	wrap_u = "edge",
+	wrap_v = "edge",
+}
+ctx.views.lit_fog = fog_view
+ctx.views.lit_fog_smp = fog_smp
+
 local bind <const> = render.bindings()
 bind:vbuffer(0, inst)
+bind:view(2, fog_view)
 bind:sampler(0, render.sampler {
 	label = "lit-gbuf",
 	min_filter = "nearest",
@@ -25,6 +45,7 @@ bind:sampler(0, render.sampler {
 	wrap_u = "edge",
 	wrap_v = "edge",
 })
+bind:sampler(1, fog_smp)
 
 local cobj <const> = matext.new {
 	id = ctx.id,
@@ -43,7 +64,9 @@ local cobj <const> = matext.new {
 	label = "lit-gbuf",
 }
 
+local transient_buffer <const> = ctx.transient_buffer
 local views <const> = ctx.views
+local fog_inited = false
 local base = 0
 local pending_base = 0
 local pending_n = 0
@@ -78,6 +101,14 @@ end
 
 function m:submit(ptr, n)
 	cobj:submit(ptr, n)
+	local fog_ptr <const> = lit.take_fog_upload()
+	if fog_ptr then
+		fog_img:update(transient_buffer, fog_ptr)
+		fog_inited = true
+	elseif not fog_inited then
+		fog_img:update(transient_buffer, lit.fog_zero())
+		fog_inited = true
+	end
 end
 
 function m:draw(ptr, n, tv, pass)

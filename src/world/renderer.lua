@@ -1,6 +1,6 @@
 -- Single-pass forward 3D voxel-slice renderer directly onto Swapchain Pass 1.
 -- Zero offscreen render targets: Pass 1 forward sun + hemisphere ambient + point lights +
--- normal-mapped material ramps + live 24h TOD grading across slices, ground/cliffs, 2D hero, and CreateScreen stage.
+-- world-space fog of war + normal-mapped material ramps + live 24h TOD grading across slices, ground/cliffs, 2D hero, and CreateScreen stage.
 local collectgarbage <const> = collectgarbage
 local math_abs <const> = math.abs
 local math_ceil <const> = math.ceil
@@ -18,6 +18,7 @@ local table_concat <const> = table.concat
 local table_create <const> = table.create
 
 local soluna <const> = require "soluna"
+local matquad <const> = require "soluna.material.quad"
 local matclip <const> = require "soluna.material.clip"
 local lit <const> = require "ext.material.lit"
 local coords <const> = require "world.coords"
@@ -60,6 +61,7 @@ local F_GROUND_SIDE <const> = 8192
 local SLICE_MAX_BUDGET <const> = 130000
 local MAX_LIGHTS <const> = 16
 local RISE <const> = coords.RISE
+local FOG_FADE_SEC <const> = 0.20
 
 local function play_zoom_bounds(win_w, win_h)
 	local min_s <const> = PLAY_ZOOM_MIN
@@ -76,6 +78,24 @@ end
 
 local function wrap_angle(a)
 	return ((a + math_pi) % TWO_PI) - math_pi
+end
+
+local function outer_fog_argb(tt)
+	local day_mix <const> = math_max(0.0, math_min(1.0, tt.fog_day))
+	local dusk_mix <const> = math_max(0.0, math_min(1.0, tt.fog_dusk))
+	local ml_r <const> = 0.84 + (0.74 - 0.84) * dusk_mix
+	local ml_g <const> = 0.87 + (0.67 - 0.87) * dusk_mix
+	local ml_b <const> = 0.90 + (0.77 - 0.90) * dusk_mix
+	local md_r <const> = 0.74 + (0.54 - 0.74) * dusk_mix
+	local md_g <const> = 0.78 + (0.48 - 0.78) * dusk_mix
+	local md_b <const> = 0.83 + (0.64 - 0.83) * dusk_mix
+	local day_r <const> = ml_r + (md_r - ml_r) * 0.85
+	local day_g <const> = ml_g + (md_g - ml_g) * 0.85
+	local day_b <const> = ml_b + (md_b - ml_b) * 0.85
+	local r <const> = math_floor((0.024 + (day_r - 0.024) * day_mix) * 255.0 + 0.5)
+	local g <const> = math_floor((0.020 + (day_g - 0.020) * day_mix) * 255.0 + 0.5)
+	local b <const> = math_floor((0.050 + (day_b - 0.050) * day_mix) * 255.0 + 0.5)
+	return 0xff000000 | (r << 16) | (g << 8) | b
 end
 
 local Renderer <const> = {}
@@ -422,6 +442,7 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	local ps <const> = pv.proj_scale or 1.0
 	local sc <const> = self._scene
 	local fog <const> = self._fog
+	batch:add(matquad.quad(vw, vh, outer_fog_argb(tt)), 0, 0)
 	local rim_cn <const> = fog.rim_chunk_n
 	if not fog.has_exp or rim_cn == 0 then
 		return
@@ -595,16 +616,25 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 
 	self:_add_param(batch, gspr, ca, sa, ps, 0)
 	self:_push_lit_params(batch, gspr, tt, sun_x, sun_y, sun_z, clock, light_n)
+	local param <const> = lit.param
+	batch:add(param(10, cam_wx, cam_wy, gspr))
+	batch:add(param(11, ca, sa, gspr))
+	batch:add(param(14, 1.0 / vh, self._fog_blend, gspr))
+	batch:add(param(15, tt.fog_day, tt.fog_dusk, gspr))
+	batch:add(param(16, vw * 0.5, vh * 0.5, gspr))
+	batch:add(param(17, 1.0 / (71.0 * ps), 1.0 / (35.5 * ps), gspr))
+	local fog_upload <const> = self._fog_upload
+	if fog_upload ~= nil then
+		batch:add(fog_upload)
+		self._fog_upload = nil
+	end
 	if light_n > 0 then
-		local param <const> = lit.param
 		local light_fn <const> = lit.light
 		local egx <const>, egy <const>, egz <const> = self._tod_egx, self._tod_egy, self._tod_egz
 		local sel_pool <const> = self._sel_pool
 		local sel_rx <const> = self._sel_rx
 		local sel_ry <const> = self._sel_ry
 		local sel_inten <const> = self._sel_inten
-		batch:add(param(16, vw * 0.5, vh * 0.5, gspr))
-		batch:add(param(17, 1.0 / (71.0 * ps), 1.0 / (35.5 * ps), gspr))
 		for i = 1, light_n do
 			local p <const> = sel_pool[i]
 			sel_pool[i] = nil
@@ -702,10 +732,25 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 
 	local vis_seq <const> = hero.active_vis_seq
 	if vis_seq ~= self._applied_vis_seq and hero.active_vis and self._terrain_ref then
+		local snap_fog <const> = self._snap_cam or (self._fog_seq == 0)
 		self._applied_vis_seq = vis_seq
 		self._fog_seq = self._fog_seq + 1
 		self._fog.vis_ver = self._fog_seq
 		self._fog:rebuild(self._terrain_ref, hero.active_vis)
+		if snap_fog then
+			self._fog_upload = self._fog:build_upload(self._ground_spr, -1.0)
+			self._fog_fade = 1.0
+			self._fog_blend = 1.0
+		else
+			self._fog_upload = self._fog:build_upload(self._ground_spr, self._fog_blend)
+			self._fog_fade = 0.0
+			self._fog_blend = 0.0
+		end
+	elseif self._fog_fade < 1.0 then
+		local f <const> = math_min(1.0, self._fog_fade + math_min(dt, 0.05) / FOG_FADE_SEC)
+		self._fog_fade = f
+		local inv <const> = 1.0 - f
+		self._fog_blend = 1.0 - inv * inv
 	end
 
 	local pv <const> = self._play_view
@@ -799,6 +844,9 @@ local function init_play_state(self)
 	self._last_world_vis_ver = -1
 	self._applied_vis_seq = -1
 	self._fog_seq = 0
+	self._fog_upload = nil
+	self._fog_fade = 1.0
+	self._fog_blend = 1.0
 	local prev <const> = self._prev_terrain
 	for i = 1, MAP_W * MAP_H do
 		prev[i] = 0
