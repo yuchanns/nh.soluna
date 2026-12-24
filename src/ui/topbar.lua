@@ -214,7 +214,7 @@ function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig)
 		local can_cmd <const> = no_modal and ui_cmd
 		local can_save <const> = (in_tutorial and pkind ~= "exited") or (not in_tutorial and can_cmd)
 		local can_help <const> = no_modal and (ui_cmd or targeting)
-		local can_dbg <const> = mk == "debug" or (no_modal and (ui_cmd or (paused and pkind ~= "exited")))
+		local can_dbg <const> = mk == "debug" or (no_modal and (ui_cmd or (paused and pkind ~= "exited" and not targeting)))
 		local can_pause <const> = no_modal and pkind ~= "exited"
 
 		return {

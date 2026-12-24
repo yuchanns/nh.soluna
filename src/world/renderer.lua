@@ -67,15 +67,11 @@ local function play_zoom_bounds(win_w, win_h)
 	return min_s, max_s
 end
 
-local function default_play_zoom(win_w, win_h)
-	local min_s <const>, max_s <const> = play_zoom_bounds(win_w, win_h)
-	local s
+local function default_play_zoom(win_w)
 	if win_w < 640 then
-		s = math_floor((win_w / 520) * 4.0 + 0.5) * 0.25
-	else
-		s = math_max(1.0, math_floor((win_w / 1280) * 2.0 + 0.5) * 0.5)
+		return math_floor((win_w / 520) * 4.0 + 0.5) * 0.25
 	end
-	return math_max(min_s, math_min(max_s, s))
+	return math_max(1.0, math_floor((win_w / 1280) * 2.0 + 0.5) * 0.5)
 end
 
 local function wrap_angle(a)
@@ -84,20 +80,6 @@ end
 
 local Renderer <const> = {}
 Renderer.__index = Renderer
-
-function Renderer:_apply_play_zoom(zoom)
-	local win_w <const>, win_h <const> = self.win_w, self.win_h
-	local min_s <const>, max_s <const> = play_zoom_bounds(win_w, win_h)
-	local z <const> = math_max(min_s, math_min(max_s, zoom))
-	local pv <const> = self._play_view
-	self._play_zoom = z
-	pv.scale = 1.0
-	pv.proj_scale = z
-	pv.vw = win_w
-	pv.vh = win_h
-	pv.sx = 0
-	pv.sy = 0
-end
 
 function Renderer:adjust_zoom(dy)
 	if not dy or dy == 0 or self.unsupported then
@@ -255,9 +237,16 @@ function Renderer:resize(win_w, win_h)
 	self._set_sy(self.sy)
 	S.end_batch()
 	local min_s <const>, max_s <const> = play_zoom_bounds(win_w, win_h)
-	local z <const> = math_max(min_s, math_min(max_s, self._user_zoomed and self._target_zoom or default_play_zoom(win_w, win_h)))
+	local z <const> = math_max(min_s, math_min(max_s, self._user_zoomed and self._target_zoom or default_play_zoom(win_w)))
+	local pv <const> = self._play_view
 	self._target_zoom = z
-	self:_apply_play_zoom(z)
+	self._play_zoom = z
+	pv.scale = 1.0
+	pv.proj_scale = z
+	pv.vw = win_w
+	pv.vh = win_h
+	pv.sx = 0
+	pv.sy = 0
 end
 
 function Renderer:cycle_tod()
@@ -759,11 +748,11 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 
 	local zdiff <const> = self._target_zoom - self._play_zoom
 	if zdiff ~= 0 then
-		if math_abs(zdiff) < 0.0008 * self._target_zoom then
-			self:_apply_play_zoom(self._target_zoom)
-		else
-			self:_apply_play_zoom(self._play_zoom + zdiff * (1 - math_exp(-dt * PLAY_ZOOM_SPEED)))
-		end
+		local z <const> = math_abs(zdiff) < 0.0008 * self._target_zoom
+			and self._target_zoom
+			or (self._play_zoom + zdiff * (1 - math_exp(-dt * PLAY_ZOOM_SPEED)))
+		self._play_zoom = z
+		pv.proj_scale = z
 	end
 
 	local cam_wx <const>, cam_wy <const> = self._cam_wx, self._cam_wy

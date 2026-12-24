@@ -139,18 +139,16 @@ ground_lmask(float sx, float sy, float d_z, uint16_t flags) {
 	ensure_lcache();
 	if (lcache_n == 0)
 		return 0u;
-	float z_ref, z_min, z_max;
+	float z_min = d_z;
+	float z_max = d_z;
 	if (flags & GROUND_SIDE) {
-		z_ref = d_z;
 		z_min = d_z - 0.49f;
-		z_max = d_z;
-	} else {
-		z_ref = (flags & GROUND_SOIL) ? (-0.46f + d_z) : d_z;
-		z_min = z_ref;
-		z_max = z_ref;
+	} else if (flags & GROUND_SOIL) {
+		z_min = d_z - 0.46f;
+		z_max = z_min;
 	}
 	float a = (sx - cur_lit[28]) * cur_lit[30];
-	float b = (sy - cur_lit[29]) * cur_lit[31] + 1.224744871f * z_ref;
+	float b = (sy - cur_lit[29]) * cur_lit[31] + 1.224744871f * d_z;
 	float wx = b + a;
 	float wy = b - a;
 	uint32_t mask = 0u;
