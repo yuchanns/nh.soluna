@@ -4,7 +4,6 @@ local assert <const> = assert
 local error <const> = error
 local math_floor <const> = math.floor
 local math_max <const> = math.max
-local math_min <const> = math.min
 local math_sqrt <const> = math.sqrt
 local pairs <const> = pairs
 local require <const> = require
@@ -61,20 +60,20 @@ local function register_slice_set(models_dl, bank, models, model_list, by_scale,
 		local name <const> = md.name
 		local slices <const> = assert(bank[name], "Missing slice sprite: " .. name)
 		local scale <const> = md.scale
+		local z_scale <const> = md.z_scale
 		local layers <const> = md.layers
 		local z0 <const> = md.z
-		local flags <const> = md.flags or 8
-		local rise <const> = RISE / scale
+		local rise <const> = RISE / z_scale
 		local rw <const> = math_max(md.ox, md.w - md.ox) / scale
 		local rh <const> = math_max(md.oy, md.h - md.oy) / scale
 		local r <const> = math_sqrt(rw * rw + rh * rh) * 1.41421356
-		local g = by_scale[scale]
+		local g = by_scale[z_scale]
 		if not g then
-			g = { scale = scale, rise = rise, prev_map = {}, list = table_create(256, 0), n = 0 }
-			by_scale[scale] = g
+			g = { rise = rise, prev_map = {}, list = table_create(256, 0), n = 0 }
+			by_scale[z_scale] = g
 			scale_groups[#scale_groups + 1] = g
 		end
-		lit.register(slices[1], layers, z0, scale, flags)
+		lit.register(slices[1], layers, z0, scale, z_scale)
 		for k = 2, #slices do
 			g.prev_map[slices[k]] = slices[k - 1]
 		end
@@ -82,20 +81,13 @@ local function register_slice_set(models_dl, bank, models, model_list, by_scale,
 			name = name,
 			slices = slices,
 			layers = layers,
-			scale = scale,
 			rise = rise,
 			z = z0,
-			w = md.w,
-			h = md.h,
-			ox = md.ox,
-			oy = md.oy,
 			rx = HALF * r + 4,
 			ry = HALF_Y * r + 4,
 			top = math_max(0, (z0 + layers) * rise) + 4,
 			bot = math_max(0, -z0 * rise) + 4,
-			sh_h = math_min(2.25, math_max(0.05, (z0 + layers) / scale)),
 			footprint = { md.fp_x or 1.0, md.fp_y or 1.0 },
-			flags = flags,
 			group = g,
 			placements = table_create(64, 0),
 			count = 0,
