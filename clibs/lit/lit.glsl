@@ -185,43 +185,45 @@ const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 #define APPLY_WORLD_FOG(c_v, fog_ve, fog_wp, scr_y) { \
 	if ((fog_ve).r < 0.85 || (fog_ve).g < 0.90) { \
 		vec2 _ds = vec2((fog_wp).x - (fog_wp).y, (fog_wp).x + (fog_wp).y) * vec2(0.42, 0.48) + vec2(u_emi_clk.w * 0.10, u_emi_clk.w * 0.03); \
-		float _drift = clamp(0.5 + 0.26 * sin(_ds.x + 0.7 * cos(_ds.y)) + 0.18 * cos(_ds.y * 1.9 - 0.6 * sin(_ds.x * 1.4)) + 0.06 * sin((_ds.x + _ds.y) * 2.7), 0.0, 1.0); \
+		float _drift = 0.5 + 0.30 * sin(_ds.x + 0.45 * _ds.y) + 0.20 * cos(_ds.y * 1.75 - 0.55 * _ds.x); \
 		float _vis_f = smoothstep(0.14, 0.85, (fog_ve).r); \
 		float _exp_s = (fog_ve).g; \
-		float _ef = smoothstep(0.025, 0.16, _exp_s); \
 		float _day_m = clamp(u_sky.z, 0.0, 1.0); \
 		float _dusk_m = clamp(u_sky.w, 0.0, 1.0); \
-		vec3 _cd = c_v; \
+		vec3 _fc = vec3(0.0); \
 		if (_day_m > 0.001) { \
 			float _emd = _exp_s + (_drift - 0.5) * 0.13 * (1.0 - abs(2.0 * _exp_s - 1.0)); \
-			float _ub = clamp(1.0 - smoothstep(0.04, 0.72, _emd), 0.0, 1.0); \
-			float _ud = _ub <= 0.0 ? 0.0 : pow(_ub, 1.15); \
+			float _ub = 1.0 - smoothstep(0.04, 0.72, _emd); \
+			float _ud = _ub * (0.822 + 0.178 * _ub); \
 			vec3 _mmc = mix(vec3(0.79, 0.82, 0.86), vec3(0.68, 0.63, 0.75), _dusk_m); \
 			float _ld = dot(c_v, vec3(0.299, 0.587, 0.114)); \
-			vec3 _md = mix(mix(vec3(_ld), c_v, 0.56), _mmc, 0.34 + 0.04 * _drift); \
-			vec3 _sd = mix(_md, c_v, _vis_f); \
-			float _vg = clamp((scr_y) * u_sky.x, 0.0, 1.0); \
-			vec3 _ml = mix(vec3(0.84, 0.87, 0.90), vec3(0.74, 0.67, 0.77), _dusk_m); \
-			vec3 _mp = mix(vec3(0.74, 0.78, 0.83), vec3(0.54, 0.48, 0.64), _dusk_m); \
-			vec3 _bgd = mix(_ml, _mp, 0.85); \
-			float _mt = clamp(_ud * 0.65 + _vg * 0.20 + (1.0 - _drift) * 0.25, 0.0, 1.0); \
-			vec3 _fcd = mix(_bgd, mix(_ml, _mp, _mt), _ef); \
-			_cd = mix(_sd, _fcd, _ud); \
+			vec3 _sd = mix(mix(mix(vec3(_ld), c_v, 0.56), _mmc, 0.34 + 0.04 * _drift), c_v, _vis_f); \
+			if (_ud > 0.0) { \
+				float _ef = smoothstep(0.025, 0.16, _exp_s); \
+				float _vg = clamp((scr_y) * u_sky.x, 0.0, 1.0); \
+				vec3 _ml = mix(vec3(0.84, 0.87, 0.90), vec3(0.74, 0.67, 0.77), _dusk_m); \
+				vec3 _mp = mix(vec3(0.74, 0.78, 0.83), vec3(0.54, 0.48, 0.64), _dusk_m); \
+				float _mt = clamp(_ud * 0.65 + _vg * 0.20 + (1.0 - _drift) * 0.25, 0.0, 1.0); \
+				_sd = mix(_sd, mix(_ml, _mp, mix(0.85, _mt, _ef)), _ud); \
+			} \
+			_fc = _day_m >= 0.999 ? _sd : _sd * _day_m; \
 		} \
-		vec3 _cn = c_v; \
 		if (_day_m < 0.999) { \
 			float _emn = _exp_s + (_drift - 0.5) * 0.07 * (1.0 - abs(2.0 * _exp_s - 1.0)); \
-			float _lb = clamp(smoothstep(0.03, 0.82, _emn), 0.0, 1.0); \
-			float _lr = _lb <= 0.0 ? 0.0 : pow(_lb, 1.24); \
+			float _lb = smoothstep(0.03, 0.82, _emn); \
+			float _lr = _lb * (0.715 + 0.285 * _lb); \
 			vec3 _mn = c_v / (1.0 + max(c_v - 0.44, vec3(0.0)) * 1.2); \
 			float _ln = dot(_mn, vec3(0.299, 0.587, 0.114)); \
 			_mn = mix(vec3(_ln), _mn, 0.54) * vec3(0.46, 0.44, 0.58) + vec3(0.014, 0.011, 0.028); \
 			vec3 _sn = mix(_mn, c_v, _vis_f); \
-			vec3 _bgn = vec3(0.024, 0.020, 0.050); \
-			vec3 _nv = mix(_bgn, vec3(0.056, 0.046, 0.105), _drift * (0.18 + 0.30 * _lr) * _ef); \
-			_cn = mix(_nv, _sn, _lr); \
+			if (_lr < 1.0) { \
+				float _ef = smoothstep(0.025, 0.16, _exp_s); \
+				vec3 _nv = mix(vec3(0.024, 0.020, 0.050), vec3(0.056, 0.046, 0.105), _drift * (0.18 + 0.30 * _lr) * _ef); \
+				_sn = mix(_nv, _sn, _lr); \
+			} \
+			_fc = _day_m <= 0.001 ? _sn : (_fc + _sn * (1.0 - _day_m)); \
 		} \
-		c_v = _day_m >= 0.999 ? _cd : (_day_m <= 0.001 ? _cn : mix(_cn, _cd, _day_m)); \
+		c_v = _fc; \
 		float _bd; \
 		BAYER_DITHER_VAL(_bd, ivec2(gl_FragCoord.xy)); \
 		c_v += smoothstep(0.025, 0.08, _exp_s) * _bd; \

@@ -127,6 +127,19 @@ function CreateScreen:deactivate()
 	self.savelist:close()
 end
 
+function CreateScreen:is_animating()
+	if self._dragging then
+		return true
+	end
+	local roles <const> = self.roles
+	if not roles then
+		return false
+	end
+	local n <const> = roles:role_count()
+	local diff <const> = ((roles.role_idx - self.scroll_pos + n * 0.5) % n) - n * 0.5
+	return math_abs(diff) >= 0.003 or math_abs(self.scroll_vel) >= 0.02
+end
+
 function CreateScreen:cycle_tod()
 	local world <const> = self.world
 	local count <const> = world:tod_preset_count()

@@ -136,6 +136,7 @@ static float fog_tmp[FOG_TEXELS * 3];
 static unsigned int fog_write_idx = 0;
 static int fog_has_prev = 0;
 static const uint8_t *pending_fog_ptr = NULL;
+static const uint8_t *last_fog_buf = NULL;
 
 static void
 ensure_lcache(void) {
@@ -712,12 +713,55 @@ lbuild_fog(lua_State *L) {
 		}
 	}
 	fog_has_prev = 1;
+	last_fog_buf = dst;
 	struct pdata d = { PARAM_FOG_UPLOAD, (uint16_t)slot, { 0.0f, 0.0f } };
 	struct material_push_item item;
 	memset(&item, 0, sizeof(item));
 	item.sprite = spr;
 	item.data = &d;
 	return material_push(L, gbuf_id, &item);
+}
+
+static int
+fog_box_vis(const uint8_t *buf, int qx, int qy, int pad) {
+	int x0 = qx - pad;
+	int x1 = qx + 1 + pad;
+	int y0 = qy - pad;
+	int y1 = qy + 1 + pad;
+	if (x0 < 0) x0 = 0;
+	if (x1 >= FOG_W) x1 = FOG_W - 1;
+	if (y0 < 0) y0 = 0;
+	if (y1 >= FOG_H) y1 = FOG_H - 1;
+	for (int y = y0; y <= y1; y++) {
+		const uint8_t *row = &buf[(y * FOG_W + x0) * 4];
+		for (int x = x0; x <= x1; x++, row += 4) {
+			// Shader discards fog_ve.g < 0.025; 6/255 = 0.0235 < 0.025 guarantees 100% discard across steady & fade.
+			if (row[1] > 6 || row[3] > 6)
+				return 1;
+		}
+	}
+	return 0;
+}
+
+static int
+lfog_cell_vis(lua_State *L) {
+	if (last_fog_buf == NULL) {
+		lua_pushinteger(L, 14);
+		return 1;
+	}
+	int cx = (int)luaL_checkinteger(L, 1);
+	int cy = (int)luaL_checkinteger(L, 2);
+	int qx = (cx + FOG_OX) * 2 - 1;
+	int qy = (cy + FOG_OY) * 2 - 1;
+	int bits = 0;
+	if (fog_box_vis(last_fog_buf, qx, qy, 1))
+		bits = 14;
+	else if (fog_box_vis(last_fog_buf, qx, qy, 3))
+		bits = 12;
+	else if (fog_box_vis(last_fog_buf, qx, qy, 6))
+		bits = 8;
+	lua_pushinteger(L, bits);
+	return 1;
 }
 
 static int
@@ -758,6 +802,7 @@ luaopen_ext_material_lit(lua_State *L) {
 		{ "flush_gbuf", lflush_gbuf },
 		{ "slice_z", lslice_z },
 		{ "build_fog", lbuild_fog },
+		{ "fog_cell_vis", lfog_cell_vis },
 		{ "take_fog_upload", ltake_fog_upload },
 		{ "fog_zero", lfog_zero },
 		{ "view", lview },

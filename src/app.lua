@@ -601,6 +601,7 @@ function app_mod.new(args)
 
 	local clock = 0
 	local last_now = ltask.counter()
+	local last_pace_active = nil
 	local callback <const> = {}
 
 	function callback.window_resize(w, h)
@@ -689,6 +690,16 @@ function app_mod.new(args)
 		end
 		clock = clock + dt
 		flow:current().frame(dt, clock)
+		if loader.is_web then
+			local st <const> = flow:name()
+			local active <const> = (st == "loading")
+				or (st == "play" and (not session.snap or play:is_animating()))
+				or (st == "create" and create:is_animating())
+			if active ~= last_pace_active then
+				last_pace_active = active
+				print(active and "[RENDER-PACE] active" or "[RENDER-PACE] idle")
+			end
+		end
 	end
 
 	return callback
