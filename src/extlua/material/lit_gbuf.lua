@@ -52,7 +52,6 @@ local cobj <const> = matext.new {
 	label = "lit-gbuf",
 }
 
-local views <const> = ctx.views
 local tb <const> = ctx.transient_buffer
 local base = 0
 local m <const> = {}
@@ -71,10 +70,6 @@ function m:submit(ptr, n)
 end
 
 function m:draw(ptr, n, tv, pass)
-	local alt <const> = (tv == views[1] and views[2]) or views[1] or tv
-	if alt then
-		bind:view(1, lit.view(alt))
-	end
 	cobj:draw(ptr, 1, tv, pass)
 	if n > 1 then
 		bind:voffset(0, (base + 1) * size)

@@ -188,7 +188,7 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	local push <const> = lit.push
 	local sun <const> = tt.sun
 
-	renderer:_emit_env(batch, stage_spr, sun[1], sun[2], sun[3], tt, 1.0, clock, horizon_y, center_u, vw, vh, sx, sy, scale)
+	renderer:_emit_env(batch, stage_spr, sun[1], sun[2], sun[3], tt, clock, horizon_y, center_u, vw, vh, sx, sy, scale)
 	if cx1 > cx0 and cy1 > cy0 then
 		local stage_flags <const> = F_STAGE | F_TILE
 		batch:add(matclip.rect(cx1 - cx0, cy1 - cy0), cx0, cy0)

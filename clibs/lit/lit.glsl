@@ -193,7 +193,6 @@ void main() {
 @include_block lit_common
 @include_block lit_shade
 layout(binding=0) uniform texture2D t0;
-layout(binding=1) uniform texture2D t1;
 layout(binding=2) readonly buffer lit_env {
 	env_block eb[];
 };
@@ -216,7 +215,6 @@ const uint F_DIM = 512u;
 const uint F_GROUND_SOIL = 4096u;
 const uint F_GROUND_SIDE = 8192u;
 const uint F_GROUND_MASK = 14336u;
-const uint F_NRM_ALT = 16384u;
 const float RISE = 43.4784429;
 
 #define HASH21(out_h, p_in) \
@@ -329,9 +327,7 @@ void main() {
 		int npack = int(qs.w) - 1;
 		if (npack >= 0) {
 			ivec2 nbase = ivec2(npack & 4095, npack >> 12);
-			vec3 nraw = ((flags & F_NRM_ALT) != 0u)
-				? texelFetch(sampler2D(t1, smp), nbase + l, 0).rgb
-				: texelFetch(sampler2D(t0, smp), nbase + l, 0).rgb;
+			vec3 nraw = texelFetch(sampler2D(t0, smp), nbase + l, 0).rgb;
 			n = normalize(nraw * 2.0 - 1.0);
 			if (is_stage) {
 				n = vec3((n.x - n.y) * 0.70710678, -(n.x + n.y) * 0.70710678, n.z);

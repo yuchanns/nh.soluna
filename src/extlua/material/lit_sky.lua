@@ -14,7 +14,7 @@ local size <const> = lit.sky_instance_size
 local inst <const> = render.buffer {
 	type = "vertex",
 	label = "lit-sky",
-	size = size * 4,
+	size = size,
 }
 local bind <const> = render.bindings()
 bind:vbuffer(0, inst)
@@ -34,28 +34,4 @@ local cobj <const> = matext.new {
 	label = "lit-sky",
 }
 
-local base = 0
-local m <const> = {}
-
-function m:reset()
-	cobj:reset()
-	base = 0
-end
-
-function m:submit(ptr, n)
-	cobj:submit(ptr, n)
-end
-
-function m:draw(ptr, n, tv, pass)
-	cobj:draw(ptr, 1, tv, pass)
-	if n > 1 then
-		bind:voffset(0, (base + 1) * size)
-		bind:apply()
-		render.draw(0, 4, n - 1)
-		bind:voffset(0, 0)
-		bind:base(base + n)
-	end
-	base = base + n
-end
-
-return { cobj = m }
+return { cobj = cobj }

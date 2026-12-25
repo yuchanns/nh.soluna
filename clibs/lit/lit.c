@@ -28,7 +28,6 @@ void materialapi_init(lua_State *L);
 #define GROUND_SOIL 4096
 #define GROUND_SIDE 8192
 #define GROUND_MASK (GROUND_TILE | GROUND_SOIL | GROUND_SIDE)
-#define F_NRM_ALT 16384u
 #define MAX_MODELS 128
 #define MAX_SPRITES 16384
 
@@ -84,13 +83,6 @@ struct model_info {
 	uint32_t flags;
 };
 
-struct nrm_info {
-	float u;
-	float v;
-	int16_t tex;
-	uint8_t valid;
-};
-
 static int gbuf_id = 0;
 static int sky_id = 0;
 static float prm[NPARAM * 4];
@@ -126,24 +118,21 @@ static int env_dirty = 1;
 static struct model_info models[MAX_MODELS];
 static int model_n = 0;
 static uint8_t sprite_model[MAX_SPRITES];
-static struct nrm_info nrm_cache[MAX_SPRITES];
+static uint32_t nrm_pack[MAX_SPRITES];
 
 static material_error
 submit(const struct material_item *item, void *out) {
 	struct inst *p = (struct inst *)out;
 	const struct data *d = (const struct data *)item->data;
 	if (d->mode == PARAM) {
-		memset(p, 0, sizeof(*p));
 		const struct pdata *q = (const struct pdata *)item->data;
 		if (q->index < NPARAM * 2) {
 			prm[q->index * 2] = q->v[0];
 			prm[q->index * 2 + 1] = q->v[1];
 		}
-		p->mode = 0;
 		return NULL;
 	}
 	if (d->mode == ENV) {
-		memset(p, 0, sizeof(*p));
 		const struct pdata *q = (const struct pdata *)item->data;
 		if (q->index < NENV_VEC4 * 2) {
 			int off = q->index * 2;
@@ -153,21 +142,18 @@ submit(const struct material_item *item, void *out) {
 				env_dirty = 1;
 			}
 		}
-		p->mode = 0;
 		return NULL;
 	}
 	if (d->mode == CHAR_NRM) {
-		memset(p, 0, sizeof(*p));
 		if (item->sprite >= 0 && item->sprite < MAX_SPRITES) {
-			nrm_cache[item->sprite].u = item->rect.u;
-			nrm_cache[item->sprite].v = item->rect.v;
-			nrm_cache[item->sprite].tex = (int16_t)item->texture;
-			nrm_cache[item->sprite].valid = 1;
+			int nu = (int)item->rect.u;
+			int nv = (int)item->rect.v;
+			nrm_pack[item->sprite] = (nu >= 0 && nu < 4096 && nv >= 0 && nv < 4096)
+				? (uint32_t)(nu + nv * 4096 + 1)
+				: 0u;
 		}
-		p->mode = 0;
 		return NULL;
 	}
-	uint32_t out_flags = d->flags;
 	float npack = 0.0f;
 	if (d->mode == 1 && (d->flags & GROUND_MASK)) {
 		p->pos[0] = item->x;
@@ -186,15 +172,8 @@ submit(const struct material_item *item, void *out) {
 		}
 		if ((d->flags & CHAR_FLAG) && d->a > 0) {
 			int nspr = (int)d->a - 1;
-			if (nspr >= 0 && nspr < MAX_SPRITES && nrm_cache[nspr].valid) {
-				int nu = (int)nrm_cache[nspr].u;
-				int nv = (int)nrm_cache[nspr].v;
-				if (nu >= 0 && nu < 4096 && nv >= 0 && nv < 4096) {
-					npack = (float)(nu + nv * 4096) + 1.0f;
-					if (nrm_cache[nspr].tex != item->texture)
-						out_flags |= F_NRM_ALT;
-				}
-			}
+			if (nspr >= 0 && nspr < MAX_SPRITES)
+				npack = (float)nrm_pack[nspr];
 		}
 	}
 	p->src[0] = item->rect.u;
@@ -206,7 +185,7 @@ submit(const struct material_item *item, void *out) {
 	p->rc[2] = item->rect.ox;
 	p->rc[3] = item->rect.oy;
 	memcpy(p->prm, prm, sizeof(prm));
-	p->mode = (uint32_t)d->mode | (out_flags << 8);
+	p->mode = (uint32_t)d->mode | ((uint32_t)d->flags << 8);
 	return NULL;
 }
 
@@ -349,7 +328,7 @@ lreset_models(lua_State *L) {
 	(void)L;
 	model_n = 0;
 	memset(sprite_model, 0, sizeof(sprite_model));
-	memset(nrm_cache, 0, sizeof(nrm_cache));
+	memset(nrm_pack, 0, sizeof(nrm_pack));
 	return 0;
 }
 
@@ -421,8 +400,6 @@ lsky(lua_State *L) {
 	d.b = (uint16_t)luaL_checkinteger(L, 2);
 	struct material_push_item item;
 	memset(&item, 0, sizeof(item));
-	item.x = (float)luaL_optnumber(L, 3, 0);
-	item.y = (float)luaL_optnumber(L, 4, 0);
 	item.sprite = -1;
 	item.data = &d;
 	return material_push(L, sky_id, &item);
@@ -436,13 +413,6 @@ lenv_commit(lua_State *L) {
 	lua_pushlightuserdata(L, &env_data);
 	lua_pushinteger(L, (lua_Integer)sizeof(env_data));
 	return 2;
-}
-
-static int
-lview(lua_State *L) {
-	luaL_checktype(L, 1, LUA_TUSERDATA);
-	lua_getiuservalue(L, 1, 1);
-	return 1;
 }
 
 int
@@ -459,7 +429,6 @@ luaopen_ext_material_lit(lua_State *L) {
 		{ "nrm", lnrm },
 		{ "sky", lsky },
 		{ "env_commit", lenv_commit },
-		{ "view", lview },
 		{ NULL, NULL },
 	};
 	luaL_newlib(L, l);

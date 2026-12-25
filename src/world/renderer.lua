@@ -60,15 +60,14 @@ local SLICE_MAX_BUDGET <const> = 65000
 local BG_R <const>, BG_G <const>, BG_B <const> = 17 / 255, 26 / 255, 39 / 255
 local INV_GAMMA <const> = 1.0 / 2.2
 
-local function eval_bg_color(tt)
+local function eval_bg_color(tt, expo_s)
 	local lum <const> = tt.bg_lum
-	local es <const> = tt.expo ^ INV_GAMMA
 	local gain <const> = tt.gain
 	local lift <const> = tt.lift
 	local sat <const> = tt.sat
-	local r = lift[1] + (BG_R * lum * es) * (gain[1] - lift[1])
-	local g = lift[2] + (BG_G * lum * es) * (gain[2] - lift[2])
-	local b = lift[3] + (BG_B * lum * es) * (gain[3] - lift[3])
+	local r = lift[1] + (BG_R * lum * expo_s) * (gain[1] - lift[1])
+	local g = lift[2] + (BG_G * lum * expo_s) * (gain[2] - lift[2])
+	local b = lift[3] + (BG_B * lum * expo_s) * (gain[3] - lift[3])
 	local l <const> = r * 0.2126 + g * 0.7152 + b * 0.0722
 	r = math_max(0, math_min(1, l + (r - l) * sat))
 	g = math_max(0, math_min(1, l + (g - l) * sat))
@@ -155,15 +154,16 @@ function Renderer:_eval_tod(hour)
 	local tt <const> = self._tod
 	if self._tod_hour ~= hour then
 		tod_mod.eval(self._tod_data, hour, tt)
+		local expo_s <const> = tt.expo ^ INV_GAMMA
 		self._tod_hour = hour
-		self._bg_col = eval_bg_color(tt)
+		self._expo_s = expo_s
+		self._bg_col = eval_bg_color(tt, expo_s)
 	end
 	return tt
 end
 
-function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, stage_flag, clock, ex, ey, sw, sh, sx, sy, scale)
+function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, clock, ex, ey, sw, sh, sx, sy, scale)
 	local env <const> = lit.env
-	local expo_s <const> = tt.expo ^ INV_GAMMA
 	local gain <const> = tt.gain
 	local lift <const> = tt.lift
 	local inv_sw <const> = sw > 1 and (1.0 / sw) or 1.0
@@ -172,11 +172,11 @@ function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, stage_flag, clo
 	batch:add(env(0, sun_x, sun_y, spr))
 	batch:add(env(1, sun_z, tt.emi, spr))
 	batch:add(env(2, tt.lit[1], tt.lit[2], spr))
-	batch:add(env(3, tt.lit[3], tt.bg_lum, spr))
+	batch:add(env(3, tt.lit[3], 0, spr))
 	batch:add(env(4, tt.shade[1], tt.shade[2], spr))
-	batch:add(env(5, tt.shade[3], stage_flag, spr))
+	batch:add(env(5, tt.shade[3], 0, spr))
 	batch:add(env(6, gain[1] - lift[1], gain[2] - lift[2], spr))
-	batch:add(env(7, gain[3] - lift[3], expo_s, spr))
+	batch:add(env(7, gain[3] - lift[3], self._expo_s, spr))
 	batch:add(env(8, lift[1], lift[2], spr))
 	batch:add(env(9, lift[3], tt.sat, spr))
 	batch:add(env(10, tt.vig * 1.6, clock, spr))
@@ -538,7 +538,7 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	local sun <const> = tt.sun
 	local sun_rx <const> = ca * sun[1] - sa * sun[2]
 	local sun_ry <const> = sa * sun[1] + ca * sun[2]
-	self:_emit_env(batch, gspr, sun_rx, sun_ry, sun[3], tt, 0.0, clock, cam_wx * 35.5, cam_wy * 35.5, vw, vh, 0, 0, 1)
+	self:_emit_env(batch, gspr, sun_rx, sun_ry, sun[3], tt, clock, cam_wx * 35.5, cam_wy * 35.5, vw, vh, 0, 0, 1)
 	self:_add_param(batch, gspr, ca, sa, ps, 0)
 	if gn > 0 then
 		for i = gn + 1, self._last_gbuf_n do
@@ -760,6 +760,7 @@ function renderer_mod.new(win_w, win_h)
 	self._tod_data = nil
 	self._tod = tod_mod.new_state()
 	self._tod_hour = nil
+	self._expo_s = 1.0
 	self._bg_col = 0xff111a27
 	self._nrm_sent = table_create(0, 64)
 	self._prev_terrain = table_create(MAP_W * MAP_H, 0)
