@@ -47,9 +47,15 @@ const uint MAT_SKIN = 11u;
 const vec3 COOL = vec3(0.80, 0.90, 1.28);
 const vec3 WARM = vec3(1.25, 1.10, 0.62);
 
-// Inline 11-material LUT ramp + exact algebraic RGB saturation + branchless HSV for leaf/petal only.
-// Zero ptr<function>, zero loops, zero pow(), zero nested mat_ramp if/else chain.
-#define SHADE_SURFACE(col_out, alb_rgb, n_in, ref_v_in, mat_id, is_cust, em_rgb, dim_flag, lfrag_xy, water_off) \
+struct light_item {
+	vec4 pos_invr;
+	vec4 emit_z;
+	vec4 col_p;
+};
+
+// Inline 11-material LUT ramp + exact algebraic RGB saturation + branchless HSV for leaf/petal only
+// + forward point lights (zero work when EV(1).w == 0 in daytime; stage/char branches folded out of slice_fs).
+#define SHADE_SURFACE(col_out, alb_rgb, n_in, ref_v_in, mat_id, is_cust, em_rgb, dim_flag, lfrag_xy, water_off, z_in, is_char_in, allow_stage) \
 { \
 	vec3 _sun = EV(0).xyz; \
 	bool _is_flora = ((mat_id) == MAT_LEAF || (mat_id) == MAT_PETAL); \
@@ -111,7 +117,38 @@ const vec3 WARM = vec3(1.25, 1.10, 0.62);
 	float _sun_w = _step >= 2 ? 1.0 : (_step == 1 ? 0.45 : 0.0); \
 	vec3 _hemi = vec3(0.92, 0.91, 0.90) + vec3(0.08, 0.09, 0.10) * clamp((n_in).z, -1.0, 1.0); \
 	vec3 _tint = mix(EV(2).rgb * _hemi, EV(1).rgb, _sun_w); \
-	_c = _c * _tint + (em_rgb) * EV(0).w; \
+	vec3 _warm = vec3(0.0); \
+	uint _ln = uint(EV(1).w); \
+	if (_ln > 0u) { \
+		float _ips = EV(2).w; \
+		bool _stg = (allow_stage) && (_ips < 0.0); \
+		float _zf_k = _stg ? 1.15 : 0.52; \
+		float _zf_lo = _stg ? 0.25 : 0.16; \
+		vec3 _rg = vec3(0.0); \
+		for (uint _li = 0u; _li < _ln; _li++) { \
+			vec4 _pa = lb[_li].pos_invr; \
+			vec2 _dp = ((lfrag_xy) - _pa.xy) * _pa.zw; \
+			float _r2 = dot(_dp, _dp); \
+			if (_r2 < 1.0) { \
+				vec4 _ez = lb[_li].emit_z; \
+				float _f = 1.0 - _r2; \
+				_f = _f * _f * (3.0 - 2.0 * _f); \
+				_f *= clamp(1.0 - abs((z_in) - _ez.z) * _zf_k, _zf_lo, 1.0); \
+				if (!(is_char_in)) { \
+					vec2 _sd = _stg ? (_ez.xy - (lfrag_xy)) : ((_ez.xy - (lfrag_xy)) * _ips); \
+					vec3 _ld = _stg \
+						? normalize(vec3(_sd.x * 0.015, -0.35, -_sd.y * 0.015 + 0.35)) \
+						: normalize(vec3((_sd.x + _sd.y) * 0.018, (_sd.y - _sd.x) * 0.018, max(0.32, _ez.w - (z_in) + 0.45))); \
+					_f *= 0.62 + 0.38 * max(0.0, dot((n_in), _ld)); \
+				} \
+				_rg += lb[_li].col_p.rgb * _f; \
+			} \
+		} \
+		if (any(greaterThan(_rg, vec3(0.0)))) { \
+			_warm = 1.65 * (1.0 - exp(-_rg * (1.0 / 1.65))); \
+		} \
+	} \
+	_c = _c * (_tint + _warm) + _warm * 0.032 + (em_rgb) * EV(0).w; \
 	if (dim_flag) { \
 		_c *= 0.78; \
 	} \
@@ -195,6 +232,9 @@ void main() {
 layout(binding=0) uniform texture2D t0;
 layout(binding=2) readonly buffer lit_env {
 	env_block eb[];
+};
+layout(binding=3) readonly buffer lit_lights {
+	light_item lb[];
 };
 layout(binding=0) uniform sampler smp;
 
@@ -357,12 +397,12 @@ void main() {
 		is_cust = (uint(int(e_raw.a * 255.0 + 0.5)) & 2u) != 0u;
 	}
 
+	vec2 lpos = is_stage ? ((vpos - EV(7).xy) * EV(7).z) : vpos;
+	bool is_char = (flags & F_CHAR) != 0u;
 	vec3 shaded;
 	vec2 water_off = is_stage ? vec2(0.0) : EV(6).xy;
-	SHADE_SURFACE(shaded, alb_rgb, n, ref_v, mat_id, is_cust, em, is_dim, vpos, water_off);
-	vec2 vig_q = is_stage
-		? (((vpos - EV(7).xy) * EV(7).z) * EV(6).zw - 0.5)
-		: (vpos * EV(6).zw - 0.5);
+	SHADE_SURFACE(shaded, alb_rgb, n, ref_v, mat_id, is_cust, em, is_dim, lpos, water_off, z, is_char, true);
+	vec2 vig_q = lpos * EV(6).zw - 0.5;
 	vec3 graded;
 	GRADE_COLOR(graded, shaded, vig_q, gl_FragCoord.xy);
 	int d = max(256, int(clamp((z + 2.0) * (1.0 / 6.5), 0.0, 1.0) * 65535.0));
@@ -469,6 +509,9 @@ layout(binding=1) uniform texture2D stex;
 layout(binding=2) readonly buffer lit_env {
 	env_block eb[];
 };
+layout(binding=3) readonly buffer lit_lights {
+	light_item lb[];
+};
 layout(binding=0) uniform sampler smp;
 
 in vec2 uv;
@@ -572,7 +615,7 @@ void main() {
 	vec3 n = normalize(vec3(qcsz.x * na.x - qcsz.y * na.y, qcsz.y * na.x + qcsz.x * na.y, nr.z * 2.0 - 1.0));
 	bool is_cust = (qflags & F_CUSTOM) != 0u;
 	vec3 shaded;
-	SHADE_SURFACE(shaded, col, n, nr.a, mat_id, is_cust, em, false, vpos, EV(6).xy);
+	SHADE_SURFACE(shaded, col, n, nr.a, mat_id, is_cust, em, false, vpos, EV(6).xy, qcsz.z, false, false);
 	vec2 vig_q = vpos * EV(6).zw - 0.5;
 	vec3 graded;
 	GRADE_COLOR(graded, shaded, vig_q, gl_FragCoord.xy);
