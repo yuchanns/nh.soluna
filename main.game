@@ -12,7 +12,7 @@ high_dpi : true
 window_title : "NetHack Renewal"
 background : 0xff111a27
 texture_size : 3072
-sprite_max : 8192
+sprite_max : 16384
 draw_instance : 32768
 batch_size : 131072
 transient_buffer : 0x5000000

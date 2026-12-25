@@ -1,5 +1,6 @@
 #include <lua.h>
 #include <lauxlib.h>
+#include <math.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -23,7 +24,7 @@ void materialapi_init(lua_State *L);
 #define GROUND_SOIL 4096
 #define GROUND_SIDE 8192
 #define GROUND_MASK (GROUND_TILE | GROUND_SOIL | GROUND_SIDE)
-#define MAX_MODELS 128
+#define MAX_MODELS 64
 #define MAX_SPRITES 16384
 
 struct data {
@@ -56,13 +57,14 @@ struct slice_inst {
 _Static_assert(sizeof(struct slice_inst) == 32, "slice_inst must be 32 bytes");
 
 struct model_info {
-	int base;
-	int count;
-	float z;
-	float inv_scale;
-	float inv_z_scale;
-	uint32_t flags;
-	uint8_t ratio_q;
+	float lo;
+	float dz;
+	float z_min;
+	float z_step;
+	uint8_t n;
+	uint8_t layers;
+	uint8_t dz_q;
+	int16_t oy_q;
 };
 
 static int gbuf_id = 0;
@@ -70,6 +72,7 @@ static float prm[NPARAM * 4];
 static struct model_info models[MAX_MODELS];
 static int model_n = 0;
 static uint8_t sprite_model[MAX_SPRITES];
+static uint8_t sprite_layer[MAX_SPRITES];
 
 static material_error
 submit(const struct material_item *item, void *out) {
@@ -121,27 +124,29 @@ submit_slice(const struct material_item *item, void *out) {
 		return "Unregistered slice sprite";
 	if (item->transform_index < 0 || item->transform_index > 0xffff)
 		return "Slice transform index out of range";
-	int ox_i = (int)item->rect.ox;
-	int oy_i = (int)item->rect.oy;
-	if (ox_i < -2048 || ox_i > 2047 || oy_i < -2048 || oy_i > 2047)
-		return "Slice anchor offset out of range";
 	const struct model_info *m = &models[sprite_model[item->sprite] - 1];
-	int layer = item->sprite - m->base;
+	int layer = (int)sprite_layer[item->sprite];
+	int tx0 = (int)m->n - (int)item->rect.ox;
+	int ty0 = (int)m->n - (int)item->rect.oy;
+	if (tx0 < 0 || tx0 > 255 || ty0 < 0 || ty0 > 255)
+		return "Slice trim offset out of range";
 	uint32_t u = (uint32_t)(uint16_t)(int)item->rect.u;
 	uint32_t v = (uint32_t)(uint16_t)(int)item->rect.v;
 	uint32_t w = (uint32_t)(uint16_t)(int)item->rect.w;
-	uint32_t h = (uint32_t)(uint16_t)(int)item->rect.h;
+	uint32_t h_px = (uint32_t)(uint16_t)(int)item->rect.h;
+	float lf = (float)layer + 0.5f;
 	p->pos[0] = item->x;
 	p->pos[1] = item->y;
-	p->pos[2] = (m->z + (float)layer + 0.5f) * m->inv_z_scale;
-	p->pos[3] = m->inv_scale;
+	p->pos[2] = m->z_min + lf * m->z_step;
+	p->pos[3] = m->lo + lf * m->dz;
 	p->pack[0] = u | (v << 16);
-	p->pack[1] = w | (h << 16);
-	p->pack[2] = ((uint32_t)ox_i & 0xfffu)
-		| (((uint32_t)oy_i & 0xfffu) << 12)
-		| ((uint32_t)m->ratio_q << 24);
+	p->pack[1] = w | (h_px << 16);
+	p->pack[2] = (uint32_t)tx0
+		| ((uint32_t)ty0 << 8)
+		| ((uint32_t)m->n << 16)
+		| ((uint32_t)m->dz_q << 24);
 	p->pack[3] = (uint32_t)item->transform_index
-		| ((m->flags & 0x7fffu) << 16);
+		| ((uint32_t)(uint16_t)m->oy_q << 16);
 	return NULL;
 }
 
@@ -188,35 +193,65 @@ lset_id(lua_State *L) {
 
 static int
 lregister_model(lua_State *L) {
-	int base = (int)luaL_checkinteger(L, 1) - 1;
-	int count = (int)luaL_checkinteger(L, 2);
-	float z = (float)luaL_checknumber(L, 3);
-	float scale = (float)luaL_checknumber(L, 4);
-	float z_scale = (float)luaL_checknumber(L, 5);
-	uint32_t flags = (uint32_t)luaL_checkinteger(L, 6);
+	int n = (int)luaL_checkinteger(L, 1);
+	int layers = (int)luaL_checkinteger(L, 2);
+	float lo = (float)luaL_checknumber(L, 3);
+	float dz = (float)luaL_checknumber(L, 4);
+	float z_min = (float)luaL_checknumber(L, 5);
+	float z_max = (float)luaL_checknumber(L, 6);
+	float oy_px = (float)luaL_checknumber(L, 7);
 	if (model_n >= MAX_MODELS)
 		return luaL_error(L, "Too many slice models");
-	if (base < 0 || count <= 0 || base + count > MAX_SPRITES)
-		return luaL_error(L, "Invalid slice model range");
-	if (scale <= 0.0f || z_scale <= 0.0f)
-		return luaL_error(L, "Invalid slice scale");
-	int rq = (int)((scale / z_scale) * 32.0f + 0.5f);
-	if (rq < 1 || rq > 255)
-		return luaL_error(L, "Slice aspect ratio out of range");
-	if (flags > 0x7fffu)
-		return luaL_error(L, "Slice flags out of range");
+	if (n < 1 || n > 255 || layers < 1 || layers > 255)
+		return luaL_error(L, "Invalid slice model dimensions");
+	if (dz <= 0.0f || z_max <= z_min)
+		return luaL_error(L, "Invalid slice step or height range");
+	int dz_q = (int)floorf(dz * 64.0f + 0.5f);
+	if (dz_q < 1 || dz_q > 255)
+		return luaL_error(L, "Slice step out of range");
+	int oy_q = (int)floorf(oy_px * 64.0f + 0.5f);
+	if (oy_q < -32768 || oy_q > 32767)
+		return luaL_error(L, "Slice vertical offset out of range");
 	int idx = model_n++;
 	models[idx] = (struct model_info) {
-		.base = base,
-		.count = count,
-		.z = z,
-		.inv_scale = 1.0f / scale,
-		.inv_z_scale = 1.0f / z_scale,
-		.flags = flags,
-		.ratio_q = (uint8_t)rq,
+		.lo = lo,
+		.dz = dz,
+		.z_min = z_min,
+		.z_step = (z_max - z_min) / (float)layers,
+		.n = (uint8_t)n,
+		.layers = (uint8_t)layers,
+		.dz_q = (uint8_t)dz_q,
+		.oy_q = (int16_t)oy_q,
 	};
-	for (int i = 0; i < count; i++)
-		sprite_model[base + i] = (uint8_t)(idx + 1);
+	lua_pushinteger(L, idx + 1);
+	return 1;
+}
+
+static int
+lbind_view(lua_State *L) {
+	int mid = (int)luaL_checkinteger(L, 1);
+	luaL_checktype(L, 2, LUA_TTABLE);
+	luaL_checktype(L, 3, LUA_TTABLE);
+	if (mid < 1 || mid > model_n)
+		return luaL_error(L, "Invalid slice model id");
+	int layers = (int)models[mid - 1].layers;
+	lua_Integer len = luaL_len(L, 2);
+	if (len != luaL_len(L, 3))
+		return luaL_error(L, "Slice view table length mismatch");
+	for (lua_Integer i = 1; i <= len; i++) {
+		lua_geti(L, 2, i);
+		int spr = (int)luaL_checkinteger(L, -1) - 1;
+		lua_pop(L, 1);
+		lua_geti(L, 3, i);
+		int layer = (int)luaL_checkinteger(L, -1);
+		lua_pop(L, 1);
+		if (spr < 0 || spr >= MAX_SPRITES || layer < 0 || layer >= layers)
+			return luaL_error(L, "Slice sprite or layer out of range");
+		if (sprite_model[spr] != 0)
+			return luaL_error(L, "Duplicate slice sprite binding");
+		sprite_model[spr] = (uint8_t)mid;
+		sprite_layer[spr] = (uint8_t)layer;
+	}
 	return 0;
 }
 
@@ -225,6 +260,7 @@ lreset_models(lua_State *L) {
 	(void)L;
 	model_n = 0;
 	memset(sprite_model, 0, sizeof(sprite_model));
+	memset(sprite_layer, 0, sizeof(sprite_layer));
 	return 0;
 }
 
@@ -264,7 +300,8 @@ luaopen_ext_material_lit(lua_State *L) {
 	luaL_checkversion(L);
 	luaL_Reg l[] = {
 		{ "set_id", lset_id },
-		{ "register", lregister_model },
+		{ "register_model", lregister_model },
+		{ "bind_view", lbind_view },
 		{ "reset_models", lreset_models },
 		{ "push", lpush },
 		{ "param", lparam },
