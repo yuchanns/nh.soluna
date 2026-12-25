@@ -278,7 +278,10 @@ void main() {
 	float z_world = base_z + pos.z;
 	vec2 p = q * m;
 	vec2 xy = pos.xy + vec2(35.5 * (p.x - p.y), 17.75 * (p.x + p.y));
-	float hw_d = max(256.0, floor(clamp((z_world + 2.0) / 6.5, 0.0, 1.0) * 65535.0)) / 65536.0;
+	float d_base = max(256.0, floor(clamp((z_world + 2.0) / 6.5, 0.0, 1.0) * 65535.0));
+	// Flat per-instance camera-Y tie-break strictly within <1 depth tick so nearer overlapping tiles win without Z-fighting
+	float cam_y = clamp(pos.y * abs(framesize.y) * 0.45 + 0.05, 0.0, 1.0);
+	float hw_d = (d_base + cam_y * 0.85) / 65536.0;
 	gl_Position = vec4(xy * framesize.xy + framesize.zw, hw_d, 1.0);
 	qrect = ivec4(base_x, base_y, w_raw >> 1, h_raw);
 	qray = vec4(start_off, step_uv);
@@ -346,6 +349,7 @@ void main() {
 					if (texelFetch(sampler2D(stex, smp), tp + ivec2(1, 0), 0).a > 0.01) { \
 						vec4 ev = texelFetch(sampler2D(stex, smp), tp, 0); \
 						if ((uint(ev.a * 255.0 + 0.5) & 15u) == MAT_WOOD) { \
+							coord = c; \
 							alb = ev; \
 							has_alb = true; \
 							hit = true; \

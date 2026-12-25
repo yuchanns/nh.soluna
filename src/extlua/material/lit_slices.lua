@@ -8,7 +8,7 @@ global <const> none
 
 local ctx <const> = ...
 local size <const> = lit.slice_instance_size
-local max_inst <const> = ctx.settings.draw_instance
+local max_inst <const> = ctx.settings.draw_instance > 65536 and ctx.settings.draw_instance or 65536
 local inst <const> = render.buffer {
 	type = "vertex",
 	label = "lit-slices",

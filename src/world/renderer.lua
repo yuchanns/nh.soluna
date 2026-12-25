@@ -55,7 +55,7 @@ local F_GROUND_TILE <const> = 2048
 local F_GROUND_SOIL <const> = 4096
 local F_GROUND_SIDE <const> = 8192
 
-local SLICE_MAX_BUDGET <const> = 32000
+local SLICE_MAX_BUDGET <const> = 65000
 
 local function play_zoom_bounds(win_w, win_h)
 	local min_s <const> = PLAY_ZOOM_MIN
