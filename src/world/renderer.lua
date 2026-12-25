@@ -194,15 +194,35 @@ function Renderer:_emit_play_lights(batch, spr, tt, clock, vw, vh, cam_wx, cam_w
 	if lamp_g <= MIN_LIGHT_PEAK and win_g <= MIN_LIGHT_PEAK then
 		return 0
 	end
-	local pools <const> = self._scene.pools
+	local sc <const> = self._scene
 	local fog <const> = self._fog
+	local fver <const> = fog.vis_ver
+	local rp <const> = self._rim_pools
+	if self._rim_pool_scene ~= sc or self._rim_pool_fog ~= fog or self._rim_pool_ver ~= fver then
+		self._rim_pool_scene = sc
+		self._rim_pool_fog = fog
+		self._rim_pool_ver = fver
+		local pools <const> = sc.pools
+		local rpn = 0
+		for i = 1, #pools do
+			local p <const> = pools[i]
+			if fog:is_near_exp(p.ex, p.ey) then
+				rpn = rpn + 1
+				rp[rpn] = p
+			end
+		end
+		for i = rpn + 1, self._rim_pool_n do
+			rp[i] = nil
+		end
+		self._rim_pool_n = rpn
+	end
 	local light_push <const> = lit.light
 	local ln = 0
-	for i = 1, #pools do
-		local p <const> = pools[i]
+	for i = 1, self._rim_pool_n do
+		local p <const> = rp[i]
 		local kind <const> = p.kind
 		local g <const> = (kind == 3) and win_g or lamp_g
-		if g >= MIN_LIGHT_PEAK and fog:is_near_exp(p.ex, p.ey) then
+		if g >= MIN_LIGHT_PEAK then
 			local u <const>, v <const> = project_rot(p.wx, p.wy, p.wz, vw, vh, cam_wx, cam_wy, ca, sa, ps)
 			local rx <const>, ry <const> = p.rx * ps, p.ry * ps
 			if u + rx > 0 and u - rx < vw and v + ry > 0 and v - ry < vh then
@@ -411,6 +431,16 @@ function Renderer:_clear_scene_scratch()
 			z_list[i] = nil
 		end
 	end
+	local rp <const> = self._rim_pools
+	if rp then
+		for i = 1, self._rim_pool_n do
+			rp[i] = nil
+		end
+		self._rim_pool_n = 0
+	end
+	self._rim_pool_scene = nil
+	self._rim_pool_fog = nil
+	self._rim_pool_ver = -1
 end
 
 function Renderer:sync_world(snap)
@@ -816,6 +846,11 @@ function renderer_mod.new(win_w, win_h)
 	self._last_gbuf_n = 0
 	self._z_buckets = table_create(0, 16)
 	self._z_list = table_create(16, 0)
+	self._rim_pools = table_create(32, 0)
+	self._rim_pool_n = 0
+	self._rim_pool_scene = nil
+	self._rim_pool_fog = nil
+	self._rim_pool_ver = -1
 	init_play_state(self)
 
 	self:resize(self.win_w, self.win_h)

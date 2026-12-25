@@ -53,8 +53,41 @@ struct light_item {
 	vec4 col_p;
 };
 
+struct lights_block {
+	uint grid0[768];
+	light_item lb[128];
+	uint grid_hi[2304];
+};
+
+#if LIT_STAGE_CHAR
+#define _LIT_DECL_MODE(allow_stage) \
+	float _ips = EV(2).w; \
+	bool _stg = (allow_stage) && (_ips < 0.0); \
+	float _zf_k = _stg ? 1.15 : 0.52; \
+	float _zf_lo = _stg ? 0.25 : 0.16;
+#define _LIT_APPLY_NORM(f_var, ez_v, lxy, z_in, n_in, is_char_in) \
+	if (!(is_char_in)) { \
+		vec2 _sd = _stg ? ((ez_v).xy - (lxy)) : (((ez_v).xy - (lxy)) * _ips); \
+		vec3 _ld = _stg \
+			? normalize(vec3(_sd.x * 0.015, -0.35, -_sd.y * 0.015 + 0.35)) \
+			: normalize(vec3((_sd.x + _sd.y) * 0.018, (_sd.y - _sd.x) * 0.018, max(0.32, (ez_v).w - (z_in) + 0.45))); \
+		(f_var) *= 0.62 + 0.38 * max(0.0, dot((n_in), _ld)); \
+	}
+#else
+#define _LIT_DECL_MODE(allow_stage) \
+	float _ips = EV(2).w; \
+	const float _zf_k = 0.52; \
+	const float _zf_lo = 0.16;
+#define _LIT_APPLY_NORM(f_var, ez_v, lxy, z_in, n_in, is_char_in) \
+	{ \
+		vec2 _sd = ((ez_v).xy - (lxy)) * _ips; \
+		vec3 _ld = normalize(vec3((_sd.x + _sd.y) * 0.018, (_sd.y - _sd.x) * 0.018, max(0.32, (ez_v).w - (z_in) + 0.45))); \
+		(f_var) *= 0.62 + 0.38 * max(0.0, dot((n_in), _ld)); \
+	}
+#endif
+
 // Inline 11-material LUT ramp + exact algebraic RGB saturation + branchless HSV for leaf/petal only
-// + forward point lights (zero work when EV(1).w == 0 in daytime; stage/char branches folded out of slice_fs).
+// + 32x24 screen-space tile-culled forward point lights (0 work in daytime; stage/char compiled out of slice_fs).
 #define SHADE_SURFACE(col_out, alb_rgb, n_in, ref_v_in, mat_id, is_cust, em_rgb, dim_flag, lfrag_xy, water_off, z_in, is_char_in, allow_stage) \
 { \
 	vec3 _sun = EV(0).xyz; \
@@ -117,42 +150,55 @@ struct light_item {
 	float _sun_w = _step >= 2 ? 1.0 : (_step == 1 ? 0.45 : 0.0); \
 	vec3 _hemi = vec3(0.92, 0.91, 0.90) + vec3(0.08, 0.09, 0.10) * clamp((n_in).z, -1.0, 1.0); \
 	vec3 _tint = mix(EV(2).rgb * _hemi, EV(1).rgb, _sun_w); \
-	vec3 _warm = vec3(0.0); \
+	vec3 _c_out = _c * _tint + (em_rgb) * EV(0).w; \
 	uint _ln = uint(EV(1).w); \
 	if (_ln > 0u) { \
-		float _ips = EV(2).w; \
-		bool _stg = (allow_stage) && (_ips < 0.0); \
-		float _zf_k = _stg ? 1.15 : 0.52; \
-		float _zf_lo = _stg ? 0.25 : 0.16; \
-		vec3 _rg = vec3(0.0); \
-		for (uint _li = 0u; _li < _ln; _li++) { \
-			vec4 _pa = lb[_li].pos_invr; \
-			vec2 _dp = ((lfrag_xy) - _pa.xy) * _pa.zw; \
-			float _r2 = dot(_dp, _dp); \
-			if (_r2 < 1.0) { \
-				vec4 _ez = lb[_li].emit_z; \
-				float _f = 1.0 - _r2; \
-				_f = _f * _f * (3.0 - 2.0 * _f); \
-				_f *= clamp(1.0 - abs((z_in) - _ez.z) * _zf_k, _zf_lo, 1.0); \
-				if (!(is_char_in)) { \
-					vec2 _sd = _stg ? (_ez.xy - (lfrag_xy)) : ((_ez.xy - (lfrag_xy)) * _ips); \
-					vec3 _ld = _stg \
-						? normalize(vec3(_sd.x * 0.015, -0.35, -_sd.y * 0.015 + 0.35)) \
-						: normalize(vec3((_sd.x + _sd.y) * 0.018, (_sd.y - _sd.x) * 0.018, max(0.32, _ez.w - (z_in) + 0.45))); \
-					_f *= 0.62 + 0.38 * max(0.0, dot((n_in), _ld)); \
+		vec2 _lxy = (lfrag_xy); \
+		vec2 _tn = clamp(_lxy * EV(6).zw, vec2(0.0), vec2(0.999999)); \
+		uint _tidx = uint(_tn.y * 24.0) * 32u + uint(_tn.x * 32.0); \
+		uint _bm = lbuf[0].grid0[_tidx]; \
+		if (_bm != 0u || _ln > 32u) { \
+			_LIT_DECL_MODE(allow_stage) \
+			vec3 _rg = vec3(0.0); \
+			uint _nw = (_ln + 31u) >> 5; \
+			uint _wb = 0u; \
+			while (true) { \
+				uint _base = _wb << 5; \
+				while (_bm != 0u) { \
+					uint _lb = _bm & (0u - _bm); \
+					_bm ^= _lb; \
+					uint _li = _base \
+						+ ((_lb & 0xFFFF0000u) != 0u ? 16u : 0u) \
+						+ ((_lb & 0xFF00FF00u) != 0u ? 8u : 0u) \
+						+ ((_lb & 0xF0F0F0F0u) != 0u ? 4u : 0u) \
+						+ ((_lb & 0xCCCCCCCCu) != 0u ? 2u : 0u) \
+						+ ((_lb & 0xAAAAAAAAu) != 0u ? 1u : 0u); \
+					vec4 _pa = lbuf[0].lb[_li].pos_invr; \
+					vec2 _dp = (_lxy - _pa.xy) * _pa.zw; \
+					float _r2 = dot(_dp, _dp); \
+					if (_r2 < 1.0) { \
+						vec4 _ez = lbuf[0].lb[_li].emit_z; \
+						float _f = 1.0 - _r2; \
+						_f = _f * _f * (3.0 - 2.0 * _f); \
+						_f *= clamp(1.0 - abs((z_in) - _ez.z) * _zf_k, _zf_lo, 1.0); \
+						_LIT_APPLY_NORM(_f, _ez, _lxy, z_in, n_in, is_char_in) \
+						_rg += lbuf[0].lb[_li].col_p.rgb * _f; \
+					} \
 				} \
-				_rg += lb[_li].col_p.rgb * _f; \
+				_wb++; \
+				if (_wb >= _nw) break; \
+				_bm = lbuf[0].grid_hi[(_wb - 1u) * 768u + _tidx]; \
+			} \
+			if (any(greaterThan(_rg, vec3(0.0)))) { \
+				vec3 _warm = 1.65 * (1.0 - exp(-_rg * (1.0 / 1.65))); \
+				_c_out += _c * _warm + _warm * 0.032; \
 			} \
 		} \
-		if (any(greaterThan(_rg, vec3(0.0)))) { \
-			_warm = 1.65 * (1.0 - exp(-_rg * (1.0 / 1.65))); \
-		} \
 	} \
-	_c = _c * (_tint + _warm) + _warm * 0.032 + (em_rgb) * EV(0).w; \
 	if (dim_flag) { \
-		_c *= 0.78; \
+		_c_out *= 0.78; \
 	} \
-	(col_out) = _c; \
+	(col_out) = _c_out; \
 }
 @end
 
@@ -227,6 +273,7 @@ void main() {
 @end
 
 @fs gfs
+#define LIT_STAGE_CHAR 1
 @include_block lit_common
 @include_block lit_shade
 layout(binding=0) uniform texture2D t0;
@@ -234,7 +281,7 @@ layout(binding=2) readonly buffer lit_env {
 	env_block eb[];
 };
 layout(binding=3) readonly buffer lit_lights {
-	light_item lb[];
+	lights_block lbuf[];
 };
 layout(binding=0) uniform sampler smp;
 
@@ -503,6 +550,7 @@ void main() {
 @end
 
 @fs slice_fs
+#define LIT_STAGE_CHAR 0
 @include_block lit_common
 @include_block lit_shade
 layout(binding=1) uniform texture2D stex;
@@ -510,7 +558,7 @@ layout(binding=2) readonly buffer lit_env {
 	env_block eb[];
 };
 layout(binding=3) readonly buffer lit_lights {
-	light_item lb[];
+	lights_block lbuf[];
 };
 layout(binding=0) uniform sampler smp;
 

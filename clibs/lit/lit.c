@@ -1,6 +1,7 @@
 #include <lua.h>
 #include <lauxlib.h>
 #include <math.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -25,6 +26,10 @@ void materialapi_init(lua_State *L);
 #define NENV_VEC4 8
 #define NRAMP_VEC4 48
 #define MAX_LIGHTS 128
+#define LGRID_W 32
+#define LGRID_H 24
+#define LGRID_N (LGRID_W * LGRID_H)
+#define LGRID_BANKS (MAX_LIGHTS / 32)
 #define CHAR_FLAG 4
 #define TILE 8
 #define SCALE2 1024
@@ -93,10 +98,19 @@ struct light_item {
 	float col_p[4];
 };
 
+struct lights_block {
+	uint32_t grid0[LGRID_N];
+	struct light_item lb[MAX_LIGHTS];
+	uint32_t grid_hi[(LGRID_BANKS - 1) * LGRID_N];
+};
+
 _Static_assert(sizeof(struct slice_inst) == 32, "slice_inst must be 32 bytes");
 _Static_assert(sizeof(struct sky_inst) == 16, "sky_inst must be 16 bytes");
 _Static_assert(sizeof(struct env_block) == (NENV_VEC4 + NRAMP_VEC4) * 16, "env_block size mismatch");
 _Static_assert(sizeof(struct light_item) == 48, "light_item must be 48 bytes");
+_Static_assert(offsetof(struct lights_block, lb) == LGRID_N * sizeof(uint32_t), "lights_block lb offset mismatch");
+_Static_assert(offsetof(struct lights_block, grid_hi) == LGRID_N * sizeof(uint32_t) + MAX_LIGHTS * sizeof(struct light_item), "lights_block grid_hi offset mismatch");
+_Static_assert(sizeof(struct lights_block) == LGRID_BANKS * LGRID_N * sizeof(uint32_t) + MAX_LIGHTS * sizeof(struct light_item), "lights_block size mismatch");
 _Static_assert(sizeof(struct data) <= MATERIAL_DATA_SIZE, "data must fit in MATERIAL_DATA_SIZE");
 _Static_assert(sizeof(struct pdata) <= MATERIAL_DATA_SIZE, "pdata must fit in MATERIAL_DATA_SIZE");
 _Static_assert(sizeof(struct light_a_data) <= MATERIAL_DATA_SIZE, "light_a_data must fit in MATERIAL_DATA_SIZE");
@@ -145,8 +159,9 @@ static struct env_block env_data = {
 };
 static int env_dirty = 1;
 static int env_ramp_uploaded = 0;
-static struct light_item lights_data[MAX_LIGHTS];
+static struct lights_block lights_data;
 static int lights_count = 0;
+static int lights_last_count = 0;
 static int lights_dirty = 0;
 static struct model_info models[MAX_MODELS];
 static int model_n = 0;
@@ -175,13 +190,18 @@ submit(const struct material_item *item, void *out) {
 				int lc = (int)v1;
 				if (lc < 0) lc = 0;
 				else if (lc > MAX_LIGHTS) lc = MAX_LIGHTS;
-				lights_count = lc;
+				if (lc != lights_count) {
+					lights_count = lc;
+					lights_dirty = 1;
+				}
 				v1 = (float)lc;
 			}
 			if (env_data.ev[off] != v0 || env_data.ev[off + 1] != v1) {
 				env_data.ev[off] = v0;
 				env_data.ev[off + 1] = v1;
 				env_dirty = 1;
+				if (q->index == 13)
+					lights_dirty = 1;
 			}
 		}
 		return NULL;
@@ -189,7 +209,7 @@ submit(const struct material_item *item, void *out) {
 	if (d->mode == LIGHT_A) {
 		const struct light_a_data *q = (const struct light_a_data *)item->data;
 		if (q->idx < MAX_LIGHTS) {
-			float *dst = lights_data[q->idx].pos_invr;
+			float *dst = lights_data.lb[q->idx].pos_invr;
 			if (dst[0] != item->x || dst[1] != item->y || dst[2] != q->inv_rx || dst[3] != q->inv_ry) {
 				dst[0] = item->x;
 				dst[1] = item->y;
@@ -209,8 +229,8 @@ submit(const struct material_item *item, void *out) {
 			float cr = (float)q->cr_q * (1.0f / 16384.0f);
 			float cg = (float)q->cg_q * (1.0f / 16384.0f);
 			float cb = (float)q->cb_q * (1.0f / 16384.0f);
-			float *ezd = lights_data[idx].emit_z;
-			float *cd = lights_data[idx].col_p;
+			float *ezd = lights_data.lb[idx].emit_z;
+			float *cd = lights_data.lb[idx].col_p;
 			if (ezd[0] != item->x || ezd[1] != item->y || ezd[2] != wz || ezd[3] != ez
 				|| cd[0] != cr || cd[1] != cg || cd[2] != cb) {
 				ezd[0] = item->x;
@@ -554,13 +574,87 @@ lenv_commit(lua_State *L) {
 	return 2;
 }
 
+static void
+build_light_grid(int n) {
+	memset(lights_data.grid0, 0, sizeof(lights_data.grid0));
+	if (n > 32) {
+		int hi_banks = (n - 1) >> 5;
+		memset(lights_data.grid_hi, 0, (size_t)hi_banks * LGRID_N * sizeof(uint32_t));
+	}
+	float inv_w = env_data.ev[26];
+	float inv_h = env_data.ev[27];
+	if (inv_w <= 0.0f || inv_h <= 0.0f)
+		return;
+	float vw = 1.0f / inv_w;
+	float vh = 1.0f / inv_h;
+	float cw = vw * (1.0f / (float)LGRID_W);
+	float ch = vh * (1.0f / (float)LGRID_H);
+	for (int i = 0; i < n; i++) {
+		const float *pa = lights_data.lb[i].pos_invr;
+		float u = pa[0];
+		float v = pa[1];
+		float irx = pa[2];
+		float iry = pa[3];
+		if (irx <= 0.0f || iry <= 0.0f)
+			continue;
+		float rx_p = 1.0f / irx + 1.0f;
+		float ry_p = 1.0f / iry + 1.0f;
+		int tx0 = (int)floorf((u - rx_p) * inv_w * (float)LGRID_W);
+		int tx1 = (int)floorf((u + rx_p) * inv_w * (float)LGRID_W);
+		int ty0 = (int)floorf((v - ry_p) * inv_h * (float)LGRID_H);
+		int ty1 = (int)floorf((v + ry_p) * inv_h * (float)LGRID_H);
+		if (tx1 < 0 || tx0 >= LGRID_W || ty1 < 0 || ty0 >= LGRID_H)
+			continue;
+		if (tx0 < 0) tx0 = 0;
+		if (tx1 >= LGRID_W) tx1 = LGRID_W - 1;
+		if (ty0 < 0) ty0 = 0;
+		if (ty1 >= LGRID_H) ty1 = LGRID_H - 1;
+		float irx_p = 1.0f / rx_p;
+		float iry_p = 1.0f / ry_p;
+		uint32_t *bank = (i < 32)
+			? lights_data.grid0
+			: (lights_data.grid_hi + (size_t)((i >> 5) - 1) * LGRID_N);
+		uint32_t bit = 1u << (i & 31);
+		for (int ty = ty0; ty <= ty1; ty++) {
+			float y0 = (float)ty * ch;
+			float y1 = (float)(ty + 1) * ch;
+			float cy = v < y0 ? y0 : (v > y1 ? y1 : v);
+			float dy = (cy - v) * iry_p;
+			float dy2 = dy * dy;
+			if (dy2 > 1.0f)
+				continue;
+			float rem = 1.0f - dy2;
+			uint32_t *row = bank + ty * LGRID_W;
+			for (int tx = tx0; tx <= tx1; tx++) {
+				float x0 = (float)tx * cw;
+				float x1 = (float)(tx + 1) * cw;
+				float cx = u < x0 ? x0 : (u > x1 ? x1 : u);
+				float dx = (cx - u) * irx_p;
+				if (dx * dx <= rem)
+					row[tx] |= bit;
+			}
+		}
+	}
+}
+
 static int
 llights_commit(lua_State *L) {
-	if (!lights_dirty || lights_count <= 0)
+	if (lights_count <= 0)
+		return 0;
+	if (!lights_dirty && lights_count == lights_last_count)
 		return 0;
 	lights_dirty = 0;
-	lua_pushlightuserdata(L, lights_data);
-	lua_pushinteger(L, (lua_Integer)((size_t)lights_count * sizeof(struct light_item)));
+	lights_last_count = lights_count;
+	build_light_grid(lights_count);
+	size_t sz;
+	if (lights_count <= 32) {
+		sz = offsetof(struct lights_block, lb) + (size_t)lights_count * sizeof(struct light_item);
+	} else {
+		int hi_banks = (lights_count - 1) >> 5;
+		sz = offsetof(struct lights_block, grid_hi) + (size_t)hi_banks * LGRID_N * sizeof(uint32_t);
+	}
+	lua_pushlightuserdata(L, &lights_data);
+	lua_pushinteger(L, (lua_Integer)sz);
 	return 2;
 }
 
