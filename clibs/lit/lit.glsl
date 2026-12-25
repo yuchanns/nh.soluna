@@ -228,7 +228,7 @@ in uvec4 pack;
 
 out vec2 uv;
 flat out ivec4 qrect;
-flat out vec2 hray;
+flat out vec4 qray;
 flat out uint qflags;
 
 void main() {
@@ -237,104 +237,81 @@ void main() {
 	int base_y = int(pack.x >> 16);
 	int w_raw = int(pack.y & 65535u);
 	int h_raw = int(pack.y >> 16);
-	int ox_raw = int(pack.z << 16) >> 16;
-	int oy_raw = int(pack.z) >> 16;
+	int ox_raw = int(pack.z << 20) >> 20;
+	int oy_raw = int(pack.z << 8) >> 20;
+	float ratio = float(pack.z >> 24) * 0.03125;
 	uint sr_idx = pack.w & 65535u;
-	uint page = pack.w >> 31;
 	uint flags = (pack.w >> 16) & 32767u;
 
-	vec2 wh = vec2(float(w_raw) * 0.5, float(h_raw));
-	vec2 off_xy = vec2(float(ox_raw) * 0.5, float(oy_raw));
-	// 2px expanded quad margin covers seamless +-0.50 voxel thickness rays at all angles
-	uv = c * (wh + 2.0) - 1.0;
-	vec2 q = (uv - off_xy) * vec2(1.0, -1.0) * pos.w;
-	float base_z = depth * 6.5 - 2.0;
-	float z_world = base_z + pos.z;
 	mat2 m = sr[int(sr_idx)].m;
 	vec2 col0 = vec2(m[0][0], m[1][0]);
 	float pscale = length(col0);
+	vec2 cs = pscale > 1e-5 ? (col0 / pscale) : vec2(1.0, 0.0);
+	vec2 hr = (1.224744871 * 0.50 * ratio) * vec2(cs.x + cs.y, cs.y - cs.x);
+	float max_hr = max(abs(hr.x), abs(hr.y));
+	float margin = ceil(max_hr);
+	int steps = clamp(int(ceil(2.0 * max_hr * 1.001)), 2, 7);
+
+	vec2 wh = vec2(float(w_raw) * 0.5, float(h_raw));
+	vec2 off_xy = vec2(float(ox_raw) * 0.5, float(oy_raw));
+	uv = c * (wh + 2.0 * margin) - margin;
+	vec2 q = (uv - off_xy) * vec2(1.0, -1.0) * pos.w;
+	float base_z = depth * 6.5 - 2.0;
+	float z_world = base_z + pos.z;
 	vec2 p = q * m;
 	vec2 xy = pos.xy + vec2(35.5 * (p.x - p.y), 17.75 * (p.x + p.y));
 	float hw_d = max(256.0, floor(clamp((z_world + 2.0) / 6.5, 0.0, 1.0) * 65535.0)) / 65536.0;
 	gl_Position = vec4(xy * framesize.xy + framesize.zw, hw_d, 1.0);
-	vec2 cs = pscale > 1e-5 ? (col0 / pscale) : vec2(1.0, 0.0);
 	qrect = ivec4(base_x, base_y, w_raw >> 1, h_raw);
-	hray = (1.224744871 * 0.50) * vec2(cs.x + cs.y, cs.y - cs.x);
-	qflags = flags | (page << 16);
+	qray = vec4(hr, (-2.0 * hr) / float(steps));
+	qflags = flags | (uint(steps) << 16);
 }
 @end
 
 @fs slice_fs
 layout(binding=1) uniform texture2D stex0;
-layout(binding=2) uniform texture2D stex1;
 layout(binding=0) uniform sampler smp;
 
 in vec2 uv;
 flat in ivec4 qrect;
-flat in vec2 hray;
+flat in vec4 qray;
 flat in uint qflags;
 
 layout(location=0) out vec4 frag_color;
 
 const uint MAT_WATER = 6u;
 
-int byte(float v) {
-	return int(v * 255.0 + 0.5);
-}
-
 void main() {
-	uint page = qflags >> 16;
 	ivec2 base_tp = qrect.xy;
 	ivec2 qzi = qrect.zw;
-	ivec2 c0 = ivec2(floor(uv + hray));
-	ivec2 c1 = ivec2(floor(uv));
-	ivec2 c2 = ivec2(floor(uv - hray));
-	ivec2 coord = c0;
+	int steps = int(qflags >> 16);
+	vec2 p0 = uv + qray.xy;
+	vec2 dp = qray.zw;
+	ivec2 coord = ivec2(0);
 	bool hit = false;
-	vec4 alb;
-	// Unrolled 3-tap +-0.50 voxel thickness (0-diff vs loop, eliminates WGSL loop overhead)
-	if (page == 0u) {
-		if (all(greaterThanEqual(c0, ivec2(0))) && all(lessThan(c0, qzi))) {
-			if (texelFetch(sampler2D(stex0, smp), base_tp + c0 * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) {
-				hit = true;
-			}
+	// Unrolled anisotropic raymarch (steps in 2..7, uniform per slice, covers +-hr endpoints with step < 1.0)
+	#define SLICE_TAP(IDX) \
+		if (!hit) { \
+			ivec2 _c = ivec2(floor(p0 + dp * float(IDX))); \
+			if (all(greaterThanEqual(_c, ivec2(0))) && all(lessThan(_c, qzi))) { \
+				if (texelFetch(sampler2D(stex0, smp), base_tp + _c * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) { \
+					coord = _c; \
+					hit = true; \
+				} \
+			} \
 		}
-		if (!hit && all(greaterThanEqual(c1, ivec2(0))) && all(lessThan(c1, qzi))) {
-			if (texelFetch(sampler2D(stex0, smp), base_tp + c1 * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) {
-				coord = c1;
-				hit = true;
-			}
-		}
-		if (!hit && all(greaterThanEqual(c2, ivec2(0))) && all(lessThan(c2, qzi))) {
-			if (texelFetch(sampler2D(stex0, smp), base_tp + c2 * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) {
-				coord = c2;
-				hit = true;
-			}
-		}
-		if (!hit) discard;
-		alb = texelFetch(sampler2D(stex0, smp), base_tp + coord * ivec2(2, 1), 0);
-	} else {
-		if (all(greaterThanEqual(c0, ivec2(0))) && all(lessThan(c0, qzi))) {
-			if (texelFetch(sampler2D(stex1, smp), base_tp + c0 * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) {
-				hit = true;
-			}
-		}
-		if (!hit && all(greaterThanEqual(c1, ivec2(0))) && all(lessThan(c1, qzi))) {
-			if (texelFetch(sampler2D(stex1, smp), base_tp + c1 * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) {
-				coord = c1;
-				hit = true;
-			}
-		}
-		if (!hit && all(greaterThanEqual(c2, ivec2(0))) && all(lessThan(c2, qzi))) {
-			if (texelFetch(sampler2D(stex1, smp), base_tp + c2 * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) {
-				coord = c2;
-				hit = true;
-			}
-		}
-		if (!hit) discard;
-		alb = texelFetch(sampler2D(stex1, smp), base_tp + coord * ivec2(2, 1), 0);
-	}
-	uint mat_id = uint(byte(alb.a)) & 15u;
+	SLICE_TAP(0)
+	SLICE_TAP(1)
+	SLICE_TAP(2)
+	if (!hit && steps >= 3) { SLICE_TAP(3) }
+	if (!hit && steps >= 4) { SLICE_TAP(4) }
+	if (!hit && steps >= 5) { SLICE_TAP(5) }
+	if (!hit && steps >= 6) { SLICE_TAP(6) }
+	if (!hit && steps >= 7) { SLICE_TAP(7) }
+	#undef SLICE_TAP
+	if (!hit) discard;
+	vec4 alb = texelFetch(sampler2D(stex0, smp), base_tp + coord * ivec2(2, 1), 0);
+	uint mat_id = uint(int(alb.a * 255.0 + 0.5)) & 15u;
 	vec3 col = (mat_id == MAT_WATER) ? (vec3(43.0, 183.0, 205.0) / 255.0) : alb.rgb;
 	frag_color = vec4(col, 1.0);
 }
