@@ -26,9 +26,20 @@ local env_view <const> = render.view {
 }
 lit.env_view = env_view
 
+local lights_buf <const> = render.buffer {
+	type = "storage",
+	label = "lit-lights",
+	size = lit.lights_size,
+}
+local lights_view <const> = render.view {
+	storage = lights_buf,
+}
+lit.lights_view = lights_view
+
 local bind <const> = render.bindings()
 bind:vbuffer(0, inst)
 bind:view(2, env_view)
+bind:view(3, lights_view)
 bind:sampler(0, render.sampler {
 	label = "lit-gbuf",
 	min_filter = "nearest",
@@ -66,6 +77,10 @@ function m:submit(ptr, n)
 	local eptr <const>, esz <const> = lit.env_commit()
 	if eptr then
 		env_buf:update(tb, eptr, esz)
+	end
+	local lptr <const>, lsz <const> = lit.lights_commit()
+	if lptr then
+		lights_buf:update(tb, lptr, lsz)
 	end
 end
 

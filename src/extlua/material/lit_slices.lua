@@ -19,6 +19,7 @@ local bind <const> = render.bindings()
 bind:vbuffer(0, inst)
 bind:view(0, ctx.views.storage)
 bind:view(2, assert(lit.env_view, "Missing lit.env_view"))
+bind:view(3, assert(lit.lights_view, "Missing lit.lights_view"))
 bind:sampler(0, ctx.default_sampler)
 
 local cobj <const> = matext.new {

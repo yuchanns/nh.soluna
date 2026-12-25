@@ -1,6 +1,6 @@
 -- Single-pass forward 3D voxel-slice renderer directly onto Swapchain Pass 1.
--- Applies sun/hemisphere ambient, normal-mapped 11-material mat_ramp, TOD grading,
--- and Bayer dithering without offscreen targets (point lights, fog, shadows, outlines, bloom follow in later steps).
+-- Applies sun/hemisphere ambient, normal-mapped 11-material mat_ramp, forward point lights,
+-- TOD grading, and Bayer dithering without offscreen targets (culling, fog, shadows, outlines, bloom follow).
 local collectgarbage <const> = collectgarbage
 local math_abs <const> = math.abs
 local math_ceil <const> = math.ceil
@@ -57,6 +57,8 @@ local F_GROUND_SOIL <const> = 4096
 local F_GROUND_SIDE <const> = 8192
 
 local SLICE_MAX_BUDGET <const> = 65000
+local MAX_LIGHTS <const> = lit.max_lights
+local MIN_LIGHT_PEAK <const> = 0.025
 local BG_R <const>, BG_G <const>, BG_B <const> = 17 / 255, 26 / 255, 39 / 255
 local INV_GAMMA <const> = 1.0 / 2.2
 
@@ -162,7 +164,7 @@ function Renderer:_eval_tod(hour)
 	return tt
 end
 
-function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, clock, ex, ey, sw, sh, sx, sy, scale)
+function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, clock, ex, ey, sw, sh, sx, sy, scale, light_n, light_ips)
 	local env <const> = lit.env
 	local gain <const> = tt.gain
 	local lift <const> = tt.lift
@@ -172,9 +174,9 @@ function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, clock, ex, ey, 
 	batch:add(env(0, sun_x, sun_y, spr))
 	batch:add(env(1, sun_z, tt.emi, spr))
 	batch:add(env(2, tt.lit[1], tt.lit[2], spr))
-	batch:add(env(3, tt.lit[3], 0, spr))
+	batch:add(env(3, tt.lit[3], light_n, spr))
 	batch:add(env(4, tt.shade[1], tt.shade[2], spr))
-	batch:add(env(5, tt.shade[3], 0, spr))
+	batch:add(env(5, tt.shade[3], light_ips, spr))
 	batch:add(env(6, gain[1] - lift[1], gain[2] - lift[2], spr))
 	batch:add(env(7, gain[3] - lift[3], self._expo_s, spr))
 	batch:add(env(8, lift[1], lift[2], spr))
@@ -185,6 +187,54 @@ function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, clock, ex, ey, 
 	batch:add(env(13, inv_sw, inv_sh, spr))
 	batch:add(env(14, sx, sy, spr))
 	batch:add(env(15, inv_sc, 0, spr))
+end
+
+function Renderer:_emit_play_lights(batch, spr, tt, clock, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+	local lamp_g <const>, win_g <const> = tt.lamp_g, tt.win_g
+	if lamp_g <= MIN_LIGHT_PEAK and win_g <= MIN_LIGHT_PEAK then
+		return 0
+	end
+	local pools <const> = self._scene.pools
+	local pn <const> = #pools
+	if pn == 0 then
+		return 0
+	end
+	local fog <const> = self._fog
+	local has_exp <const> = fog.has_exp
+	local light_push <const> = lit.light
+	local ln = 0
+	for i = 1, pn do
+		local p <const> = pools[i]
+		local g <const> = (p.kind == 3) and win_g or lamp_g
+		local flk = 1.0
+		if p.kind == 2 then
+			flk = 1.0 + 0.06 * math_sin(clock * 14 + p.tick) + 0.04 * math_sin(clock * 27)
+		elseif p.kind == 1 then
+			flk = 1.0 + 0.025 * math_sin(clock * 6 + p.tick)
+		end
+		local inten <const> = p.inten * g * flk
+		local col <const> = p.col
+		local peak <const> = math_max(col[1], col[2], col[3]) * inten
+		if peak >= MIN_LIGHT_PEAK and (not has_exp or fog:is_near_exp(p.wx, p.wy)) then
+			local u <const>, v <const> = project_rot(p.wx, p.wy, p.wz, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+			local rx <const>, ry <const> = p.rx * ps, p.ry * ps
+			if u + rx > 0 and u - rx < vw and v + ry > 0 and v - ry < vh then
+				local eu <const>, ev <const> = project_rot(p.ex, p.ey, p.ez, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+				local pa <const>, pb <const> = light_push(
+					ln, spr, u, v, 1.0 / rx, 1.0 / ry,
+					eu, ev, p.wz, p.ez,
+					col[1] * inten, col[2] * inten, col[3] * inten
+				)
+				batch:add(pa)
+				batch:add(pb)
+				ln = ln + 1
+				if ln >= MAX_LIGHTS then
+					break
+				end
+			end
+		end
+	end
+	return ln
 end
 
 function Renderer:_ensure_char_nrm(batch, clist, n)
@@ -538,7 +588,8 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	local sun <const> = tt.sun
 	local sun_rx <const> = ca * sun[1] - sa * sun[2]
 	local sun_ry <const> = sa * sun[1] + ca * sun[2]
-	self:_emit_env(batch, gspr, sun_rx, sun_ry, sun[3], tt, clock, cam_wx * 35.5, cam_wy * 35.5, vw, vh, 0, 0, 1)
+	local light_n <const> = self:_emit_play_lights(batch, gspr, tt, clock, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+	self:_emit_env(batch, gspr, sun_rx, sun_ry, sun[3], tt, clock, cam_wx * 35.5, cam_wy * 35.5, vw, vh, 0, 0, 1, light_n, 1.0 / ps)
 	self:_add_param(batch, gspr, ca, sa, ps, 0)
 	if gn > 0 then
 		for i = gn + 1, self._last_gbuf_n do

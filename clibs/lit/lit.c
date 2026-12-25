@@ -1,5 +1,6 @@
 #include <lua.h>
 #include <lauxlib.h>
+#include <math.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -15,12 +16,15 @@ void materialapi_init(lua_State *L);
 #define EXTLUA_EXPORT __attribute__((visibility("default")))
 #endif
 
+#define LIGHT_A 11
+#define LIGHT_B 12
 #define CHAR_NRM 13
 #define ENV 14
 #define PARAM 15
 #define NPARAM 1
 #define NENV_VEC4 8
 #define NRAMP_VEC4 48
+#define MAX_LIGHTS 128
 #define CHAR_FLAG 4
 #define TILE 8
 #define SCALE2 1024
@@ -67,11 +71,36 @@ struct env_block {
 	float ramp[NRAMP_VEC4 * 4];
 };
 
+struct light_a_data {
+	uint16_t mode;
+	uint16_t idx;
+	float inv_rx;
+	float inv_ry;
+};
+
+struct light_b_data {
+	uint16_t tag;
+	int16_t wz_q;
+	int16_t ez_q;
+	uint16_t cr_q;
+	uint16_t cg_q;
+	uint16_t cb_q;
+};
+
+struct light_item {
+	float pos_invr[4];
+	float emit_z[4];
+	float col_p[4];
+};
+
 _Static_assert(sizeof(struct slice_inst) == 32, "slice_inst must be 32 bytes");
 _Static_assert(sizeof(struct sky_inst) == 16, "sky_inst must be 16 bytes");
 _Static_assert(sizeof(struct env_block) == (NENV_VEC4 + NRAMP_VEC4) * 16, "env_block size mismatch");
+_Static_assert(sizeof(struct light_item) == 48, "light_item must be 48 bytes");
 _Static_assert(sizeof(struct data) <= MATERIAL_DATA_SIZE, "data must fit in MATERIAL_DATA_SIZE");
 _Static_assert(sizeof(struct pdata) <= MATERIAL_DATA_SIZE, "pdata must fit in MATERIAL_DATA_SIZE");
+_Static_assert(sizeof(struct light_a_data) <= MATERIAL_DATA_SIZE, "light_a_data must fit in MATERIAL_DATA_SIZE");
+_Static_assert(sizeof(struct light_b_data) <= MATERIAL_DATA_SIZE, "light_b_data must fit in MATERIAL_DATA_SIZE");
 
 struct model_info {
 	int base;
@@ -115,6 +144,10 @@ static struct env_block env_data = {
 	},
 };
 static int env_dirty = 1;
+static int env_ramp_uploaded = 0;
+static struct light_item lights_data[MAX_LIGHTS];
+static int lights_count = 0;
+static int lights_dirty = 0;
 static struct model_info models[MAX_MODELS];
 static int model_n = 0;
 static uint8_t sprite_model[MAX_SPRITES];
@@ -136,10 +169,59 @@ submit(const struct material_item *item, void *out) {
 		const struct pdata *q = (const struct pdata *)item->data;
 		if (q->index < NENV_VEC4 * 2) {
 			int off = q->index * 2;
-			if (env_data.ev[off] != q->v[0] || env_data.ev[off + 1] != q->v[1]) {
-				env_data.ev[off] = q->v[0];
-				env_data.ev[off + 1] = q->v[1];
+			float v0 = q->v[0];
+			float v1 = q->v[1];
+			if (q->index == 3) {
+				int lc = (int)v1;
+				if (lc < 0) lc = 0;
+				else if (lc > MAX_LIGHTS) lc = MAX_LIGHTS;
+				lights_count = lc;
+				v1 = (float)lc;
+			}
+			if (env_data.ev[off] != v0 || env_data.ev[off + 1] != v1) {
+				env_data.ev[off] = v0;
+				env_data.ev[off + 1] = v1;
 				env_dirty = 1;
+			}
+		}
+		return NULL;
+	}
+	if (d->mode == LIGHT_A) {
+		const struct light_a_data *q = (const struct light_a_data *)item->data;
+		if (q->idx < MAX_LIGHTS) {
+			float *dst = lights_data[q->idx].pos_invr;
+			if (dst[0] != item->x || dst[1] != item->y || dst[2] != q->inv_rx || dst[3] != q->inv_ry) {
+				dst[0] = item->x;
+				dst[1] = item->y;
+				dst[2] = q->inv_rx;
+				dst[3] = q->inv_ry;
+				lights_dirty = 1;
+			}
+		}
+		return NULL;
+	}
+	if ((d->mode & 0xffu) == LIGHT_B) {
+		const struct light_b_data *q = (const struct light_b_data *)item->data;
+		int idx = (int)(q->tag >> 8);
+		if (idx < MAX_LIGHTS) {
+			float wz = (float)q->wz_q * (1.0f / 1024.0f);
+			float ez = (float)q->ez_q * (1.0f / 1024.0f);
+			float cr = (float)q->cr_q * (1.0f / 16384.0f);
+			float cg = (float)q->cg_q * (1.0f / 16384.0f);
+			float cb = (float)q->cb_q * (1.0f / 16384.0f);
+			float *ezd = lights_data[idx].emit_z;
+			float *cd = lights_data[idx].col_p;
+			if (ezd[0] != item->x || ezd[1] != item->y || ezd[2] != wz || ezd[3] != ez
+				|| cd[0] != cr || cd[1] != cg || cd[2] != cb) {
+				ezd[0] = item->x;
+				ezd[1] = item->y;
+				ezd[2] = wz;
+				ezd[3] = ez;
+				cd[0] = cr;
+				cd[1] = cg;
+				cd[2] = cb;
+				cd[3] = 0.0f;
+				lights_dirty = 1;
 			}
 		}
 		return NULL;
@@ -405,13 +487,80 @@ lsky(lua_State *L) {
 	return material_push(L, sky_id, &item);
 }
 
+static int16_t
+quant_z(float v) {
+	float s = v * 1024.0f;
+	if (s >= 32767.0f) return 32767;
+	if (s <= -32768.0f) return -32768;
+	return (int16_t)lrintf(s);
+}
+
+static uint16_t
+quant_col(float v) {
+	if (v <= 0.0f) return 0u;
+	float s = v * 16384.0f;
+	if (s >= 65535.0f) return 65535u;
+	return (uint16_t)lrintf(s);
+}
+
+static int
+llight(lua_State *L) {
+	int idx = (int)luaL_checkinteger(L, 1);
+	if (idx < 0 || idx >= MAX_LIGHTS)
+		return luaL_error(L, "Invalid light index %d", idx);
+	int spr = (int)luaL_checkinteger(L, 2) - 1;
+	struct light_a_data da;
+	da.mode = LIGHT_A;
+	da.idx = (uint16_t)idx;
+	da.inv_rx = (float)luaL_checknumber(L, 5);
+	da.inv_ry = (float)luaL_checknumber(L, 6);
+	struct material_push_item item_a;
+	memset(&item_a, 0, sizeof(item_a));
+	item_a.x = (float)luaL_checknumber(L, 3);
+	item_a.y = (float)luaL_checknumber(L, 4);
+	item_a.sprite = spr;
+	item_a.data = &da;
+	material_push(L, gbuf_id, &item_a);
+
+	struct light_b_data db;
+	db.tag = (uint16_t)(LIGHT_B | ((uint16_t)idx << 8));
+	db.wz_q = quant_z((float)luaL_checknumber(L, 9));
+	db.ez_q = quant_z((float)luaL_checknumber(L, 10));
+	db.cr_q = quant_col((float)luaL_checknumber(L, 11));
+	db.cg_q = quant_col((float)luaL_checknumber(L, 12));
+	db.cb_q = quant_col((float)luaL_checknumber(L, 13));
+	struct material_push_item item_b;
+	memset(&item_b, 0, sizeof(item_b));
+	item_b.x = (float)luaL_checknumber(L, 7);
+	item_b.y = (float)luaL_checknumber(L, 8);
+	item_b.sprite = spr;
+	item_b.data = &db;
+	material_push(L, gbuf_id, &item_b);
+	return 2;
+}
+
 static int
 lenv_commit(lua_State *L) {
 	if (!env_dirty)
 		return 0;
 	env_dirty = 0;
 	lua_pushlightuserdata(L, &env_data);
-	lua_pushinteger(L, (lua_Integer)sizeof(env_data));
+	if (!env_ramp_uploaded) {
+		env_ramp_uploaded = 1;
+		lua_pushinteger(L, (lua_Integer)sizeof(env_data));
+	} else {
+		lua_pushinteger(L, (lua_Integer)sizeof(env_data.ev));
+	}
+	return 2;
+}
+
+static int
+llights_commit(lua_State *L) {
+	if (!lights_dirty || lights_count <= 0)
+		return 0;
+	lights_dirty = 0;
+	lua_pushlightuserdata(L, lights_data);
+	lua_pushinteger(L, (lua_Integer)((size_t)lights_count * sizeof(struct light_item)));
 	return 2;
 }
 
@@ -426,9 +575,11 @@ luaopen_ext_material_lit(lua_State *L) {
 		{ "push", lpush },
 		{ "param", lparam },
 		{ "env", lenv },
+		{ "light", llight },
 		{ "nrm", lnrm },
 		{ "sky", lsky },
 		{ "env_commit", lenv_commit },
+		{ "lights_commit", llights_commit },
 		{ NULL, NULL },
 	};
 	luaL_newlib(L, l);
@@ -440,6 +591,10 @@ luaopen_ext_material_lit(lua_State *L) {
 	lua_setfield(L, -2, "sky_instance_size");
 	lua_pushinteger(L, sizeof(struct env_block));
 	lua_setfield(L, -2, "env_size");
+	lua_pushinteger(L, sizeof(lights_data));
+	lua_setfield(L, -2, "lights_size");
+	lua_pushinteger(L, MAX_LIGHTS);
+	lua_setfield(L, -2, "max_lights");
 	material_push_hooks(L, hooks_gbuf);
 	lua_setfield(L, -2, "hooks_gbuf");
 	material_push_hooks(L, hooks_slices);

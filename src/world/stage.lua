@@ -1,5 +1,5 @@
 -- Single-pass eye-level mountain-gate stage renderer directly onto Swapchain Pass 1
--- (Early-Z 24h procedural sky + normal-mapped stage & carousel heroes; no offscreen targets).
+-- (Early-Z 24h procedural sky + normal-mapped & point-lit stage & carousel heroes; no offscreen targets).
 local math_abs <const> = math.abs
 local math_cos <const> = math.cos
 local math_floor <const> = math.floor
@@ -27,6 +27,8 @@ local IDLE_FRAMES <const> = 4
 local IDLE_FPS <const> = 5.5
 local CHAR_SCALE <const> = 2
 local SWORDS <const> = 3
+local MAX_LIGHTS <const> = lit.max_lights
+local MIN_LIGHT_PEAK <const> = 0.025
 
 local stage_mod <const> = {}
 
@@ -188,7 +190,44 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	local push <const> = lit.push
 	local sun <const> = tt.sun
 
-	renderer:_emit_env(batch, stage_spr, sun[1], sun[2], sun[3], tt, clock, horizon_y, center_u, vw, vh, sx, sy, scale)
+	local light_n = 0
+	local lights <const> = def.lights
+	local lamp_g <const>, win_g <const> = tt.lamp_g, tt.win_g
+	if lights and (lamp_g > MIN_LIGHT_PEAK or win_g > MIN_LIGHT_PEAK) then
+		local light_push <const> = lit.light
+		for i = 1, #lights do
+			local L <const> = lights[i]
+			local g <const> = (L.kind == 3) and win_g or lamp_g
+			local flk = 1.0
+			if L.kind == 2 then
+				flk = 1.0 + 0.05 * math_sin(clock * 11 + i * 1.7)
+			elseif L.kind == 1 then
+				flk = 1.0 + 0.03 * math_sin(clock * 6 + i * 2.1)
+			end
+			local inten <const> = L.inten * g * flk * 0.52
+			local col <const> = L.col
+			local peak <const> = math_max(col[1], col[2], col[3]) * inten
+			if peak >= MIN_LIGHT_PEAK then
+				local lu <const>, lv <const> = L.u + ox, L.v + oy
+				local rx <const>, ry <const> = L.rx, L.ry
+				if lu + rx > 0 and lu - rx < vw and lv + ry > 0 and lv - ry < vh then
+					local pa <const>, pb <const> = light_push(
+						light_n, stage_spr, lu, lv, 1.0 / rx, 1.0 / ry,
+						L.eu + ox, L.ev + oy, L.z, L.ez,
+						col[1] * inten, col[2] * inten, col[3] * inten
+					)
+					batch:add(pa)
+					batch:add(pb)
+					light_n = light_n + 1
+					if light_n >= MAX_LIGHTS then
+						break
+					end
+				end
+			end
+		end
+	end
+
+	renderer:_emit_env(batch, stage_spr, sun[1], sun[2], sun[3], tt, clock, horizon_y, center_u, vw, vh, sx, sy, scale, light_n, -1.0)
 	if cx1 > cx0 and cy1 > cy0 then
 		local stage_flags <const> = F_STAGE | F_TILE
 		batch:add(matclip.rect(cx1 - cx0, cy1 - cy0), cx0, cy0)
