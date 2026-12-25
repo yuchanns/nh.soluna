@@ -1,10 +1,12 @@
 -- Deterministic 80x21 3D voxel-slice scene builder and incremental door updater.
 -- Separates seamless top-down ground tiles + cliff edges from canonical deduplicated
 -- 3D slice models (with rotation offsets) and world-space light pools.
+local math_cos <const> = math.cos
 local math_floor <const> = math.floor
 local math_max <const> = math.max
 local math_min <const> = math.min
 local math_pi <const> = math.pi
+local math_sin <const> = math.sin
 local math_sqrt <const> = math.sqrt
 local require <const> = require
 local setmetatable <const> = setmetatable
@@ -247,10 +249,28 @@ local function ensure_chunk(chunks, x, y)
 	return ch
 end
 
+local function set_prop_world_center(p)
+	local m <const> = p.model
+	local cx <const>, cy <const> = m.cx_w, m.cy_w
+	if cx ~= 0 or cy ~= 0 then
+		local cr <const>, sr <const> = math_cos(p.rot), math_sin(p.rot)
+		p.wx = p.x + cr * cx - sr * cy
+		p.wy = p.y + sr * cx + cr * cy
+	else
+		p.wx = p.x
+		p.wy = p.y
+	end
+	p.wz = p.z + m.cz_w
+end
+
 local function expand_chunk_prop(ch, p)
 	local m <const> = p.model
-	local ptop <const> = math_max(0, p.z * RISE + m.top)
-	local pbot <const> = math_max(0, -p.z * RISE + m.bot)
+	local ptop <const> = math_max(0, p.wz * RISE + m.top)
+	local pbot <const> = math_max(0, -p.wz * RISE + m.bot)
+	if p.wx < ch.min_x then ch.min_x = p.wx end
+	if p.wx > ch.max_x then ch.max_x = p.wx end
+	if p.wy < ch.min_y then ch.min_y = p.wy end
+	if p.wy > ch.max_y then ch.max_y = p.wy end
 	if m.rx > ch.max_rx then ch.max_rx = m.rx end
 	if m.ry > ch.max_ry then ch.max_ry = m.ry end
 	if ptop > ch.max_top then ch.max_top = ptop end
@@ -354,15 +374,20 @@ function Builder:put_model(name, x, y, z, rot, door_key, pool_uid)
 	end
 	local props <const> = self.props
 	local idx <const> = #props + 1
-	props[idx] = {
+	local p <const> = {
 		x = x,
 		y = y,
 		z = z,
+		wx = x,
+		wy = y,
+		wz = z,
 		model = m,
 		rot = rot,
 		sx = 0,
 		sy = 0,
 	}
+	set_prop_world_center(p)
+	props[idx] = p
 	if door_key then
 		self.door_map[door_key] = idx
 	end
@@ -655,6 +680,7 @@ function scene_mod.try_update_doors(sc, models, world, prev_terrain)
 		local prop <const> = props[door_map[ck]]
 		prop.model = models[tname]
 		prop.rot = do_ == "NS" and -HALF_PI or 0
+		set_prop_world_center(prop)
 		if prop.chunk then
 			expand_chunk_prop(prop.chunk, prop)
 		end

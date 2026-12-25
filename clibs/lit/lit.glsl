@@ -229,42 +229,51 @@ in uvec4 pack;
 out vec2 uv;
 flat out ivec4 qrect;
 flat out vec4 qray;
-flat out uint qflags;
+flat out uint qsteps;
 
 void main() {
 	vec2 c = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);
 	int base_x = int(pack.x & 65535u);
 	int base_y = int(pack.x >> 16);
-	int w_raw = int(pack.y & 65535u);
-	int h_raw = int(pack.y >> 16);
-	int ox_raw = int(pack.z << 20) >> 20;
-	int oy_raw = int(pack.z << 8) >> 20;
-	float ratio = float(pack.z >> 24) * 0.03125;
+	int tw = int(pack.y & 65535u);
+	int th = int(pack.y >> 16);
+	float tx0 = float(pack.z & 255u);
+	float ty0 = float((pack.z >> 8) & 255u);
+	float n = float((pack.z >> 16) & 255u);
+	float dz = float(pack.z >> 24) * 0.015625;
 	uint sr_idx = pack.w & 65535u;
-	uint flags = (pack.w >> 16) & 32767u;
+	float oy = float(int(pack.w) >> 16) * 0.015625;
 
 	mat2 m = sr[int(sr_idx)].m;
 	vec2 col0 = vec2(m[0][0], m[1][0]);
-	float pscale = length(col0);
-	vec2 cs = pscale > 1e-5 ? (col0 / pscale) : vec2(1.0, 0.0);
-	vec2 hr = (1.224744871 * 0.50 * ratio) * vec2(cs.x + cs.y, cs.y - cs.x);
-	float max_hr = max(abs(hr.x), abs(hr.y));
-	float margin = ceil(max_hr);
-	int steps = clamp(int(ceil(2.0 * max_hr * 1.001)), 2, 7);
+	float s = length(col0);
+	vec2 cs = s > 1e-5 ? (col0 / s) : vec2(1.0, 0.0);
+	float co = cs.x;
+	float si = cs.y;
 
-	vec2 wh = vec2(float(w_raw) * 0.5, float(h_raw));
-	vec2 off_xy = vec2(float(ox_raw) * 0.5, float(oy_raw));
+	vec2 hr = vec2(-si * dz, 0.5 * (co - 1.0) * dz);
+	vec2 margin = ceil(abs(hr));
+	float max_span = max(abs(hr.x), abs(hr.y)) * 2.0;
+	int steps = max_span < 0.01 ? 0 : clamp(int(ceil(max_span * 1.5)), 1, 3);
+
+	vec2 wh = vec2(float(tw), float(th));
 	uv = c * (wh + 2.0 * margin) - margin;
-	vec2 q = (uv - off_xy) * vec2(1.0, -1.0) * pos.w;
+
+	float h = pos.w;
+	float cx0 = tx0 - 0.5 * n;
+	float cy0 = ty0 - 0.5 * n + h;
+	float x = uv.x + cx0;
+	float d = 2.0 * (uv.y + cy0);
+	vec2 local_xy = vec2(co * x + si * d, 0.5 * (-si * x + co * d) - h - oy);
+	vec2 xy = pos.xy + local_xy * s;
+
 	float base_z = depth * 6.5 - 2.0;
 	float z_world = base_z + pos.z;
-	vec2 p = q * m;
-	vec2 xy = pos.xy + vec2(35.5 * (p.x - p.y), 17.75 * (p.x + p.y));
 	float hw_d = max(256.0, floor(clamp((z_world + 2.0) / 6.5, 0.0, 1.0) * 65535.0)) / 65536.0;
 	gl_Position = vec4(xy * framesize.xy + framesize.zw, hw_d, 1.0);
-	qrect = ivec4(base_x, base_y, w_raw >> 1, h_raw);
-	qray = vec4(hr, (-2.0 * hr) / float(steps));
-	qflags = flags | (uint(steps) << 16);
+	qrect = ivec4(base_x, base_y, tw, th);
+	qray = steps > 0 ? vec4(hr, (-2.0 * hr) / float(steps)) : vec4(0.0);
+	qsteps = uint(steps);
 }
 @end
 
@@ -275,45 +284,32 @@ layout(binding=0) uniform sampler smp;
 in vec2 uv;
 flat in ivec4 qrect;
 flat in vec4 qray;
-flat in uint qflags;
+flat in uint qsteps;
 
 layout(location=0) out vec4 frag_color;
-
-const uint MAT_WATER = 6u;
 
 void main() {
 	ivec2 base_tp = qrect.xy;
 	ivec2 qzi = qrect.zw;
-	int steps = int(qflags >> 16);
 	vec2 p0 = uv + qray.xy;
 	vec2 dp = qray.zw;
-	ivec2 coord = ivec2(0);
-	bool hit = false;
-	// Unrolled anisotropic raymarch (steps in 2..7, uniform per slice, covers +-hr endpoints with step < 1.0)
+	vec4 hit_col = vec4(0.0);
+	// Exact cut.cpp slice prism inverse raymarch: 1 tap at all 8 anchor angles, 2..4 taps in between
 	#define SLICE_TAP(IDX) \
-		if (!hit) { \
+		if (hit_col.a <= 0.5) { \
 			ivec2 _c = ivec2(floor(p0 + dp * float(IDX))); \
 			if (all(greaterThanEqual(_c, ivec2(0))) && all(lessThan(_c, qzi))) { \
-				if (texelFetch(sampler2D(stex0, smp), base_tp + _c * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) { \
-					coord = _c; \
-					hit = true; \
-				} \
+				vec4 _s = texelFetch(sampler2D(stex0, smp), base_tp + _c, 0); \
+				if (_s.a > 0.5) hit_col = _s; \
 			} \
 		}
 	SLICE_TAP(0)
-	SLICE_TAP(1)
-	SLICE_TAP(2)
-	if (!hit && steps >= 3) { SLICE_TAP(3) }
-	if (!hit && steps >= 4) { SLICE_TAP(4) }
-	if (!hit && steps >= 5) { SLICE_TAP(5) }
-	if (!hit && steps >= 6) { SLICE_TAP(6) }
-	if (!hit && steps >= 7) { SLICE_TAP(7) }
+	if (hit_col.a <= 0.5 && qsteps >= 1u) { SLICE_TAP(1) }
+	if (hit_col.a <= 0.5 && qsteps >= 2u) { SLICE_TAP(2) }
+	if (hit_col.a <= 0.5 && qsteps >= 3u) { SLICE_TAP(3) }
 	#undef SLICE_TAP
-	if (!hit) discard;
-	vec4 alb = texelFetch(sampler2D(stex0, smp), base_tp + coord * ivec2(2, 1), 0);
-	uint mat_id = uint(int(alb.a * 255.0 + 0.5)) & 15u;
-	vec3 col = (mat_id == MAT_WATER) ? (vec3(43.0, 183.0, 205.0) / 255.0) : alb.rgb;
-	frag_color = vec4(col, 1.0);
+	if (hit_col.a <= 0.5) discard;
+	frag_color = vec4(hit_col.rgb, 1.0);
 }
 @end
 

@@ -1,11 +1,8 @@
--- Data-driven Soluna sprite-bank loader for 3D voxel slice models, seamless top-down ground,
--- and CreateScreen eye-level mountain-gate stage + 2D character sheets.
+-- Data-driven Soluna sprite-bank loader for 8-view pixel-art horizontal slice models,
+-- seamless top-down ground, and CreateScreen eye-level mountain-gate stage + 2D character sheets.
 local assert <const> = assert
 local error <const> = error
-local math_floor <const> = math.floor
 local math_max <const> = math.max
-local math_min <const> = math.min
-local math_sqrt <const> = math.sqrt
 local pairs <const> = pairs
 local require <const> = require
 local table_create <const> = table.create
@@ -14,13 +11,8 @@ local datalist <const> = require "soluna.datalist"
 local file <const> = require "soluna.file"
 local soluna <const> = require "soluna"
 local lit <const> = require "ext.material.lit"
-local coords <const> = require "world.coords"
 
 global <const> none
-
-local HALF <const> = coords.HALF
-local HALF_Y <const> = coords.HALF_Y
-local RISE <const> = coords.RISE
 
 local sprites_mod <const> = {}
 
@@ -54,85 +46,115 @@ local function ensure_dir_table(tbl, action, part)
 	return act
 end
 
-local function register_slice_set(models_dl, bank, models, model_list, by_scale, scale_groups)
-	local list <const> = models_dl.models
+-- Load 8-view pixel-art world slice strips + seamless ground on demand when entering Play.
+-- Separated from load_stage() so CreateScreen only decodes/packs character & stage assets.
+function sprites_mod.load_world()
+	local prefix <const> = (soluna.platform == "wasm") and "/" or ""
+	local dir <const> = prefix .. "asset/world/slices/"
+	local world_models_dl <const> = load_dl(dir .. "models.dl")
+	local list <const> = world_models_dl.models
+
+	local total_cells = 0
+	for i = 1, #list do
+		local views <const> = list[i].views
+		assert(#views == 8, "Invalid slice views: " .. list[i].name)
+		for v = 1, 8 do
+			local len <const> = #views[v]
+			assert(len % 7 == 0, "Invalid slice cell stride: " .. list[i].name)
+			total_cells = total_cells + (len // 7)
+		end
+	end
+
+	local bundle <const> = table_create(1 + total_cells, 0)
+	bundle[1] = { name = "ground", filename = dir .. "ground.png" }
+	local bn = 1
+	for i = 1, #list do
+		local md <const> = list[i]
+		local n <const> = md.n
+		local png_path <const> = dir .. md.name .. ".png"
+		local views <const> = md.views
+		for v = 1, 8 do
+			local vc <const> = views[v]
+			for j = 1, #vc, 7 do
+				bn = bn + 1
+				bundle[bn] = {
+					name = "s" .. bn,
+					filename = png_path,
+					cx = vc[j],
+					cy = vc[j + 1],
+					cw = vc[j + 2],
+					ch = vc[j + 3],
+					x = n - vc[j + 4],
+					y = n - vc[j + 5],
+				}
+			end
+		end
+	end
+
+	local world_bank <const> = soluna.load_sprites(bundle)
+	local slice_mat <const> = assert(soluna.material.lit_slices, "Missing lit_slices material")
+	local models <const> = table_create(0, 64)
+	local model_list <const> = table_create(#list, 0)
+	local prev_map <const> = table_create(0, total_cells)
+
+	lit.reset_models()
+	local bi = 1
 	for i = 1, #list do
 		local md <const> = list[i]
 		local name <const> = md.name
-		local slices <const> = assert(bank[name], "Missing slice sprite: " .. name)
-		local scale <const> = md.scale
-		local z_scale <const> = md.z_scale
+		local n <const> = md.n
 		local layers <const> = md.layers
-		assert(#slices == layers, "Slice layer mismatch: " .. name)
-		local z0 <const> = md.z
-		local flags <const> = md.flags or 8
-		local rise <const> = RISE / z_scale
-		local rw <const> = math_max(md.ox, md.w - md.ox) / scale
-		local rh <const> = math_max(md.oy, md.h - md.oy) / scale
-		local r <const> = math_sqrt(rw * rw + rh * rh) * 1.41421356
-		local g = by_scale[z_scale]
-		if not g then
-			g = { scale = z_scale, rise = rise, prev_map = {}, list = table_create(256, 0), n = 0 }
-			by_scale[z_scale] = g
-			scale_groups[#scale_groups + 1] = g
+		local s_px <const> = md.s_px
+		local oy_px <const> = md.oy_px
+		local mid <const> = lit.register_model(n, layers, md.lo, md.dz, md.z_min, md.z_max, oy_px)
+
+		local top_spr <const> = table_create(8, 0)
+		local views <const> = md.views
+		for v = 1, 8 do
+			local vc <const> = views[v]
+			local cn <const> = #vc // 7
+			if cn > 0 then
+				local sprs <const> = table_create(cn, 0)
+				local lay <const> = table_create(cn, 0)
+				for k = 1, cn do
+					bi = bi + 1
+					local sid <const> = assert(world_bank["s" .. bi], "Missing slice cell: " .. name)
+					sprs[k] = sid
+					lay[k] = vc[(k - 1) * 7 + 7]
+					if k > 1 then
+						prev_map[sid] = sprs[k - 1]
+					end
+				end
+				lit.bind_view(mid, sprs, lay)
+				top_spr[v] = sprs[cn]
+			end
 		end
-		lit.register(slices[1], layers, z0, scale, z_scale, flags)
-		for k = 2, #slices do
-			g.prev_map[slices[k]] = slices[k - 1]
-		end
+
+		local half_span <const> = n * 0.65 * s_px
+		local oy_scr <const> = oy_px * s_px
 		local entry <const> = {
-			name = name,
-			slices = slices,
 			layers = layers,
-			scale = scale,
-			rise = rise,
-			z = z0,
-			w = md.w,
-			h = md.h,
-			ox = md.ox,
-			oy = md.oy,
-			rx = HALF * r + 4,
-			ry = HALF_Y * r + 4,
-			top = math_max(0, (z0 + layers) * rise) + 4,
-			bot = math_max(0, -z0 * rise) + 4,
-			sh_h = math_min(2.25, math_max(0.05, (z0 + layers) / z_scale)),
-			footprint = { md.fp_x or 1.0, md.fp_y or 1.0 },
-			flags = flags,
-			group = g,
+			s_px = s_px,
+			cx_w = md.cx_w,
+			cy_w = md.cy_w,
+			cz_w = md.cz_w,
+			top_spr = top_spr,
+			rx = half_span + 6,
+			ry = half_span + 6,
+			top = half_span + math_max(0, oy_scr) + 6,
+			bot = half_span + math_max(0, -oy_scr) + 6,
+			footprint = { md.fp_x, md.fp_y },
 			placements = table_create(64, 0),
 			count = 0,
 		}
 		models[name] = entry
-		model_list[#model_list + 1] = entry
+		model_list[i] = entry
 	end
-end
 
--- Load world voxel slice strips + seamless ground on demand when entering Play.
--- Separated from load_stage() so CreateScreen only decodes/packs character & stage assets.
-function sprites_mod.load_world()
-	local prefix <const> = (soluna.platform == "wasm") and "/" or ""
-
-	local world_bank <const> = soluna.load_sprites(prefix .. "asset/world/slices/sprites.dl")
-	local world_models_dl <const> = load_dl(prefix .. "asset/world/slices/models.dl")
-
-	local slice_mat <const> = assert(soluna.material.lit_slices, "Missing lit_slices material")
-	local models <const> = table_create(0, 64)
-	local model_list <const> = table_create(64, 0)
-	local by_scale <const> = table_create(0, 12)
-	local scale_groups <const> = table_create(12, 0)
-
-	lit.reset_models()
-	register_slice_set(world_models_dl, world_bank, models, model_list, by_scale, scale_groups)
-
-	for i = 1, #scale_groups do
-		local g <const> = scale_groups[i]
-		g.step = soluna.transform {
-			match = slice_mat,
-			map = g.prev_map,
-			y = math_floor(g.rise * 256 + 0.5) / 256,
-		}
-		g.prev_map = nil
-	end
+	local slice_step <const> = soluna.transform {
+		match = slice_mat,
+		map = prev_map,
+	}
 
 	local ground_idx <const> = table_create(0, 16)
 	local gtiles <const> = world_models_dl.ground_tiles
@@ -145,7 +167,7 @@ function sprites_mod.load_world()
 		ground_idx = ground_idx,
 		models = models,
 		model_list = model_list,
-		scale_groups = scale_groups,
+		slice_step = slice_step,
 		slice_mat = slice_mat,
 	}
 end
