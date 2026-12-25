@@ -139,9 +139,8 @@ function Renderer:ensure_world_assets()
 	self._ground_idx = wpack.ground_idx
 	self._models = wpack.models
 	self._model_list = wpack.model_list
-	self._scale_groups = wpack.scale_groups
+	self._slice_step = wpack.slice_step
 	self._slice_mat = wpack.slice_mat
-	self._slice_step_ps = nil
 	self.world_ready = true
 	return true
 end
@@ -272,17 +271,6 @@ function Renderer:_clear_scene_scratch()
 			end
 		end
 	end
-	local groups <const> = self._scale_groups
-	if groups then
-		for i = 1, #groups do
-			local g <const> = groups[i]
-			g.n = 0
-			local gl <const> = g.list
-			for k = 1, #gl do
-				gl[k] = nil
-			end
-		end
-	end
 	local z_buckets <const> = self._z_buckets
 	if z_buckets then
 		for _, zl in pairs(z_buckets) do
@@ -353,18 +341,6 @@ function Renderer:_add_bucket_prop(z_buckets, z_list, zn, bz, item)
 	return zn
 end
 
-function Renderer:_sync_slice_steps(ps)
-	if self._slice_step_ps == ps or not self._scale_groups then
-		return
-	end
-	local groups <const> = self._scale_groups
-	for i = 1, #groups do
-		local g <const> = groups[i]
-		g.step:set(0, math_floor(g.rise * ps * 256 + 0.5) / 256)
-	end
-	self._slice_step_ps = ps
-end
-
 function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz)
 	local pv <const> = self._play_view
 	local vw <const>, vh <const> = pv.vw, pv.vh
@@ -375,7 +351,6 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	if not fog.has_exp or rim_cn == 0 then
 		return
 	end
-	self:_sync_slice_steps(ps)
 
 	local chunks <const> = sc.chunks
 	local rim_chunks <const> = fog.rim_chunks
@@ -495,41 +470,28 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 		end
 	end
 
-	local scale_groups <const> = self._scale_groups
+	local slice_step <const> = self._slice_step
 	local slice_mat <const> = self._slice_mat
 	for zi = 1, zn do
 		local list <const> = z_list[zi]
 		local d <const> = (list.z + 2.0) / 6.5
 		batch:depth(d)
+		local s <const> = batch:mark()
 		for i = 1, list.n do
 			local b <const> = list[i]
-			local g <const> = b.model.group
-			local g_idx <const> = g.n + 1
-			g.n = g_idx
-			g.list[g_idx] = b
+			local m <const> = b.model
+			batch:layer(ps, angle + b.rot, b.sx, b.sy)
+			batch:add(m.slices[m.layers] | slice_mat)
+			batch:layer()
 		end
-		for gi = 1, #scale_groups do
-			local g <const> = scale_groups[gi]
-			if g.n > 0 then
-				local s <const> = batch:mark()
-				for i = 1, g.n do
-					local b <const> = g.list[i]
-					local m <const> = b.model
-					batch:layer(ps, angle + b.rot, b.sx, b.sy - (m.z + m.layers - 0.5) * m.rise * ps)
-					batch:add(m.slices[m.layers] | slice_mat)
-					batch:layer()
-				end
-				local e <const> = batch:mark()
-				g.n = 0
-				local cur_s, cur_e = s, e
-				while true do
-					local ns <const> = batch:mark()
-					if batch:transform(cur_s, cur_e, g.step) == 0 then
-						break
-					end
-					cur_s, cur_e = ns, batch:mark()
-				end
+		local e <const> = batch:mark()
+		local cur_s, cur_e = s, e
+		while true do
+			local ns <const> = batch:mark()
+			if batch:transform(cur_s, cur_e, slice_step) == 0 then
+				break
 			end
+			cur_s, cur_e = ns, batch:mark()
 		end
 		list.n = 0
 	end
@@ -670,7 +632,6 @@ function renderer_mod.new(win_w, win_h)
 	self.unsupported = false
 	self.win_w = win_w or 1280
 	self.win_h = win_h or 720
-	self._slice_step_ps = nil
 	self.scale = 2
 	self.vw = 640
 	self.vh = 360
@@ -706,7 +667,7 @@ function renderer_mod.new(win_w, win_h)
 	self._ground_idx = nil
 	self._models = nil
 	self._model_list = nil
-	self._scale_groups = nil
+	self._slice_step = nil
 	self._slice_mat = nil
 	self._sheets = nil
 	self._stages = nil

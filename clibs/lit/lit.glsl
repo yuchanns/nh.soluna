@@ -234,6 +234,7 @@ flat out uint qflags;
 const uint VS_F_TREE = 2u;
 const uint VS_F_LOW_PLANT = 16u;
 const uint VS_F_STAIR_GVEG = 64u;
+const float SLICE_RISE = 43.4784429;
 
 void main() {
 	vec2 c = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);
@@ -277,11 +278,14 @@ void main() {
 	float base_z = depth * 6.5 - 2.0;
 	float z_world = base_z + pos.z;
 	vec2 p = q * m;
-	vec2 xy = pos.xy + vec2(35.5 * (p.x - p.y), 17.75 * (p.x + p.y));
+	vec2 xy = pos.xy + vec2(35.5 * (p.x - p.y), 17.75 * (p.x + p.y) - pos.z * pscale * SLICE_RISE);
 	float d_base = max(256.0, floor(clamp((z_world + 2.0) / 6.5, 0.0, 1.0) * 65535.0));
-	// Flat per-instance camera-Y tie-break strictly within <1 depth tick so nearer overlapping tiles win without Z-fighting
-	float cam_y = clamp(pos.y * abs(framesize.y) * 0.45 + 0.05, 0.0, 1.0);
-	float hw_d = (d_base + cam_y * 0.85) / 65536.0;
+	// Flat per-prop base-Y tie-break quantized to exact 2^-24 steps (<1 depth tick, identical across all layers)
+	float inv_vh = abs(framesize.y) * 0.5;
+	float base_sy = pos.y + base_z * SLICE_RISE * pscale;
+	float norm_y = clamp((base_sy * inv_vh + 0.08) / (1.16 + 160.0 * pscale * inv_vh), 0.0, 1.0);
+	float q_cam = floor(norm_y * 240.0) + 1.0;
+	float hw_d = (d_base * 256.0 + q_cam) / 16777216.0;
 	gl_Position = vec4(xy * framesize.xy + framesize.zw, hw_d, 1.0);
 	qrect = ivec4(base_x, base_y, w_raw >> 1, h_raw);
 	qray = vec4(start_off, step_uv);

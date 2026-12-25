@@ -2,7 +2,6 @@
 -- and CreateScreen eye-level mountain-gate stage + 2D character sheets.
 local assert <const> = assert
 local error <const> = error
-local math_floor <const> = math.floor
 local math_max <const> = math.max
 local math_min <const> = math.min
 local math_sqrt <const> = math.sqrt
@@ -54,7 +53,7 @@ local function ensure_dir_table(tbl, action, part)
 	return act
 end
 
-local function register_slice_set(models_dl, bank, models, model_list, by_z_scale, scale_groups)
+local function register_slice_set(models_dl, bank, models, model_list, prev_map)
 	local list <const> = models_dl.models
 	for i = 1, #list do
 		local md <const> = list[i]
@@ -69,22 +68,15 @@ local function register_slice_set(models_dl, bank, models, model_list, by_z_scal
 		local rw <const> = math_max(md.ox, md.w - md.ox) / scale
 		local rh <const> = math_max(md.oy, md.h - md.oy) / scale
 		local r <const> = math_sqrt(rw * rw + rh * rh) * 1.41421356
-		local g = by_z_scale[z_scale]
-		if not g then
-			g = { rise = rise, prev_map = {}, list = table_create(256, 0), n = 0 }
-			by_z_scale[z_scale] = g
-			scale_groups[#scale_groups + 1] = g
-		end
 		lit.register(slices[1], layers, z0, scale, z_scale, flags)
 		for k = 2, #slices do
-			g.prev_map[slices[k]] = slices[k - 1]
+			prev_map[slices[k]] = slices[k - 1]
 		end
 		local entry <const> = {
 			name = name,
 			slices = slices,
 			layers = layers,
 			scale = scale,
-			rise = rise,
 			z = z0,
 			w = md.w,
 			h = md.h,
@@ -97,7 +89,6 @@ local function register_slice_set(models_dl, bank, models, model_list, by_z_scal
 			sh_h = math_min(2.25, math_max(0.05, (z0 + layers) / z_scale)),
 			footprint = { md.fp_x or 1.0, md.fp_y or 1.0 },
 			flags = flags,
-			group = g,
 			placements = table_create(64, 0),
 			count = 0,
 		}
@@ -117,21 +108,15 @@ function sprites_mod.load_world()
 	local slice_mat <const> = assert(soluna.material.lit_slices, "Missing lit_slices material")
 	local models <const> = table_create(0, 64)
 	local model_list <const> = table_create(64, 0)
-	local by_z_scale <const> = table_create(0, 12)
-	local scale_groups <const> = table_create(12, 0)
+	local prev_map <const> = table_create(0, 1024)
 
 	lit.reset_models()
-	register_slice_set(world_models_dl, world_bank, models, model_list, by_z_scale, scale_groups)
+	register_slice_set(world_models_dl, world_bank, models, model_list, prev_map)
 
-	for i = 1, #scale_groups do
-		local g <const> = scale_groups[i]
-		g.step = soluna.transform {
-			match = slice_mat,
-			map = g.prev_map,
-			y = math_floor(g.rise * 256 + 0.5) / 256,
-		}
-		g.prev_map = nil
-	end
+	local slice_step <const> = soluna.transform {
+		match = slice_mat,
+		map = prev_map,
+	}
 
 	local ground_idx <const> = table_create(0, 16)
 	local gtiles <const> = world_models_dl.ground_tiles
@@ -144,7 +129,7 @@ function sprites_mod.load_world()
 		ground_idx = ground_idx,
 		models = models,
 		model_list = model_list,
-		scale_groups = scale_groups,
+		slice_step = slice_step,
 		slice_mat = slice_mat,
 	}
 end
