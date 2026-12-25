@@ -123,14 +123,10 @@ submit_slice(const struct material_item *item, void *out) {
 		return "Slice transform index out of range";
 	const struct model_info *m = &models[sprite_model[item->sprite] - 1];
 	int layer = item->sprite - m->base;
-	int wi = (int)item->rect.w;
-	int hi = (int)item->rect.h;
-	if (wi < 0 || wi > 4095 || hi < 0 || hi > 4095)
-		return "Slice size out of range";
 	uint32_t u = (uint32_t)(uint16_t)(int)item->rect.u;
 	uint32_t v = (uint32_t)(uint16_t)(int)item->rect.v;
-	uint32_t w = (uint32_t)wi;
-	uint32_t h = (uint32_t)hi;
+	uint32_t w = (uint32_t)(int)item->rect.w;
+	uint32_t h = (uint32_t)(int)item->rect.h;
 	uint32_t ox = (uint32_t)(uint16_t)(int16_t)(int)item->rect.ox;
 	uint32_t oy = (uint32_t)(uint16_t)(int16_t)(int)item->rect.oy;
 	p->pos[0] = item->x;
@@ -203,8 +199,8 @@ lregister_model(lua_State *L) {
 	if (flags > 0x7fffu)
 		return luaL_error(L, "Slice flags out of range");
 	int aq = (int)((scale / z_scale) * 32.0f + 0.5f);
-	if (aq < 1) aq = 1;
-	if (aq > 255) aq = 255;
+	if (aq < 1 || aq > 255)
+		return luaL_error(L, "Slice aspect out of range");
 	int idx = model_n++;
 	models[idx] = (struct model_info) {
 		.base = base,
