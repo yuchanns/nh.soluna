@@ -1,6 +1,6 @@
 -- Single-pass forward 3D voxel-slice renderer directly onto Swapchain Pass 1.
--- Zero offscreen render targets, zero post-processing/lighting/shadow/bloom/fog shaders;
--- preserves identical camera, zoom, 360-degree orbit, sprite stacking, hero, CreateScreen, and visibility culling.
+-- Applies sun/hemisphere ambient, normal-mapped 11-material mat_ramp, TOD grading,
+-- and Bayer dithering without offscreen targets (point lights, fog, shadows, outlines, bloom follow in later steps).
 local collectgarbage <const> = collectgarbage
 local math_abs <const> = math.abs
 local math_ceil <const> = math.ceil
@@ -18,6 +18,7 @@ local table_concat <const> = table.concat
 local table_create <const> = table.create
 
 local soluna <const> = require "soluna"
+local matquad <const> = require "soluna.material.quad"
 local matclip <const> = require "soluna.material.clip"
 local lit <const> = require "ext.material.lit"
 local coords <const> = require "world.coords"
@@ -56,6 +57,27 @@ local F_GROUND_SOIL <const> = 4096
 local F_GROUND_SIDE <const> = 8192
 
 local SLICE_MAX_BUDGET <const> = 65000
+local BG_R <const>, BG_G <const>, BG_B <const> = 17 / 255, 26 / 255, 39 / 255
+local INV_GAMMA <const> = 1.0 / 2.2
+
+local function eval_bg_color(tt)
+	local lum <const> = tt.bg_lum
+	local es <const> = tt.expo ^ INV_GAMMA
+	local gain <const> = tt.gain
+	local lift <const> = tt.lift
+	local sat <const> = tt.sat
+	local r = lift[1] + (BG_R * lum * es) * (gain[1] - lift[1])
+	local g = lift[2] + (BG_G * lum * es) * (gain[2] - lift[2])
+	local b = lift[3] + (BG_B * lum * es) * (gain[3] - lift[3])
+	local l <const> = r * 0.2126 + g * 0.7152 + b * 0.0722
+	r = math_max(0, math_min(1, l + (r - l) * sat))
+	g = math_max(0, math_min(1, l + (g - l) * sat))
+	b = math_max(0, math_min(1, l + (b - l) * sat))
+	return 0xff000000
+		| (math_floor(r * 255 + 0.5) << 16)
+		| (math_floor(g * 255 + 0.5) << 8)
+		| math_floor(b * 255 + 0.5)
+end
 
 local function play_zoom_bounds(win_w, win_h)
 	local min_s <const> = PLAY_ZOOM_MIN
@@ -129,6 +151,60 @@ function Renderer:_add_param(batch, spr, a, b, c, d)
 	batch:add(lit.param(1, c, d, spr))
 end
 
+function Renderer:_eval_tod(hour)
+	local tt <const> = self._tod
+	if self._tod_hour ~= hour then
+		tod_mod.eval(self._tod_data, hour, tt)
+		self._tod_hour = hour
+		self._bg_col = eval_bg_color(tt)
+	end
+	return tt
+end
+
+function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, stage_flag, clock, ex, ey, sw, sh, sx, sy, scale)
+	local env <const> = lit.env
+	local expo_s <const> = tt.expo ^ INV_GAMMA
+	local gain <const> = tt.gain
+	local lift <const> = tt.lift
+	local inv_sw <const> = sw > 1 and (1.0 / sw) or 1.0
+	local inv_sh <const> = sh > 1 and (1.0 / sh) or 1.0
+	local inv_sc <const> = scale > 1e-4 and (1.0 / scale) or 1.0
+	batch:add(env(0, sun_x, sun_y, spr))
+	batch:add(env(1, sun_z, tt.emi, spr))
+	batch:add(env(2, tt.lit[1], tt.lit[2], spr))
+	batch:add(env(3, tt.lit[3], tt.bg_lum, spr))
+	batch:add(env(4, tt.shade[1], tt.shade[2], spr))
+	batch:add(env(5, tt.shade[3], stage_flag, spr))
+	batch:add(env(6, gain[1] - lift[1], gain[2] - lift[2], spr))
+	batch:add(env(7, gain[3] - lift[3], expo_s, spr))
+	batch:add(env(8, lift[1], lift[2], spr))
+	batch:add(env(9, lift[3], tt.sat, spr))
+	batch:add(env(10, tt.vig * 1.6, clock, spr))
+	batch:add(env(11, tt.fog_day, tt.fog_dusk, spr))
+	batch:add(env(12, ex, ey, spr))
+	batch:add(env(13, inv_sw, inv_sh, spr))
+	batch:add(env(14, sx, sy, spr))
+	batch:add(env(15, inv_sc, 0, spr))
+end
+
+function Renderer:_ensure_char_nrm(batch, clist, n)
+	local sent <const> = self._nrm_sent
+	for i = 1, n do
+		local nspr <const> = clist[i][2]
+		if nspr and not sent[nspr] then
+			batch:add(lit.nrm(nspr))
+			sent[nspr] = true
+		end
+	end
+end
+
+function Renderer:_clear_nrm_sent()
+	local sent <const> = self._nrm_sent
+	for k in pairs(sent) do
+		sent[k] = nil
+	end
+end
+
 function Renderer:ensure_world_assets()
 	if self.world_ready then
 		return true
@@ -141,6 +217,7 @@ function Renderer:ensure_world_assets()
 	self._model_list = wpack.model_list
 	self._slice_step = wpack.slice_step
 	self._slice_mat = wpack.slice_mat
+	self:_clear_nrm_sent()
 	self.world_ready = true
 	return true
 end
@@ -153,6 +230,7 @@ function Renderer:load_assets()
 	self._sheets = spack.sheets
 	self._stages = spack.stages
 	self._tod_data = tod_mod.load()
+	self:_clear_nrm_sent()
 
 	self:resize(self.win_w, self.win_h)
 	self.ready = true
@@ -341,7 +419,7 @@ function Renderer:_add_bucket_prop(z_buckets, z_list, zn, bz, item)
 	return zn
 end
 
-function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz)
+function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz, clock)
 	local pv <const> = self._play_view
 	local vw <const>, vh <const> = pv.vw, pv.vh
 	local ps <const> = pv.proj_scale or 1.0
@@ -351,6 +429,9 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	if not fog.has_exp or rim_cn == 0 then
 		return
 	end
+
+	local tt <const> = self:_eval_tod(self.hour)
+	batch:add(matquad.quad(vw, vh, self._bg_col), 0, 0)
 
 	local chunks <const> = sc.chunks
 	local rim_chunks <const> = fog.rim_chunks
@@ -454,6 +535,10 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 		end
 	end
 
+	local sun <const> = tt.sun
+	local sun_rx <const> = ca * sun[1] - sa * sun[2]
+	local sun_ry <const> = sa * sun[1] + ca * sun[2]
+	self:_emit_env(batch, gspr, sun_rx, sun_ry, sun[3], tt, 0.0, clock, cam_wx * 35.5, cam_wy * 35.5, vw, vh, 0, 0, 1)
 	self:_add_param(batch, gspr, ca, sa, ps, 0)
 	if gn > 0 then
 		for i = gn + 1, self._last_gbuf_n do
@@ -465,8 +550,9 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 
 	if char_n > 0 then
 		local clist <const> = self._hero.layers
+		self:_ensure_char_nrm(batch, clist, char_n)
 		for i = 1, char_n do
-			batch:add(push(G, F_CHAR, clist[i][1], char_fu, char_fv, char_gz))
+			batch:add(push(G, F_CHAR, clist[i][1], char_fu, char_fv, char_gz, clist[i][2]))
 		end
 	end
 
@@ -581,7 +667,7 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 		hero:collect_layers(self._sheets, sc.cells, vw, vh, cam_wx, cam_wy, ca, sa, ps)
 
 	-- Single main Swapchain Pass 1 (activated by Soluna batch:reset): direct forward ground, hero, slices, and entities
-	self:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz)
+	self:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz, clock)
 
 	local cx0 <const> = math_max(0, pv.sx)
 	local cy0 <const> = math_max(0, pv.sy)
@@ -672,6 +758,10 @@ function renderer_mod.new(win_w, win_h)
 	self._sheets = nil
 	self._stages = nil
 	self._tod_data = nil
+	self._tod = tod_mod.new_state()
+	self._tod_hour = nil
+	self._bg_col = 0xff111a27
+	self._nrm_sent = table_create(0, 64)
 	self._prev_terrain = table_create(MAP_W * MAP_H, 0)
 	self._gbuf_str = table_create(1024, 0)
 	self._last_gbuf_n = 0

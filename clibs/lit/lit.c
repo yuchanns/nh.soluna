@@ -15,14 +15,20 @@ void materialapi_init(lua_State *L);
 #define EXTLUA_EXPORT __attribute__((visibility("default")))
 #endif
 
+#define CHAR_NRM 13
+#define ENV 14
 #define PARAM 15
 #define NPARAM 1
+#define NENV_VEC4 8
+#define NRAMP_VEC4 48
+#define CHAR_FLAG 4
 #define TILE 8
 #define SCALE2 1024
 #define GROUND_TILE 2048
 #define GROUND_SOIL 4096
 #define GROUND_SIDE 8192
 #define GROUND_MASK (GROUND_TILE | GROUND_SOIL | GROUND_SIDE)
+#define F_NRM_ALT 16384u
 #define MAX_MODELS 128
 #define MAX_SPRITES 16384
 
@@ -53,7 +59,20 @@ struct slice_inst {
 	uint32_t pack[4];
 };
 
+struct sky_inst {
+	float pos[4];
+};
+
+struct env_block {
+	float ev[NENV_VEC4 * 4];
+	float ramp[NRAMP_VEC4 * 4];
+};
+
 _Static_assert(sizeof(struct slice_inst) == 32, "slice_inst must be 32 bytes");
+_Static_assert(sizeof(struct sky_inst) == 16, "sky_inst must be 16 bytes");
+_Static_assert(sizeof(struct env_block) == (NENV_VEC4 + NRAMP_VEC4) * 16, "env_block size mismatch");
+_Static_assert(sizeof(struct data) <= MATERIAL_DATA_SIZE, "data must fit in MATERIAL_DATA_SIZE");
+_Static_assert(sizeof(struct pdata) <= MATERIAL_DATA_SIZE, "pdata must fit in MATERIAL_DATA_SIZE");
 
 struct model_info {
 	int base;
@@ -65,11 +84,49 @@ struct model_info {
 	uint32_t flags;
 };
 
+struct nrm_info {
+	float u;
+	float v;
+	int16_t tex;
+	uint8_t valid;
+};
+
 static int gbuf_id = 0;
+static int sky_id = 0;
 static float prm[NPARAM * 4];
+static struct env_block env_data = {
+	.ramp = {
+		// 0: default / fallback
+		6.0f, 1.06f, 0.015f, 0.87f,   3.0f, 1.03f, 0.008f, 0.96f,   0.0f, 1.00f, 0.000f, 1.07f,   0.0f, 1.00f, 0.000f, 1.07f,
+		// 1: MAT_WOOD
+		6.0f, 1.06f, 0.010f, 0.87f,   3.0f, 1.03f, 0.005f, 0.96f,   0.0f, 1.00f, 0.000f, 1.07f,  -6.0f, 0.96f, 0.000f, 1.13f,
+		// 2: MAT_STONE
+		12.0f, 1.14f, 0.032f, 0.72f,  6.0f, 1.06f, 0.016f, 0.88f,   0.0f, 1.00f, 0.000f, 1.03f,  -4.0f, 0.84f, 0.000f, 1.19f,
+		// 3: MAT_ROOF
+		8.0f, 1.12f, 0.020f, 0.85f,   4.0f, 1.06f, 0.010f, 0.95f,   0.0f, 1.00f, 0.000f, 1.08f, -10.0f, 0.68f, 0.000f, 1.44f,
+		// 4: MAT_PLASTER
+		4.0f, 1.00f, 0.045f, 0.88f,   2.0f, 1.00f, 0.020f, 0.96f,   0.0f, 1.00f, 0.000f, 1.05f,   0.0f, 1.00f, 0.000f, 1.05f,
+		// 5: MAT_LEAF
+		14.0f, 1.14f, 0.020f, 0.78f,  5.0f, 1.08f, 0.015f, 0.93f,  -3.0f, 1.03f, 0.005f, 1.10f, -14.0f, 0.95f, 0.018f, 1.25f,
+		// 6: MAT_WATER
+		6.0f, 1.05f, 0.015f, 0.88f,   3.0f, 1.02f, 0.005f, 0.97f,   0.0f, 1.00f, 0.000f, 1.08f,   0.0f, 0.30f, 0.000f, 1.50f,
+		// 7: MAT_CLOTH
+		6.0f, 1.08f, 0.015f, 0.85f,   3.0f, 1.04f, 0.010f, 0.95f,   0.0f, 1.00f, 0.000f, 1.08f,   0.0f, 1.00f, 0.000f, 1.08f,
+		// 8: MAT_METAL
+		8.0f, 1.06f, 0.010f, 0.82f,   4.0f, 1.02f, 0.005f, 0.94f,   0.0f, 1.00f, 0.000f, 1.08f, -10.0f, 0.55f, 0.000f, 1.55f,
+		// 9: MAT_EARTH
+		6.0f, 1.06f, 0.015f, 0.87f,   3.0f, 1.03f, 0.008f, 0.96f,   0.0f, 1.00f, 0.000f, 1.07f,   0.0f, 1.00f, 0.000f, 1.07f,
+		// 10: MAT_PETAL
+		16.0f, 1.16f, 0.030f, 0.76f,  6.0f, 1.08f, 0.015f, 0.92f,   0.0f, 1.02f, 0.000f, 1.09f, -10.0f, 0.92f, 0.010f, 1.24f,
+		// 11: MAT_SKIN
+		5.0f, 1.04f, 0.010f, 0.88f,   2.0f, 1.02f, 0.005f, 0.97f,   0.0f, 1.00f, 0.000f, 1.08f,   0.0f, 1.00f, 0.000f, 1.08f,
+	},
+};
+static int env_dirty = 1;
 static struct model_info models[MAX_MODELS];
 static int model_n = 0;
 static uint8_t sprite_model[MAX_SPRITES];
+static struct nrm_info nrm_cache[MAX_SPRITES];
 
 static material_error
 submit(const struct material_item *item, void *out) {
@@ -85,7 +142,34 @@ submit(const struct material_item *item, void *out) {
 		p->mode = 0;
 		return NULL;
 	}
-	if ((d->mode == 1 && (d->flags & GROUND_MASK)) || d->a) {
+	if (d->mode == ENV) {
+		memset(p, 0, sizeof(*p));
+		const struct pdata *q = (const struct pdata *)item->data;
+		if (q->index < NENV_VEC4 * 2) {
+			int off = q->index * 2;
+			if (env_data.ev[off] != q->v[0] || env_data.ev[off + 1] != q->v[1]) {
+				env_data.ev[off] = q->v[0];
+				env_data.ev[off + 1] = q->v[1];
+				env_dirty = 1;
+			}
+		}
+		p->mode = 0;
+		return NULL;
+	}
+	if (d->mode == CHAR_NRM) {
+		memset(p, 0, sizeof(*p));
+		if (item->sprite >= 0 && item->sprite < MAX_SPRITES) {
+			nrm_cache[item->sprite].u = item->rect.u;
+			nrm_cache[item->sprite].v = item->rect.v;
+			nrm_cache[item->sprite].tex = (int16_t)item->texture;
+			nrm_cache[item->sprite].valid = 1;
+		}
+		p->mode = 0;
+		return NULL;
+	}
+	uint32_t out_flags = d->flags;
+	float npack = 0.0f;
+	if (d->mode == 1 && (d->flags & GROUND_MASK)) {
 		p->pos[0] = item->x;
 		p->pos[1] = item->y;
 		p->pos[2] = (float)d->a;
@@ -100,17 +184,29 @@ submit(const struct material_item *item, void *out) {
 			p->pos[2] *= 0.5f;
 			p->pos[3] *= 0.5f;
 		}
+		if ((d->flags & CHAR_FLAG) && d->a > 0) {
+			int nspr = (int)d->a - 1;
+			if (nspr >= 0 && nspr < MAX_SPRITES && nrm_cache[nspr].valid) {
+				int nu = (int)nrm_cache[nspr].u;
+				int nv = (int)nrm_cache[nspr].v;
+				if (nu >= 0 && nu < 4096 && nv >= 0 && nv < 4096) {
+					npack = (float)(nu + nv * 4096) + 1.0f;
+					if (nrm_cache[nspr].tex != item->texture)
+						out_flags |= F_NRM_ALT;
+				}
+			}
+		}
 	}
 	p->src[0] = item->rect.u;
 	p->src[1] = item->rect.v;
 	p->src[2] = d->z;
-	p->src[3] = 0.0f;
+	p->src[3] = npack;
 	p->rc[0] = item->rect.w;
 	p->rc[1] = item->rect.h;
 	p->rc[2] = item->rect.ox;
 	p->rc[3] = item->rect.oy;
 	memcpy(p->prm, prm, sizeof(prm));
-	p->mode = (uint32_t)d->mode | ((uint32_t)d->flags << 8);
+	p->mode = (uint32_t)d->mode | (out_flags << 8);
 	return NULL;
 }
 
@@ -141,6 +237,17 @@ submit_slice(const struct material_item *item, void *out) {
 	return NULL;
 }
 
+static material_error
+submit_sky(const struct material_item *item, void *out) {
+	struct sky_inst *p = (struct sky_inst *)out;
+	const struct data *d = (const struct data *)item->data;
+	p->pos[0] = item->x;
+	p->pos[1] = item->y;
+	p->pos[2] = (float)d->a;
+	p->pos[3] = (float)d->b;
+	return NULL;
+}
+
 static void
 pipeline_gbuf(sg_pipeline_desc *desc) {
 	desc->layout.attrs[ATTR_gbuf_pos].format = SG_VERTEXFORMAT_FLOAT4;
@@ -162,6 +269,14 @@ pipeline_slices(sg_pipeline_desc *desc) {
 	desc->depth.write_enabled = true;
 }
 
+static void
+pipeline_sky(sg_pipeline_desc *desc) {
+	desc->layout.attrs[ATTR_sky_pos].format = SG_VERTEXFORMAT_FLOAT4;
+	desc->color_count = 1;
+	desc->depth.compare = SG_COMPAREFUNC_GREATER_EQUAL;
+	desc->depth.write_enabled = false;
+}
+
 static const struct material_hook hooks_gbuf[] = {
 	{ "shader", { .shader = gbuf_shader_desc } },
 	{ "pipeline", { .pipeline = pipeline_gbuf } },
@@ -176,9 +291,22 @@ static const struct material_hook hooks_slices[] = {
 	{ NULL, { NULL } },
 };
 
+static const struct material_hook hooks_sky[] = {
+	{ "shader", { .shader = sky_shader_desc } },
+	{ "pipeline", { .pipeline = pipeline_sky } },
+	{ "submit", { .submit = submit_sky } },
+	{ NULL, { NULL } },
+};
+
 static int
 lset_id(lua_State *L) {
 	gbuf_id = (int)luaL_checkinteger(L, 1);
+	return 0;
+}
+
+static int
+lset_sky_id(lua_State *L) {
+	sky_id = (int)luaL_checkinteger(L, 1);
 	return 0;
 }
 
@@ -221,6 +349,7 @@ lreset_models(lua_State *L) {
 	(void)L;
 	model_n = 0;
 	memset(sprite_model, 0, sizeof(sprite_model));
+	memset(nrm_cache, 0, sizeof(nrm_cache));
 	return 0;
 }
 
@@ -255,15 +384,82 @@ lparam(lua_State *L) {
 	return material_push(L, gbuf_id, &item);
 }
 
+static int
+lenv(lua_State *L) {
+	int index = (int)luaL_checkinteger(L, 1);
+	if (index < 0 || index >= NENV_VEC4 * 2)
+		return luaL_error(L, "Invalid env slot %d", index);
+	struct pdata d;
+	d.mode = ENV;
+	d.index = (uint16_t)index;
+	d.v[0] = (float)luaL_checknumber(L, 2);
+	d.v[1] = (float)luaL_checknumber(L, 3);
+	struct material_push_item item;
+	memset(&item, 0, sizeof(item));
+	item.sprite = (int)luaL_checkinteger(L, 4) - 1;
+	item.data = &d;
+	return material_push(L, gbuf_id, &item);
+}
+
+static int
+lnrm(lua_State *L) {
+	struct data d;
+	memset(&d, 0, sizeof(d));
+	d.mode = CHAR_NRM;
+	struct material_push_item item;
+	memset(&item, 0, sizeof(item));
+	item.sprite = (int)luaL_checkinteger(L, 1) - 1;
+	item.data = &d;
+	return material_push(L, gbuf_id, &item);
+}
+
+static int
+lsky(lua_State *L) {
+	struct data d;
+	memset(&d, 0, sizeof(d));
+	d.a = (uint16_t)luaL_checkinteger(L, 1);
+	d.b = (uint16_t)luaL_checkinteger(L, 2);
+	struct material_push_item item;
+	memset(&item, 0, sizeof(item));
+	item.x = (float)luaL_optnumber(L, 3, 0);
+	item.y = (float)luaL_optnumber(L, 4, 0);
+	item.sprite = -1;
+	item.data = &d;
+	return material_push(L, sky_id, &item);
+}
+
+static int
+lenv_commit(lua_State *L) {
+	if (!env_dirty)
+		return 0;
+	env_dirty = 0;
+	lua_pushlightuserdata(L, &env_data);
+	lua_pushinteger(L, (lua_Integer)sizeof(env_data));
+	return 2;
+}
+
+static int
+lview(lua_State *L) {
+	luaL_checktype(L, 1, LUA_TUSERDATA);
+	lua_getiuservalue(L, 1, 1);
+	return 1;
+}
+
 int
 luaopen_ext_material_lit(lua_State *L) {
 	luaL_checkversion(L);
 	luaL_Reg l[] = {
 		{ "set_id", lset_id },
+		{ "set_sky_id", lset_sky_id },
 		{ "register", lregister_model },
 		{ "reset_models", lreset_models },
 		{ "push", lpush },
 		{ "param", lparam },
+		{ "env", lenv },
+		{ "nrm", lnrm },
+		{ "sky", lsky },
+		{ "env_commit", lenv_commit },
+		{ "view", lview },
 		{ NULL, NULL },
 	};
 	luaL_newlib(L, l);
@@ -271,10 +467,16 @@ luaopen_ext_material_lit(lua_State *L) {
 	lua_setfield(L, -2, "instance_size");
 	lua_pushinteger(L, sizeof(struct slice_inst));
 	lua_setfield(L, -2, "slice_instance_size");
+	lua_pushinteger(L, sizeof(struct sky_inst));
+	lua_setfield(L, -2, "sky_instance_size");
+	lua_pushinteger(L, sizeof(struct env_block));
+	lua_setfield(L, -2, "env_size");
 	material_push_hooks(L, hooks_gbuf);
 	lua_setfield(L, -2, "hooks_gbuf");
 	material_push_hooks(L, hooks_slices);
 	lua_setfield(L, -2, "hooks_slices");
+	material_push_hooks(L, hooks_sky);
+	lua_setfield(L, -2, "hooks_sky");
 	return 1;
 }
 
