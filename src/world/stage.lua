@@ -197,20 +197,20 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 		local light_push <const> = lit.light
 		for i = 1, #lights do
 			local L <const> = lights[i]
-			local g <const> = (L.kind == 3) and win_g or lamp_g
-			local flk = 1.0
-			if L.kind == 2 then
-				flk = 1.0 + 0.05 * math_sin(clock * 11 + i * 1.7)
-			elseif L.kind == 1 then
-				flk = 1.0 + 0.03 * math_sin(clock * 6 + i * 2.1)
-			end
-			local inten <const> = L.inten * g * flk * 0.52
-			local col <const> = L.col
-			local peak <const> = math_max(col[1], col[2], col[3]) * inten
-			if peak >= MIN_LIGHT_PEAK then
-				local lu <const>, lv <const> = L.u + ox, L.v + oy
-				local rx <const>, ry <const> = L.rx, L.ry
-				if lu + rx > 0 and lu - rx < vw and lv + ry > 0 and lv - ry < vh then
+			local lu <const>, lv <const> = L.u + ox, L.v + oy
+			local rx <const>, ry <const> = L.rx, L.ry
+			if lu + rx > 0 and lu - rx < vw and lv + ry > 0 and lv - ry < vh then
+				local kind <const> = L.kind
+				local g <const> = (kind == 3) and win_g or lamp_g
+				local flk = 1.0
+				if kind == 2 then
+					flk = 1.0 + 0.05 * math_sin(clock * 11 + i * 1.7)
+				elseif kind == 1 then
+					flk = 1.0 + 0.03 * math_sin(clock * 6 + i * 2.1)
+				end
+				local inten <const> = L.inten * g * flk * 0.52
+				if inten >= MIN_LIGHT_PEAK then
+					local col <const> = L.col
 					local pa <const>, pb <const> = light_push(
 						light_n, stage_spr, lu, lv, 1.0 / rx, 1.0 / ry,
 						L.eu + ox, L.ev + oy, L.z, L.ez,

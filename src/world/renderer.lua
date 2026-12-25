@@ -195,41 +195,38 @@ function Renderer:_emit_play_lights(batch, spr, tt, clock, vw, vh, cam_wx, cam_w
 		return 0
 	end
 	local pools <const> = self._scene.pools
-	local pn <const> = #pools
-	if pn == 0 then
-		return 0
-	end
 	local fog <const> = self._fog
-	local has_exp <const> = fog.has_exp
 	local light_push <const> = lit.light
 	local ln = 0
-	for i = 1, pn do
+	for i = 1, #pools do
 		local p <const> = pools[i]
-		local g <const> = (p.kind == 3) and win_g or lamp_g
-		local flk = 1.0
-		if p.kind == 2 then
-			flk = 1.0 + 0.06 * math_sin(clock * 14 + p.tick) + 0.04 * math_sin(clock * 27)
-		elseif p.kind == 1 then
-			flk = 1.0 + 0.025 * math_sin(clock * 6 + p.tick)
-		end
-		local inten <const> = p.inten * g * flk
-		local col <const> = p.col
-		local peak <const> = math_max(col[1], col[2], col[3]) * inten
-		if peak >= MIN_LIGHT_PEAK and (not has_exp or fog:is_near_exp(p.wx, p.wy)) then
+		local kind <const> = p.kind
+		local g <const> = (kind == 3) and win_g or lamp_g
+		if g >= MIN_LIGHT_PEAK and fog:is_near_exp(p.ex, p.ey) then
 			local u <const>, v <const> = project_rot(p.wx, p.wy, p.wz, vw, vh, cam_wx, cam_wy, ca, sa, ps)
 			local rx <const>, ry <const> = p.rx * ps, p.ry * ps
 			if u + rx > 0 and u - rx < vw and v + ry > 0 and v - ry < vh then
-				local eu <const>, ev <const> = project_rot(p.ex, p.ey, p.ez, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-				local pa <const>, pb <const> = light_push(
-					ln, spr, u, v, 1.0 / rx, 1.0 / ry,
-					eu, ev, p.wz, p.ez,
-					col[1] * inten, col[2] * inten, col[3] * inten
-				)
-				batch:add(pa)
-				batch:add(pb)
-				ln = ln + 1
-				if ln >= MAX_LIGHTS then
-					break
+				local flk = 1.0
+				if kind == 2 then
+					flk = 1.0 + 0.06 * math_sin(clock * 14 + p.tick) + 0.04 * math_sin(clock * 27)
+				elseif kind == 1 then
+					flk = 1.0 + 0.025 * math_sin(clock * 6 + p.tick)
+				end
+				local inten <const> = p.inten * g * flk
+				if inten >= MIN_LIGHT_PEAK then
+					local col <const> = p.col
+					local eu <const>, ev <const> = project_rot(p.ex, p.ey, p.ez, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+					local pa <const>, pb <const> = light_push(
+						ln, spr, u, v, 1.0 / rx, 1.0 / ry,
+						eu, ev, p.wz, p.ez,
+						col[1] * inten, col[2] * inten, col[3] * inten
+					)
+					batch:add(pa)
+					batch:add(pb)
+					ln = ln + 1
+					if ln >= MAX_LIGHTS then
+						break
+					end
 				end
 			end
 		end
