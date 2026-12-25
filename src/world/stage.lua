@@ -1,5 +1,5 @@
 -- Single-pass eye-level mountain-gate stage renderer directly onto Swapchain Pass 1
--- (zero offscreen targets, zero lighting/shadow/bloom/fog shaders).
+-- (Early-Z 24h procedural sky + normal-mapped stage & carousel heroes; no offscreen targets).
 local math_abs <const> = math.abs
 local math_cos <const> = math.cos
 local math_floor <const> = math.floor
@@ -10,7 +10,6 @@ local math_sin <const> = math.sin
 local require <const> = require
 local table_create <const> = table.create
 
-local matquad <const> = require "soluna.material.quad"
 local matclip <const> = require "soluna.material.clip"
 local lit <const> = require "ext.material.lit"
 
@@ -176,31 +175,40 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 		end
 	end
 
-	-- Single main Swapchain Pass 1: flat sky backdrop + direct stage & carousel heroes
+	-- Single main Swapchain Pass 1: live 24h procedural mountain sky + shaded stage & carousel heroes
+	local tt <const> = renderer:_eval_tod(params.hour or renderer.hour)
+
 	local win_w <const>, win_h <const> = renderer.win_w, renderer.win_h
 	local sx <const>, sy <const>, scale <const> = renderer.sx, renderer.sy, renderer.scale
 	local cx0 <const> = math_max(0, sx)
 	local cy0 <const> = math_max(0, sy)
 	local cx1 <const> = math_min(win_w, math_floor(sx + vw * scale + 0.5))
 	local cy1 <const> = math_min(win_h, math_floor(sy + vh * scale + 0.5))
+	local horizon_y <const> = oy + (def.horizon_v or 256)
+	local push <const> = lit.push
+	local sun <const> = tt.sun
 
-	batch:add(matquad.quad(win_w, win_h, 0xff5a7fa6), 0, 0)
+	renderer:_emit_env(batch, stage_spr, sun[1], sun[2], sun[3], tt, clock, horizon_y, center_u, vw, vh, sx, sy, scale)
 	if cx1 > cx0 and cy1 > cy0 then
-		local push <const> = lit.push
 		local stage_flags <const> = F_STAGE | F_TILE
 		batch:add(matclip.rect(cx1 - cx0, cy1 - cy0), cx0, cy0)
 		renderer:_add_param(batch, stage_spr, sx, sy, scale, 0)
+		for si = 1, slot_n do
+			local hs <const> = out_slots[si]
+			renderer:_ensure_char_nrm(batch, hs.layers, hs.layer_n)
+		end
 		batch:add(push(G, stage_flags, stage_spr, ox, oy, 0))
 		for si = 1, slot_n do
 			local hs <const> = out_slots[si]
 			local cfl <const> = F_CHAR | F_STAGE | (use_scale2 and F_SCALE2 or 0) | (hs.dim and F_DIM or 0)
 			local clist <const> = hs.layers
 			for li = 1, hs.layer_n do
-				batch:add(push(G, cfl, clist[li][1], hs.u, hs.v, hs.z_occ))
+				batch:add(push(G, cfl, clist[li][1], hs.u, hs.v, hs.z_occ, clist[li][2]))
 			end
 		end
 		batch:add(matclip.rect())
 	end
+	batch:add(lit.sky(win_w, win_h))
 
 	return slot_n, dais_u, dais_v
 end

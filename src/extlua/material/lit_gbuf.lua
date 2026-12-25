@@ -16,8 +16,19 @@ local inst <const> = render.buffer {
 	label = "lit-gbuf",
 	size = size * cap,
 }
+local env_buf <const> = render.buffer {
+	type = "storage",
+	label = "lit-env",
+	size = lit.env_size,
+}
+local env_view <const> = render.view {
+	storage = env_buf,
+}
+lit.env_view = env_view
+
 local bind <const> = render.bindings()
 bind:vbuffer(0, inst)
+bind:view(2, env_view)
 bind:sampler(0, render.sampler {
 	label = "lit-gbuf",
 	min_filter = "nearest",
@@ -41,6 +52,7 @@ local cobj <const> = matext.new {
 	label = "lit-gbuf",
 }
 
+local tb <const> = ctx.transient_buffer
 local base = 0
 local m <const> = {}
 
@@ -51,6 +63,10 @@ end
 
 function m:submit(ptr, n)
 	cobj:submit(ptr, n)
+	local eptr <const>, esz <const> = lit.env_commit()
+	if eptr then
+		env_buf:update(tb, eptr, esz)
+	end
 end
 
 function m:draw(ptr, n, tv, pass)
