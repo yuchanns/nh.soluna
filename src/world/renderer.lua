@@ -167,22 +167,48 @@ end
 
 function Renderer:_add_env(batch, spr, tt, sun_rx, sun_ry, sun_rz, horizon_y, center_x, clock, sw, sh, is_stage, ca, sa, cam_wx, cam_wy)
 	local lenv <const> = lit.env
-	batch:add(lenv(0, sun_rx, sun_ry, spr))
-	batch:add(lenv(1, sun_rz, tt.emi, spr))
-	batch:add(lenv(2, tt.lit[1], tt.lit[2], spr))
-	batch:add(lenv(3, tt.lit[3], tt.bg_lum, spr))
-	batch:add(lenv(4, tt.shade[1], tt.shade[2], spr))
-	batch:add(lenv(5, tt.shade[3], self._expo_srgb, spr))
-	batch:add(lenv(6, tt.gain[1], tt.gain[2], spr))
-	batch:add(lenv(7, tt.gain[3], tt.sat, spr))
-	batch:add(lenv(8, tt.lift[1], tt.lift[2], spr))
-	batch:add(lenv(9, tt.lift[3], tt.vig, spr))
-	batch:add(lenv(10, horizon_y, center_x, spr))
-	batch:add(lenv(11, tt.fog_day, tt.fog_dusk, spr))
+	local mode_chg <const> = self._env_mode ~= is_stage
+	local tod_chg <const> = mode_chg or self._env_hour ~= self._tod_hour
+	local size_chg <const> = mode_chg or self._env_w ~= sw or self._env_h ~= sh
+	if tod_chg or self._env_s0 ~= sun_rx or self._env_s1 ~= sun_ry or self._env_s2 ~= sun_rz then
+		batch:add(lenv(0, sun_rx, sun_ry, spr))
+		batch:add(lenv(1, sun_rz, tt.emi, spr))
+		self._env_s0 = sun_rx
+		self._env_s1 = sun_ry
+		self._env_s2 = sun_rz
+	end
+	if tod_chg then
+		batch:add(lenv(2, tt.lit[1], tt.lit[2], spr))
+		batch:add(lenv(3, tt.lit[3], tt.bg_lum, spr))
+		batch:add(lenv(4, tt.shade[1], tt.shade[2], spr))
+		batch:add(lenv(5, tt.shade[3], self._expo_srgb, spr))
+		batch:add(lenv(6, tt.gain[1], tt.gain[2], spr))
+		batch:add(lenv(7, tt.gain[3], tt.sat, spr))
+		batch:add(lenv(8, tt.lift[1], tt.lift[2], spr))
+		batch:add(lenv(9, tt.lift[3], tt.vig, spr))
+		self._env_hour = self._tod_hour
+	end
+	if is_stage == 1 and (tod_chg or self._env_hor ~= horizon_y or self._env_cx ~= center_x) then
+		batch:add(lenv(10, horizon_y, center_x, spr))
+		batch:add(lenv(11, tt.fog_day, tt.fog_dusk, spr))
+		self._env_hor = horizon_y
+		self._env_cx = center_x
+	end
 	batch:add(lenv(12, clock, sw, spr))
-	batch:add(lenv(13, sh, is_stage, spr))
-	batch:add(lenv(14, ca, sa, spr))
-	batch:add(lenv(15, cam_wx * 35.5, cam_wy * 35.5, spr))
+	if size_chg then
+		batch:add(lenv(13, sh, is_stage, spr))
+		self._env_w = sw
+		self._env_h = sh
+	end
+	if is_stage == 0 and (mode_chg or self._env_ca ~= ca or self._env_sa ~= sa or self._env_wx ~= cam_wx or self._env_wy ~= cam_wy) then
+		batch:add(lenv(14, ca, sa, spr))
+		batch:add(lenv(15, cam_wx * 35.5, cam_wy * 35.5, spr))
+		self._env_ca = ca
+		self._env_sa = sa
+		self._env_wx = cam_wx
+		self._env_wy = cam_wy
+	end
+	self._env_mode = is_stage
 end
 
 function Renderer:_bind_char_layers(batch, clist, n)
@@ -204,6 +230,10 @@ function Renderer:ensure_world_assets()
 	end
 	collectgarbage("collect")
 	local wpack <const> = sprites_mod.load_world()
+	local bound <const> = self._char_nrm_bound
+	for k in pairs(bound) do
+		bound[k] = nil
+	end
 	self._ground_spr = wpack.ground_spr
 	self._ground_idx = wpack.ground_idx
 	self._models = wpack.models
@@ -764,6 +794,19 @@ function renderer_mod.new(win_w, win_h)
 	self._tod_hour = nil
 	self._expo_srgb = 1.05704
 	self._bg_u32 = 0xff111a27
+	self._env_mode = nil
+	self._env_hour = nil
+	self._env_w = nil
+	self._env_h = nil
+	self._env_hor = nil
+	self._env_cx = nil
+	self._env_s0 = nil
+	self._env_s1 = nil
+	self._env_s2 = nil
+	self._env_ca = nil
+	self._env_sa = nil
+	self._env_wx = nil
+	self._env_wy = nil
 	self._char_nrm_bound = table_create(0, 128)
 	self._prev_terrain = table_create(MAP_W * MAP_H, 0)
 	self._gbuf_str = table_create(1024, 0)

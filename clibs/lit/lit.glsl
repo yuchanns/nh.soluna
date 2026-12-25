@@ -27,13 +27,23 @@ const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 const vec3 COOL = vec3(0.80, 0.90, 1.28);
 const vec3 WARM = vec3(1.25, 1.10, 0.62);
 
-int byte(float v) {
-	return int(v * 255.0 + 0.5);
-}
+#define BYTE(v) int((v) * 255.0 + 0.5)
+#define DEPTH(z) max(256, int(clamp(((z) + 2.0) / 6.5, 0.0, 1.0) * 65535.0))
+#define SQ(x) ((x) * (x))
 
-int depth(float z) {
-	return max(256, int(clamp((z + 2.0) / 6.5, 0.0, 1.0) * 65535.0));
-}
+#define GRADE_COLOR(OUT, COL, Q, PX, EXPO_SRGB, GAIN_SAT, LIFT_VIG) do { \
+	vec3 _s = max((COL), vec3(0.0)) * (EXPO_SRGB); \
+	vec3 _x = max(_s - 0.882723, vec3(0.0)); \
+	vec3 _c = min(_s, vec3(0.882723)) + _x / (1.0 + _x * 8.064516); \
+	_c = (LIFT_VIG).rgb + _c * ((GAIN_SAT).rgb - (LIFT_VIG).rgb); \
+	float _l = dot(_c, LUMA); \
+	_c = mix(vec3(_l), _c, (GAIN_SAT).w); \
+	_c *= 1.0 - (LIFT_VIG).w * dot((Q), (Q)) * 1.6; \
+	int _a = ((PX).x ^ (PX).y) & 3; \
+	int _b = ((_a & 1) << 3) | (((PX).y & 1) << 2) | (_a & 2) | (((PX).y & 2) >> 1); \
+	float _dith = (float(_b) * 0.0625 - 0.5) * (1.0 / 255.0); \
+	(OUT) = floor(clamp(_c + _dith, 0.0, 1.0) * 255.0 + 0.5) * (1.0 / 255.0); \
+} while (false)
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -50,22 +60,6 @@ float vnoise(vec2 p) {
 		mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
 		u.y
 	);
-}
-
-vec3 rgb2hsv(vec3 c) {
-	float mx = max(c.r, max(c.g, c.b));
-	float mn = min(c.r, min(c.g, c.b));
-	float d = mx - mn;
-	float h = 0.0;
-	if (d > 1e-5) {
-		if (mx == c.r) h = mod((c.g - c.b) / d, 6.0);
-		else if (mx == c.g) h = (c.b - c.r) / d + 2.0;
-		else h = (c.r - c.g) / d + 4.0;
-		h *= 60.0;
-		if (h < 0.0) h += 360.0;
-	}
-	float s = mx > 1e-6 ? d / mx : 0.0;
-	return vec3(h, s, mx);
 }
 
 vec3 hsv2rgb(float h, float s, float v) {
@@ -87,129 +81,6 @@ vec3 hsv2rgb(float h, float s, float v) {
 float toward_hue(float h, float hue_target, float amt) {
 	float d = mod(hue_target - h + 540.0, 360.0) - 180.0;
 	return h + clamp(amt, -abs(d), abs(d)) * sign(d);
-}
-
-vec4 mat_ramp(uint mat, int step) {
-	if (mat == MAT_WOOD) {
-		if (step == 0) return vec4(6.0, 1.06, 0.010, 0.87);
-		if (step == 1) return vec4(3.0, 1.03, 0.005, 0.96);
-		if (step == 2) return vec4(0.0, 1.00, 0.000, 1.07);
-		return vec4(-6.0, 0.96, 0.000, 1.13);
-	}
-	if (mat == MAT_STONE) {
-		if (step == 0) return vec4(12.0, 1.14, 0.032, 0.72);
-		if (step == 1) return vec4(6.0, 1.06, 0.016, 0.88);
-		if (step == 2) return vec4(0.0, 1.00, 0.000, 1.03);
-		return vec4(-4.0, 0.84, 0.000, 1.19);
-	}
-	if (mat == MAT_ROOF) {
-		if (step == 0) return vec4(8.0, 1.12, 0.020, 0.85);
-		if (step == 1) return vec4(4.0, 1.06, 0.010, 0.95);
-		if (step == 2) return vec4(0.0, 1.00, 0.000, 1.08);
-		return vec4(-10.0, 0.68, 0.000, 1.44);
-	}
-	if (mat == MAT_PLASTER) {
-		if (step == 0) return vec4(4.0, 1.00, 0.045, 0.88);
-		if (step == 1) return vec4(2.0, 1.00, 0.020, 0.96);
-		return vec4(0.0, 1.00, 0.000, 1.05);
-	}
-	if (mat == MAT_LEAF) {
-		if (step == 0) return vec4(14.0, 1.14, 0.020, 0.78);
-		if (step == 1) return vec4(5.0, 1.08, 0.015, 0.93);
-		if (step == 2) return vec4(-3.0, 1.03, 0.005, 1.10);
-		return vec4(-14.0, 0.95, 0.018, 1.25);
-	}
-	if (mat == MAT_PETAL) {
-		if (step == 0) return vec4(16.0, 1.16, 0.030, 0.76);
-		if (step == 1) return vec4(6.0, 1.08, 0.015, 0.92);
-		if (step == 2) return vec4(0.0, 1.02, 0.000, 1.09);
-		return vec4(-10.0, 0.92, 0.010, 1.24);
-	}
-	if (mat == MAT_WATER) {
-		if (step == 0) return vec4(6.0, 1.05, 0.015, 0.88);
-		if (step == 1) return vec4(3.0, 1.02, 0.005, 0.97);
-		if (step == 2) return vec4(0.0, 1.00, 0.000, 1.08);
-		return vec4(0.0, 0.30, 0.000, 1.50);
-	}
-	if (mat == MAT_CLOTH) {
-		if (step == 0) return vec4(6.0, 1.08, 0.015, 0.85);
-		if (step == 1) return vec4(3.0, 1.04, 0.010, 0.95);
-		return vec4(0.0, 1.00, 0.000, 1.08);
-	}
-	if (mat == MAT_SKIN) {
-		if (step == 0) return vec4(5.0, 1.04, 0.010, 0.88);
-		if (step == 1) return vec4(2.0, 1.02, 0.005, 0.97);
-		return vec4(0.0, 1.00, 0.000, 1.08);
-	}
-	if (mat == MAT_METAL) {
-		if (step == 0) return vec4(8.0, 1.06, 0.010, 0.82);
-		if (step == 1) return vec4(4.0, 1.02, 0.005, 0.94);
-		if (step == 2) return vec4(0.0, 1.00, 0.000, 1.08);
-		return vec4(-10.0, 0.55, 0.000, 1.55);
-	}
-	if (step == 0) return vec4(6.0, 1.06, 0.015, 0.87);
-	if (step == 1) return vec4(3.0, 1.03, 0.008, 0.96);
-	return vec4(0.0, 1.00, 0.000, 1.07);
-}
-
-vec3 shade_surface(vec3 alb, vec4 nr, uint mat, bool is_cust, vec3 em, vec4 sun_emi, vec3 lit_rgb, vec3 shade_rgb, vec2 cam_off, ivec2 lfrag_i) {
-	bool is_cust_lf = is_cust && (mat == MAT_LEAF || mat == MAT_PETAL);
-	bool is_cust_rk = is_cust && (mat == MAT_STONE);
-
-	vec3 n = normalize(nr.rgb * 2.0 - 1.0);
-	vec3 sun = sun_emi.xyz;
-	float ndl = is_cust_lf ? (0.78 * dot(n, sun) + 0.22 * n.z) : dot(n, sun);
-	int step = ndl < -0.05 ? 0 : (ndl < 0.36 ? 1 : 2);
-	if (!is_cust && (mat == MAT_LEAF || mat == MAT_PETAL) && step == 0 && ndl > -0.45) {
-		step = 1;
-	}
-	if (is_cust_lf) {
-		step = ndl < 0.14 ? 0 : (ndl < 0.50 ? 1 : (ndl < 0.80 ? 2 : 3));
-	} else if (is_cust_rk) {
-		step = ndl < 0.08 ? 0 : (ndl < 0.48 ? 1 : (ndl < 0.86 ? 2 : 3));
-	}
-	if (mat == MAT_WATER) {
-		float hsh = fract(sin(dot(vec2(lfrag_i) + cam_off, vec2(12.9898, 78.233))) * 43758.5453);
-		if (hsh > 0.90) step = 3;
-	}
-
-	vec3 hsv = rgb2hsv(alb);
-	float ref_v = max(nr.a, 0.05);
-	float vv = hsv.z;
-	float det = is_cust
-		? (vv < ref_v * 0.62 ? (vv - ref_v) * 0.98 : clamp((vv - ref_v) * 0.90, -0.28, 0.32))
-		: clamp((vv - ref_v) * 0.85, -0.35, 0.25);
-
-	vec4 rp = mat_ramp(mat, step);
-	float cool = rp.x;
-	float ns = clamp(hsv.y * rp.y + rp.z, 0.0, 1.0);
-	float nh = hsv.x;
-	if (mat == MAT_LEAF || mat == MAT_PETAL) {
-		nh = toward_hue(nh, cool >= 0.0 ? 235.0 : 40.0, abs(cool) * 0.95);
-	}
-	bool ink_px = vv < 0.30;
-	float nv = ink_px ? (vv * min(rp.w, 1.02)) : clamp((ref_v + det) * rp.w, 0.0, 1.38);
-	vec3 c = hsv2rgb(nh, ns, min(nv, 1.0)) * max(nv, 1.0);
-	float lum = dot(c, LUMA);
-	float f = min(abs(cool) / 85.0, 0.30);
-	c = mix(c, (cool >= 0.0 ? COOL : WARM) * lum, f);
-
-	vec3 tint = step >= 2 ? lit_rgb : (step == 1 ? mix(shade_rgb, lit_rgb, 0.45) : shade_rgb);
-	return c * tint + em * sun_emi.w;
-}
-
-vec3 grade_color(vec3 col, vec2 q, ivec2 px, float expo_srgb, vec4 gain_sat, vec4 lift_vig) {
-	vec3 s = max(col, vec3(0.0)) * expo_srgb;
-	vec3 x = max(s - 0.882723, vec3(0.0));
-	vec3 c = min(s, vec3(0.882723)) + x / (1.0 + x * 8.064516);
-	c = lift_vig.rgb + c * (gain_sat.rgb - lift_vig.rgb);
-	float l = dot(c, LUMA);
-	c = mix(vec3(l), c, gain_sat.w);
-	c *= 1.0 - lift_vig.w * dot(q, q) * 1.6;
-	int a = (px.x ^ px.y) & 3;
-	int b = ((a & 1) << 3) | ((px.y & 1) << 2) | (a & 2) | ((px.y & 2) >> 1);
-	float dith = (float(b) * 0.0625 - 0.5) * (1.0 / 255.0);
-	return floor(clamp(c + dith, 0.0, 1.0) * 255.0 + 0.5) * (1.0 / 255.0);
 }
 @end
 
@@ -320,9 +191,7 @@ const uint F_GROUND_SOIL = 4096u;
 const uint F_GROUND_SIDE = 8192u;
 const uint F_GROUND_MASK = 14336u;
 
-vec4 fetch(texture2D t, ivec2 p) {
-	return texelFetch(sampler2D(t, smp), p, 0);
-}
+#define FETCH(t, p) texelFetch(sampler2D((t), smp), (p), 0)
 
 vec3 eval_stage_sky(ivec2 frag, float horizon_y, float center_x, float fog_day, float fog_dusk, float clock) {
 	float dusk_w = clamp(fog_dusk, 0.0, 1.0);
@@ -364,26 +233,28 @@ vec3 eval_stage_sky(ivec2 frag, float horizon_y, float center_x, float fog_day, 
 	}
 
 	// Distant pixel mountain ridge
-	float p1 = exp(-pow((sx - 0.51) / 0.068, 2.0)) * 58.0;
-	float p2 = exp(-pow((sx - 0.67) / 0.046, 2.0)) * 78.0;
-	float p3 = exp(-pow((sx - 0.18) / 0.082, 2.0)) * 46.0;
-	float p4 = exp(-pow((sx - 0.86) / 0.075, 2.0)) * 40.0;
+	float e1 = exp(-SQ((sx - 0.51) / 0.068));
+	float e2 = exp(-SQ((sx - 0.67) / 0.046));
+	float p1 = e1 * 58.0;
+	float p2 = e2 * 78.0;
+	float p3 = exp(-SQ((sx - 0.18) / 0.082)) * 46.0;
+	float p4 = exp(-SQ((sx - 0.86) / 0.075)) * 40.0;
 	float h_back = horizon_y - floor(12.0 + 14.0 * max(0.0, sin(sx * 11.0 + 0.5)) + p1 + p2 + p3 + p4);
 	if (yf >= h_back) {
-		float slope = cos(sx * 11.0 + 0.5) - (sx - 0.51) * 18.0 * exp(-pow((sx - 0.51) / 0.068, 2.0))
-			- (sx - 0.67) * 24.0 * exp(-pow((sx - 0.67) / 0.046, 2.0));
+		float slope = cos(sx * 11.0 + 0.5) - (sx - 0.51) * 18.0 * e1 - (sx - 0.67) * 24.0 * e2;
 		vec3 mb_lit = vec3(0.57, 0.69, 0.77) * day_w + vec3(0.45, 0.34, 0.49) * dusk_w + vec3(0.14, 0.12, 0.25) * night_w;
 		vec3 mb_sh = vec3(0.45, 0.57, 0.69) * day_w + vec3(0.32, 0.25, 0.41) * dusk_w + vec3(0.09, 0.08, 0.18) * night_w;
 		col = slope >= 0.0 ? mb_lit : mb_sh;
 	}
 
 	// Closer layered ridge + misty valley band near balustrade
-	float f1 = exp(-pow((sx - 0.52) / 0.056, 2.0)) * 42.0;
-	float f2 = exp(-pow((sx - 0.67) / 0.038, 2.0)) * 60.0;
-	float f3 = exp(-pow((sx - 0.34) / 0.065, 2.0)) * 28.0;
+	float f1 = exp(-SQ((sx - 0.52) / 0.056)) * 42.0;
+	float ef2 = exp(-SQ((sx - 0.67) / 0.038));
+	float f2 = ef2 * 60.0;
+	float f3 = exp(-SQ((sx - 0.34) / 0.065)) * 28.0;
 	float h_front = horizon_y - floor(4.0 + 12.0 * max(0.0, sin(sx * 15.0 + 2.1)) + f1 + f2 + f3);
 	if (yf >= h_front) {
-		float fslope = cos(sx * 15.0 + 2.1) - (sx - 0.67) * 26.0 * exp(-pow((sx - 0.67) / 0.038, 2.0));
+		float fslope = cos(sx * 15.0 + 2.1) - (sx - 0.67) * 26.0 * ef2;
 		vec3 mf_lit = vec3(0.44, 0.56, 0.64) * day_w + vec3(0.36, 0.27, 0.42) * dusk_w + vec3(0.10, 0.09, 0.20) * night_w;
 		vec3 mf_sh = vec3(0.35, 0.46, 0.56) * day_w + vec3(0.24, 0.20, 0.34) * dusk_w + vec3(0.07, 0.06, 0.15) * night_w;
 		col = fslope >= 0.0 ? mf_lit : mf_sh;
@@ -420,129 +291,249 @@ void main() {
 	vec4 ev3 = env[0].v3;
 	vec4 ev4 = env[0].v4;
 
+	vec3 col;
+	float out_depth;
+
 	// Live 24h procedural stage sky (CreateScreen only; depth 0.0 behind stage & heroes)
 	if (m == G_SKY) {
 		vec4 ev5 = env[0].v5;
-		vec3 col = eval_stage_sky(ivec2(floor(uv)), ev5.x, ev5.y, ev5.z, ev5.w, ev6.x);
-		gl_FragDepth = 0.0;
-		frag_color = vec4(grade_color(col, vq, px, ev2.w, ev3, ev4), 1.0);
-		return;
-	}
-
-	vec4 ev0 = env[0].v0;
-	vec3 lit_rgb = env[0].v1.rgb;
-	vec4 ev7 = env[0].v7;
-
-	// Rotated seamless top-down ground tiles, 4-corner mountain soil blend, & cliff sides
-	if ((flags & F_GROUND_MASK) != 0u) {
+		col = eval_stage_sky(ivec2(floor(uv)), ev5.x, ev5.y, ev5.z, ev5.w, ev6.x);
+		out_depth = 0.0;
+	} else {
+		vec4 ev0 = env[0].v0;
+		vec3 lit_rgb = env[0].v1.rgb;
+		vec4 ev7 = env[0].v7;
 		ivec2 base = ivec2(qs.xy);
 		vec3 alb_rgb;
-		vec4 nr;
+		vec3 n;
+		float ref_a;
+		vec3 em = vec3(0.0);
 		float z;
-		uint mat_id;
-		vec2 cs = ev7.xy;
-		if ((flags & F_GROUND_SIDE) != 0u) {
-			int edge = int(flags >> 14);
-			z = -0.49 * side_depth + qs.z;
-			float lip = side_depth * 21.3;
-			vec3 daub = vec3(104.0, 114.0, 136.0);
-			if (lip < 2.0) daub = vec3(167.0, 138.0, 111.0);
-			else if (lip < 3.3) daub = vec3(120.0, 97.0, 90.0);
-			else if (lip < 4.0) daub = vec3(114.0, 113.0, 131.0);
-			else if (lip > 19.5) daub = vec3(98.0, 105.0, 125.0);
-			alb_rgb = daub / 255.0;
-			vec2 wn = edge < 2 ? vec2(edge == 0 ? 1.0 : -1.0, 0.0) : vec2(0.0, edge == 2 ? 1.0 : -1.0);
-			vec2 rn = vec2(cs.x * wn.x - cs.y * wn.y, cs.y * wn.x + cs.x * wn.y);
-			nr = vec4(rn * 0.5 + 0.5, 0.5, 0.45);
-			mat_id = MAT_STONE;
-		} else {
-			int tidx;
-			if ((flags & F_GROUND_SOIL) != 0u) {
-				int mask = int(qz.x + 0.5);
-				int c00 = mask & 3;
-				int c10 = (mask >> 2) & 3;
-				int c01 = (mask >> 4) & 3;
-				int c11 = (mask >> 6) & 3;
-				vec2 t = clamp(uv + 0.5, vec2(0.0), vec2(1.0));
-				float w00 = (1.0 - t.x) * (1.0 - t.y);
-				float w10 = t.x * (1.0 - t.y);
-				float w01 = (1.0 - t.x) * t.y;
-				float w11 = t.x * t.y;
-				float w0 = (c00 == 0 ? w00 : 0.0) + (c10 == 0 ? w10 : 0.0) + (c01 == 0 ? w01 : 0.0) + (c11 == 0 ? w11 : 0.0);
-				float w1 = (c00 == 1 ? w00 : 0.0) + (c10 == 1 ? w10 : 0.0) + (c01 == 1 ? w01 : 0.0) + (c11 == 1 ? w11 : 0.0);
-				float w2 = (c00 == 2 ? w00 : 0.0) + (c10 == 2 ? w10 : 0.0) + (c01 == 2 ? w01 : 0.0) + (c11 == 2 ? w11 : 0.0);
-				int wpack = int(qz.y + 0.5);
-				vec2 wpos = vec2(float(wpack & 63), float((wpack >> 6) & 63)) + uv + 0.5;
-				float jit = (vnoise(wpos * 4.5) - 0.5) * 0.24;
-				w1 += jit;
-				w2 -= jit * 0.5;
-				int best = (w1 >= w0 && w1 >= w2) ? 1 : (w2 >= w0 ? 2 : 0);
-				tidx = 8 + best;
-				z = -0.46 + qs.z;
-			} else {
-				tidx = int(qz.x + 0.5);
-				z = qs.z;
-			}
-			int ix = clamp(int(floor((uv.x + 0.5) * 128.0)), -4, 131);
-			int iy = clamp(int(floor((0.5 - uv.y) * 128.0)), -4, 131);
-			ivec2 p_alb = base + ivec2(tidx * 272 + 4 + ix, 4 + iy);
-			vec4 alb = fetch(t0, p_alb);
-			alb_rgb = alb.rgb;
-			mat_id = uint(byte(alb.a)) & 15u;
-			nr = fetch(t0, p_alb + ivec2(136, 0));
-			vec2 na = nr.xy - 0.5;
-			nr.xy = 0.5 + vec2(cs.x * na.x - cs.y * na.y, cs.y * na.x + cs.x * na.y);
-		}
-		vec3 col = shade_surface(alb_rgb, nr, mat_id, false, vec3(0.0), ev0, lit_rgb, ev2.rgb, ev7.zw, ivec2(floor(lpos)));
-		gl_FragDepth = float(depth(z)) / 65536.0;
-		frag_color = vec4(grade_color(col, vq, px, ev2.w, ev3, ev4), 1.0);
-		return;
-	}
+		uint mat_id = 0u;
+		bool is_cust = false;
 
-	ivec2 base = ivec2(qs.xy);
-	vec4 alb;
-	vec4 nr;
-	vec3 em = vec3(0.0);
-	float z;
-	uint mat_id = 0u;
-	bool is_cust = false;
-	if ((flags & F_CHAR) != 0u) {
-		ivec2 l = ivec2(floor(uv * qr.xy / max(qz, vec2(1.0))));
-		alb = fetch(t0, base + l);
-		if (alb.a <= 0.5) discard;
-		if ((flags & F_STAGE) != 0u) {
-			z = qs.z + max(0.0, qr.w - (float(l.y) + 0.5)) * 0.00102 + 0.014;
+		if ((flags & F_GROUND_MASK) != 0u) {
+			vec2 cs = ev7.xy;
+			if ((flags & F_GROUND_SIDE) != 0u) {
+				int edge = int(flags >> 14);
+				z = -0.49 * side_depth + qs.z;
+				float lip = side_depth * 21.3;
+				vec3 daub = vec3(104.0, 114.0, 136.0);
+				if (lip < 2.0) daub = vec3(167.0, 138.0, 111.0);
+				else if (lip < 3.3) daub = vec3(120.0, 97.0, 90.0);
+				else if (lip < 4.0) daub = vec3(114.0, 113.0, 131.0);
+				else if (lip > 19.5) daub = vec3(98.0, 105.0, 125.0);
+				alb_rgb = daub / 255.0;
+				vec2 wn = edge < 2 ? vec2(edge == 0 ? 1.0 : -1.0, 0.0) : vec2(0.0, edge == 2 ? 1.0 : -1.0);
+				n = vec3(cs.x * wn.x - cs.y * wn.y, cs.y * wn.x + cs.x * wn.y, 0.0);
+				ref_a = 0.45;
+				mat_id = MAT_STONE;
+			} else {
+				int tidx;
+				if ((flags & F_GROUND_SOIL) != 0u) {
+					int mask = int(qz.x + 0.5);
+					int c00 = mask & 3;
+					int c10 = (mask >> 2) & 3;
+					int c01 = (mask >> 4) & 3;
+					int c11 = (mask >> 6) & 3;
+					vec2 t = clamp(uv + 0.5, vec2(0.0), vec2(1.0));
+					float w00 = (1.0 - t.x) * (1.0 - t.y);
+					float w10 = t.x * (1.0 - t.y);
+					float w01 = (1.0 - t.x) * t.y;
+					float w11 = t.x * t.y;
+					float w0 = (c00 == 0 ? w00 : 0.0) + (c10 == 0 ? w10 : 0.0) + (c01 == 0 ? w01 : 0.0) + (c11 == 0 ? w11 : 0.0);
+					float w1 = (c00 == 1 ? w00 : 0.0) + (c10 == 1 ? w10 : 0.0) + (c01 == 1 ? w01 : 0.0) + (c11 == 1 ? w11 : 0.0);
+					float w2 = (c00 == 2 ? w00 : 0.0) + (c10 == 2 ? w10 : 0.0) + (c01 == 2 ? w01 : 0.0) + (c11 == 2 ? w11 : 0.0);
+					int wpack = int(qz.y + 0.5);
+					vec2 wpos = vec2(float(wpack & 63), float((wpack >> 6) & 63)) + uv + 0.5;
+					float jit = (vnoise(wpos * 4.5) - 0.5) * 0.24;
+					w1 += jit;
+					w2 -= jit * 0.5;
+					int best = (w1 >= w0 && w1 >= w2) ? 1 : (w2 >= w0 ? 2 : 0);
+					tidx = 8 + best;
+					z = -0.46 + qs.z;
+				} else {
+					tidx = int(qz.x + 0.5);
+					z = qs.z;
+				}
+				int ix = clamp(int(floor((uv.x + 0.5) * 128.0)), -4, 131);
+				int iy = clamp(int(floor((0.5 - uv.y) * 128.0)), -4, 131);
+				ivec2 p_alb = base + ivec2(tidx * 272 + 4 + ix, 4 + iy);
+				vec4 alb = FETCH(t0, p_alb);
+				alb_rgb = alb.rgb;
+				mat_id = uint(BYTE(alb.a)) & 15u;
+				vec4 nr = FETCH(t0, p_alb + ivec2(136, 0));
+				vec2 na = nr.xy * 2.0 - 1.0;
+				n = normalize(vec3(cs.x * na.x - cs.y * na.y, cs.y * na.x + cs.x * na.y, nr.z * 2.0 - 1.0));
+				ref_a = nr.a;
+			}
+		} else if ((flags & F_CHAR) != 0u) {
+			ivec2 l = ivec2(floor(uv * qr.xy / max(qz, vec2(1.0))));
+			vec4 alb = FETCH(t0, base + l);
+			if (alb.a <= 0.5) discard;
+			alb_rgb = alb.rgb;
+			if ((flags & F_STAGE) != 0u) {
+				z = qs.z + max(0.0, qr.w - (float(l.y) + 0.5)) * 0.00102 + 0.014;
+			} else {
+				z = qs.z + max(0.0, qr.w - (float(l.y) + 0.5)) / RISE + 0.032;
+			}
+			float cmx = max(alb_rgb.r, max(alb_rgb.g, alb_rgb.b));
+			float cmn = min(alb_rgb.r, min(alb_rgb.g, alb_rgb.b));
+			float cd = cmx - cmn;
+			if (cmx < 0.45 && cd < 0.25 * cmx) mat_id = MAT_METAL;
+			else if (cmx > 0.70 && cd > 0.15 * cmx && cd < 0.55 * cmx && alb_rgb.r == cmx && alb_rgb.g >= alb_rgb.b && 3.0 * (alb_rgb.g - alb_rgb.b) < 2.0 * cd) mat_id = MAT_SKIN;
+			else mat_id = MAT_CLOTH;
+			vec3 nr_rgb = vec3(0.5, 0.5, 1.0);
+			if (qs.w > 0.5) {
+				int np = int(qs.w) - 1;
+				nr_rgb = FETCH(t0, ivec2(np & 4095, np >> 12) + l).rgb;
+			}
+			n = normalize(nr_rgb * 2.0 - 1.0);
+			if ((flags & F_STAGE) != 0u) {
+				n = vec3((n.x - n.y) * 0.70710678, -(n.x + n.y) * 0.70710678, n.z);
+			}
+			ref_a = 168.0 / 255.0;
 		} else {
-			z = qs.z + max(0.0, qr.w - (float(l.y) + 0.5)) / RISE + 0.032;
+			ivec2 l = ivec2(floor(uv));
+			vec4 alb = FETCH(t0, base + l);
+			if (alb.a <= 0.5) discard;
+			alb_rgb = alb.rgb;
+			vec4 g = FETCH(t0, base + l + ivec2(0, int(qz.y)));
+			z = float(BYTE(g.r) * 256 + BYTE(g.g) - 32768) / 8192.0 + qs.z;
+			mat_id = uint(BYTE(g.b)) & 15u;
+			vec4 nr = FETCH(t0, base + l + ivec2(int(qz.x), 0));
+			n = normalize(nr.rgb * 2.0 - 1.0);
+			ref_a = nr.a;
+			vec4 e_raw = FETCH(t0, base + l + ivec2(int(qz.x), int(qz.y)));
+			em = e_raw.rgb;
+			is_cust = (uint(BYTE(e_raw.a)) & 2u) != 0u;
 		}
-		vec3 hsv = rgb2hsv(alb.rgb);
-		if (hsv.y < 0.25 && hsv.z < 0.45) mat_id = MAT_METAL;
-		else if (hsv.x < 40.0 && hsv.y > 0.15 && hsv.y < 0.55 && hsv.z > 0.70) mat_id = MAT_SKIN;
-		else mat_id = MAT_CLOTH;
-		vec3 nr_rgb = vec3(0.5, 0.5, 1.0);
-		if (qs.w > 0.5) {
-			int np = int(qs.w + 0.5) - 1;
-			nr_rgb = fetch(t0, ivec2(np & 4095, np >> 12) + l).rgb;
+
+		// Inline single-callsite surface shading (zero WGSL ptr<function> stack allocas)
+		bool is_lf = (mat_id == MAT_LEAF || mat_id == MAT_PETAL);
+		bool is_cust_lf = is_cust && is_lf;
+		bool is_cust_rk = is_cust && (mat_id == MAT_STONE);
+		float ndl = is_cust_lf ? (0.78 * dot(n, ev0.xyz) + 0.22 * n.z) : dot(n, ev0.xyz);
+		int step = ndl < -0.05 ? 0 : (ndl < 0.36 ? 1 : 2);
+		if (!is_cust && is_lf && step == 0 && ndl > -0.45) {
+			step = 1;
 		}
-		nr = vec4(nr_rgb, 168.0 / 255.0);
-	} else {
-		ivec2 l = ivec2(floor(uv));
-		alb = fetch(t0, base + l);
-		if (alb.a <= 0.5) discard;
-		vec4 g = fetch(t0, base + l + ivec2(0, int(qz.y)));
-		z = float(byte(g.r) * 256 + byte(g.g) - 32768) / 8192.0 + qs.z;
-		mat_id = uint(byte(g.b)) & 15u;
-		nr = fetch(t0, base + l + ivec2(int(qz.x), 0));
-		vec4 e_raw = fetch(t0, base + l + ivec2(int(qz.x), int(qz.y)));
-		em = e_raw.rgb;
-		is_cust = (uint(byte(e_raw.a)) & 2u) != 0u;
+		if (is_cust_lf) {
+			step = ndl < 0.14 ? 0 : (ndl < 0.50 ? 1 : (ndl < 0.80 ? 2 : 3));
+		} else if (is_cust_rk) {
+			step = ndl < 0.08 ? 0 : (ndl < 0.48 ? 1 : (ndl < 0.86 ? 2 : 3));
+		}
+		if (mat_id == MAT_WATER) {
+			float hsh = fract(sin(dot(floor(lpos) + ev7.zw, vec2(12.9898, 78.233))) * 43758.5453);
+			if (hsh > 0.90) step = 3;
+		}
+
+		vec4 rp;
+		switch (mat_id) {
+		case MAT_STONE:
+			rp = step == 2 ? vec4(0.0, 1.00, 0.000, 1.03)
+				: (step == 1 ? vec4(6.0, 1.06, 0.016, 0.88)
+				: (step == 0 ? vec4(12.0, 1.14, 0.032, 0.72) : vec4(-4.0, 0.84, 0.000, 1.19)));
+			break;
+		case MAT_WOOD:
+			rp = step == 2 ? vec4(0.0, 1.00, 0.000, 1.07)
+				: (step == 1 ? vec4(3.0, 1.03, 0.005, 0.96)
+				: (step == 0 ? vec4(6.0, 1.06, 0.010, 0.87) : vec4(-6.0, 0.96, 0.000, 1.13)));
+			break;
+		case MAT_LEAF:
+			rp = step == 2 ? vec4(-3.0, 1.03, 0.005, 1.10)
+				: (step == 1 ? vec4(5.0, 1.08, 0.015, 0.93)
+				: (step == 0 ? vec4(14.0, 1.14, 0.020, 0.78) : vec4(-14.0, 0.95, 0.018, 1.25)));
+			break;
+		case MAT_ROOF:
+			rp = step == 2 ? vec4(0.0, 1.00, 0.000, 1.08)
+				: (step == 1 ? vec4(4.0, 1.06, 0.010, 0.95)
+				: (step == 0 ? vec4(8.0, 1.12, 0.020, 0.85) : vec4(-10.0, 0.68, 0.000, 1.44)));
+			break;
+		case MAT_PLASTER:
+			rp = step == 0 ? vec4(4.0, 1.00, 0.045, 0.88)
+				: (step == 1 ? vec4(2.0, 1.00, 0.020, 0.96) : vec4(0.0, 1.00, 0.000, 1.05));
+			break;
+		case MAT_PETAL:
+			rp = step == 2 ? vec4(0.0, 1.02, 0.000, 1.09)
+				: (step == 1 ? vec4(6.0, 1.08, 0.015, 0.92)
+				: (step == 0 ? vec4(16.0, 1.16, 0.030, 0.76) : vec4(-10.0, 0.92, 0.010, 1.24)));
+			break;
+		case MAT_WATER:
+			rp = step == 2 ? vec4(0.0, 1.00, 0.000, 1.08)
+				: (step == 1 ? vec4(3.0, 1.02, 0.005, 0.97)
+				: (step == 0 ? vec4(6.0, 1.05, 0.015, 0.88) : vec4(0.0, 0.30, 0.000, 1.50)));
+			break;
+		case MAT_CLOTH:
+			rp = step == 0 ? vec4(6.0, 1.08, 0.015, 0.85)
+				: (step == 1 ? vec4(3.0, 1.04, 0.010, 0.95) : vec4(0.0, 1.00, 0.000, 1.08));
+			break;
+		case MAT_SKIN:
+			rp = step == 0 ? vec4(5.0, 1.04, 0.010, 0.88)
+				: (step == 1 ? vec4(2.0, 1.02, 0.005, 0.97) : vec4(0.0, 1.00, 0.000, 1.08));
+			break;
+		case MAT_METAL:
+			rp = step == 2 ? vec4(0.0, 1.00, 0.000, 1.08)
+				: (step == 1 ? vec4(4.0, 1.02, 0.005, 0.94)
+				: (step == 0 ? vec4(8.0, 1.06, 0.010, 0.82) : vec4(-10.0, 0.55, 0.000, 1.55)));
+			break;
+		default:
+			rp = step == 0 ? vec4(6.0, 1.06, 0.015, 0.87)
+				: (step == 1 ? vec4(3.0, 1.03, 0.008, 0.96) : vec4(0.0, 1.00, 0.000, 1.07));
+			break;
+		}
+
+		float cool = rp.x;
+		float ref_v = max(ref_a, 0.05);
+		float mx = max(alb_rgb.r, max(alb_rgb.g, alb_rgb.b));
+		float det = is_cust
+			? (mx < ref_v * 0.62 ? (mx - ref_v) * 0.98 : clamp((mx - ref_v) * 0.90, -0.28, 0.32))
+			: clamp((mx - ref_v) * 0.85, -0.35, 0.25);
+		float nv = mx < 0.30 ? (mx * min(rp.w, 1.02)) : clamp((ref_v + det) * rp.w, 0.0, 1.38);
+
+		vec3 c;
+		if (!is_lf && rp.y == 1.0 && rp.z == 0.0) {
+			c = mx > 1e-6 ? (alb_rgb * (nv / mx)) : vec3(nv);
+		} else {
+			float mn = min(alb_rgb.r, min(alb_rgb.g, alb_rgb.b));
+			float d = mx - mn;
+			float sat = mx > 1e-6 ? (d / mx) : 0.0;
+			float ns = clamp(sat * rp.y + rp.z, 0.0, 1.0);
+			if (is_lf) {
+				float h = 0.0;
+				if (d > 1e-5) {
+					if (mx == alb_rgb.r) h = mod((alb_rgb.g - alb_rgb.b) / d, 6.0);
+					else if (mx == alb_rgb.g) h = (alb_rgb.b - alb_rgb.r) / d + 2.0;
+					else h = (alb_rgb.r - alb_rgb.g) / d + 4.0;
+					h *= 60.0;
+					if (h < 0.0) h += 360.0;
+				}
+				float nh = toward_hue(h, cool >= 0.0 ? 235.0 : 40.0, abs(cool) * 0.95);
+				c = hsv2rgb(nh, ns, min(nv, 1.0)) * max(nv, 1.0);
+			} else {
+				c = (d > 1e-5 ? (vec3(1.0) + (ns / d) * (alb_rgb - mx)) : vec3(1.0)) * nv;
+			}
+		}
+
+		if (cool != 0.0) {
+			float lum = dot(c, LUMA);
+			float f = min(abs(cool) / 85.0, 0.30);
+			c = mix(c, (cool >= 0.0 ? COOL : WARM) * lum, f);
+		}
+
+		vec3 hemi = vec3(0.88, 0.86, 0.84) + vec3(0.16, 0.19, 0.24) * n.z;
+		float sun_w = step >= 2 ? 1.0 : (step == 1 ? 0.45 : 0.0);
+		vec3 tint = ev2.rgb * hemi + (lit_rgb - ev2.rgb) * sun_w;
+		col = c * tint + em * ev0.w;
+		if ((flags & F_DIM) != 0u) {
+			col *= 0.78;
+		}
+		out_depth = float(DEPTH(z)) / 65536.0;
 	}
-	vec3 col = shade_surface(alb.rgb, nr, mat_id, is_cust, em, ev0, lit_rgb, ev2.rgb, ev7.zw, ivec2(floor(lpos)));
-	if ((flags & F_DIM) != 0u) {
-		col *= 0.78;
-	}
-	gl_FragDepth = float(depth(z)) / 65536.0;
-	frag_color = vec4(grade_color(col, vq, px, ev2.w, ev3, ev4), 1.0);
+	gl_FragDepth = out_depth;
+	vec3 out_col;
+	GRADE_COLOR(out_col, col, vq, px, ev2.w, ev3, ev4);
+	frag_color = vec4(out_col, 1.0);
 }
 @end
 
@@ -681,7 +672,8 @@ void main() {
 	float luma = dot(alb, LUMA);
 	float lit_mix = clamp(0.45 * smoothstep(0.16, 0.72, luma) + 0.35 * qh.x + 0.20 * sun_side, 0.0, 1.0);
 	vec4 ev2 = env[0].v2;
-	vec3 tint = mix(ev2.rgb, env[0].v1.rgb, lit_mix);
+	vec3 hemi = vec3(0.94, 0.93, 0.92) + vec3(0.09, 0.10, 0.13) * qh.x;
+	vec3 tint = ev2.rgb * hemi + (env[0].v1.rgb - ev2.rgb) * lit_mix;
 	vec3 col = alb * tint;
 
 	if (mkind == MK_LAMP) {
@@ -703,7 +695,9 @@ void main() {
 	vec2 sz = max(env[0].v6.yz, vec2(1.0));
 	vec2 vq = vxy / sz - 0.5;
 	ivec2 px = ivec2(floor(vxy * qdpi));
-	frag_color = vec4(grade_color(col, vq, px, ev2.w, env[0].v3, env[0].v4), 1.0);
+	vec3 out_col;
+	GRADE_COLOR(out_col, col, vq, px, ev2.w, env[0].v3, env[0].v4);
+	frag_color = vec4(out_col, 1.0);
 }
 @end
 
