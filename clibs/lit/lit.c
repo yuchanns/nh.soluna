@@ -66,7 +66,6 @@ struct model_info {
 };
 
 static int gbuf_id = 0;
-static int slice_id = 0;
 static float prm[NPARAM * 4];
 static struct model_info models[MAX_MODELS];
 static int model_n = 0;
@@ -188,19 +187,13 @@ lset_id(lua_State *L) {
 }
 
 static int
-lset_slice_id(lua_State *L) {
-	slice_id = (int)luaL_checkinteger(L, 1);
-	return 0;
-}
-
-static int
 lregister_model(lua_State *L) {
 	int base = (int)luaL_checkinteger(L, 1) - 1;
 	int count = (int)luaL_checkinteger(L, 2);
 	float z = (float)luaL_checknumber(L, 3);
 	float scale = (float)luaL_checknumber(L, 4);
-	float z_scale = (lua_gettop(L) >= 6) ? (float)luaL_checknumber(L, 5) : scale;
-	uint32_t flags = (uint32_t)luaL_checkinteger(L, (lua_gettop(L) >= 6) ? 6 : 5);
+	float z_scale = (float)luaL_checknumber(L, 5);
+	uint32_t flags = (uint32_t)luaL_checkinteger(L, 6);
 	if (model_n >= MAX_MODELS)
 		return luaL_error(L, "Too many slice models");
 	if (base < 0 || count <= 0 || base + count > MAX_SPRITES)
@@ -271,7 +264,6 @@ luaopen_ext_material_lit(lua_State *L) {
 	luaL_checkversion(L);
 	luaL_Reg l[] = {
 		{ "set_id", lset_id },
-		{ "set_slice_id", lset_slice_id },
 		{ "register", lregister_model },
 		{ "reset_models", lreset_models },
 		{ "push", lpush },

@@ -61,7 +61,7 @@ local function register_slice_set(models_dl, bank, models, model_list, by_scale,
 		local name <const> = md.name
 		local slices <const> = assert(bank[name], "Missing slice sprite: " .. name)
 		local scale <const> = md.scale
-		local z_scale <const> = md.z_scale or scale
+		local z_scale <const> = md.z_scale
 		local layers <const> = md.layers
 		assert(#slices == layers, "Slice layer mismatch: " .. name)
 		local z0 <const> = md.z
@@ -85,7 +85,6 @@ local function register_slice_set(models_dl, bank, models, model_list, by_scale,
 			slices = slices,
 			layers = layers,
 			scale = scale,
-			z_scale = z_scale,
 			rise = rise,
 			z = z0,
 			w = md.w,
