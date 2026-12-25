@@ -141,7 +141,6 @@ function Renderer:ensure_world_assets()
 	self._model_list = wpack.model_list
 	self._scale_groups = wpack.scale_groups
 	self._slice_mat = wpack.slice_mat
-	self._slice_flush = lit.flush_slices()
 	self._slice_step_ps = nil
 	self.world_ready = true
 	return true
@@ -498,7 +497,6 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 
 	local scale_groups <const> = self._scale_groups
 	local slice_mat <const> = self._slice_mat
-	local flush_item <const> = self._slice_flush
 	for zi = 1, zn do
 		local list <const> = z_list[zi]
 		local d <const> = (list.z + 2.0) / 6.5
@@ -533,8 +531,6 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 				end
 			end
 		end
-		batch:depth(d)
-		batch:add(flush_item)
 		list.n = 0
 	end
 	if zn > 0 then
@@ -675,7 +671,6 @@ function renderer_mod.new(win_w, win_h)
 	self.win_w = win_w or 1280
 	self.win_h = win_h or 720
 	self._slice_step_ps = nil
-	self._slice_flush = nil
 	self.scale = 2
 	self.vw = 640
 	self.vh = 360
