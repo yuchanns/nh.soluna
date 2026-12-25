@@ -1,3 +1,4 @@
+local assert <const> = assert
 local require <const> = require
 
 local render <const> = require "soluna.render"
@@ -7,6 +8,7 @@ local lit <const> = require "ext.material.lit"
 global <const> none
 
 local ctx <const> = ...
+local env_view <const> = assert(ctx.views.lit_env, "Missing lit_env view")
 local size <const> = lit.slice_instance_size
 local max_inst <const> = ctx.settings.draw_instance > 131072 and ctx.settings.draw_instance or 131072
 local inst <const> = render.buffer {
@@ -17,6 +19,7 @@ local inst <const> = render.buffer {
 local bind <const> = render.bindings()
 bind:vbuffer(0, inst)
 bind:view(0, ctx.views.storage)
+bind:view(2, env_view)
 bind:sampler(0, ctx.default_sampler)
 
 local cobj <const> = matext.new {

@@ -16,8 +16,12 @@ void materialapi_init(lua_State *L);
 #define EXTLUA_EXPORT __attribute__((visibility("default")))
 #endif
 
+#define ENV_PARAM 13
+#define CHAR_NRM 14
 #define PARAM 15
 #define NPARAM 1
+#define NENV 8
+#define CHAR_FLAG 4
 #define TILE 8
 #define SCALE2 1024
 #define GROUND_TILE 2048
@@ -26,6 +30,7 @@ void materialapi_init(lua_State *L);
 #define GROUND_MASK (GROUND_TILE | GROUND_SOIL | GROUND_SIDE)
 #define MAX_MODELS 64
 #define MAX_SPRITES 16384
+#define MAX_CHAR_SPRITES 4096
 
 struct data {
 	uint16_t mode;
@@ -64,15 +69,37 @@ struct model_info {
 	uint8_t n;
 	uint8_t layers;
 	uint8_t dz_q;
+	uint8_t kind;
 	int16_t oy_q;
+};
+
+struct char_nrm_info {
+	uint16_t u;
+	uint16_t v;
+	int16_t ox;
+	int16_t oy;
+	int16_t tex;
+	uint8_t valid;
 };
 
 static int gbuf_id = 0;
 static float prm[NPARAM * 4];
+static float env[NENV * 4] = {
+	-0.52f, -0.23f, 0.82f, 0.72f,
+	 1.13f,  1.11f, 1.05f, 1.00f,
+	 0.95f,  1.00f, 1.12f, 1.05704f,
+	 1.04f,  1.04f, 1.03f, 1.02f,
+	 0.00f,  0.00f, 0.00f, 0.04f,
+	256.0f, 400.0f, 1.00f, 0.00f,
+	 0.00f, 1280.0f, 720.0f, 0.00f,
+	 1.00f,  0.00f, 0.00f, 0.00f,
+};
+static int env_dirty = 1;
 static struct model_info models[MAX_MODELS];
 static int model_n = 0;
 static uint8_t sprite_model[MAX_SPRITES];
 static uint8_t sprite_layer[MAX_SPRITES];
+static struct char_nrm_info char_nrm[MAX_CHAR_SPRITES];
 
 static material_error
 submit(const struct material_item *item, void *out) {
@@ -84,6 +111,33 @@ submit(const struct material_item *item, void *out) {
 		if (q->index < NPARAM * 2) {
 			prm[q->index * 2] = q->v[0];
 			prm[q->index * 2 + 1] = q->v[1];
+		}
+		p->mode = 0;
+		return NULL;
+	}
+	if (d->mode == ENV_PARAM) {
+		memset(p, 0, sizeof(*p));
+		const struct pdata *q = (const struct pdata *)item->data;
+		if (q->index < NENV * 2) {
+			env[q->index * 2] = q->v[0];
+			env[q->index * 2 + 1] = q->v[1];
+			env_dirty = 1;
+		}
+		p->mode = 0;
+		return NULL;
+	}
+	if (d->mode == CHAR_NRM) {
+		memset(p, 0, sizeof(*p));
+		int alb = (int)d->a;
+		if (alb >= 0 && alb < MAX_CHAR_SPRITES) {
+			char_nrm[alb] = (struct char_nrm_info) {
+				.u = (uint16_t)(int)item->rect.u,
+				.v = (uint16_t)(int)item->rect.v,
+				.ox = (int16_t)(int)item->rect.ox,
+				.oy = (int16_t)(int)item->rect.oy,
+				.tex = (int16_t)item->texture,
+				.valid = 1,
+			};
 		}
 		p->mode = 0;
 		return NULL;
@@ -108,6 +162,16 @@ submit(const struct material_item *item, void *out) {
 	p->src[1] = item->rect.v;
 	p->src[2] = d->z;
 	p->src[3] = 0.0f;
+	if (d->mode == 1 && (d->flags & CHAR_FLAG) && item->sprite >= 0 && item->sprite < MAX_CHAR_SPRITES) {
+		const struct char_nrm_info *cn = &char_nrm[item->sprite];
+		if (cn->valid && cn->tex == item->texture) {
+			int nu = (int)cn->u + ((int)cn->ox - (int)item->rect.ox);
+			int nv = (int)cn->v + ((int)cn->oy - (int)item->rect.oy);
+			if (nu >= 0 && nv >= 0 && nu < 4096 && nv < 4096) {
+				p->src[3] = (float)(nu + nv * 4096 + 1);
+			}
+		}
+	}
 	p->rc[0] = item->rect.w;
 	p->rc[1] = item->rect.h;
 	p->rc[2] = item->rect.ox;
@@ -134,13 +198,21 @@ submit_slice(const struct material_item *item, void *out) {
 	uint32_t v = (uint32_t)(uint16_t)(int)item->rect.v;
 	uint32_t w = (uint32_t)(uint16_t)(int)item->rect.w;
 	uint32_t h_px = (uint32_t)(uint16_t)(int)item->rect.h;
+	if (w > 255u || h_px > 255u)
+		return "Slice cell dimensions out of range";
 	float lf = (float)layer + 0.5f;
+	int ln_q = (int)floorf((lf / (float)m->layers) * 255.0f + 0.5f);
+	if (ln_q < 0) ln_q = 0;
+	else if (ln_q > 255) ln_q = 255;
 	p->pos[0] = item->x;
 	p->pos[1] = item->y;
 	p->pos[2] = m->z_min + lf * m->z_step;
 	p->pos[3] = m->lo + lf * m->dz;
 	p->pack[0] = u | (v << 16);
-	p->pack[1] = w | (h_px << 16);
+	p->pack[1] = w
+		| (h_px << 8)
+		| ((uint32_t)ln_q << 16)
+		| ((uint32_t)m->kind << 24);
 	p->pack[2] = (uint32_t)tx0
 		| ((uint32_t)ty0 << 8)
 		| ((uint32_t)m->n << 16)
@@ -200,12 +272,15 @@ lregister_model(lua_State *L) {
 	float z_min = (float)luaL_checknumber(L, 5);
 	float z_max = (float)luaL_checknumber(L, 6);
 	float oy_px = (float)luaL_checknumber(L, 7);
+	int kind = (int)luaL_checkinteger(L, 8);
 	if (model_n >= MAX_MODELS)
 		return luaL_error(L, "Too many slice models");
 	if (n < 1 || n > 255 || layers < 1 || layers > 255)
 		return luaL_error(L, "Invalid slice model dimensions");
 	if (dz <= 0.0f || z_max <= z_min)
 		return luaL_error(L, "Invalid slice step or height range");
+	if (kind < 0 || kind > 255)
+		return luaL_error(L, "Invalid slice model kind");
 	int dz_q = (int)floorf(dz * 64.0f + 0.5f);
 	if (dz_q < 1 || dz_q > 255)
 		return luaL_error(L, "Slice step out of range");
@@ -221,6 +296,7 @@ lregister_model(lua_State *L) {
 		.n = (uint8_t)n,
 		.layers = (uint8_t)layers,
 		.dz_q = (uint8_t)dz_q,
+		.kind = (uint8_t)kind,
 		.oy_q = (int16_t)oy_q,
 	};
 	lua_pushinteger(L, idx + 1);
@@ -295,6 +371,47 @@ lparam(lua_State *L) {
 	return material_push(L, gbuf_id, &item);
 }
 
+static int
+lenv(lua_State *L) {
+	struct pdata d;
+	d.mode = ENV_PARAM;
+	d.index = (uint16_t)luaL_checkinteger(L, 1);
+	d.v[0] = (float)luaL_checknumber(L, 2);
+	d.v[1] = (float)luaL_checknumber(L, 3);
+	struct material_push_item item;
+	memset(&item, 0, sizeof(item));
+	item.sprite = (int)luaL_checkinteger(L, 4) - 1;
+	item.data = &d;
+	return material_push(L, gbuf_id, &item);
+}
+
+static int
+lbind_char_nrm(lua_State *L) {
+	int alb = (int)luaL_checkinteger(L, 1) - 1;
+	int nrm = (int)luaL_checkinteger(L, 2) - 1;
+	if (alb < 0 || alb >= MAX_CHAR_SPRITES || nrm < 0)
+		return luaL_error(L, "Character sprite id out of range");
+	struct data d;
+	memset(&d, 0, sizeof(d));
+	d.mode = CHAR_NRM;
+	d.a = (uint16_t)alb;
+	struct material_push_item item;
+	memset(&item, 0, sizeof(item));
+	item.sprite = nrm;
+	item.data = &d;
+	return material_push(L, gbuf_id, &item);
+}
+
+static int
+lenv_commit(lua_State *L) {
+	if (!env_dirty)
+		return 0;
+	env_dirty = 0;
+	lua_pushlightuserdata(L, env);
+	lua_pushinteger(L, (lua_Integer)sizeof(env));
+	return 2;
+}
+
 int
 luaopen_ext_material_lit(lua_State *L) {
 	luaL_checkversion(L);
@@ -305,6 +422,9 @@ luaopen_ext_material_lit(lua_State *L) {
 		{ "reset_models", lreset_models },
 		{ "push", lpush },
 		{ "param", lparam },
+		{ "env", lenv },
+		{ "bind_char_nrm", lbind_char_nrm },
+		{ "env_commit", lenv_commit },
 		{ NULL, NULL },
 	};
 	luaL_newlib(L, l);
@@ -312,6 +432,8 @@ luaopen_ext_material_lit(lua_State *L) {
 	lua_setfield(L, -2, "instance_size");
 	lua_pushinteger(L, sizeof(struct slice_inst));
 	lua_setfield(L, -2, "slice_instance_size");
+	lua_pushinteger(L, sizeof(env));
+	lua_setfield(L, -2, "env_size");
 	material_push_hooks(L, hooks_gbuf);
 	lua_setfield(L, -2, "hooks_gbuf");
 	material_push_hooks(L, hooks_slices);

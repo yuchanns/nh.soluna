@@ -24,7 +24,6 @@ local HALF_PI <const> = math_pi * 0.5
 local MAP_W <const> = coords.MAP_W
 local MAP_H <const> = coords.MAP_H
 local RISE <const> = coords.RISE
-local SOIL <const> = coords.SOIL
 local project <const> = coords.project
 local cell_key <const> = coords.key
 local rand_u32 <const> = rand.u32

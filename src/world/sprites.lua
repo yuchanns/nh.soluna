@@ -16,6 +16,13 @@ global <const> none
 
 local sprites_mod <const> = {}
 
+local MODEL_KIND <const> = {
+	stone_lamp = 1,
+	paper_lamp = 1,
+	candle = 1,
+	fountain = 2,
+}
+
 local function load_dl(path)
 	local raw <const> = file.load(path)
 	if not raw then
@@ -106,7 +113,8 @@ function sprites_mod.load_world()
 		local layers <const> = md.layers
 		local s_px <const> = md.s_px
 		local oy_px <const> = md.oy_px
-		local mid <const> = lit.register_model(n, layers, md.lo, md.dz, md.z_min, md.z_max, oy_px)
+		local kind <const> = MODEL_KIND[name] or 0
+		local mid <const> = lit.register_model(n, layers, md.lo, md.dz, md.z_min, md.z_max, oy_px, kind)
 
 		local top_spr <const> = table_create(8, 0)
 		local views <const> = md.views
