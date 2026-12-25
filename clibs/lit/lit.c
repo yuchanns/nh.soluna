@@ -60,11 +60,12 @@ struct model_info {
 	int count;
 	float z;
 	float inv_scale;
+	float inv_z_scale;
+	uint32_t aspect_q;
 	uint32_t flags;
 };
 
 static int gbuf_id = 0;
-static int slice_id = 0;
 static float prm[NPARAM * 4];
 static struct model_info models[MAX_MODELS];
 static int model_n = 0;
@@ -116,34 +117,27 @@ submit(const struct material_item *item, void *out) {
 static material_error
 submit_slice(const struct material_item *item, void *out) {
 	struct slice_inst *p = (struct slice_inst *)out;
-	if (item->sprite < 0) {
-		memset(p, 0, sizeof(*p));
-		return NULL;
-	}
-	if (item->sprite >= MAX_SPRITES || sprite_model[item->sprite] == 0)
+	if (item->sprite < 0 || item->sprite >= MAX_SPRITES || sprite_model[item->sprite] == 0)
 		return "Unregistered slice sprite";
-	if (item->texture < 0 || item->texture > 1)
-		return "Slice texture out of range";
 	if (item->transform_index < 0 || item->transform_index > 0xffff)
 		return "Slice transform index out of range";
 	const struct model_info *m = &models[sprite_model[item->sprite] - 1];
 	int layer = item->sprite - m->base;
 	uint32_t u = (uint32_t)(uint16_t)(int)item->rect.u;
 	uint32_t v = (uint32_t)(uint16_t)(int)item->rect.v;
-	uint32_t w = (uint32_t)(uint16_t)(int)item->rect.w;
-	uint32_t h = (uint32_t)(uint16_t)(int)item->rect.h;
+	uint32_t w = (uint32_t)(int)item->rect.w;
+	uint32_t h = (uint32_t)(int)item->rect.h;
 	uint32_t ox = (uint32_t)(uint16_t)(int16_t)(int)item->rect.ox;
 	uint32_t oy = (uint32_t)(uint16_t)(int16_t)(int)item->rect.oy;
 	p->pos[0] = item->x;
 	p->pos[1] = item->y;
-	p->pos[2] = (m->z + (float)layer + 0.5f) * m->inv_scale;
+	p->pos[2] = (m->z + (float)layer + 0.5f) * m->inv_z_scale;
 	p->pos[3] = m->inv_scale;
 	p->pack[0] = u | (v << 16);
-	p->pack[1] = w | (h << 16);
+	p->pack[1] = w | (h << 12) | (m->aspect_q << 24);
 	p->pack[2] = ox | (oy << 16);
 	p->pack[3] = (uint32_t)item->transform_index
-		| ((m->flags & 0x7fffu) << 16)
-		| ((uint32_t)(item->texture & 1) << 31);
+		| ((m->flags & 0x7fffu) << 16);
 	return NULL;
 }
 
@@ -189,30 +183,32 @@ lset_id(lua_State *L) {
 }
 
 static int
-lset_slice_id(lua_State *L) {
-	slice_id = (int)luaL_checkinteger(L, 1);
-	return 0;
-}
-
-static int
 lregister_model(lua_State *L) {
 	int base = (int)luaL_checkinteger(L, 1) - 1;
 	int count = (int)luaL_checkinteger(L, 2);
 	float z = (float)luaL_checknumber(L, 3);
 	float scale = (float)luaL_checknumber(L, 4);
-	uint32_t flags = (uint32_t)luaL_checkinteger(L, 5);
+	float z_scale = (float)luaL_checknumber(L, 5);
+	uint32_t flags = (uint32_t)luaL_checkinteger(L, 6);
 	if (model_n >= MAX_MODELS)
 		return luaL_error(L, "Too many slice models");
 	if (base < 0 || count <= 0 || base + count > MAX_SPRITES)
 		return luaL_error(L, "Invalid slice model range");
+	if (scale <= 0.0f || z_scale <= 0.0f)
+		return luaL_error(L, "Invalid slice model scale");
 	if (flags > 0x7fffu)
 		return luaL_error(L, "Slice flags out of range");
+	int aq = (int)((scale / z_scale) * 32.0f + 0.5f);
+	if (aq < 1 || aq > 255)
+		return luaL_error(L, "Slice aspect out of range");
 	int idx = model_n++;
 	models[idx] = (struct model_info) {
 		.base = base,
 		.count = count,
 		.z = z,
 		.inv_scale = 1.0f / scale,
+		.inv_z_scale = 1.0f / z_scale,
+		.aspect_q = (uint32_t)aq,
 		.flags = flags,
 	};
 	for (int i = 0; i < count; i++)
@@ -259,33 +255,15 @@ lparam(lua_State *L) {
 	return material_push(L, gbuf_id, &item);
 }
 
-static int
-lflush_slices(lua_State *L) {
-	struct material_push_item item;
-	memset(&item, 0, sizeof(item));
-	item.sprite = -1;
-	return material_push(L, slice_id, &item);
-}
-
-static int
-lview(lua_State *L) {
-	luaL_checktype(L, 1, LUA_TUSERDATA);
-	lua_getiuservalue(L, 1, 1);
-	return 1;
-}
-
 int
 luaopen_ext_material_lit(lua_State *L) {
 	luaL_checkversion(L);
 	luaL_Reg l[] = {
 		{ "set_id", lset_id },
-		{ "set_slice_id", lset_slice_id },
 		{ "register", lregister_model },
 		{ "reset_models", lreset_models },
 		{ "push", lpush },
 		{ "param", lparam },
-		{ "flush_slices", lflush_slices },
-		{ "view", lview },
 		{ NULL, NULL },
 	};
 	luaL_newlib(L, l);

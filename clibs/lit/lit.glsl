@@ -228,113 +228,153 @@ in uvec4 pack;
 
 out vec2 uv;
 flat out ivec4 qrect;
-flat out vec2 hray;
+flat out vec4 qray;
 flat out uint qflags;
+
+const uint VS_F_TREE = 2u;
+const uint VS_F_LOW_PLANT = 16u;
+const uint VS_F_STAIR_GVEG = 64u;
+const float SLICE_RISE = 43.4784429;
 
 void main() {
 	vec2 c = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);
 	int base_x = int(pack.x & 65535u);
 	int base_y = int(pack.x >> 16);
-	int w_raw = int(pack.y & 65535u);
-	int h_raw = int(pack.y >> 16);
+	int w_raw = int(pack.y & 4095u);
+	int h_raw = int((pack.y >> 12) & 4095u);
+	float aspect = float(pack.y >> 24) * (1.0 / 32.0);
 	int ox_raw = int(pack.z << 16) >> 16;
 	int oy_raw = int(pack.z) >> 16;
 	uint sr_idx = pack.w & 65535u;
-	uint page = pack.w >> 31;
 	uint flags = (pack.w >> 16) & 32767u;
+
+	bool is_ground_flora = (flags & (VS_F_LOW_PLANT | VS_F_STAIR_GVEG)) == (VS_F_LOW_PLANT | VS_F_STAIR_GVEG);
+	bool is_canopy = !is_ground_flora && ((flags & (VS_F_TREE | VS_F_LOW_PLANT)) != 0u);
+	float ray_aspect = is_ground_flora ? min(aspect, 1.0) : aspect;
+	float half_thick = is_ground_flora ? 0.50 : 0.52;
 
 	vec2 wh = vec2(float(w_raw) * 0.5, float(h_raw));
 	vec2 off_xy = vec2(float(ox_raw) * 0.5, float(oy_raw));
-	// 2px expanded quad margin covers seamless +-0.50 voxel thickness rays at all angles
-	uv = c * (wh + 2.0) - 1.0;
-	vec2 q = (uv - off_xy) * vec2(1.0, -1.0) * pos.w;
-	float base_z = depth * 6.5 - 2.0;
-	float z_world = base_z + pos.z;
 	mat2 m = sr[int(sr_idx)].m;
 	vec2 col0 = vec2(m[0][0], m[1][0]);
 	float pscale = length(col0);
-	vec2 p = q * m;
-	vec2 xy = pos.xy + vec2(35.5 * (p.x - p.y), 17.75 * (p.x + p.y));
-	float hw_d = max(256.0, floor(clamp((z_world + 2.0) / 6.5, 0.0, 1.0) * 65535.0)) / 65536.0;
-	gl_Position = vec4(xy * framesize.xy + framesize.zw, hw_d, 1.0);
 	vec2 cs = pscale > 1e-5 ? (col0 / pscale) : vec2(1.0, 0.0);
+	// Anisotropic half-ray covering decoupled slice thickness (ground flora capped to 1:1 thin petals/blades)
+	vec2 hray = (1.224744871 * half_thick * ray_aspect) * vec2(cs.x + cs.y, cs.y - cs.x);
+	int nsteps = clamp(int(ceil(length(hray) * 2.0)), 2, 7);
+	vec2 step_uv = (-2.0 * hray) / float(nsteps);
+	int leaf_trim = 0;
+	if (is_canopy && ray_aspect > 1.65) {
+		float keep_frac = 1.65 / ray_aspect;
+		int trim = int(ceil(0.5 * (1.0 - keep_frac) * float(nsteps) - 1e-4));
+		int max_trim = min(2, (nsteps - 2) / 2);
+		leaf_trim = clamp(trim, 0, max_trim);
+	}
+	int inner_n = nsteps - leaf_trim * 2;
+	vec2 start_off = hray + float(leaf_trim) * step_uv;
+	vec2 pad = abs(hray) + 0.5;
+	uv = c * (wh + pad * 2.0) - pad;
+	vec2 q = (uv - off_xy) * vec2(1.0, -1.0) * pos.w;
+	float base_z = depth * 6.5 - 2.0;
+	float z_world = base_z + pos.z;
+	vec2 p = q * m;
+	vec2 xy = pos.xy + vec2(35.5 * (p.x - p.y), 17.75 * (p.x + p.y) - pos.z * pscale * SLICE_RISE);
+	float d_base = max(256.0, floor(clamp((z_world + 2.0) / 6.5, 0.0, 1.0) * 65535.0));
+	// Flat per-prop base-Y tie-break quantized to exact 2^-24 steps (<1 depth tick, identical across all layers)
+	float inv_vh = abs(framesize.y) * 0.5;
+	float base_sy = pos.y + base_z * SLICE_RISE * pscale;
+	float norm_y = clamp((base_sy * inv_vh + 0.08) / (1.16 + 160.0 * pscale * inv_vh), 0.0, 1.0);
+	float q_cam = floor(norm_y * 240.0) + 1.0;
+	float hw_d = (d_base * 256.0 + q_cam) / 16777216.0;
+	gl_Position = vec4(xy * framesize.xy + framesize.zw, hw_d, 1.0);
 	qrect = ivec4(base_x, base_y, w_raw >> 1, h_raw);
-	hray = (1.224744871 * 0.50) * vec2(cs.x + cs.y, cs.y - cs.x);
-	qflags = flags | (page << 16);
+	qray = vec4(start_off, step_uv);
+	qflags = flags | (uint(inner_n) << 16) | (uint(leaf_trim) << 20);
 }
 @end
 
 @fs slice_fs
-layout(binding=1) uniform texture2D stex0;
-layout(binding=2) uniform texture2D stex1;
+layout(binding=1) uniform texture2D stex;
 layout(binding=0) uniform sampler smp;
 
 in vec2 uv;
 flat in ivec4 qrect;
-flat in vec2 hray;
+flat in vec4 qray;
 flat in uint qflags;
 
 layout(location=0) out vec4 frag_color;
 
+const uint MAT_WOOD = 1u;
 const uint MAT_WATER = 6u;
 
-int byte(float v) {
-	return int(v * 255.0 + 0.5);
-}
-
 void main() {
-	uint page = qflags >> 16;
 	ivec2 base_tp = qrect.xy;
 	ivec2 qzi = qrect.zw;
-	ivec2 c0 = ivec2(floor(uv + hray));
-	ivec2 c1 = ivec2(floor(uv));
-	ivec2 c2 = ivec2(floor(uv - hray));
-	ivec2 coord = c0;
+	uint inner_n = (qflags >> 16) & 7u;
+	uint leaf_trim = (qflags >> 20) & 3u;
+	vec2 p0 = uv + qray.xy;
+	vec2 dp = qray.zw;
+	ivec2 coord = ivec2(0);
+	vec4 alb = vec4(0.0);
 	bool hit = false;
-	vec4 alb;
-	// Unrolled 3-tap +-0.50 voxel thickness (0-diff vs loop, eliminates WGSL loop overhead)
-	if (page == 0u) {
-		if (all(greaterThanEqual(c0, ivec2(0))) && all(lessThan(c0, qzi))) {
-			if (texelFetch(sampler2D(stex0, smp), base_tp + c0 * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) {
-				hit = true;
-			}
+	bool has_alb = false;
+
+	// Unrolled 3..8-tap anisotropic thickness raymarch (zero WGSL loop, zero helper ptr<function>).
+	// Solid/inner band [0..inner_n] runs first with 1-fetch early hit; on trees/shrubs (leaf_trim > 0),
+	// outer taps run only on miss and accept MAT_WOOD only so trunks/canes stay watertight without
+	// extruding canopy leaves into vertical ribbons.
+	#define SLICE_TAP(k) \
+		if (!hit) { \
+			ivec2 c = ivec2(floor(p0 + float(k) * dp)); \
+			if (all(greaterThanEqual(c, ivec2(0))) && all(lessThan(c, qzi))) { \
+				if (texelFetch(sampler2D(stex, smp), base_tp + c * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) { \
+					coord = c; \
+					hit = true; \
+				} \
+			} \
 		}
-		if (!hit && all(greaterThanEqual(c1, ivec2(0))) && all(lessThan(c1, qzi))) {
-			if (texelFetch(sampler2D(stex0, smp), base_tp + c1 * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) {
-				coord = c1;
-				hit = true;
+
+	SLICE_TAP(0)
+	SLICE_TAP(1)
+	SLICE_TAP(2)
+	if (!hit && inner_n >= 3u) { SLICE_TAP(3) }
+	if (!hit && inner_n >= 4u) { SLICE_TAP(4) }
+	if (!hit && inner_n >= 5u) { SLICE_TAP(5) }
+	if (!hit && inner_n >= 6u) { SLICE_TAP(6) }
+	if (!hit && inner_n >= 7u) { SLICE_TAP(7) }
+	#undef SLICE_TAP
+
+	if (!hit && leaf_trim > 0u) {
+		#define WOOD_TAP(ofs) \
+			if (!hit) { \
+				ivec2 c = ivec2(floor(p0 + (ofs) * dp)); \
+				if (all(greaterThanEqual(c, ivec2(0))) && all(lessThan(c, qzi))) { \
+					ivec2 tp = base_tp + c * ivec2(2, 1); \
+					if (texelFetch(sampler2D(stex, smp), tp + ivec2(1, 0), 0).a > 0.01) { \
+						vec4 ev = texelFetch(sampler2D(stex, smp), tp, 0); \
+						if ((uint(ev.a * 255.0 + 0.5) & 15u) == MAT_WOOD) { \
+							coord = c; \
+							alb = ev; \
+							has_alb = true; \
+							hit = true; \
+						} \
+					} \
+				} \
 			}
-		}
-		if (!hit && all(greaterThanEqual(c2, ivec2(0))) && all(lessThan(c2, qzi))) {
-			if (texelFetch(sampler2D(stex0, smp), base_tp + c2 * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) {
-				coord = c2;
-				hit = true;
-			}
-		}
-		if (!hit) discard;
-		alb = texelFetch(sampler2D(stex0, smp), base_tp + coord * ivec2(2, 1), 0);
-	} else {
-		if (all(greaterThanEqual(c0, ivec2(0))) && all(lessThan(c0, qzi))) {
-			if (texelFetch(sampler2D(stex1, smp), base_tp + c0 * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) {
-				hit = true;
-			}
-		}
-		if (!hit && all(greaterThanEqual(c1, ivec2(0))) && all(lessThan(c1, qzi))) {
-			if (texelFetch(sampler2D(stex1, smp), base_tp + c1 * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) {
-				coord = c1;
-				hit = true;
-			}
-		}
-		if (!hit && all(greaterThanEqual(c2, ivec2(0))) && all(lessThan(c2, qzi))) {
-			if (texelFetch(sampler2D(stex1, smp), base_tp + c2 * ivec2(2, 1) + ivec2(1, 0), 0).a > 0.01) {
-				coord = c2;
-				hit = true;
-			}
-		}
-		if (!hit) discard;
-		alb = texelFetch(sampler2D(stex1, smp), base_tp + coord * ivec2(2, 1), 0);
+
+		float fi_n = float(inner_n);
+		if (leaf_trim >= 2u) { WOOD_TAP(-2.0) }
+		WOOD_TAP(-1.0)
+		WOOD_TAP(fi_n + 1.0)
+		if (leaf_trim >= 2u) { WOOD_TAP(fi_n + 2.0) }
+		#undef WOOD_TAP
 	}
-	uint mat_id = uint(byte(alb.a)) & 15u;
+
+	if (!hit) discard;
+	if (!has_alb) {
+		alb = texelFetch(sampler2D(stex, smp), base_tp + coord * ivec2(2, 1), 0);
+	}
+	uint mat_id = uint(alb.a * 255.0 + 0.5) & 15u;
 	vec3 col = (mat_id == MAT_WATER) ? (vec3(43.0, 183.0, 205.0) / 255.0) : alb.rgb;
 	frag_color = vec4(col, 1.0);
 }
