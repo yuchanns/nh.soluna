@@ -44,7 +44,6 @@ void materialapi_init(lua_State *L);
 #define SH_BYTES (SH_TEXELS * 4)
 #define SH_Z_MIN (-0.60f)
 #define SH_Z_SPAN 4.00f
-#define SH_Z_MAX (SH_Z_MIN + SH_Z_SPAN)
 #define F_CHAR 4
 #define TILE 8
 #define SCALE2 1024
@@ -98,6 +97,7 @@ struct model_info {
 	float inv_scale_xy;
 	float inv_scale_z;
 	float margin_max;
+	float walkable_max_z;
 	uint32_t thick_q;
 };
 
@@ -154,7 +154,6 @@ static uint8_t sh_slots[SH_RING_N][SH_BYTES];
 static uint8_t sh_zero[SH_BYTES];
 static float sh_h[SH_TEXELS];
 static float sh_base[SH_TEXELS];
-static float sh_ao[SH_TEXELS];
 static float sh_ao_tmp[SH_TEXELS];
 static unsigned int sh_write_idx = 0;
 static const uint8_t *pending_sh_ptr = NULL;
@@ -359,9 +358,12 @@ submit_slice(const struct material_item *item, void *out) {
 		return "Slice atlas coord out of range";
 	uint32_t w = (uint32_t)(uint16_t)(int)item->rect.w;
 	uint32_t h = (uint32_t)(uint16_t)(int)item->rect.h;
+	if (h > 0x7fffu)
+		return "Slice height out of range";
 	uint32_t ox = (uint32_t)(uint16_t)(int16_t)(int)item->rect.ox;
 	uint32_t oy = (uint32_t)(uint16_t)(int16_t)(int)item->rect.oy;
 	float pos_z = (m->z + (float)layer + 0.5f) * m->inv_scale_z;
+	uint32_t hsh = (m->walkable_max_z > -9.0f && pos_z <= m->walkable_max_z) ? 0x80000000u : 0u;
 	uint32_t lmask = 0u;
 	ensure_lcache();
 	if (lcache_n > 0) {
@@ -401,7 +403,7 @@ submit_slice(const struct material_item *item, void *out) {
 	p->pos[2] = pos_z;
 	p->pos[3] = m->inv_scale_xy;
 	p->pack[0] = u | (v << 12) | ((lmask & 0xffu) << 24);
-	p->pack[1] = w | (h << 16);
+	p->pack[1] = w | (h << 16) | hsh;
 	p->pack[2] = ox | (oy << 16);
 	p->pack[3] = (uint32_t)item->transform_index | m->thick_q | ((lmask & 0xff00u) << 16);
 	return NULL;
@@ -472,6 +474,7 @@ lregister_model(lua_State *L) {
 	float z = (float)luaL_checknumber(L, 3);
 	float scale_xy = (float)luaL_checknumber(L, 4);
 	float scale_z = (float)luaL_checknumber(L, 5);
+	float walkable_max_z = (float)luaL_optnumber(L, 6, -10.0);
 	if (model_n >= MAX_MODELS)
 		return luaL_error(L, "Too many slice models");
 	if (base < 0 || count <= 0 || base + count > MAX_SPRITES)
@@ -489,6 +492,7 @@ lregister_model(lua_State *L) {
 		.inv_scale_xy = 1.0f / scale_xy,
 		.inv_scale_z = 1.0f / scale_z,
 		.margin_max = 0.8661f * ((float)tq * 0.125f) + 0.25f,
+		.walkable_max_z = walkable_max_z,
 		.thick_q = tq << 16,
 	};
 	for (int i = 0; i < count; i++)
@@ -810,10 +814,6 @@ lfog_zero(lua_State *L) {
 
 static inline float
 sample_sh_h_bilinear(float fx, float fy) {
-	if (fx < 0.0f) fx = 0.0f;
-	else if (fx > (float)(SH_W - 1)) fx = (float)(SH_W - 1);
-	if (fy < 0.0f) fy = 0.0f;
-	else if (fy > (float)(SH_H - 1)) fy = (float)(SH_H - 1);
 	int x0 = (int)fx;
 	int y0 = (int)fy;
 	int x1 = x0 + 1 < SH_W ? x0 + 1 : SH_W - 1;
@@ -850,7 +850,6 @@ lbuild_shadow(lua_State *L) {
 	for (int i = 0; i < SH_TEXELS; i++) {
 		sh_h[i] = -0.46f;
 		sh_base[i] = -0.46f;
-		sh_ao[i] = 0.0f;
 	}
 
 	// 1. Stamp raised walkable terrain / cliff plateaus (z = 0.0 vs lowered soil -0.46).
@@ -985,14 +984,14 @@ lbuild_shadow(lua_State *L) {
 			aor[x] = ao;
 		}
 	}
-	// Gentle 3x3 smoothing on Contact AO so wall/cliff creases wrap cleanly at any zoom.
+	// Gentle 3x3 smoothing on Contact AO into sh_base (no longer read after pass 3a).
 	for (int y = 0; y < SH_H; y++) {
 		int ym = y > 0 ? y - 1 : 0;
 		int yp = y + 1 < SH_H ? y + 1 : SH_H - 1;
 		const float *rm = &sh_ao_tmp[ym * SH_W];
 		const float *r0 = &sh_ao_tmp[y * SH_W];
 		const float *rp = &sh_ao_tmp[yp * SH_W];
-		float *dst_ao = &sh_ao[y * SH_W];
+		float *dst_ao = &sh_base[y * SH_W];
 		for (int x = 0; x < SH_W; x++) {
 			int xm = x > 0 ? x - 1 : 0;
 			int xp = x + 1 < SH_W ? x + 1 : SH_W - 1;
@@ -1020,7 +1019,7 @@ lbuild_shadow(lua_State *L) {
 	float inv_span = 1.0f / SH_Z_SPAN;
 	for (int y = 0; y < SH_H; y++) {
 		uint8_t *drow = &dst[y * SH_W * 4];
-		const float *aor = &sh_ao[y * SH_W];
+		const float *aor = &sh_base[y * SH_W];
 		for (int x = 0; x < SH_W; x++) {
 			float best = SH_Z_MIN;
 			if (do_cast) {

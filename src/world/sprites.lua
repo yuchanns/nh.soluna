@@ -39,6 +39,16 @@ local SH_DOME <const> = {
 	boulder_large = true, boulder_medium = true, boulder_small = true, garden_rock = true,
 	basket = true, jar_jade = true, jar_clay = true, jar_ivory = true, jar_lime = true,
 }
+-- Walkable slice surfaces eligible for analytic hero foot contact shadow, capped at their max walkable step/threshold z
+local SH_WALKABLE_Z <const> = {
+	stairs_up = 0.58,
+	stairs_down = 0.08,
+	doorway = 0.08,
+	open_door = 0.08,
+	broken_door = 0.08,
+	flagstone = 0.08,
+	gravel = 0.08,
+}
 
 local sprites_mod <const> = {}
 
@@ -92,7 +102,7 @@ local function register_slice_set(models_dl, bank, models, model_list, by_scale,
 			by_scale[z_scale] = g
 			scale_groups[#scale_groups + 1] = g
 		end
-		lit.register(slices[1], layers, z0, scale, z_scale)
+		lit.register(slices[1], layers, z0, scale, z_scale, SH_WALKABLE_Z[name])
 		for k = 2, #slices do
 			g.prev_map[slices[k]] = slices[k - 1]
 		end
@@ -105,6 +115,10 @@ local function register_slice_set(models_dl, bank, models, model_list, by_scale,
 			sh_kind = 0
 		elseif SH_DOOR_OPEN[name] then
 			sh_kind = 3
+		elseif name == "stairs_up" then
+			sh_rx = math_max(0.10, sh_rx - 0.06)
+			sh_ry = math_max(0.10, sh_ry - 0.06)
+			sh_z1 = 0.34
 		elseif SH_TREE[name] then
 			sh_kind = 2
 			sh_rx = sh_rx * 0.78

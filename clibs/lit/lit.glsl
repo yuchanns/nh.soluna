@@ -128,12 +128,13 @@ const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 	out_cwp = vec3(_b + _a, _b - _a, _z); \
 }
 
-#define SAMPLE_WORLD_FOG(out_ve, out_wp, cam_wp, ftex, fsmp) { \
+#define SAMPLE_WORLD_FOG(out_ve, out_wp, out_uv, cam_wp, ftex, fsmp) { \
 	out_wp = u_shtint_ao.xy + vec2( \
 		u_shtint_ao.z * (cam_wp).x + u_shtint_ao.w * (cam_wp).y, \
 		-u_shtint_ao.w * (cam_wp).x + u_shtint_ao.z * (cam_wp).y \
 	); \
-	vec4 _ft = textureLod(sampler2D(ftex, fsmp), (out_wp + vec2(9.0, 9.0)) * vec2(2.0 / 196.0, 2.0 / 76.0), 0.0); \
+	out_uv = (out_wp + vec2(9.0, 9.0)) * vec2(2.0 / 196.0, 2.0 / 76.0); \
+	vec4 _ft = textureLod(sampler2D(ftex, fsmp), out_uv, 0.0); \
 	out_ve = mix(_ft.ba, _ft.rg, u_sky.y); \
 }
 
@@ -183,10 +184,22 @@ const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 	c_v = mix(vec3(dot(c_v, LUMA)), c_v, u_sun_sat.w); \
 }
 
-#define APPLY_WORLD_SHADOW(light_v, wg_v, fog_wp, surf_z, n_bias_xy, sh_tint_mul, em_v, h_occ, shtex, fsmp) { \
+#define EVAL_HERO_CONTACT(out_h, wp_v, surf_z) { \
+	vec2 _hd = (wp_v) - u_hero.xy; \
+	float _hr2 = dot(_hd, _hd); \
+	if (_hr2 < 0.20) { \
+		float _hdh = u_hero.z - (surf_z); \
+		if (_hdh > -0.10 && _hdh < 0.65) { \
+			out_h = (1.0 - smoothstep(0.015, 0.17, _hr2)) \
+				* smoothstep(-0.10, -0.04, _hdh) \
+				* clamp(1.0 - max(0.0, _hdh) * 1.5, 0.0, 1.0); \
+		} \
+	} \
+}
+
+#define APPLY_WORLD_SHADOW(light_v, wg_v, fog_uv, surf_z, uv_bias, sh_tint_mul, em_v, h_occ, shtex, fsmp) { \
 	if ((em_v).r + (em_v).g + (em_v).b <= 0.08) { \
-		vec2 _sh_uv = ((fog_wp) + (n_bias_xy) + vec2(9.0, 9.0)) * vec2(2.0 / 196.0, 2.0 / 76.0); \
-		vec2 _sh_ga = textureLod(sampler2D(shtex, fsmp), _sh_uv, 0.0).rg; \
+		vec2 _sh_ga = textureLod(sampler2D(shtex, fsmp), (fog_uv) + (uv_bias), 0.0).rg; \
 		float _h_sh = _sh_ga.r * 4.0 - 0.6; \
 		float _cs = smoothstep(0.03, 0.24, _h_sh - (surf_z)); \
 		float _ao = _sh_ga.g * clamp(1.0 - max(0.0, (surf_z)) * 2.2, 0.0, 1.0); \
@@ -198,8 +211,9 @@ const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 		float _ao_s = _ao * u_egain_vig.w; \
 		float _sh2d = clamp(max(_sh_s, _ao_s) + min(_sh_s, _ao_s) * 0.25, 0.0, 1.0); \
 		if (_sh2d > 0.001) { \
-			float _gl = dot((wg_v), LUMA); \
-			_sh2d *= clamp(1.0 - _gl * 0.80, 0.20, 1.0); \
+			if (u_sundiff.w > 0.5) { \
+				_sh2d *= clamp(1.0 - dot((wg_v), LUMA) * 0.80, 0.20, 1.0); \
+			} \
 			light_v *= (1.0 - _sh2d * (1.0 - u_egain_vig.rgb * (sh_tint_mul))); \
 		} \
 	} \
@@ -456,7 +470,8 @@ void main() {
 		CALC_CAM_WP(cam_wp, v_vig_xy.zw, z);
 		vec2 fog_ve;
 		vec2 fog_wp;
-		SAMPLE_WORLD_FOG(fog_ve, fog_wp, cam_wp, t_fog, fog_smp);
+		vec2 fog_uv;
+		SAMPLE_WORLD_FOG(fog_ve, fog_wp, fog_uv, cam_wp, t_fog, fog_smp);
 		if (fog_ve.g < 0.025) discard;
 
 		ivec2 base = ivec2(qs.xy);
@@ -474,7 +489,7 @@ void main() {
 			else if (lip > 19.5) daub = vec3(98.0, 105.0, 125.0);
 			alb_rgb = daub / 255.0;
 			vec2 wn = edge < 2 ? vec2(edge == 0 ? 1.0 : -1.0, 0.0) : vec2(0.0, edge == 2 ? 1.0 : -1.0);
-			sh_bias = wn * 0.16;
+			sh_bias = wn * vec2(0.32 / 196.0, 0.32 / 76.0);
 			sh_mul = vec3(0.88, 0.90, 0.94);
 			vec2 rn = vec2(q0.x * wn.x - q0.y * wn.y, q0.y * wn.x + q0.x * wn.y);
 			n = SAFE_NORM(vec3(rn, 0.0));
@@ -528,14 +543,9 @@ void main() {
 		EVAL_WORLD_LIGHTS_MASK(wg, cam_wp, n, uint(qs.w + 0.5));
 		float h_occ = 0.0;
 		if (u_hero.w > 0.5 && (flags & F_GROUND_SIDE) == 0u) {
-			vec2 _hd = fog_wp - u_hero.xy;
-			float _hr2 = dot(_hd, _hd);
-			if (_hr2 < 0.20) {
-				float _hdh = max(0.0, u_hero.z - z);
-				h_occ = (1.0 - smoothstep(0.015, 0.17, _hr2)) * clamp(1.0 - _hdh * 1.5, 0.0, 1.0);
-			}
+			EVAL_HERO_CONTACT(h_occ, fog_wp, z);
 		}
-		APPLY_WORLD_SHADOW(light, wg, fog_wp, z, sh_bias, sh_mul, vec3(0.0), h_occ, t_sh, fog_smp);
+		APPLY_WORLD_SHADOW(light, wg, fog_uv, z, sh_bias, sh_mul, vec3(0.0), h_occ, t_sh, fog_smp);
 		vec3 gc = alb_rgb * (light + wg) + wg * 0.028;
 		GRADE_COLOR(gc);
 		gc = clamp(gc, 0.0, 1.0);
@@ -605,10 +615,11 @@ void main() {
 	} else {
 		vec3 cam_wp;
 		CALC_CAM_WP(cam_wp, v_vig_xy.zw, z);
-		SAMPLE_WORLD_FOG(fog_ve, fog_wp, cam_wp, t_fog, fog_smp);
+		vec2 fog_uv;
+		SAMPLE_WORLD_FOG(fog_ve, fog_wp, fog_uv, cam_wp, t_fog, fog_smp);
 		uint _all_lm = (1u << uint(clamp(int(u_sundiff.w + 0.5), 0, 16))) - 1u;
 		EVAL_WORLD_LIGHTS_MASK(wg, cam_wp, n, _all_lm);
-		APPLY_WORLD_SHADOW(light, wg, fog_wp, z, vec2(0.0), vec3(1.0), em, 0.0, t_sh, fog_smp);
+		APPLY_WORLD_SHADOW(light, wg, fog_uv, z, vec2(0.0), vec3(1.0), em, 0.0, t_sh, fog_smp);
 	}
 	if (cast_sh > 0.0 || ao_sh > 0.0) {
 		float cs = cast_sh;
@@ -663,7 +674,8 @@ void main() {
 	int base_x = int(pack.x & 4095u);
 	int base_y = int((pack.x >> 12) & 4095u);
 	int w_raw = int(pack.y & 65535u);
-	int h_raw = int(pack.y >> 16);
+	int h_raw = int((pack.y >> 16) & 32767u);
+	uint hsh_bit = (pack.y >> 31) << 28;
 	int ox_raw = int(pack.z << 16) >> 16;
 	int oy_raw = int(pack.z) >> 16;
 	uint sr_idx = pack.w & 65535u;
@@ -693,7 +705,7 @@ void main() {
 	vec2 hray = hr / span;
 	ray = vec3(hray, 2.0 * span - 1.0);
 	uv_xy = vec4(uv_geom + (hr - hray), xy);
-	qheight = uint(clamp((z_world + 2.0) * 512.0, 0.0, 4095.0)) | (lmask << 12);
+	qheight = uint(clamp((z_world + 2.0) * 512.0, 0.0, 4095.0)) | (lmask << 12) | hsh_bit;
 }
 @end
 
@@ -757,14 +769,16 @@ void main() {
 	CALC_CAM_WP(cam_wp, uv_xy.zw, surf_z);
 	vec2 fog_ve;
 	vec2 fog_wp;
-	SAMPLE_WORLD_FOG(fog_ve, fog_wp, cam_wp, t_fog, fog_smp);
+	vec2 fog_uv;
+	SAMPLE_WORLD_FOG(fog_ve, fog_wp, fog_uv, cam_wp, t_fog, fog_smp);
 	if (fog_ve.g < 0.025) discard;
 	if (surf_z > 0.15 && (fog_ve.r < 0.85 || fog_ve.g < 0.90)) {
 		vec3 cam_wp0;
 		CALC_CAM_WP(cam_wp0, uv_xy.zw, 0.0);
 		vec2 fog_ve0;
 		vec2 fog_wp0;
-		SAMPLE_WORLD_FOG(fog_ve0, fog_wp0, cam_wp0, t_fog, fog_smp);
+		vec2 fog_uv0;
+		SAMPLE_WORLD_FOG(fog_ve0, fog_wp0, fog_uv0, cam_wp0, t_fog, fog_smp);
 		fog_ve = max(fog_ve, fog_ve0);
 	}
 	vec4 alb = texelFetch(sampler2D(stex, smp), base_tp + coord * ivec2(2, 1), 0);
@@ -795,8 +809,12 @@ void main() {
 	EVAL_FORWARD_LIGHT(light, n);
 	vec3 wg = vec3(0.0);
 	EVAL_WORLD_LIGHTS_MASK(wg, cam_wp, n, (qheight >> 12) & 65535u);
-	vec2 nw_xy = vec2(u_shtint_ao.z * n.x + u_shtint_ao.w * n.y, -u_shtint_ao.w * n.x + u_shtint_ao.z * n.y);
-	APPLY_WORLD_SHADOW(light, wg, fog_wp, surf_z, nw_xy * 0.22, vec3(1.0), em, 0.0, t_sh, fog_smp);
+	float h_occ = 0.0;
+	if ((qheight & 0x10000000u) != 0u && u_hero.w > 0.5 && n.z > 0.55) {
+		EVAL_HERO_CONTACT(h_occ, fog_wp, surf_z);
+	}
+	vec2 sh_uv_bias = vec2(u_shtint_ao.z * n.x + u_shtint_ao.w * n.y, -u_shtint_ao.w * n.x + u_shtint_ao.z * n.y) * vec2(0.44 / 196.0, 0.44 / 76.0);
+	APPLY_WORLD_SHADOW(light, wg, fog_uv, surf_z, sh_uv_bias, vec3(1.0), em, h_occ, t_sh, fog_smp);
 	c = c * (light + wg) + wg * 0.028 + em * u_emi_clk.rgb;
 	GRADE_COLOR(c);
 	c = clamp(c, 0.0, 1.0);
