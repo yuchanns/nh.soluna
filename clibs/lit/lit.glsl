@@ -2,7 +2,7 @@
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 
 struct env_block {
-	vec4 ev[10];
+	vec4 ev[13];
 	vec4 ramp[48];
 };
 #define EV(i) eb[0].ev[i]
@@ -84,6 +84,34 @@ struct lights_block {
 			: normalize(vec3((_sd.x + _sd.y) * 0.018, (_sd.y - _sd.x) * 0.018, max(0.32, (ez_v).w - (z_in) + 0.45))); \
 		(f_var) *= 0.62 + 0.38 * max(0.0, dot((n_in), _ld)); \
 	}
+#define _LIT_ALLOW_LOCC(is_char_in) (!_stg && !(is_char_in))
+#define _STG_OVAL(ao_o, lxy_in, z_in, ir_v, ou, ov, oz) \
+	if ((ou) > -1e4 && (z_in) <= (oz) + 0.14) { \
+		vec2 _po = ((lxy_in) - vec2((ou), (ov))) * (ir_v); \
+		float _ro = dot(_po, _po); \
+		if (_ro <= 1.0) (ao_o) = max((ao_o), _ro < 0.55 ? 0.72 : 0.72 * 0.52); \
+	}
+#define _LIT_EVAL_SHADOW(cs_o, ao_o, is_char_in, is_stage_in, stage_rec_in, stg_cast_in, stg_ao_in, lxy_in, z_in, nz_in, mat_id, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
+	if (!(is_char_in)) { \
+		if ((is_stage_in)) { \
+			uint _sfg = uint(EV(7).w + 0.5); \
+			if ((_sfg & 1u) != 0u) { \
+				(cs_o) = (stg_cast_in) < 0.14 ? 0.0 : ((stg_cast_in) < 0.54 ? 0.48 : 0.92); \
+			} \
+			if ((_sfg & 2u) != 0u) { \
+				(ao_o) = (stg_ao_in); \
+			} \
+			if ((_sfg & 16u) != 0u && (stage_rec_in)) { \
+				vec2 _ir = vec2(EV(8).w, EV(9).z); \
+				_STG_OVAL(ao_o, lxy_in, z_in, _ir, EV(11).x, EV(11).y, EV(11).z) \
+				_STG_OVAL(ao_o, lxy_in, z_in, _ir, EV(12).x, EV(12).y, EV(12).z) \
+				_STG_OVAL(ao_o, lxy_in, z_in, _ir, EV(8).x, EV(8).y, EV(8).z) \
+				_STG_OVAL(ao_o, lxy_in, z_in, _ir, EV(9).x, EV(9).y, EV(12).w) \
+			} \
+		} else { \
+			EVAL_WORLD_SHADOW_AO(cs_o, ao_o, lxy_in, z_in, nz_in, mat_id, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
+		} \
+	}
 #else
 #define _LIT_DECL_MODE(allow_stage) \
 	float _ips = EV(2).w; \
@@ -95,11 +123,96 @@ struct lights_block {
 		vec3 _ld = normalize(vec3((_sd.x + _sd.y) * 0.018, (_sd.y - _sd.x) * 0.018, max(0.32, (ez_v).w - (z_in) + 0.45))); \
 		(f_var) *= 0.62 + 0.38 * max(0.0, dot((n_in), _ld)); \
 	}
+#define _LIT_ALLOW_LOCC(is_char_in) true
+#define _LIT_EVAL_SHADOW(cs_o, ao_o, is_char_in, is_stage_in, stage_rec_in, stg_cast_in, stg_ao_in, lxy_in, z_in, nz_in, mat_id, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
+	EVAL_WORLD_SHADOW_AO(cs_o, ao_o, lxy_in, z_in, nz_in, mat_id, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in)
 #endif
 
+// World-space static cast shadow, contact AO, eave AO, dynamic hero sun shadow & dual-ring foot oval (0 ptr, 0 loop, 0 sin/sqrt).
+#define EVAL_WORLD_SHADOW_AO(cast_out, ao_out, lxy_in, z_in, nz_in, mat_in, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
+{ \
+	uint _sf = uint(EV(7).w + 0.5); \
+	float _co = 0.0; \
+	float _ao = 0.0; \
+	vec2 _wuv = EV(8).xy + (lxy_in).x * EV(8).zw + ((lxy_in).y + (z_in) * EV(9).w) * EV(9).xy; \
+	if ((_sf & 3u) != 0u && !(is_tree_in)) { \
+		vec4 _s4 = textureLod(sampler2D(shd_tex, fog_smp), _wuv, 0.0); \
+		if ((_sf & 1u) != 0u) { \
+			float _ch = _s4.r * 3.6 - 0.6; \
+			if (_ch > (z_in) - 0.04) { \
+				float _cs = smoothstep((z_in) - 0.04, (z_in) + 0.10, _ch) * _s4.a; \
+				_co = _cs < 0.14 ? 0.0 : (_cs < 0.54 ? 0.48 : 0.92 * _s4.a); \
+			} \
+		} \
+		if ((_sf & 2u) != 0u) { \
+			if ((is_floor_in) || (is_walk_in)) { \
+				_ao = _s4.g; \
+			} else if (!(is_plant_in)) { \
+				float _zb = (is_cliff_in) ? -0.46 : 0.0; \
+				_ao = _s4.g * (1.0 - smoothstep(_zb + 0.02, _zb + 0.28, (z_in))) * 0.65; \
+				if ((nz_in) < 0.55 && ((mat_in) == MAT_PLASTER || (mat_in) == MAT_WOOD || (mat_in) == MAT_STONE)) { \
+					float _eh = _s4.b * 3.6 - 0.6; \
+					float _de = _eh - (z_in); \
+					if (_eh > 1.10 && _de > 0.12 && _de < 0.58) { \
+						_ao = max(_ao, (1.0 - smoothstep(0.24, 0.58, _de)) * 0.55); \
+					} \
+				} \
+			} \
+		} \
+	} \
+	if (((is_floor_in) || (is_walk_in)) && (z_in) <= EV(11).z + 0.16) { \
+		if ((_sf & 8u) != 0u) { \
+			vec2 _hd = (_wuv * vec2(98.0, 38.0) - vec2(9.0, 9.0)) - EV(11).xy; \
+			float _hd2 = dot(_hd, _hd); \
+			if (_hd2 < 2.25) { \
+				vec2 _hsd = EV(12).zw; \
+				float _hsd2 = dot(_hsd, _hsd); \
+				if (_hsd2 > 0.0004) { \
+					float _th = dot(_hd, _hsd) / _hsd2; \
+					if (_th > -0.14 && _th < 1.18) { \
+						float _ac2 = max(0.0, _hd2 - _th * _th * _hsd2); \
+						if (_ac2 < 0.058) { \
+							float _tc = clamp(_th, 0.0, 1.0); \
+							float _u = _tc * (1.0 / 0.68); \
+							float _hw = _tc < 0.68 ? (0.15 + 0.28 * _u * (1.0 - _u)) : (0.15 - 0.125 * (_tc - 0.68)); \
+							float _hw2 = _hw * _hw; \
+							float _ex = 1.0 - smoothstep(_hw2 * 0.46, _hw2, _ac2); \
+							float _el = smoothstep(-0.12, 0.08, _th) * (1.0 - smoothstep(0.94, 1.16, _th)); \
+							float _hs = _ex * _el * 0.94; \
+							if (_hs > 0.14) { \
+								_co = max(_co, _hs < 0.54 ? 0.48 : 0.92); \
+							} \
+						} \
+					} \
+				} \
+			} \
+		} \
+		if ((_sf & 16u) != 0u && (z_in) <= EV(11).z + 0.14) { \
+			vec2 _fp = ((lxy_in) - EV(12).xy) * (EV(2).w * vec2(0.125, 0.3125)); \
+			float _fr2 = dot(_fp, _fp); \
+			if (_fr2 <= 1.0) { \
+				_ao = max(_ao, _fr2 < 0.55 ? 0.62 : 0.62 * 0.52); \
+			} \
+		} \
+	} \
+	(cast_out) = _co; \
+	(ao_out) = _ao; \
+}
+
+#define _LOCC_TAP(frac, z_v) \
+	if (_occ < 0.90) { \
+		float _lt = _t0 + _sp * (frac); \
+		float _oh = textureLod(sampler2D(shd_tex, fog_smp), _wuv_l + _deuv * _lt, 0.0).b * 3.6 - 0.6; \
+		float _rz = mix((z_v), _ez.w, _lt); \
+		if (_oh > _rz - 0.02 && _oh > (z_v) + 0.08) { \
+			_occ = max(_occ, smoothstep(_rz - 0.02, _rz + 0.18, _oh) * 0.94); \
+		} \
+	}
+
 // Inline 11-material LUT ramp + exact algebraic RGB saturation + branchless HSV for leaf/petal only
-// + 32x24 screen-space tile-culled forward point lights (0 work in daytime; stage/char compiled out of slice_fs).
-#define SHADE_SURFACE(col_out, alb_rgb, n_in, ref_v_in, mat_id, is_cust, em_rgb, dim_flag, lfrag_xy, water_off, z_in, is_char_in, allow_stage) \
+// + 32x24 screen-space tile-culled forward point lights with unrolled 5-tap world-space 3D occlusion (loop=2)
+// + post-light-loop d215da9 shadows & contact AO (keeps shadow/AO/UV dead during HSV + point-light loop).
+#define SHADE_SURFACE(col_out, alb_rgb, n_in, ref_v_in, mat_id, is_cust, em_rgb, dim_flag, lfrag_xy, water_off, z_in, is_char_in, allow_stage, is_stage_in, stage_rec_in, stg_cast_in, stg_ao_in, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
 { \
 	vec3 _sun = EV(0).xyz; \
 	bool _is_flora = ((mat_id) == MAT_LEAF || (mat_id) == MAT_PETAL); \
@@ -161,7 +274,9 @@ struct lights_block {
 	float _sun_w = _step >= 2 ? 1.0 : (_step == 1 ? 0.45 : 0.0); \
 	vec3 _hemi = vec3(0.92, 0.91, 0.90) + vec3(0.08, 0.09, 0.10) * clamp((n_in).z, -1.0, 1.0); \
 	vec3 _tint = mix(EV(2).rgb * _hemi, EV(1).rgb, _sun_w); \
-	vec3 _c_out = _c * _tint + (em_rgb) * EV(0).w; \
+	float _em_sum = (em_rgb).r + (em_rgb).g + (em_rgb).b; \
+	vec3 _warm = vec3(0.0); \
+	bool _has_warm = false; \
 	uint _ln = uint(EV(1).w); \
 	if (_ln > 0u) { \
 		vec2 _lxy = (lfrag_xy); \
@@ -170,6 +285,7 @@ struct lights_block {
 		uint _bm = lbuf[0].grid0[_tidx]; \
 		if (_bm != 0u || _ln > 32u) { \
 			_LIT_DECL_MODE(allow_stage) \
+			bool _do_locc = _LIT_ALLOW_LOCC(is_char_in) && ((uint(EV(7).w + 0.5) & 4u) != 0u) && (_em_sum <= 0.08); \
 			vec3 _rg = vec3(0.0); \
 			uint _nw = (_ln + 31u) >> 5; \
 			uint _wb = 0u; \
@@ -193,6 +309,36 @@ struct lights_block {
 						_f = _f * _f * (3.0 - 2.0 * _f); \
 						_f *= clamp(1.0 - abs((z_in) - _ez.z) * _zf_k, _zf_lo, 1.0); \
 						_LIT_APPLY_NORM(_f, _ez, _lxy, z_in, n_in, is_char_in) \
+						if (_do_locc && _f > 0.02) { \
+							vec2 _wuv_l = EV(8).xy + _lxy.x * EV(8).zw + (_lxy.y + (z_in) * EV(9).w) * EV(9).xy; \
+							vec2 _deuv = (EV(8).xy + _ez.x * EV(8).zw + (_ez.y + _ez.w * EV(9).w) * EV(9).xy) - _wuv_l; \
+							vec2 _wd = _deuv * vec2(98.0, 38.0); \
+							float _wd2 = dot(_wd, _wd); \
+							if (_wd2 > 0.1225) { \
+								float _inv_d = inversesqrt(_wd2); \
+								float _t0 = max(0.14, 0.22 * _inv_d); \
+								float _sp = max(0.0, 1.0 - 0.38 * _inv_d - _t0); \
+								float _occ = 0.0; \
+								_LOCC_TAP(0.10, z_in) \
+								_LOCC_TAP(0.30, z_in) \
+								_LOCC_TAP(0.50, z_in) \
+								_LOCC_TAP(0.70, z_in) \
+								_LOCC_TAP(0.90, z_in) \
+								if (_occ < 0.85 && ((is_floor_in) || (is_walk_in)) && (z_in) <= EV(11).z + 0.14) { \
+									vec2 _vh = EV(11).xy - (_wuv_l * vec2(98.0, 38.0) - vec2(9.0, 9.0)); \
+									if (dot(_vh, _vh) < _wd2) { \
+										float _ht = clamp(dot(_vh, _wd) / _wd2, 0.0, 1.0); \
+										if (_ht > 0.06 && _ht < 0.90) { \
+											float _hd2 = dot(_vh - _wd * _ht, _vh - _wd * _ht); \
+											if (_hd2 < 0.0625 && mix((z_in), _ez.w, _ht) <= EV(11).z + 0.95) { \
+												_occ = max(_occ, 0.82 * (1.0 - smoothstep(0.015, 0.0625, _hd2)) * clamp(1.0 - _ht * 0.20, 0.72, 1.0)); \
+											} \
+										} \
+									} \
+								} \
+								_f *= (1.0 - _occ * 0.94); \
+							} \
+						} \
 						_rg += lbuf[0].lb[_li].col_p.rgb * _f; \
 					} \
 				} \
@@ -201,11 +347,39 @@ struct lights_block {
 				_bm = lbuf[0].grid_hi[(_wb - 1u) * 768u + _tidx]; \
 			} \
 			if (any(greaterThan(_rg, vec3(0.0)))) { \
-				vec3 _warm = 1.65 * (1.0 - exp(-_rg * (1.0 / 1.65))); \
-				_c_out += _c * _warm + _warm * 0.032; \
+				_warm = 1.65 * (1.0 - exp(-_rg * (1.0 / 1.65))); \
+				_has_warm = true; \
 			} \
 		} \
 	} \
+	float _cs_v = 0.0; \
+	float _ao_v = 0.0; \
+	if (_em_sum <= 0.08) { \
+		_LIT_EVAL_SHADOW(_cs_v, _ao_v, is_char_in, is_stage_in, stage_rec_in, stg_cast_in, stg_ao_in, lfrag_xy, z_in, (n_in).z, mat_id, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
+		if ((mat_id) == MAT_WATER) { \
+			_cs_v *= 0.28; \
+			_ao_v *= 0.35; \
+		} \
+	} \
+	float _sh_c = _cs_v * EV(10).w; \
+	float _sh_a = _ao_v * EV(11).w; \
+	float _sh2d = clamp(max(_sh_c, _sh_a) + min(_sh_c, _sh_a) * 0.25, 0.0, 1.0); \
+	vec3 _env_light = _tint; \
+	if (_sh2d > 0.001) { \
+		float _eff_sh = _has_warm ? (_sh2d * clamp(1.0 - dot(_warm, LUMA) * 0.80, 0.20, 1.0)) : _sh2d; \
+		vec3 _msh = vec3(0.58, 0.64, 0.80); \
+		if ((mat_id) == MAT_WOOD) _msh = vec3(0.58, 0.45, 0.41); \
+		else if ((mat_id) == MAT_EARTH) _msh = vec3(0.60, 0.51, 0.46); \
+		else if (_is_flora) _msh = vec3(0.51, 0.64, 0.68); \
+		else if ((mat_id) == MAT_WATER) _msh = vec3(0.68, 0.76, 0.90); \
+		vec3 _sh_col = mix(_msh, EV(10).rgb, 0.50); \
+		if ((is_floor_in)) { \
+			_sh_col *= vec3(0.76, 0.80, 0.85); \
+			if ((z_in) < -0.4) _sh_col *= vec3(0.90, 0.93, 0.96); \
+		} \
+		_env_light = _tint * (1.0 - _eff_sh * (1.0 - _sh_col)); \
+	} \
+	vec3 _c_out = _c * (_env_light + _warm) + _warm * 0.032 + (em_rgb) * EV(0).w; \
 	if (dim_flag) { \
 		_c_out *= 0.78; \
 	} \
@@ -393,6 +567,7 @@ layout(binding=3) readonly buffer lit_lights {
 	lights_block lbuf[];
 };
 layout(binding=4) uniform texture2D fog_tex;
+layout(binding=5) uniform texture2D shd_tex;
 layout(binding=0) uniform sampler smp;
 layout(binding=1) uniform sampler fog_smp;
 
@@ -437,6 +612,11 @@ void main() {
 	bool is_cust = false;
 	bool is_stage = false;
 	bool is_dim = false;
+	bool is_floor = false;
+	bool is_cliff = false;
+	bool stage_rec = false;
+	float stg_cast = 0.0;
+	float stg_ao = 0.0;
 
 	if ((flags & F_GROUND_MASK) != 0u) {
 		uint fade_q = (flags >> 4) & 15u;
@@ -445,6 +625,7 @@ void main() {
 		}
 		// Rotated seamless top-down ground tiles, 4-corner mountain soil blend, & cliff sides
 		if ((flags & F_GROUND_SIDE) != 0u) {
+			is_cliff = true;
 			int edge = int(flags >> 14);
 			z = -0.49 * side_depth + qs.z;
 			float lip = side_depth * 21.3;
@@ -494,6 +675,7 @@ void main() {
 				tidx = int(qz.x + 0.5);
 				z = qs.z;
 			}
+			is_floor = true;
 			int ix = clamp(int(floor((uv.x + 0.5) * 128.0)), -4, 131);
 			int iy = clamp(int(floor((0.5 - uv.y) * 128.0)), -4, 131);
 			ivec2 p_alb = base + ivec2(tidx * 272 + 4 + ix, 4 + iy);
@@ -550,13 +732,18 @@ void main() {
 		int gz_hi = int(g.r * 255.0 + 0.5);
 		int gz_lo = int(g.g * 255.0 + 0.5);
 		z = float(gz_hi * 256 + gz_lo - 32768) * (1.0 / 8192.0) + qs.z;
-		mat_id = uint(int(g.b * 255.0 + 0.5)) & 15u;
+		uint gb_u = uint(int(g.b * 255.0 + 0.5));
+		mat_id = gb_u & 15u;
 		vec4 nr = texelFetch(sampler2D(t0, smp), base + l + ivec2(qzi.x, 0), 0);
 		n = normalize(nr.rgb * 2.0 - 1.0);
 		ref_v = nr.a;
 		vec4 e_raw = texelFetch(sampler2D(t0, smp), base + l + qzi, 0);
 		em = e_raw.rgb;
-		is_cust = (uint(int(e_raw.a * 255.0 + 0.5)) & 2u) != 0u;
+		uint ea_u = uint(int(e_raw.a * 255.0 + 0.5));
+		is_cust = (ea_u & 2u) != 0u;
+		stage_rec = ((gb_u & 128u) != 0u) || ((ea_u & 4u) != 0u);
+		stg_cast = g.a;
+		stg_ao = float(ea_u >> 4) * (1.0 / 15.0);
 	}
 
 	int d = max(256, int(clamp((z + 2.0) * (1.0 / 6.5), 0.0, 1.0) * 65535.0));
@@ -578,7 +765,7 @@ void main() {
 	bool is_char = (flags & F_CHAR) != 0u;
 	vec3 shaded;
 	vec2 water_off = is_stage ? vec2(0.0) : EV(6).xy;
-	SHADE_SURFACE(shaded, alb_rgb, n, ref_v, mat_id, is_cust, em, is_dim, lpos, water_off, z, is_char, true);
+	SHADE_SURFACE(shaded, alb_rgb, n, ref_v, mat_id, is_cust, em, is_dim, lpos, water_off, z, is_char, true, is_stage, stage_rec, stg_cast, stg_ao, is_floor, is_cliff, false, false, false);
 	vec2 vig_q = lpos * EV(6).zw - 0.5;
 	vec3 toned;
 	GRADE_TONE(toned, shaded, vig_q)
@@ -700,6 +887,7 @@ layout(binding=3) readonly buffer lit_lights {
 	lights_block lbuf[];
 };
 layout(binding=4) uniform texture2D fog_tex;
+layout(binding=5) uniform texture2D shd_tex;
 layout(binding=0) uniform sampler smp;
 layout(binding=1) uniform sampler fog_smp;
 
@@ -712,6 +900,11 @@ flat in uint qflags;
 
 layout(location=0) out vec4 frag_color;
 
+const uint F_GATE = 1u;
+const uint F_TREE = 2u;
+const uint F_LOW_PLANT = 16u;
+const uint F_FLOOR = 32u;
+const uint F_STAIR_GVEG = 64u;
 const uint F_CUSTOM = 128u;
 
 void main() {
@@ -816,8 +1009,11 @@ void main() {
 	vec2 na = nr.xy * 2.0 - 1.0;
 	vec3 n = normalize(vec3(qcsz.x * na.x - qcsz.y * na.y, qcsz.y * na.x + qcsz.x * na.y, nr.z * 2.0 - 1.0));
 	bool is_cust = (qflags & F_CUSTOM) != 0u;
+	bool is_tree = (qflags & F_TREE) != 0u;
+	bool is_plant = (qflags & F_LOW_PLANT) != 0u;
+	bool is_walk = ((qflags & (F_FLOOR | F_STAIR_GVEG)) != 0u) || (((qflags & F_GATE) != 0u) && (qcsz.z < 0.08));
 	vec3 shaded;
-	SHADE_SURFACE(shaded, col, n, nr.a, mat_id, is_cust, em, false, vpos, EV(6).xy, qcsz.z, false, false);
+	SHADE_SURFACE(shaded, col, n, nr.a, mat_id, is_cust, em, false, vpos, EV(6).xy, qcsz.z, false, false, false, false, 0.0, 0.0, false, false, is_walk, is_tree, is_plant);
 	vec2 vig_q = vpos * EV(6).zw - 0.5;
 	vec3 toned;
 	GRADE_TONE(toned, shaded, vig_q)

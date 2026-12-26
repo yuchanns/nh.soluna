@@ -55,11 +55,23 @@ local fog_smp <const> = render.sampler {
 lit.fog_view = fog_view
 lit.fog_smp = fog_smp
 
+local shd_img <const> = render.image {
+	width = lit.shd_width,
+	height = lit.shd_height,
+	label = "lit-shd",
+	pixel_format = "RGBA8",
+}
+local shd_view <const> = render.view {
+	texture = shd_img,
+}
+lit.shd_view = shd_view
+
 local bind <const> = render.bindings()
 bind:vbuffer(0, inst)
 bind:view(2, env_view)
 bind:view(3, lights_view)
 bind:view(4, fog_view)
+bind:view(5, shd_view)
 bind:sampler(0, render.sampler {
 	label = "lit-gbuf",
 	min_filter = "nearest",
@@ -106,6 +118,10 @@ function m:submit(ptr, n)
 	local fptr <const> = lit.fog_commit()
 	if fptr then
 		fog_img:update(tb, fptr)
+	end
+	local sptr <const> = lit.shd_commit()
+	if sptr then
+		shd_img:update(tb, sptr)
 	end
 end
 

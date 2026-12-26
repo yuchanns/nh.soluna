@@ -1,7 +1,7 @@
 -- Single-pass forward 3D voxel-slice renderer directly onto Swapchain Pass 1.
 -- Applies sun/hemisphere ambient, normal-mapped 11-material mat_ramp, forward point lights
--- with 32x24 light culling, world-space scenic Fog-of-War, TOD grading, and Bayer dithering
--- without offscreen targets (shadows, outlines, bloom follow).
+-- with 32x24 light culling, world-space shadows/AO/light occlusion, scenic Fog-of-War,
+-- TOD grading, and Bayer dithering without offscreen targets (outlines, bloom follow).
 local collectgarbage <const> = collectgarbage
 local math_abs <const> = math.abs
 local math_ceil <const> = math.ceil
@@ -12,6 +12,7 @@ local math_max <const> = math.max
 local math_min <const> = math.min
 local math_pi <const> = math.pi
 local math_sin <const> = math.sin
+local math_sqrt <const> = math.sqrt
 local pairs <const> = pairs
 local require <const> = require
 local setmetatable <const> = setmetatable
@@ -27,6 +28,7 @@ local sprites_mod <const> = require "world.sprites"
 local tod_mod <const> = require "world.tod"
 local scene_mod <const> = require "world.scene"
 local fog_mod <const> = require "world.fog"
+local shadow_mod <const> = require "world.shadow"
 local hero_mod <const> = require "world.hero"
 local entities_mod <const> = require "world.entities"
 local stage_mod <const> = require "world.stage"
@@ -160,20 +162,32 @@ function Renderer:_eval_tod(hour)
 	if self._tod_hour ~= hour then
 		tod_mod.eval(self._tod_data, hour, tt)
 		local expo_s <const> = tt.expo ^ INV_GAMMA
+		local sun <const> = tt.sun
+		local inv_sz <const> = sun[3] > 1e-4 and (1.0 / sun[3]) or 1.0
+		local sun_dx <const> = sun[1] * inv_sz
+		local sun_dy <const> = sun[2] * inv_sz
+		local sh_len <const> = math_sqrt(sun_dx * sun_dx + sun_dy * sun_dy)
+		local hsd_s <const> = sh_len > 1e-4 and (math_max(sh_len * 0.92, 0.18) / sh_len) or 0.0
 		self._tod_hour = hour
 		self._expo_s = expo_s
 		self._bg_col = outer_fog_argb(tt)
+		self._tod_sun_dx = sun_dx
+		self._tod_sun_dy = sun_dy
+		self._tod_hsd_x = -sun_dx * hsd_s
+		self._tod_hsd_y = -sun_dy * hsd_s
 	end
 	return tt
 end
 
-function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, clock, ex, ey, sw, sh, sx, sy, scale, light_n, light_ips, fog_u0, fog_v0, fog_dux, fog_dvx, fog_duy, fog_dvy, fog_blend, fog_zmul)
+function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, clock, ex, ey, sw, sh, sx, sy, scale, light_n, light_ips, fog_u0, fog_v0, fog_dux, fog_dvx, fog_duy, fog_dvy, fog_blend, fog_zmul, hx, hy, hz, hfx, hfy, sdx, sdy)
 	local env <const> = lit.env
 	local gain <const> = tt.gain
 	local lift <const> = tt.lift
+	local sh_tint <const> = tt.sh_tint
 	local inv_sw <const> = sw > 1 and (1.0 / sw) or 1.0
 	local inv_sh <const> = sh > 1 and (1.0 / sh) or 1.0
 	local inv_sc <const> = scale > 1e-4 and (1.0 / scale) or 1.0
+	local ao_str <const> = 0.45 + 0.35 * tt.bg_lum
 	batch:add(env(0, sun_x, sun_y, spr))
 	batch:add(env(1, sun_z, tt.emi, spr))
 	batch:add(env(2, tt.lit[1], tt.lit[2], spr))
@@ -189,11 +203,17 @@ function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, clock, ex, ey, 
 	batch:add(env(12, ex, ey, spr))
 	batch:add(env(13, inv_sw, inv_sh, spr))
 	batch:add(env(14, sx, sy, spr))
-	batch:add(env(15, inv_sc, 0, spr))
+	batch:add(env(15, inv_sc, self.shadow_mask, spr))
 	batch:add(env(16, fog_u0, fog_v0, spr))
 	batch:add(env(17, fog_dux, fog_dvx, spr))
 	batch:add(env(18, fog_duy, fog_dvy, spr))
 	batch:add(env(19, fog_blend, fog_zmul, spr))
+	batch:add(env(20, sh_tint[1], sh_tint[2], spr))
+	batch:add(env(21, sh_tint[3], tt.sh_str, spr))
+	batch:add(env(22, hx, hy, spr))
+	batch:add(env(23, hz, ao_str, spr))
+	batch:add(env(24, hfx, hfy, spr))
+	batch:add(env(25, sdx, sdy, spr))
 end
 
 function Renderer:_emit_play_lights(batch, spr, tt, clock, vw, vh, cam_wx, cam_wy, ca, sa, ps, fog_s)
@@ -408,24 +428,23 @@ function Renderer:screen_to_tile(mx, my)
 	return nil, nil
 end
 
-function Renderer:_copy_terrain(src)
-	local dst <const> = self._prev_terrain
+local function has_many_struct_diffs(prev, cur, limit)
 	local diff = 0
 	for i = 1, MAP_W * MAP_H do
-		local prev <const> = dst[i] or 0
-		local cur <const> = src[i] or 0
-		dst[i] = cur
-		local a <const> = prev & CELL_SIG_MASK
-		local b <const> = cur & CELL_SIG_MASK
+		local a <const> = (prev[i] or 0) & CELL_SIG_MASK
+		local b <const> = (cur[i] or 0) & CELL_SIG_MASK
 		if a ~= b then
 			local na <const> = ((a & 0xff) == 3) and (a - 1) or a
 			local nb <const> = ((b & 0xff) == 3) and (b - 1) or b
 			if na ~= nb then
 				diff = diff + 1
+				if diff > limit then
+					return true
+				end
 			end
 		end
 	end
-	return diff
+	return false
 end
 
 function Renderer:_clear_scene_scratch()
@@ -474,23 +493,24 @@ function Renderer:sync_world(snap)
 	local level_changed <const> = (world.dnum ~= self._dnum or world.dlevel ~= self._dlevel)
 	local terrain_changed <const> = level_changed or (world.terrain_ver ~= self._terrain_ver) or (self._scene == nil)
 
+	local prev_terrain <const> = self._terrain_ref
 	local map_reset = level_changed
 	if terrain_changed then
 		local patched = false
-		if not level_changed and self._scene then
-			patched = scene_mod.try_update_doors(self._scene, self._models, world, self._prev_terrain)
+		if not level_changed and self._scene and prev_terrain then
+			patched = scene_mod.try_update_doors(self._scene, self._models, world, prev_terrain)
 		end
 		if not patched then
+			if not level_changed and prev_terrain and has_many_struct_diffs(prev_terrain, world.terrain, 16) then
+				map_reset = true
+			end
 			self:_clear_scene_scratch()
 			self._scene = scene_mod.build(self._models, self._ground_idx, world)
 		end
 		self._dnum = world.dnum
 		self._dlevel = world.dlevel
 		self._terrain_ver = world.terrain_ver
-		local struct_diff <const> = self:_copy_terrain(world.terrain)
-		if not patched and struct_diff > 16 then
-			map_reset = true
-		end
+		self._shd_geom_ver = self._shd_geom_ver + 1
 	end
 
 	local vis_ver <const> = world.vis_ver or 0
@@ -674,6 +694,20 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	end
 
 	local sun <const> = tt.sun
+	local sun_dx <const>, sun_dy <const> = self._tod_sun_dx, self._tod_sun_dy
+	if self._shd_geom_ver ~= self._shd_uploaded_geom_ver then
+		shadow_mod.emit_geom(batch, gspr, sc)
+		shadow_mod.emit_sun(batch, gspr, sun_dx, sun_dy)
+		self._shd_uploaded_geom_ver = self._shd_geom_ver
+		self._shd_release_pending = false
+		self._shd_sun_dx = sun_dx
+		self._shd_sun_dy = sun_dy
+	elseif self._shd_sun_dx ~= sun_dx or self._shd_sun_dy ~= sun_dy then
+		shadow_mod.emit_sun(batch, gspr, sun_dx, sun_dy)
+		self._shd_sun_dx = sun_dx
+		self._shd_sun_dy = sun_dy
+	end
+
 	local sun_rx <const> = ca * sun[1] - sa * sun[2]
 	local sun_ry <const> = sa * sun[1] + ca * sun[2]
 	local light_n <const> = self:_emit_play_lights(batch, gspr, tt, clock, vw, vh, cam_wx, cam_wy, ca, sa, ps, fog_s)
@@ -687,7 +721,12 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	local fog_dvy <const> = (ca - sa) * inv_y * sv
 	local fog_u0 <const> = (cam_wx + 9.0) * su - (vw * 0.5) * fog_dux - (vh * 0.5) * fog_duy
 	local fog_v0 <const> = (cam_wy + 9.0) * sv - (vw * 0.5) * fog_dvx - (vh * 0.5) * fog_dvy
-	self:_emit_env(batch, gspr, sun_rx, sun_ry, sun[3], tt, clock, cam_wx * 35.5, cam_wy * 35.5, vw, vh, 0, 0, 1, light_n, 1.0 / ps, fog_u0, fog_v0, fog_dux, fog_dvx, fog_duy, fog_dvy, fog_s, coords.RISE * ps)
+	local hero <const> = self._hero
+	local hdir <const> = hero.dir
+	local dy_foot <const> = (hdir == 1 or hdir == 2 or hdir == 8) and 0 or -2
+	local foot_u <const> = char_fu + 0.5 * ps
+	local foot_v <const> = char_fv + (-1 + dy_foot) * ps
+	self:_emit_env(batch, gspr, sun_rx, sun_ry, sun[3], tt, clock, cam_wx * 35.5, cam_wy * 35.5, vw, vh, 0, 0, 1, light_n, 1.0 / ps, fog_u0, fog_v0, fog_dux, fog_dvx, fog_duy, fog_dvy, fog_s, coords.RISE * ps, hero.x, hero.y, char_gz, foot_u, foot_v, self._tod_hsd_x, self._tod_hsd_y)
 	self:_add_param(batch, gspr, ca, sa, ps, 0)
 	if gn > 0 then
 		for i = gn + 1, self._last_gbuf_n do
@@ -858,10 +897,11 @@ local function init_play_state(self)
 	self._fog_pending_snap = true
 	self._fog_emit_snap = true
 	self._fog_emit_prev_s = 1.0
-	local prev <const> = self._prev_terrain
-	for i = 1, MAP_W * MAP_H do
-		prev[i] = 0
-	end
+	self._shd_geom_ver = 0
+	self._shd_uploaded_geom_ver = -1
+	self._shd_release_pending = false
+	self._shd_sun_dx = nil
+	self._shd_sun_dy = nil
 	self._fog = fog_mod.new()
 	self._hero = hero_mod.new()
 	self._entities = entities_mod.new()
@@ -873,8 +913,10 @@ local function init_play_state(self)
 end
 
 function Renderer:reset_play_state()
+	local had_shd <const> = (self._shd_uploaded_geom_ver >= 0) or self._shd_release_pending
 	self:_clear_scene_scratch()
 	init_play_state(self)
+	self._shd_release_pending = had_shd
 end
 
 function renderer_mod.new(win_w, win_h)
@@ -908,6 +950,7 @@ function renderer_mod.new(win_w, win_h)
 	self._set_sy = set_sy
 	self._set_ready = set_ready
 	self.hour = 15.0
+	self.shadow_mask = 31
 	self._play_zoom = 1.0
 	self._user_zoomed = false
 	self._play_view = {
@@ -929,7 +972,6 @@ function renderer_mod.new(win_w, win_h)
 	self._expo_s = 1.0
 	self._bg_col = 0xff111a27
 	self._nrm_sent = table_create(0, 64)
-	self._prev_terrain = table_create(MAP_W * MAP_H, 0)
 	self._gbuf_str = table_create(1024, 0)
 	self._last_gbuf_n = 0
 	self._z_buckets = table_create(0, 16)
