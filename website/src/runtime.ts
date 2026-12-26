@@ -117,6 +117,124 @@ async function ensureCrossOriginIsolation(ui: BootUi): Promise<boolean> {
 const PINCH_ZOOM_STEP = Math.log(1.06)
 const TRACKPAD_WHEEL_STEP = 30
 const ZOOM_STEP_EPS = 1e-9
+const ACTIVE_FRAME_MS = 1000 / 60
+const IDLE_FRAME_MS = 1000 / 15
+const FRAME_JITTER_MS = 2.5
+const INPUT_HOLD_MS = 800
+const HOVER_HOLD_MS = 300
+const BOOT_HOLD_MS = 2000
+
+interface FramePacer {
+  setLuaActive: (active: boolean) => void
+  bump: (durationMs?: number) => void
+}
+
+// Emscripten/Web ignores sokol_app swap_interval; cap active rendering at 60 FPS
+// (preventing 120Hz+ spin) and drop to 15 FPS when idle/reading while waking
+// immediately on input or Lua animation transitions.
+function installFramePacer(): FramePacer {
+  const rawRaf = window.requestAnimationFrame.bind(window)
+  const rawCancel = window.cancelAnimationFrame.bind(window)
+  let luaActive = true
+  let holdUntilMs = performance.now() + BOOT_HOLD_MS
+  let lastRenderMs = -Infinity
+  let nextRenderMs = -Infinity
+  let wasActive = true
+  let nextId = 1
+  const pending = new Map<number, { rawId: number }>()
+
+  const bump = (durationMs = INPUT_HOLD_MS): void => {
+    const until = performance.now() + durationMs
+    if (until > holdUntilMs) {
+      holdUntilMs = until
+    }
+  }
+
+  const onActiveInput = (): void => bump(INPUT_HOLD_MS)
+  const onPointerMove = (event: PointerEvent): void => {
+    bump(event.buttons !== 0 ? INPUT_HOLD_MS : HOVER_HOLD_MS)
+  }
+  const onVisibility = (): void => {
+    if (!document.hidden) {
+      bump(INPUT_HOLD_MS)
+    }
+  }
+
+  for (const type of [
+    'pointerdown',
+    'pointerup',
+    'touchstart',
+    'touchmove',
+    'touchend',
+    'touchcancel',
+    'wheel',
+    'keydown',
+    'keyup',
+    'input',
+    'compositionstart',
+    'compositionupdate',
+    'compositionend',
+    'resize',
+    'focus',
+  ] as const) {
+    window.addEventListener(type, onActiveInput, { capture: true, passive: true })
+  }
+  window.addEventListener('pointermove', onPointerMove, { capture: true, passive: true })
+  document.addEventListener('visibilitychange', onVisibility, { passive: true })
+
+  window.requestAnimationFrame = (cb: FrameRequestCallback): number => {
+    const id = nextId++
+    const entry = { rawId: 0 }
+    pending.set(id, entry)
+    const tick = (ts: number): void => {
+      if (!pending.has(id)) {
+        return
+      }
+      if (ts === lastRenderMs) {
+        pending.delete(id)
+        cb(ts)
+        return
+      }
+      const active = luaActive || performance.now() < holdUntilMs
+      const minInterval = active ? ACTIVE_FRAME_MS : IDLE_FRAME_MS
+      const targetMs = active === wasActive ? nextRenderMs : lastRenderMs + minInterval
+      if (ts > lastRenderMs && ts + FRAME_JITTER_MS < targetMs) {
+        entry.rawId = rawRaf(tick)
+        return
+      }
+      pending.delete(id)
+      lastRenderMs = ts
+      if (active !== wasActive || !Number.isFinite(targetMs) || ts - targetMs > minInterval) {
+        nextRenderMs = ts + minInterval
+      }
+      else {
+        nextRenderMs = targetMs + minInterval
+      }
+      wasActive = active
+      cb(ts)
+    }
+    entry.rawId = rawRaf(tick)
+    return id
+  }
+
+  window.cancelAnimationFrame = (id: number): void => {
+    const entry = pending.get(id)
+    if (entry) {
+      pending.delete(id)
+      rawCancel(entry.rawId)
+    }
+    else {
+      rawCancel(id)
+    }
+  }
+
+  return {
+    setLuaActive(active: boolean): void {
+      luaActive = active
+    },
+    bump,
+  }
+}
 
 function takeZoomSteps(acc: number, unit: number): [number, number] {
   const ratio = acc / unit
@@ -355,6 +473,9 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
     ui.title.textContent = localizedTitle
   }
 
+  // Register the frame pacer before viewport input guards so passive capture listeners
+  // always wake on wheel/pinch events before stopImmediatePropagation() runs.
+  const framePacer = installFramePacer()
   installViewportInputGuards(ui.canvas)
   let runtimeMod: SolunaModule | null = null
   const isSolunaImeTextarea = (el: EventTarget | null): boolean => {
@@ -425,6 +546,11 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
 
     const handleLogLine = (raw: string): void => {
       const line = String(raw)
+      const paceMatch = /\[RENDER-PACE\]\s+(active|idle)/.exec(line)
+      if (paceMatch) {
+        framePacer.setLuaActive(paceMatch[1] === 'active')
+        return
+      }
       const needMatch = /\[ASSET-NEED\]\s+(\S+)/.exec(line)
       if (needMatch) {
         const tier = needMatch[1]
@@ -482,6 +608,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
     streamer = new AssetStreamer(mod, manifest, storage)
 
     // Hide HTML shell overlay immediately — Soluna renders the in-game loading view from frame 1.
+    framePacer.bump(BOOT_HOLD_MS)
     ui.overlay.hidden = true
     ui.canvas.focus()
 

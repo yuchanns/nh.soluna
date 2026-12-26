@@ -1322,6 +1322,23 @@ function Renderer:hero_nav_state()
 	return hero:remaining_dist(), hero.tx, hero.ty
 end
 
+function Renderer:is_animating()
+	if not self.ready or not self.world_ready or self.unsupported or not self._scene then
+		return false
+	end
+	if self._snap_cam or self._cam_moving or self._fog_blend < 1.0 or self._fog.fading then
+		return true
+	end
+	local hero <const> = self._hero
+	if hero.action ~= "idle" or hero:remaining_dist() > 1e-4 then
+		return true
+	end
+	if math_abs(wrap_angle(self._target_angle - self.cam_angle)) >= 0.0005 then
+		return true
+	end
+	return self._target_zoom ~= self._play_zoom
+end
+
 function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 	if not self.ready or not self.world_ready or self.unsupported or not self._scene or not snap or not snap.world or not snap.world.ready then
 		return false
@@ -1366,6 +1383,7 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 		self._cam_wx = target_wx
 		self._cam_wy = target_wy
 		self._snap_cam = false
+		self._cam_moving = false
 	else
 		local k <const> = 1 - math_exp(-dt * 10.0)
 		local dwx <const> = target_wx - self._cam_wx
@@ -1373,9 +1391,11 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 		if math_abs(dwx) < 0.0005 and math_abs(dwy) < 0.0005 then
 			self._cam_wx = target_wx
 			self._cam_wy = target_wy
+			self._cam_moving = false
 		else
 			self._cam_wx = self._cam_wx + dwx * k
 			self._cam_wy = self._cam_wy + dwy * k
+			self._cam_moving = true
 		end
 	end
 
@@ -1450,6 +1470,7 @@ local function init_play_state(self)
 	self._cam_wx = 0.0
 	self._cam_wy = 0.0
 	self._snap_cam = true
+	self._cam_moving = false
 end
 
 function Renderer:reset_play_state()
