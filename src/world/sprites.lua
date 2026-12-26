@@ -77,6 +77,7 @@ local function register_slice_set(models_dl, bank, models, model_list, prev_map)
 		end
 		local entry <const> = {
 			name = name,
+			has_water = (name == "fountain"),
 			slices = slices,
 			layers = layers,
 			scale = scale,

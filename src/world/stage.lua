@@ -2,6 +2,7 @@
 -- stage + carousel heroes + Early-Z 24h procedural sky) composited via lit_post onto Swapchain Pass 1
 -- (Pass 2: highlight bevels + TOD tone grading + Bayer dither).
 local math_abs <const> = math.abs
+local math_ceil <const> = math.ceil
 local math_cos <const> = math.cos
 local math_floor <const> = math.floor
 local math_max <const> = math.max
@@ -185,8 +186,8 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	local sx <const>, sy <const>, scale <const> = renderer.sx, renderer.sy, renderer.scale
 	local cx0 <const> = math_max(0, sx)
 	local cy0 <const> = math_max(0, sy)
-	local cx1 <const> = math_min(win_w, math_floor(sx + vw * scale + 0.5))
-	local cy1 <const> = math_min(win_h, math_floor(sy + vh * scale + 0.5))
+	local cx1 <const> = math_min(win_w, sx + math_ceil(vw * scale - 1e-6))
+	local cy1 <const> = math_min(win_h, sy + math_ceil(vh * scale - 1e-6))
 	local horizon_y <const> = oy + (def.horizon_v or 256)
 	local push <const> = lit.push
 	local sun <const> = tt.sun
@@ -198,6 +199,7 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	local act_tw <const> = stg_rot and rt_h or rt_w
 	local act_th <const> = stg_rot and rt_w or rt_h
 
+	renderer._scene_cache_valid = false
 	batch:pass(renderer._scene_pass)
 	batch:add(matclip.rect(act_tw, act_th), 0, 0)
 
