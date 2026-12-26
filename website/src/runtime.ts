@@ -114,8 +114,19 @@ async function ensureCrossOriginIsolation(ui: BootUi): Promise<boolean> {
   }
 }
 
-const PINCH_ZOOM_STEP = Math.log(1.12)
-const TRACKPAD_WHEEL_STEP = 50
+const PINCH_ZOOM_STEP = Math.log(1.06)
+const TRACKPAD_WHEEL_STEP = 30
+const ZOOM_STEP_EPS = 1e-9
+
+function takeZoomSteps(acc: number, unit: number): [number, number] {
+  const ratio = acc / unit
+  const steps = Math.trunc(ratio + Math.sign(ratio) * ZOOM_STEP_EPS)
+  if (steps === 0) {
+    return [0, acc]
+  }
+  const rem = acc - steps * unit
+  return [steps, Math.abs(rem) <= unit * ZOOM_STEP_EPS ? 0 : rem]
+}
 
 function touchDist(a: Touch, b: Touch): number {
   return Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY)
@@ -131,7 +142,7 @@ function installViewportInputGuards(canvas: HTMLCanvasElement): void {
   let lastWheelMs = 0
 
   const dispatchCanvasWheel = (steps: number, clientX: number, clientY: number): void => {
-    const clamped = Math.max(-4, Math.min(4, Math.trunc(steps)))
+    const clamped = Math.max(-6, Math.min(6, Math.trunc(steps)))
     if (clamped === 0) {
       return
     }
@@ -219,22 +230,22 @@ function installViewportInputGuards(canvas: HTMLCanvasElement): void {
     }
 
     const dir = -px
-    if (Math.abs(px) >= 80) {
+    const now = performance.now()
+    if (now - lastWheelMs > 250 || wheelAcc * dir < 0) {
       wheelAcc = 0
-      const count = Math.max(1, Math.min(4, Math.round(Math.abs(px) / 120)))
+    }
+    lastWheelMs = now
+
+    if (Math.abs(px) >= 60) {
+      const count = Math.max(2, Math.min(6, Math.round(Math.abs(px) / 60)))
       dispatchCanvasWheel(dir > 0 ? count : -count, event.clientX, event.clientY)
       return
     }
 
-    const now = performance.now()
-    if (now - lastWheelMs > 250 || (wheelAcc !== 0 && Math.sign(wheelAcc) !== Math.sign(dir))) {
-      wheelAcc = 0
-    }
     wheelAcc += dir
-    lastWheelMs = now
-    const steps = Math.trunc(wheelAcc / TRACKPAD_WHEEL_STEP)
+    const [steps, nextWheelAcc] = takeZoomSteps(wheelAcc, TRACKPAD_WHEEL_STEP)
     if (steps !== 0) {
-      wheelAcc -= steps * TRACKPAD_WHEEL_STEP
+      wheelAcc = nextWheelAcc
       dispatchCanvasWheel(steps, event.clientX, event.clientY)
     }
   }, { capture: true, passive: false })
@@ -281,13 +292,22 @@ function installViewportInputGuards(canvas: HTMLCanvasElement): void {
         return
       }
       if (pinchLastDist > 1 && dist > 1) {
-        pinchAcc += Math.log(dist / pinchLastDist)
-        const steps = Math.trunc(pinchAcc / PINCH_ZOOM_STEP)
-        if (steps !== 0) {
-          pinchAcc -= steps * PINCH_ZOOM_STEP
+        const dLog = Math.log(dist / pinchLastDist)
+        if (pinchAcc * dLog < 0) {
+          pinchAcc = 0
+        }
+        pinchAcc += dLog
+        const [rawSteps, nextPinchAcc] = takeZoomSteps(pinchAcc, PINCH_ZOOM_STEP)
+        if (rawSteps !== 0) {
+          pinchAcc = nextPinchAcc
           const midX = (event.touches[0].clientX + event.touches[1].clientX) * 0.5
           const midY = (event.touches[0].clientY + event.touches[1].clientY) * 0.5
-          dispatchCanvasWheel(steps, midX, midY)
+          let rem = Math.max(-48, Math.min(48, rawSteps))
+          while (rem !== 0) {
+            const chunk = Math.max(-6, Math.min(6, rem))
+            dispatchCanvasWheel(chunk, midX, midY)
+            rem -= chunk
+          }
         }
       }
       pinchLastDist = dist
