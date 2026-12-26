@@ -692,7 +692,7 @@ function app_mod.new(args)
 		flow:current().frame(dt, clock)
 		if loader.is_web then
 			local st <const> = flow:name()
-			local active <const> = (st == "loading")
+			local active <const> = (st == "loading" and active_gate ~= nil and not active_gate.failed_required)
 				or (st == "play" and (not session.snap or play:is_animating()))
 				or (st == "create" and create:is_animating())
 			if active ~= last_pace_active then
