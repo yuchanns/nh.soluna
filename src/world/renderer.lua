@@ -128,15 +128,15 @@ local Renderer <const> = {}
 Renderer.__index = Renderer
 
 function Renderer:_set_play_zoom(zoom)
-	local z <const> = math_max(self._zoom_min, math_min(self._zoom_max, zoom))
-	self._play_zoom = z
+	self._play_zoom = zoom
 	local pv <const> = self._play_view
-	pv.proj_scale = z / pv.scale
+	pv.proj_scale = zoom / pv.scale
 end
 
 function Renderer:_apply_play_zoom(zoom)
-	self:_set_play_zoom(zoom)
-	self._target_zoom = self._play_zoom
+	local z <const> = math_max(self._zoom_min, math_min(self._zoom_max, zoom))
+	self._target_zoom = z
+	self:_set_play_zoom(z)
 end
 
 function Renderer:_update_play_viewport()
@@ -163,7 +163,7 @@ function Renderer:_update_play_viewport()
 	pv.sy = math_floor((win_h - vh * blit_s) * 0.5)
 	if self._user_zoomed then
 		self._target_zoom = math_max(min_s, math_min(max_s, self._target_zoom))
-		self:_set_play_zoom(self._play_zoom)
+		self:_set_play_zoom(math_max(min_s, math_min(max_s, self._play_zoom)))
 	else
 		self:_apply_play_zoom(default_play_zoom(win_w, win_h, min_s, max_s))
 	end
@@ -1525,7 +1525,8 @@ function renderer_mod.new(win_w, win_h)
 		canopy_sub = 0, canopy_cull = 0, slices_sub = 0, slices_cull = 0,
 		lights_sub = 0, lights_cull = 0,
 	}
-	self._zoom_min, self._zoom_max = play_zoom_bounds(self.win_w, self.win_h)
+	self._zoom_min = PLAY_ZOOM_MIN
+	self._zoom_max = PLAY_ZOOM_MAX
 	self._play_zoom = 1.0
 	self._target_zoom = 1.0
 	self._user_zoomed = false
