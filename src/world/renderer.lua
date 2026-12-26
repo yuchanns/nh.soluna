@@ -249,72 +249,47 @@ end
 function Renderer:_emit_play_lights(batch, spr, tt, clock, vw, vh, cam_wx, cam_wy, ca, sa, ps, fog_s)
 	local stats <const> = self.cull_stats
 	stats.lights_sub = 0
-	stats.lights_cull = 0
+	stats.lights_cull = self._fc_lights_cull
 	local lamp_g <const>, win_g <const> = tt.lamp_g, tt.win_g
 	if lamp_g <= MIN_LIGHT_PEAK and win_g <= MIN_LIGHT_PEAK then
 		return 0
 	end
-	local sc <const> = self._scene
 	local fog <const> = self._fog
-	local fver <const> = fog.vis_ver
-	local rp <const> = self._rim_pools
-	if self._rim_pool_ver ~= fver or self._rim_pool_scene ~= sc then
-		self._rim_pool_scene = sc
-		self._rim_pool_ver = fver
-		local pools <const> = sc.pools
-		local rpn = 0
-		for i = 1, #pools do
-			local p <const> = pools[i]
-			if fog:is_exp(p.ex, p.ey) then
-				rpn = rpn + 1
-				rp[rpn] = p
-			end
-		end
-		for i = rpn + 1, self._rim_pool_n do
-			rp[i] = nil
-		end
-		self._rim_pool_n = rpn
-	end
 	local fog_fading <const> = fog.fading
-	local use_cull <const> = self.deep_fog_cull
+	local vp <const> = self._vis_pools
 	local light_push <const> = lit.light
 	local ln = 0
-	local lcull = 0
-	for i = 1, self._rim_pool_n do
-		local p <const> = rp[i]
+	for i = 1, self._vis_pool_n do
+		local p <const> = vp[i]
 		local cov <const> = fog_fading and fog:light_cov(p.ex, p.ey, fog_s) or 1.0
 		if cov > 0.001 then
-			if use_cull and not fog:light_visible(p.wx, p.wy, p.rx) then
-				lcull = lcull + 1
-			else
-				local kind <const> = p.kind
-				local g <const> = (kind == 3) and win_g or lamp_g
-				if g >= MIN_LIGHT_PEAK then
-					local u <const>, v <const> = project_rot(p.wx, p.wy, p.wz, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-					local rx <const>, ry <const> = p.rx * ps, p.ry * ps
-					if u + rx > 0 and u - rx < vw and v + ry > 0 and v - ry < vh then
-						local flk = 1.0
-						if kind == 2 then
-							flk = 1.0 + 0.06 * math_sin(clock * 14 + p.tick) + 0.04 * math_sin(clock * 27)
-						elseif kind == 1 then
-							flk = 1.0 + 0.025 * math_sin(clock * 6 + p.tick)
-						end
-						local base_inten <const> = p.inten * g * flk
-						if base_inten >= MIN_LIGHT_PEAK then
-							local inten <const> = base_inten * cov
-							local col <const> = p.col
-							local eu <const>, ev <const> = project_rot(p.ex, p.ey, p.ez, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-							local pa <const>, pb <const> = light_push(
-								ln, spr, u, v, 1.0 / rx, 1.0 / ry,
-								eu, ev, p.wz, p.ez,
-								col[1] * inten, col[2] * inten, col[3] * inten
-							)
-							batch:add(pa)
-							batch:add(pb)
-							ln = ln + 1
-							if ln >= MAX_LIGHTS then
-								break
-							end
+			local kind <const> = p.kind
+			local g <const> = (kind == 3) and win_g or lamp_g
+			if g >= MIN_LIGHT_PEAK then
+				local u <const>, v <const> = project_rot(p.wx, p.wy, p.wz, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+				local rx <const>, ry <const> = p.rx * ps, p.ry * ps
+				if u + rx > 0 and u - rx < vw and v + ry > 0 and v - ry < vh then
+					local flk = 1.0
+					if kind == 2 then
+						flk = 1.0 + 0.06 * math_sin(clock * 14 + p.tick) + 0.04 * math_sin(clock * 27)
+					elseif kind == 1 then
+						flk = 1.0 + 0.025 * math_sin(clock * 6 + p.tick)
+					end
+					local base_inten <const> = p.inten * g * flk
+					if base_inten >= MIN_LIGHT_PEAK then
+						local inten <const> = base_inten * cov
+						local col <const> = p.col
+						local eu <const>, ev <const> = project_rot(p.ex, p.ey, p.ez, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+						local pa <const>, pb <const> = light_push(
+							ln, spr, u, v, 1.0 / rx, 1.0 / ry,
+							eu, ev, p.wz, p.ez,
+							col[1] * inten, col[2] * inten, col[3] * inten
+						)
+						batch:add(pa)
+						batch:add(pb)
+						ln = ln + 1
+						if ln >= MAX_LIGHTS then
+							break
 						end
 					end
 				end
@@ -322,7 +297,6 @@ function Renderer:_emit_play_lights(batch, spr, tt, clock, vw, vh, cam_wx, cam_w
 		end
 	end
 	stats.lights_sub = ln
-	stats.lights_cull = lcull
 	return ln
 end
 
@@ -537,6 +511,12 @@ local function has_many_struct_diffs(prev, cur, limit)
 	return false
 end
 
+local function clear_arr(t, n)
+	for i = 1, n do
+		t[i] = nil
+	end
+end
+
 function Renderer:_clear_scene_scratch()
 	local model_list <const> = self._model_list
 	if model_list then
@@ -544,46 +524,46 @@ function Renderer:_clear_scene_scratch()
 			local m <const> = model_list[i]
 			m.count = 0
 			local pl <const> = m.placements
-			for k = 1, #pl do
-				pl[k] = nil
-			end
+			clear_arr(pl, #pl)
 		end
 	end
 	local z_buckets <const> = self._z_buckets
 	if z_buckets then
 		for _, zl in pairs(z_buckets) do
 			zl.n = 0
-			for k = 1, #zl do
-				zl[k] = nil
-			end
+			clear_arr(zl, #zl)
 		end
 	end
 	local z_list <const> = self._z_list
 	if z_list then
-		for i = 1, #z_list do
-			z_list[i] = nil
+		clear_arr(z_list, #z_list)
+	end
+	local vp <const> = self._vis_pools
+	if vp then
+		clear_arr(vp, self._vis_pool_n)
+		self._vis_pool_n = 0
+	end
+	local pool <const> = self._vis_chunk_pool
+	if pool then
+		for i = 1, #pool do
+			local e <const> = pool[i]
+			e.ch = nil
+			clear_arr(e.st_g, e.st_gn); e.st_gn = 0
+			clear_arr(e.dy_g, e.dy_gn); e.dy_gn = 0
+			clear_arr(e.ag_g, e.ag_gn); e.ag_gn = 0
+			clear_arr(e.st_p, e.st_pn); e.st_pn = 0
+			clear_arr(e.dy_p, e.dy_pn); e.dy_pn = 0
+			clear_arr(e.ag_p, e.ag_pn); e.ag_pn = 0
+			e.has_any = false
 		end
 	end
-	local rp <const> = self._rim_pools
-	if rp then
-		for i = 1, self._rim_pool_n do
-			rp[i] = nil
-		end
-		self._rim_pool_n = 0
-	end
-	self._rim_pool_scene = nil
-	self._rim_pool_ver = -1
-	local ac <const> = self._active_chunks
-	if ac then
-		for i = 1, self._active_chunk_n do
-			ac[i] = nil
-		end
-		self._active_chunk_n = 0
-	end
-	self._active_chunk_scene = nil
-	self._active_chunk_ver = -1
-	self._active_chunk_cull = nil
-	self._empty_chunk_base = 0
+	self._vis_chunk_n = 0
+	self._fc_scene = nil
+	self._fc_ver = -1
+	self._fc_cull = nil
+	self._fc_angle = nil
+	self._fc_empty_base = 0
+	self._fc_lights_cull = 0
 end
 
 function Renderer:sync_world(snap)
@@ -612,6 +592,7 @@ function Renderer:sync_world(snap)
 		self._dlevel = world.dlevel
 		self._terrain_ver = world.terrain_ver
 		self._shd_geom_ver = self._shd_geom_ver + 1
+		self._fc_ver = -1
 	end
 
 	local vis_ver <const> = world.vis_ver or 0
@@ -663,37 +644,249 @@ function Renderer:_add_bucket_prop(z_buckets, z_list, zn, bz, fade_q, item)
 	return zn
 end
 
-function Renderer:_sync_active_chunks(sc, fog, use_cull)
+local function alloc_vis_chunk_entry()
+	return {
+		ch = nil,
+		st_g = table_create(16, 0), st_gn = 0,
+		dy_g = table_create(16, 0), dy_gn = 0,
+		ag_g = table_create(16, 0), ag_gn = 0,
+		st_p = table_create(32, 0), st_pn = 0,
+		dy_p = table_create(32, 0), dy_pn = 0,
+		ag_p = table_create(32, 0), ag_pn = 0,
+		st_g_cull = 0, dy_g_cull = 0,
+		st_p_cull = 0, dy_p_cull = 0,
+		st_c_cull = 0, dy_c_cull = 0,
+		st_sl_cull = 0, dy_sl_cull = 0,
+		has_any = false,
+	}
+end
+
+-- Stage 1 static fog filter: runs ONLY when scene, fog._exp_ver, or deep_fog_cull changes.
+-- Pre-filters lights (100% angle-independent), statically resolved grounds/props, and empty chunks;
+-- isolates only height-shifted fog-fringe grounds/props into dy_g/dy_p for Stage 2 angle filtering.
+function Renderer:_sync_fog_cache(sc, fog, use_cull)
 	local ever <const> = fog._exp_ver
-	if self._active_chunk_scene == sc and self._active_chunk_ver == ever and self._active_chunk_cull == use_cull then
-		return self._active_chunk_n
+	if self._fc_scene == sc and self._fc_ver == ever and self._fc_cull == use_cull then
+		return self._vis_chunk_n
 	end
-	self._active_chunk_scene = sc
-	self._active_chunk_ver = ever
-	self._active_chunk_cull = use_cull
+	self._fc_scene = sc
+	self._fc_ver = ever
+	self._fc_cull = use_cull
+	self._fc_angle = nil
+
+	-- Tier 4 (Point lights): camera-angle independent; filtered once per _exp_ver.
+	local pools <const> = sc.pools
+	local vp <const> = self._vis_pools
+	local vpn = 0
+	local lcull = 0
+	for i = 1, #pools do
+		local p <const> = pools[i]
+		if fog:is_exp(p.ex, p.ey) then
+			if use_cull and not fog:light_visible(p.wx, p.wy, p.rx, p.ry) then
+				lcull = lcull + 1
+			else
+				vpn = vpn + 1
+				vp[vpn] = p
+			end
+		end
+	end
+	for i = vpn + 1, self._vis_pool_n do
+		vp[i] = nil
+	end
+	self._vis_pool_n = vpn
+	self._fc_lights_cull = lcull
+
 	local chunks <const> = sc.chunks
 	local rim_chunks <const> = fog.rim_chunks
 	local rim_cn <const> = fog.rim_chunk_n
-	local ac <const> = self._active_chunks
+	local pool <const> = self._vis_chunk_pool
 	local n = 0
 	local empty = 0
+
 	for rci = 1, rim_cn do
 		local ch <const> = chunks[rim_chunks[rci]]
-		if not ch then
-			empty = empty + 1
-		elseif use_cull and not fog:chunk_possible(ch) then
+		if not ch or (use_cull and not fog:chunk_possible(ch)) then
 			empty = empty + 1
 		else
-			n = n + 1
-			ac[n] = ch
+			local idx <const> = n + 1
+			local e = pool[idx]
+			if not e then
+				e = alloc_vis_chunk_entry()
+				pool[idx] = e
+			end
+			local st_g <const>, dy_g <const> = e.st_g, e.dy_g
+			local st_p <const>, dy_p <const> = e.st_p, e.dy_p
+			local st_gn, dy_gn = 0, 0
+			local st_pn, dy_pn = 0, 0
+			local g_cull, p_cull, c_cull, sl_cull = 0, 0, 0, 0
+
+			local grounds <const> = ch.grounds
+			for i = 1, #grounds do
+				local o <const> = grounds[i]
+				if fog:is_ground_rim(o.x, o.y) then
+					if not use_cull then
+						st_gn = st_gn + 1
+						st_g[st_gn] = o
+					elseif not o.soil and o.cliff_mask == 0 then
+						if fog:ground_flat_visible(o.x, o.y) then
+							st_gn = st_gn + 1
+							st_g[st_gn] = o
+						else
+							g_cull = g_cull + 1
+						end
+					elseif not o.soil and fog:ground_flat_visible(o.x, o.y) then
+						st_gn = st_gn + 1
+						st_g[st_gn] = o
+					elseif not fog:ground_360_possible(o.x, o.y) then
+						g_cull = g_cull + 1
+					else
+						dy_gn = dy_gn + 1
+						dy_g[dy_gn] = o
+					end
+				end
+			end
+
+			local props <const> = ch.props
+			for i = 1, #props do
+				local b <const> = props[i]
+				if fog:is_near_exp(b.x, b.y) then
+					if not use_cull then
+						st_pn = st_pn + 1
+						st_p[st_pn] = b
+					else
+						local m <const> = b.model
+						local rad <const> = m.rad_w + 0.06
+						local z_lo <const> = b.z + m.z_lo
+						local z_hi <const> = b.z + m.z_hi
+						if (z_hi > 0.15 or (z_lo == 0 and z_hi == 0)) and fog:box_visible(b.x, b.y, rad) then
+							st_pn = st_pn + 1
+							st_p[st_pn] = b
+						elseif not fog:prop_360_possible(b.x, b.y, rad, z_lo, z_hi) then
+							if m.cull_tier == 2 then
+								c_cull = c_cull + 1
+							else
+								p_cull = p_cull + 1
+							end
+							sl_cull = sl_cull + m.layers
+						else
+							dy_pn = dy_pn + 1
+							dy_p[dy_pn] = b
+						end
+					end
+				end
+			end
+
+			if st_gn == 0 and dy_gn == 0 and st_pn == 0 and dy_pn == 0 then
+				empty = empty + 1
+			else
+				for i = st_gn + 1, e.st_gn do st_g[i] = nil end
+				for i = dy_gn + 1, e.dy_gn do dy_g[i] = nil end
+				for i = st_pn + 1, e.st_pn do st_p[i] = nil end
+				for i = dy_pn + 1, e.dy_pn do dy_p[i] = nil end
+				e.ch = ch
+				e.st_gn = st_gn
+				e.dy_gn = dy_gn
+				e.st_pn = st_pn
+				e.dy_pn = dy_pn
+				e.st_g_cull = g_cull
+				e.st_p_cull = p_cull
+				e.st_c_cull = c_cull
+				e.st_sl_cull = sl_cull
+				e.dy_g_cull = 0
+				e.dy_p_cull = 0
+				e.dy_c_cull = 0
+				e.dy_sl_cull = 0
+				if dy_gn == 0 then
+					for i = 1, e.ag_gn do e.ag_g[i] = nil end
+					e.ag_gn = 0
+				end
+				if dy_pn == 0 then
+					for i = 1, e.ag_pn do e.ag_p[i] = nil end
+					e.ag_pn = 0
+				end
+				e.has_any = (st_gn + st_pn) > 0
+				n = idx
+			end
 		end
 	end
-	for i = n + 1, self._active_chunk_n do
-		ac[i] = nil
+
+	for i = n + 1, self._vis_chunk_n do
+		local e <const> = pool[i]
+		e.ch = nil
+		clear_arr(e.st_g, e.st_gn); e.st_gn = 0
+		clear_arr(e.dy_g, e.dy_gn); e.dy_gn = 0
+		clear_arr(e.ag_g, e.ag_gn); e.ag_gn = 0
+		clear_arr(e.st_p, e.st_pn); e.st_pn = 0
+		clear_arr(e.dy_p, e.dy_pn); e.dy_pn = 0
+		clear_arr(e.ag_p, e.ag_pn); e.ag_pn = 0
+		e.has_any = false
 	end
-	self._active_chunk_n = n
-	self._empty_chunk_base = empty
+	self._vis_chunk_n = n
+	self._fc_empty_base = empty
 	return n
+end
+
+-- Stage 2 dynamic angle filter: runs ONLY when _exp_ver or cam_angle changes; tests ONLY dy_g/dy_p fringe.
+function Renderer:_sync_angle_fringe(fog, angle, ca, sa)
+	if self._fc_angle == angle then
+		return
+	end
+	self._fc_angle = angle
+	if not self._fc_cull then
+		return
+	end
+	local up_x <const> = -UP_Z_SCALE * (ca + sa)
+	local up_y <const> = -UP_Z_SCALE * (ca - sa)
+	local pool <const> = self._vis_chunk_pool
+	for i = 1, self._vis_chunk_n do
+		local e <const> = pool[i]
+		local dy_gn <const> = e.dy_gn
+		local ag_gn = 0
+		local g_cull = 0
+		if dy_gn > 0 then
+			local dy_g <const>, ag_g <const> = e.dy_g, e.ag_g
+			for k = 1, dy_gn do
+				local o <const> = dy_g[k]
+				if fog:ground_dyn_visible(o.x, o.y, o.soil, o.cliff_mask ~= 0, up_x, up_y) then
+					ag_gn = ag_gn + 1
+					ag_g[ag_gn] = o
+				else
+					g_cull = g_cull + 1
+				end
+			end
+			for k = ag_gn + 1, e.ag_gn do ag_g[k] = nil end
+			e.ag_gn = ag_gn
+		end
+		e.dy_g_cull = g_cull
+
+		local dy_pn <const> = e.dy_pn
+		local ag_pn = 0
+		local p_cull, c_cull, sl_cull = 0, 0, 0
+		if dy_pn > 0 then
+			local dy_p <const>, ag_p <const> = e.dy_p, e.ag_p
+			for k = 1, dy_pn do
+				local b <const> = dy_p[k]
+				local m <const> = b.model
+				if fog:prop_dyn_visible(b.x, b.y, m.rad_w + 0.06, b.z + m.z_lo, b.z + m.z_hi, up_x, up_y) then
+					ag_pn = ag_pn + 1
+					ag_p[ag_pn] = b
+				else
+					if m.cull_tier == 2 then
+						c_cull = c_cull + 1
+					else
+						p_cull = p_cull + 1
+					end
+					sl_cull = sl_cull + m.layers
+				end
+			end
+			for k = ag_pn + 1, e.ag_pn do ag_p[k] = nil end
+			e.ag_pn = ag_pn
+		end
+		e.dy_p_cull = p_cull
+		e.dy_c_cull = c_cull
+		e.dy_sl_cull = sl_cull
+		e.has_any = (e.st_gn + ag_gn + e.st_pn + ag_pn) > 0
+	end
 end
 
 function Renderer:_emit_bloom(batch, act_tw, act_th)
@@ -761,11 +954,10 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	local fog_s <const> = fb * fb * (3.0 - 2.0 * fb)
 	local fog_fading <const> = fog.fading
 	local use_cull <const> = self.deep_fog_cull
-	local up_x <const> = -UP_Z_SCALE * (ca + sa)
-	local up_y <const> = -UP_Z_SCALE * (ca - sa)
 
-	local ac_n <const> = self:_sync_active_chunks(sc, fog, use_cull)
-	local active_chunks <const> = self._active_chunks
+	local vc_n <const> = self:_sync_fog_cache(sc, fog, use_cull)
+	self:_sync_angle_fringe(fog, angle, ca, sa)
+	local vis_chunks <const> = self._vis_chunk_pool
 	local empty_frust = 0
 	local drawn_chunks = 0
 	local g_sub, g_cull = 0, 0
@@ -773,122 +965,123 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	local c_sub, c_cull = 0, 0
 	local sl_sub, sl_cull = 0, 0
 
-	for aci = 1, ac_n do
-		local ch <const> = active_chunks[aci]
-		local u00 <const>, v00 <const> = project_rot(ch.min_x, ch.min_y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-		local u10 <const>, v10 <const> = project_rot(ch.max_x, ch.min_y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-		local u01 <const>, v01 <const> = project_rot(ch.min_x, ch.max_y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-		local u11 <const>, v11 <const> = project_rot(ch.max_x, ch.max_y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-		local pad_x <const> = ch.max_rx * ps + 2
-		local pad_top <const> = (ch.max_ry + ch.max_top) * ps + 2
-		local pad_bot <const> = (ch.max_ry + ch.max_bot) * ps + 2
-		local cu0 <const> = math_min(u00, u10, u01, u11) - pad_x
-		local cu1 <const> = math_max(u00, u10, u01, u11) + pad_x
-		local cv0 <const> = math_min(v00, v10, v01, v11) - pad_top
-		local cv1 <const> = math_max(v00, v10, v01, v11) + pad_bot
-		if cu1 > 0 and cu0 < vw and cv1 > 0 and cv0 < vh then
-			local inside <const> = (cu0 >= 0 and cu1 <= vw and cv0 >= 0 and cv1 <= vh)
-			local ch_emitted = 0
-			local grounds <const> = ch.grounds
-			for i = 1, #grounds do
-				local o <const> = grounds[i]
-				local gfade_q <const> = fog_fading and quantize_cov(fog:ground_cov(o.x, o.y, fog_s))
-					or (fog:is_ground_rim(o.x, o.y) and 0 or -1)
-				if gfade_q >= 0 then
-					local cm <const> = o.cliff_mask
-					if use_cull and not fog:ground_visible(o.x, o.y, cm ~= 0) then
-						g_cull = g_cull + 1
-					else
-						local sx <const>, sy <const> = project_rot(o.x, o.y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-						if inside or (sx > -gm_x and sx < vw + gm_x and sy > -gm_y and sy < vh + gm_y) then
-							local gbase_flag <const> = o.soil and F_GROUND_SOIL or F_GROUND_TILE
-							if gfade_q == 0 then
-								grn = grn + 1
-								ground_str[grn] = gpush(G, gbase_flag, gspr, sx, sy, 0, o.tid, o.wpack)
-								if cm ~= 0 then
-									if (cm & side_x_bit) ~= 0 then
-										grn = grn + 1
-										ground_str[grn] = gpush(G, side_x_flag, gspr, sx, sy, 0, 0, 0)
+	for vci = 1, vc_n do
+		local e <const> = vis_chunks[vci]
+		g_cull = g_cull + e.st_g_cull + e.dy_g_cull
+		p_cull = p_cull + e.st_p_cull + e.dy_p_cull
+		c_cull = c_cull + e.st_c_cull + e.dy_c_cull
+		sl_cull = sl_cull + e.st_sl_cull + e.dy_sl_cull
+		if not e.has_any then
+			empty_frust = empty_frust + 1
+		else
+			local ch <const> = e.ch
+			local u00 <const>, v00 <const> = project_rot(ch.min_x, ch.min_y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+			local u10 <const>, v10 <const> = project_rot(ch.max_x, ch.min_y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+			local u01 <const>, v01 <const> = project_rot(ch.min_x, ch.max_y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+			local u11 <const>, v11 <const> = project_rot(ch.max_x, ch.max_y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+			local pad_x <const> = ch.max_rx * ps + 2
+			local pad_top <const> = (ch.max_ry + ch.max_top) * ps + 2
+			local pad_bot <const> = (ch.max_ry + ch.max_bot) * ps + 2
+			local cu0 <const> = math_min(u00, u10, u01, u11) - pad_x
+			local cu1 <const> = math_max(u00, u10, u01, u11) + pad_x
+			local cv0 <const> = math_min(v00, v10, v01, v11) - pad_top
+			local cv1 <const> = math_max(v00, v10, v01, v11) + pad_bot
+			if cu1 > 0 and cu0 < vw and cv1 > 0 and cv0 < vh then
+				local inside <const> = (cu0 >= 0 and cu1 <= vw and cv0 >= 0 and cv1 <= vh)
+				local ch_emitted = 0
+				for pass_g = 1, 2 do
+					local gl <const> = pass_g == 1 and e.st_g or e.ag_g
+					local gl_n <const> = pass_g == 1 and e.st_gn or e.ag_gn
+					for i = 1, gl_n do
+						local o <const> = gl[i]
+						local gfade_q <const> = fog_fading and quantize_cov(fog:ground_cov(o.x, o.y, fog_s)) or 0
+						if gfade_q >= 0 then
+							local sx <const>, sy <const> = project_rot(o.x, o.y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+							if inside or (sx > -gm_x and sx < vw + gm_x and sy > -gm_y and sy < vh + gm_y) then
+								local cm <const> = o.cliff_mask
+								local gbase_flag <const> = o.soil and F_GROUND_SOIL or F_GROUND_TILE
+								if gfade_q == 0 then
+									grn = grn + 1
+									ground_str[grn] = gpush(G, gbase_flag, gspr, sx, sy, 0, o.tid, o.wpack)
+									if cm ~= 0 then
+										if (cm & side_x_bit) ~= 0 then
+											grn = grn + 1
+											ground_str[grn] = gpush(G, side_x_flag, gspr, sx, sy, 0, 0, 0)
+										end
+										if (cm & side_y_bit) ~= 0 then
+											grn = grn + 1
+											ground_str[grn] = gpush(G, side_y_flag, gspr, sx, sy, 0, 0, 0)
+										end
 									end
-									if (cm & side_y_bit) ~= 0 then
-										grn = grn + 1
-										ground_str[grn] = gpush(G, side_y_flag, gspr, sx, sy, 0, 0, 0)
+								else
+									local fbits <const> = gfade_q << 4
+									gn = gn + 1
+									gbuf_str[gn] = push(G, gbase_flag | fbits, gspr, sx, sy, 0, o.tid, o.wpack)
+									if cm ~= 0 then
+										if (cm & side_x_bit) ~= 0 then
+											gn = gn + 1
+											gbuf_str[gn] = push(G, side_x_flag | fbits, gspr, sx, sy, 0, 0, 0)
+										end
+										if (cm & side_y_bit) ~= 0 then
+											gn = gn + 1
+											gbuf_str[gn] = push(G, side_y_flag | fbits, gspr, sx, sy, 0, 0, 0)
+										end
 									end
 								end
-							else
-								local fbits <const> = gfade_q << 4
-								gn = gn + 1
-								gbuf_str[gn] = push(G, gbase_flag | fbits, gspr, sx, sy, 0, o.tid, o.wpack)
-								if cm ~= 0 then
-									if (cm & side_x_bit) ~= 0 then
-										gn = gn + 1
-										gbuf_str[gn] = push(G, side_x_flag | fbits, gspr, sx, sy, 0, 0, 0)
-									end
-									if (cm & side_y_bit) ~= 0 then
-										gn = gn + 1
-										gbuf_str[gn] = push(G, side_y_flag | fbits, gspr, sx, sy, 0, 0, 0)
-									end
-								end
+								g_sub = g_sub + 1
+								ch_emitted = ch_emitted + 1
 							end
-							g_sub = g_sub + 1
-							ch_emitted = ch_emitted + 1
 						end
 					end
 				end
-			end
 
-			local props <const> = ch.props
-			for i = 1, #props do
-				local b <const> = props[i]
-				local pfade_q <const> = fog_fading and quantize_cov(fog:prop_cov(b.x, b.y, fog_s))
-					or (fog:is_near_exp(b.x, b.y) and 0 or -1)
-				if pfade_q >= 0 then
-					local m <const> = b.model
-					local tier <const> = m.cull_tier
-					if use_cull and not fog:prop_visible(b.x, b.y, b.z + m.z_hi, up_x, up_y, tier) then
-						if tier == 2 then
-							c_cull = c_cull + 1
-						else
-							p_cull = p_cull + 1
-						end
-						sl_cull = sl_cull + m.layers
-					elseif slice_budget >= m.layers then
-						local sx <const>, sy <const> = project_rot(b.x, b.y, b.z, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-						if inside
-							or (sx > -2 - m.rx * ps
-								and sx < vw + 2 + m.rx * ps
-								and sy > -2 - (m.ry + m.bot) * ps
-								and sy < vh + 2 + (m.ry + m.top) * ps) then
-							slice_budget = slice_budget - m.layers
-							b.sx = sx
-							b.sy = sy
-							b.fade_q = pfade_q
-							local mc <const> = m.count + 1
-							m.count = mc
-							m.placements[mc] = b
-							ch_emitted = ch_emitted + 1
-							if tier == 2 then
-								c_sub = c_sub + 1
-							else
-								p_sub = p_sub + 1
+				for pass_p = 1, 2 do
+					local pl <const> = pass_p == 1 and e.st_p or e.ag_p
+					local pl_n <const> = pass_p == 1 and e.st_pn or e.ag_pn
+					for i = 1, pl_n do
+						local b <const> = pl[i]
+						local pfade_q <const> = fog_fading and quantize_cov(fog:prop_cov(b.x, b.y, fog_s)) or 0
+						if pfade_q >= 0 then
+							local m <const> = b.model
+							if slice_budget >= m.layers then
+								local sx <const>, sy <const> = project_rot(b.x, b.y, b.z, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+								if inside
+									or (sx > -2 - m.rx * ps
+										and sx < vw + 2 + m.rx * ps
+										and sy > -2 - (m.ry + m.bot) * ps
+										and sy < vh + 2 + (m.ry + m.top) * ps) then
+									slice_budget = slice_budget - m.layers
+									b.sx = sx
+									b.sy = sy
+									b.fade_q = pfade_q
+									local mc <const> = m.count + 1
+									m.count = mc
+									m.placements[mc] = b
+									ch_emitted = ch_emitted + 1
+									if m.cull_tier == 2 then
+										c_sub = c_sub + 1
+									else
+										p_sub = p_sub + 1
+									end
+									sl_sub = sl_sub + m.layers
+								end
 							end
-							sl_sub = sl_sub + m.layers
 						end
 					end
 				end
-			end
-			if ch_emitted == 0 then
-				empty_frust = empty_frust + 1
-			else
-				drawn_chunks = drawn_chunks + 1
+				if ch_emitted == 0 then
+					empty_frust = empty_frust + 1
+				else
+					drawn_chunks = drawn_chunks + 1
+				end
 			end
 		end
 	end
 
 	local stats <const> = self.cull_stats
 	stats.rim_chunks = rim_cn
-	stats.active_chunks = ac_n
-	stats.empty_chunks = self._empty_chunk_base + empty_frust
+	stats.active_chunks = vc_n
+	stats.empty_chunks = self._fc_empty_base + empty_frust
 	stats.drawn_chunks = drawn_chunks
 	stats.ground_sub = g_sub
 	stats.ground_cull = g_cull
@@ -921,7 +1114,7 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	batch:add(matclip.rect(act_tw, act_th), 0, 0)
 
 	if fog.vis_ver ~= self._fog_uploaded_ver then
-		fog:emit_chunks(batch, gspr, self._fog_emit_snap, self._fog_emit_prev_s)
+		fog:emit_chunks(batch, gspr)
 		self._fog_uploaded_ver = fog.vis_ver
 	end
 
@@ -1075,8 +1268,6 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 		self._fog_seq = self._fog_seq + 1
 		self._fog.vis_ver = self._fog_seq
 		self._fog:rebuild(self._terrain_ref, hero.active_vis, snap, prev_s)
-		self._fog_emit_snap = snap
-		self._fog_emit_prev_s = prev_s
 		self._fog_pending_snap = false
 		self._fog_blend = snap and 1.0 or 0.0
 	elseif self._fog_blend >= 1.0 and self._fog.fading then
@@ -1163,8 +1354,6 @@ local function init_play_state(self)
 	self._fog_uploaded_ver = -1
 	self._fog_blend = 1.0
 	self._fog_pending_snap = true
-	self._fog_emit_snap = true
-	self._fog_emit_prev_s = 1.0
 	self._shd_geom_ver = 0
 	self._shd_uploaded_geom_ver = -1
 	self._shd_release_pending = false
@@ -1182,6 +1371,7 @@ end
 
 function Renderer:reset_play_state()
 	local had_shd <const> = (self._shd_uploaded_geom_ver >= 0) or self._shd_release_pending
+	lit.fog_release()
 	self:_clear_scene_scratch()
 	init_play_state(self)
 	self._shd_release_pending = had_shd
@@ -1234,12 +1424,14 @@ function renderer_mod.new(win_w, win_h)
 	self.post_mask = 15
 	self.bloom_enabled = true
 	self.deep_fog_cull = true
-	self._active_chunks = table_create(128, 0)
-	self._active_chunk_n = 0
-	self._active_chunk_scene = nil
-	self._active_chunk_ver = -1
-	self._active_chunk_cull = nil
-	self._empty_chunk_base = 0
+	self._vis_chunk_pool = table_create(64, 0)
+	self._vis_chunk_n = 0
+	self._fc_scene = nil
+	self._fc_ver = -1
+	self._fc_cull = nil
+	self._fc_angle = nil
+	self._fc_empty_base = 0
+	self._fc_lights_cull = 0
 	self.cull_stats = {
 		rim_chunks = 0, active_chunks = 0, empty_chunks = 0, drawn_chunks = 0,
 		ground_sub = 0, ground_cull = 0, prop_sub = 0, prop_cull = 0,
@@ -1273,10 +1465,8 @@ function renderer_mod.new(win_w, win_h)
 	self._last_ground_n = 0
 	self._z_buckets = table_create(0, 16)
 	self._z_list = table_create(16, 0)
-	self._rim_pools = table_create(32, 0)
-	self._rim_pool_n = 0
-	self._rim_pool_scene = nil
-	self._rim_pool_ver = -1
+	self._vis_pools = table_create(32, 0)
+	self._vis_pool_n = 0
 	init_play_state(self)
 
 	self:resize(self.win_w, self.win_h)

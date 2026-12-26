@@ -1567,7 +1567,7 @@ void main() {
 	}
 
 	vec3 toned;
-	if (has_fog && (ev7w & 1024u) != 0u && fog_ve.g < 0.035) {
+	if (has_fog && (ev7w & 1024u) != 0u && fog_ve.g < (EV(5).z > 0.999 ? 0.035 : 0.028)) {
 		toned = vec3(0.0);
 	} else {
 	vec3 col;
