@@ -401,8 +401,7 @@ function Session:step_realtime(dt, inp, modal_open, hero_rem, hero_tx, hero_ty)
 			self.idle_acc = self.idle_acc + dt
 			if self.idle_acc >= LOGIC_STEP then
 				if self._nh.send_key(46) then -- '.' wait one turn
-					local rem <const> = self.idle_acc - LOGIC_STEP
-					self.idle_acc = rem < LOGIC_STEP and rem or 0
+					self.idle_acc = self.idle_acc - LOGIC_STEP
 					self:refresh(false)
 				else
 					self.idle_acc = 0

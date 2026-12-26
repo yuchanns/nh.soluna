@@ -135,9 +135,7 @@ function CreateScreen:is_animating()
 	if not roles then
 		return false
 	end
-	local n <const> = roles:role_count()
-	local diff <const> = ((roles.role_idx - self.scroll_pos + n * 0.5) % n) - n * 0.5
-	return math_abs(diff) >= 0.003 or math_abs(self.scroll_vel) >= 0.02
+	return self.scroll_pos ~= roles.role_idx or self.scroll_vel ~= 0.0
 end
 
 function CreateScreen:cycle_tod()
