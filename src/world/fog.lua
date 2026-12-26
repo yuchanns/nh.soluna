@@ -260,10 +260,11 @@ function Fog:rebuild(terr, vis_src, snap, prev_s)
 						end
 					end
 				end
-				if min_u < min_e and min_u <= 9 then
-					-- Scenic stone strictly closer to unexplored dungeon than explored dungeon stays in opaque fog,
-					-- preventing Gaussian blur from leaping across narrow unexplored corridors onto far-side scenery.
+				if min_u < min_e then
+					-- Scenic stone strictly closer to unexplored dungeon than explored dungeon stays in opaque fog
+					-- (negative stamp keeps lowered soil eligible for Pass 2a mist blending while excluding tall props from rim_grid).
 					fl = F_FOG_BLK
+					blk_grid[grow_off + x] = -stamp
 				elseif min_e <= 9 then
 					fl = F_FOG_EXP
 					if min_v <= 5 and min_u >= 4 then
@@ -286,7 +287,8 @@ function Fog:rebuild(terr, vis_src, snap, prev_s)
 		end
 	end
 
-	-- Pass 2a: stamp explored cells + r <= 4.0 exterior scenic rim ONLY (never stamping unexplored playable blk_grid cells).
+	-- Pass 2a: stamp explored cells + r <= 4.0 exterior scenic rim ONLY (never stamping unexplored playable blk_grid cells;
+	-- Voronoi-blocked scenic stone (-stamp) keeps floor_rim_grid for smooth mist edges while skipping rim_grid props).
 	-- Coordinates x in [-3..82], y in [-3..23] + RIM_OFFS in [-4..4] stay strictly inside [1..GRID_W-2] x [1..GRID_H-2].
 	for i = 1, en do
 		local x <const>, y <const> = exp_xs[i], exp_ys[i]
@@ -295,17 +297,18 @@ function Fog:rebuild(terr, vis_src, snap, prev_s)
 			local rx <const> = x + ro[1]
 			local ry <const> = y + ro[2]
 			local ridx <const> = (ry + GRID_PAD) * GRID_W + (rx + GRID_PAD) + 1
-			if rim_grid[ridx] ~= stamp and blk_grid[ridx] ~= stamp then
-				if had_prev then
-					if rim_grid[ridx] ~= prev_stamp then
+			local b <const> = blk_grid[ridx]
+			if floor_rim_grid[ridx] ~= stamp and b ~= stamp then
+				if had_prev and floor_rim_grid[ridx] ~= prev_stamp then
+					floor_fn = mark_fade(floor_w0, floor_fidxs, floor_fn, ridx)
+				end
+				floor_rim_grid[ridx] = stamp
+				if b ~= -stamp then
+					if had_prev and rim_grid[ridx] ~= prev_stamp then
 						rim_fn = mark_fade(rim_w0, rim_fidxs, rim_fn, ridx)
 					end
-					if floor_rim_grid[ridx] ~= prev_stamp then
-						floor_fn = mark_fade(floor_w0, floor_fidxs, floor_fn, ridx)
-					end
+					rim_grid[ridx] = stamp
 				end
-				rim_grid[ridx] = stamp
-				floor_rim_grid[ridx] = stamp
 				rim_cn = mark_rim_chunk(rim_cstamp, rim_chunks, rim_cn, stamp, rx, ry)
 			end
 		end

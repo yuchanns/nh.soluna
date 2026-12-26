@@ -1196,7 +1196,7 @@ build_main_fog_map(int snap) {
 		}
 	}
 
-	// Vertical 21-tap Gaussian + unvisited-room spill suppression (pre-resolved row pointers, branchless x loop).
+	// Vertical 21-tap Gaussian + unvisited-room spill suppression (pre-resolved row pointers, early skip on hard-blocked cells).
 	const uint8_t *row_r[FOG_H], *row_g[FOG_H], *row_b[FOG_H];
 	for (int y = 0; y < FOG_H; y++) {
 		int cy = (y >= FOG_Y0) ? ((y - FOG_Y0) >> 1) : -1;
