@@ -70,8 +70,7 @@ local bind <const> = render.bindings()
 bind:vbuffer(0, inst)
 bind:view(2, env_view)
 bind:view(3, lights_view)
-bind:view(4, fog_view)
-bind:view(5, shd_view)
+bind:view(4, shd_view)
 bind:sampler(0, render.sampler {
 	label = "lit-gbuf",
 	min_filter = "nearest",

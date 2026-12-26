@@ -1,5 +1,19 @@
 @block lit_common
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+const vec3 COOL = vec3(0.80, 0.90, 1.28);
+const vec3 WARM = vec3(1.25, 1.10, 0.62);
+
+const uint MAT_WOOD = 1u;
+const uint MAT_STONE = 2u;
+const uint MAT_ROOF = 3u;
+const uint MAT_PLASTER = 4u;
+const uint MAT_LEAF = 5u;
+const uint MAT_WATER = 6u;
+const uint MAT_CLOTH = 7u;
+const uint MAT_METAL = 8u;
+const uint MAT_EARTH = 9u;
+const uint MAT_PETAL = 10u;
+const uint MAT_SKIN = 11u;
 
 struct env_block {
 	vec4 ev[13];
@@ -7,6 +21,54 @@ struct env_block {
 };
 #define EV(i) eb[0].ev[i]
 
+// C1-continuous LDR-preserving HDR codec for RGBA8 color0 (<= 0.73/255 error across [0..1], headroom to 36+ for Step 09 Bloom).
+#define ENC_SCENE_COL(out_e, in_c) \
+{ \
+	vec3 _ep = max((in_c), vec3(0.0)); \
+	(out_e) = mix(_ep * 0.6875, vec3(1.0) - 0.3125 / max(2.2 * _ep - 1.2, vec3(1.0)), step(vec3(1.0), _ep)); \
+}
+
+#define DEC_SCENE_COL(out_c, in_e) \
+{ \
+	vec3 _de = clamp((in_e), vec3(0.0), vec3(1.0)); \
+	(out_c) = mix(_de * (16.0 / 11.0), vec3(1.0) + (0.3125 / max(vec3(1.0) - _de, vec3(0.002)) - 1.0) * (1.0 / 2.2), step(vec3(0.6875), _de)); \
+}
+
+// 2-byte octahedral unit-normal codec for RGBA8 color1.ba (max angular error < 0.35 deg, zero NaN).
+#define PACK_OCT_NRM(out_v2, n_in) \
+{ \
+	vec3 _on = (n_in); \
+	vec2 _op = _on.xy * (1.0 / max(abs(_on.x) + abs(_on.y) + abs(_on.z), 1e-6)); \
+	if (_on.z < 0.0) { \
+		vec2 _os = vec2(_op.x >= 0.0 ? 1.0 : -1.0, _op.y >= 0.0 ? 1.0 : -1.0); \
+		_op = (1.0 - abs(_op.yx)) * _os; \
+	} \
+	(out_v2) = _op * 0.5 + 0.5; \
+}
+
+#define UNPACK_OCT_NRM(out_n, v2_in) \
+{ \
+	vec2 _oe = (v2_in) * 2.0 - 1.0; \
+	vec3 _ov = vec3(_oe.x, _oe.y, 1.0 - abs(_oe.x) - abs(_oe.y)); \
+	if (_ov.z < 0.0) { \
+		vec2 _os = vec2(_ov.x >= 0.0 ? 1.0 : -1.0, _ov.y >= 0.0 ? 1.0 : -1.0); \
+		_ov.xy = (1.0 - abs(_ov.yx)) * _os; \
+	} \
+	(out_n) = normalize(_ov); \
+}
+
+#define MAT_SHADOW_TINT(out_col, mat_in, sh_tint_in) \
+{ \
+	vec3 _msh = vec3(0.58, 0.64, 0.80); \
+	if ((mat_in) == MAT_WOOD) _msh = vec3(0.58, 0.45, 0.41); \
+	else if ((mat_in) == MAT_EARTH) _msh = vec3(0.60, 0.51, 0.46); \
+	else if ((mat_in) == MAT_LEAF || (mat_in) == MAT_PETAL) _msh = vec3(0.51, 0.64, 0.68); \
+	else if ((mat_in) == MAT_WATER) _msh = vec3(0.68, 0.76, 0.90); \
+	(out_col) = mix(_msh, (sh_tint_in), 0.50); \
+}
+@end
+
+@block lit_grade_fog
 // Pow-free sRGB tone knee (max error 0.194/255 vs exact pow(2.2)/pow(1/2.2)) + lift/gain/sat/vignette.
 // CPU precomputes: EV(3).rgb = gain - lift, EV(3).w = expo^(1/2.2), EV(5).x = vig * 1.6, EV(6).zw = 1/view_wh, EV(7).z = 1/stage_scale.
 #define GRADE_TONE(out_rgb, in_rgb, vig_q) \
@@ -32,368 +94,6 @@ struct env_block {
 	uint _bay = ((_by & 1u) << 2) | ((_bxy & 1u) << 3) | ((_by & 2u) >> 1) | (_bxy & 2u); \
 	float _dith = (dith_w_in) * (float(_bay) * (1.0 / 16.0) - 0.5) * (1.0 / 255.0); \
 	(out_rgb) = floor(clamp((in_rgb) + _dith, 0.0, 1.0) * 255.0 + 0.5) * (1.0 / 255.0); \
-}
-
-#define GRADE_COLOR(out_rgb, in_rgb, vig_q, frag_xy) \
-{ \
-	vec3 _gt; \
-	GRADE_TONE(_gt, in_rgb, vig_q) \
-	BAYER_DITHER(out_rgb, _gt, 1.0, frag_xy) \
-}
-@end
-
-@block lit_shade
-const uint MAT_WOOD = 1u;
-const uint MAT_STONE = 2u;
-const uint MAT_ROOF = 3u;
-const uint MAT_PLASTER = 4u;
-const uint MAT_LEAF = 5u;
-const uint MAT_WATER = 6u;
-const uint MAT_CLOTH = 7u;
-const uint MAT_METAL = 8u;
-const uint MAT_EARTH = 9u;
-const uint MAT_PETAL = 10u;
-const uint MAT_SKIN = 11u;
-
-const vec3 COOL = vec3(0.80, 0.90, 1.28);
-const vec3 WARM = vec3(1.25, 1.10, 0.62);
-
-struct light_item {
-	vec4 pos_invr;
-	vec4 emit_z;
-	vec4 col_p;
-};
-
-struct lights_block {
-	uint grid0[768];
-	light_item lb[128];
-	uint grid_hi[2304];
-};
-
-#if LIT_STAGE_CHAR
-#define _LIT_DECL_MODE(allow_stage) \
-	float _ips = EV(2).w; \
-	bool _stg = (allow_stage) && (_ips < 0.0); \
-	float _zf_k = _stg ? 1.15 : 0.52; \
-	float _zf_lo = _stg ? 0.25 : 0.16;
-#define _LIT_APPLY_NORM(f_var, ez_v, lxy, z_in, n_in, is_char_in) \
-	if (!(is_char_in)) { \
-		vec2 _sd = _stg ? ((ez_v).xy - (lxy)) : (((ez_v).xy - (lxy)) * _ips); \
-		vec3 _ld = _stg \
-			? normalize(vec3(_sd.x * 0.015, -0.35, -_sd.y * 0.015 + 0.35)) \
-			: normalize(vec3((_sd.x + _sd.y) * 0.018, (_sd.y - _sd.x) * 0.018, max(0.32, (ez_v).w - (z_in) + 0.45))); \
-		(f_var) *= 0.62 + 0.38 * max(0.0, dot((n_in), _ld)); \
-	}
-#define _LIT_ALLOW_LOCC(is_char_in) (!_stg && !(is_char_in))
-#define _STG_OVAL(ao_o, lxy_in, z_in, ir_v, ou, ov, oz) \
-	if ((ou) > -1e4 && (z_in) <= (oz) + 0.14) { \
-		vec2 _po = ((lxy_in) - vec2((ou), (ov))) * (ir_v); \
-		float _ro = dot(_po, _po); \
-		if (_ro <= 1.0) (ao_o) = max((ao_o), _ro < 0.55 ? 0.72 : 0.72 * 0.52); \
-	}
-#define _LIT_EVAL_SHADOW(cs_o, ao_o, is_char_in, is_stage_in, stage_rec_in, stg_cast_in, stg_ao_in, lxy_in, z_in, nz_in, mat_id, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
-	if (!(is_char_in)) { \
-		if ((is_stage_in)) { \
-			uint _sfg = uint(EV(7).w + 0.5); \
-			if ((_sfg & 1u) != 0u) { \
-				(cs_o) = (stg_cast_in) < 0.14 ? 0.0 : ((stg_cast_in) < 0.54 ? 0.48 : 0.92); \
-			} \
-			if ((_sfg & 2u) != 0u) { \
-				(ao_o) = (stg_ao_in); \
-			} \
-			if ((_sfg & 16u) != 0u && (stage_rec_in)) { \
-				vec2 _ir = vec2(EV(8).w, EV(9).z); \
-				_STG_OVAL(ao_o, lxy_in, z_in, _ir, EV(11).x, EV(11).y, EV(11).z) \
-				_STG_OVAL(ao_o, lxy_in, z_in, _ir, EV(12).x, EV(12).y, EV(12).z) \
-				_STG_OVAL(ao_o, lxy_in, z_in, _ir, EV(8).x, EV(8).y, EV(8).z) \
-				_STG_OVAL(ao_o, lxy_in, z_in, _ir, EV(9).x, EV(9).y, EV(12).w) \
-			} \
-		} else { \
-			EVAL_WORLD_SHADOW_AO(cs_o, ao_o, lxy_in, z_in, nz_in, mat_id, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
-		} \
-	}
-#else
-#define _LIT_DECL_MODE(allow_stage) \
-	float _ips = EV(2).w; \
-	const float _zf_k = 0.52; \
-	const float _zf_lo = 0.16;
-#define _LIT_APPLY_NORM(f_var, ez_v, lxy, z_in, n_in, is_char_in) \
-	{ \
-		vec2 _sd = ((ez_v).xy - (lxy)) * _ips; \
-		vec3 _ld = normalize(vec3((_sd.x + _sd.y) * 0.018, (_sd.y - _sd.x) * 0.018, max(0.32, (ez_v).w - (z_in) + 0.45))); \
-		(f_var) *= 0.62 + 0.38 * max(0.0, dot((n_in), _ld)); \
-	}
-#define _LIT_ALLOW_LOCC(is_char_in) true
-#define _LIT_EVAL_SHADOW(cs_o, ao_o, is_char_in, is_stage_in, stage_rec_in, stg_cast_in, stg_ao_in, lxy_in, z_in, nz_in, mat_id, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
-	EVAL_WORLD_SHADOW_AO(cs_o, ao_o, lxy_in, z_in, nz_in, mat_id, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in)
-#endif
-
-// World-space static cast shadow, contact AO, eave AO, dynamic hero sun shadow & dual-ring foot oval (0 ptr, 0 loop, 0 sin/sqrt).
-#define EVAL_WORLD_SHADOW_AO(cast_out, ao_out, lxy_in, z_in, nz_in, mat_in, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
-{ \
-	uint _sf = uint(EV(7).w + 0.5); \
-	float _co = 0.0; \
-	float _ao = 0.0; \
-	vec2 _wuv = EV(8).xy + (lxy_in).x * EV(8).zw + ((lxy_in).y + (z_in) * EV(9).w) * EV(9).xy; \
-	if ((_sf & 3u) != 0u && !(is_tree_in)) { \
-		vec4 _s4 = textureLod(sampler2D(shd_tex, fog_smp), _wuv, 0.0); \
-		if ((_sf & 1u) != 0u) { \
-			float _ch = _s4.r * 3.6 - 0.6; \
-			if (_ch > (z_in) - 0.04) { \
-				float _cs = smoothstep((z_in) - 0.04, (z_in) + 0.10, _ch) * _s4.a; \
-				_co = _cs < 0.14 ? 0.0 : (_cs < 0.54 ? 0.48 : 0.92 * _s4.a); \
-			} \
-		} \
-		if ((_sf & 2u) != 0u) { \
-			if ((is_floor_in) || (is_walk_in)) { \
-				_ao = _s4.g; \
-			} else if (!(is_plant_in)) { \
-				float _zb = (is_cliff_in) ? -0.46 : 0.0; \
-				_ao = _s4.g * (1.0 - smoothstep(_zb + 0.02, _zb + 0.28, (z_in))) * 0.65; \
-				if ((nz_in) < 0.55 && ((mat_in) == MAT_PLASTER || (mat_in) == MAT_WOOD || (mat_in) == MAT_STONE)) { \
-					float _eh = _s4.b * 3.6 - 0.6; \
-					float _de = _eh - (z_in); \
-					if (_eh > 1.10 && _de > 0.12 && _de < 0.58) { \
-						_ao = max(_ao, (1.0 - smoothstep(0.24, 0.58, _de)) * 0.55); \
-					} \
-				} \
-			} \
-		} \
-	} \
-	if (((is_floor_in) || (is_walk_in)) && (z_in) <= EV(11).z + 0.16) { \
-		if ((_sf & 8u) != 0u) { \
-			vec2 _hd = (_wuv * vec2(98.0, 38.0) - vec2(9.0, 9.0)) - EV(11).xy; \
-			float _hd2 = dot(_hd, _hd); \
-			if (_hd2 < 2.25) { \
-				vec2 _hsd = EV(12).zw; \
-				float _hsd2 = dot(_hsd, _hsd); \
-				if (_hsd2 > 0.0004) { \
-					float _th = dot(_hd, _hsd) / _hsd2; \
-					if (_th > -0.14 && _th < 1.18) { \
-						float _ac2 = max(0.0, _hd2 - _th * _th * _hsd2); \
-						if (_ac2 < 0.058) { \
-							float _tc = clamp(_th, 0.0, 1.0); \
-							float _u = _tc * (1.0 / 0.68); \
-							float _hw = _tc < 0.68 ? (0.15 + 0.28 * _u * (1.0 - _u)) : (0.15 - 0.125 * (_tc - 0.68)); \
-							float _hw2 = _hw * _hw; \
-							float _ex = 1.0 - smoothstep(_hw2 * 0.46, _hw2, _ac2); \
-							float _el = smoothstep(-0.12, 0.08, _th) * (1.0 - smoothstep(0.94, 1.16, _th)); \
-							float _hs = _ex * _el * 0.94; \
-							if (_hs > 0.14) { \
-								_co = max(_co, _hs < 0.54 ? 0.48 : 0.92); \
-							} \
-						} \
-					} \
-				} \
-			} \
-		} \
-		if ((_sf & 16u) != 0u && (z_in) <= EV(11).z + 0.14) { \
-			vec2 _fp = ((lxy_in) - EV(12).xy) * (EV(2).w * vec2(0.125, 0.3125)); \
-			float _fr2 = dot(_fp, _fp); \
-			if (_fr2 <= 1.0) { \
-				_ao = max(_ao, _fr2 < 0.55 ? 0.62 : 0.62 * 0.52); \
-			} \
-		} \
-	} \
-	(cast_out) = _co; \
-	(ao_out) = _ao; \
-}
-
-#define _LOCC_TAP(frac, z_v) \
-	if (_occ < 0.90) { \
-		float _lt = _t0 + _sp * (frac); \
-		float _oh = textureLod(sampler2D(shd_tex, fog_smp), _wuv_l + _deuv * _lt, 0.0).b * 3.6 - 0.6; \
-		float _rz = mix((z_v), _ez.w, _lt); \
-		if (_oh > _rz - 0.02 && _oh > (z_v) + 0.08) { \
-			_occ = max(_occ, smoothstep(_rz - 0.02, _rz + 0.18, _oh) * 0.94); \
-		} \
-	}
-
-// Inline 11-material LUT ramp + exact algebraic RGB saturation + branchless HSV for leaf/petal only
-// + 32x24 screen-space tile-culled forward point lights with unrolled 5-tap world-space 3D occlusion (loop=2)
-// + post-light-loop d215da9 shadows & contact AO (keeps shadow/AO/UV dead during HSV + point-light loop).
-#define SHADE_SURFACE(col_out, alb_rgb, n_in, ref_v_in, mat_id, is_cust, em_rgb, dim_flag, lfrag_xy, water_off, z_in, is_char_in, allow_stage, is_stage_in, stage_rec_in, stg_cast_in, stg_ao_in, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
-{ \
-	vec3 _sun = EV(0).xyz; \
-	bool _is_flora = ((mat_id) == MAT_LEAF || (mat_id) == MAT_PETAL); \
-	bool _is_lf = (is_cust) && _is_flora; \
-	bool _is_rk = (is_cust) && ((mat_id) == MAT_STONE); \
-	float _ndl = _is_lf ? (0.78 * dot((n_in), _sun) + 0.22 * (n_in).z) : dot((n_in), _sun); \
-	int _step = _ndl < -0.05 ? 0 : (_ndl < 0.36 ? 1 : 2); \
-	if (!(is_cust) && _is_flora && _step == 0 && _ndl > -0.45) { \
-		_step = 1; \
-	} \
-	if (_is_lf) { \
-		_step = _ndl < 0.14 ? 0 : (_ndl < 0.50 ? 1 : (_ndl < 0.80 ? 2 : 3)); \
-	} else if (_is_rk) { \
-		_step = _ndl < 0.08 ? 0 : (_ndl < 0.48 ? 1 : (_ndl < 0.86 ? 2 : 3)); \
-	} \
-	if ((mat_id) == MAT_WATER) { \
-		float _hsh = fract(sin(dot(floor(lfrag_xy) + (water_off), vec2(12.9898, 78.233))) * 43758.5453); \
-		if (_hsh > 0.90) _step = 3; \
-	} \
-	vec4 _rp = eb[0].ramp[min((mat_id), 11u) * 4u + uint(_step)]; \
-	float _mx = max((alb_rgb).r, max((alb_rgb).g, (alb_rgb).b)); \
-	float _refv = max((ref_v_in), 0.05); \
-	float _det = (is_cust) \
-		? (_mx < _refv * 0.62 ? (_mx - _refv) * 0.98 : clamp((_mx - _refv) * 0.90, -0.28, 0.32)) \
-		: clamp((_mx - _refv) * 0.85, -0.35, 0.25); \
-	float _nv = (_mx < 0.30) ? (_mx * min(_rp.w, 1.02)) : clamp((_refv + _det) * _rp.w, 0.0, 1.38); \
-	vec3 _c; \
-	if (_rp.x == 0.0 && _rp.y == 1.0 && _rp.z == 0.0) { \
-		_c = _mx > 1e-6 ? ((alb_rgb) * (_nv / _mx)) : vec3(_nv); \
-	} else { \
-		float _mn = min((alb_rgb).r, min((alb_rgb).g, (alb_rgb).b)); \
-		float _dd = _mx - _mn; \
-		float _ss = _mx > 1e-6 ? _dd / _mx : 0.0; \
-		float _cool = _rp.x; \
-		float _ns = clamp(_ss * _rp.y + _rp.z, 0.0, 1.0); \
-		if (_is_flora) { \
-			float _hh = 0.0; \
-			if (_dd > 1e-5) { \
-				if (_mx == (alb_rgb).r) _hh = mod(((alb_rgb).g - (alb_rgb).b) / _dd, 6.0); \
-				else if (_mx == (alb_rgb).g) _hh = ((alb_rgb).b - (alb_rgb).r) / _dd + 2.0; \
-				else _hh = ((alb_rgb).r - (alb_rgb).g) / _dd + 4.0; \
-				_hh *= 60.0; \
-				if (_hh < 0.0) _hh += 360.0; \
-			} \
-			float _ht = _cool >= 0.0 ? 235.0 : 40.0; \
-			float _hd = mod(_ht - _hh + 540.0, 360.0) - 180.0; \
-			_hh = _hh + clamp(abs(_cool) * 0.95, -abs(_hd), abs(_hd)) * sign(_hd); \
-			vec3 _k = clamp(abs(fract(_hh * (1.0 / 360.0) + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); \
-			_c = _nv * mix(vec3(1.0), _k, _ns); \
-		} else if (_dd > 1e-5) { \
-			_c = _nv * (1.0 - (_ns / _dd) * (_mx - (alb_rgb))); \
-		} else { \
-			_c = vec3(_nv, _nv * (1.0 - _ns), _nv * (1.0 - _ns)); \
-		} \
-		float _lum = dot(_c, LUMA); \
-		float _cf = min(abs(_cool) * (1.0 / 85.0), 0.30); \
-		_c = mix(_c, (_cool >= 0.0 ? COOL : WARM) * _lum, _cf); \
-	} \
-	float _sun_w = _step >= 2 ? 1.0 : (_step == 1 ? 0.45 : 0.0); \
-	vec3 _hemi = vec3(0.92, 0.91, 0.90) + vec3(0.08, 0.09, 0.10) * clamp((n_in).z, -1.0, 1.0); \
-	vec3 _tint = mix(EV(2).rgb * _hemi, EV(1).rgb, _sun_w); \
-	float _em_sum = (em_rgb).r + (em_rgb).g + (em_rgb).b; \
-	vec3 _warm = vec3(0.0); \
-	bool _has_warm = false; \
-	uint _ln = uint(EV(1).w); \
-	if (_ln > 0u) { \
-		vec2 _lxy = (lfrag_xy); \
-		vec2 _tn = clamp(_lxy * EV(6).zw, vec2(0.0), vec2(0.999999)); \
-		uint _tidx = uint(_tn.y * 24.0) * 32u + uint(_tn.x * 32.0); \
-		uint _bm = lbuf[0].grid0[_tidx]; \
-		if (_bm != 0u || _ln > 32u) { \
-			_LIT_DECL_MODE(allow_stage) \
-			bool _do_locc = _LIT_ALLOW_LOCC(is_char_in) && ((uint(EV(7).w + 0.5) & 4u) != 0u) && (_em_sum <= 0.08); \
-			vec3 _rg = vec3(0.0); \
-			uint _nw = (_ln + 31u) >> 5; \
-			uint _wb = 0u; \
-			while (true) { \
-				uint _base = _wb << 5; \
-				while (_bm != 0u) { \
-					uint _lb = _bm & (0u - _bm); \
-					_bm ^= _lb; \
-					uint _li = _base \
-						+ ((_lb & 0xFFFF0000u) != 0u ? 16u : 0u) \
-						+ ((_lb & 0xFF00FF00u) != 0u ? 8u : 0u) \
-						+ ((_lb & 0xF0F0F0F0u) != 0u ? 4u : 0u) \
-						+ ((_lb & 0xCCCCCCCCu) != 0u ? 2u : 0u) \
-						+ ((_lb & 0xAAAAAAAAu) != 0u ? 1u : 0u); \
-					vec4 _pa = lbuf[0].lb[_li].pos_invr; \
-					vec2 _dp = (_lxy - _pa.xy) * _pa.zw; \
-					float _r2 = dot(_dp, _dp); \
-					if (_r2 < 1.0) { \
-						vec4 _ez = lbuf[0].lb[_li].emit_z; \
-						float _f = 1.0 - _r2; \
-						_f = _f * _f * (3.0 - 2.0 * _f); \
-						_f *= clamp(1.0 - abs((z_in) - _ez.z) * _zf_k, _zf_lo, 1.0); \
-						_LIT_APPLY_NORM(_f, _ez, _lxy, z_in, n_in, is_char_in) \
-						if (_do_locc && _f > 0.02) { \
-							vec2 _wuv_l = EV(8).xy + _lxy.x * EV(8).zw + (_lxy.y + (z_in) * EV(9).w) * EV(9).xy; \
-							vec2 _deuv = (EV(8).xy + _ez.x * EV(8).zw + (_ez.y + _ez.w * EV(9).w) * EV(9).xy) - _wuv_l; \
-							vec2 _wd = _deuv * vec2(98.0, 38.0); \
-							float _wd2 = dot(_wd, _wd); \
-							if (_wd2 > 0.1225) { \
-								float _inv_d = inversesqrt(_wd2); \
-								float _t0 = max(0.14, 0.22 * _inv_d); \
-								float _sp = max(0.0, 1.0 - 0.38 * _inv_d - _t0); \
-								float _occ = 0.0; \
-								_LOCC_TAP(0.10, z_in) \
-								_LOCC_TAP(0.30, z_in) \
-								_LOCC_TAP(0.50, z_in) \
-								_LOCC_TAP(0.70, z_in) \
-								_LOCC_TAP(0.90, z_in) \
-								if (_occ < 0.85 && ((is_floor_in) || (is_walk_in)) && (z_in) <= EV(11).z + 0.14) { \
-									vec2 _vh = EV(11).xy - (_wuv_l * vec2(98.0, 38.0) - vec2(9.0, 9.0)); \
-									if (dot(_vh, _vh) < _wd2) { \
-										float _ht = clamp(dot(_vh, _wd) / _wd2, 0.0, 1.0); \
-										if (_ht > 0.06 && _ht < 0.90) { \
-											float _hd2 = dot(_vh - _wd * _ht, _vh - _wd * _ht); \
-											if (_hd2 < 0.0625 && mix((z_in), _ez.w, _ht) <= EV(11).z + 0.95) { \
-												_occ = max(_occ, 0.82 * (1.0 - smoothstep(0.015, 0.0625, _hd2)) * clamp(1.0 - _ht * 0.20, 0.72, 1.0)); \
-											} \
-										} \
-									} \
-								} \
-								_f *= (1.0 - _occ * 0.94); \
-							} \
-						} \
-						_rg += lbuf[0].lb[_li].col_p.rgb * _f; \
-					} \
-				} \
-				_wb++; \
-				if (_wb >= _nw) break; \
-				_bm = lbuf[0].grid_hi[(_wb - 1u) * 768u + _tidx]; \
-			} \
-			if (any(greaterThan(_rg, vec3(0.0)))) { \
-				_warm = 1.65 * (1.0 - exp(-_rg * (1.0 / 1.65))); \
-				_has_warm = true; \
-			} \
-		} \
-	} \
-	float _cs_v = 0.0; \
-	float _ao_v = 0.0; \
-	if (_em_sum <= 0.08) { \
-		_LIT_EVAL_SHADOW(_cs_v, _ao_v, is_char_in, is_stage_in, stage_rec_in, stg_cast_in, stg_ao_in, lfrag_xy, z_in, (n_in).z, mat_id, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
-		if ((mat_id) == MAT_WATER) { \
-			_cs_v *= 0.28; \
-			_ao_v *= 0.35; \
-		} \
-	} \
-	float _sh_c = _cs_v * EV(10).w; \
-	float _sh_a = _ao_v * EV(11).w; \
-	float _sh2d = clamp(max(_sh_c, _sh_a) + min(_sh_c, _sh_a) * 0.25, 0.0, 1.0); \
-	vec3 _env_light = _tint; \
-	if (_sh2d > 0.001) { \
-		float _eff_sh = _has_warm ? (_sh2d * clamp(1.0 - dot(_warm, LUMA) * 0.80, 0.20, 1.0)) : _sh2d; \
-		vec3 _msh = vec3(0.58, 0.64, 0.80); \
-		if ((mat_id) == MAT_WOOD) _msh = vec3(0.58, 0.45, 0.41); \
-		else if ((mat_id) == MAT_EARTH) _msh = vec3(0.60, 0.51, 0.46); \
-		else if (_is_flora) _msh = vec3(0.51, 0.64, 0.68); \
-		else if ((mat_id) == MAT_WATER) _msh = vec3(0.68, 0.76, 0.90); \
-		vec3 _sh_col = mix(_msh, EV(10).rgb, 0.50); \
-		if ((is_floor_in)) { \
-			_sh_col *= vec3(0.76, 0.80, 0.85); \
-			if ((z_in) < -0.4) _sh_col *= vec3(0.90, 0.93, 0.96); \
-		} \
-		_env_light = _tint * (1.0 - _eff_sh * (1.0 - _sh_col)); \
-	} \
-	vec3 _c_out = _c * (_env_light + _warm) + _warm * 0.032 + (em_rgb) * EV(0).w; \
-	if (dim_flag) { \
-		_c_out *= 0.78; \
-	} \
-	(col_out) = _c_out; \
-}
-
-// 4x4 ordered Bayer screen-door clip for newly revealed fog transition geometry (0 ptr, HLSL4-safe).
-#define BAYER_FADE_CLIP(p_in, fq_in) \
-{ \
-	uint _bx = uint(int(floor((p_in).x))) & 3u; \
-	uint _by = uint(int(floor((p_in).y))) & 3u; \
-	uint _bxy = _bx ^ _by; \
-	uint _b4 = ((_bxy & 1u) << 3) | ((_by & 1u) << 2) | (_bxy & 2u) | ((_by & 2u) >> 1); \
-	if (_b4 >= (fq_in)) discard; \
 }
 
 // Vectorized 4-corner 2D value noise (0 ptr<function>, bit-identical to 4x hash21).
@@ -485,6 +185,338 @@ struct lights_block {
 }
 @end
 
+@block lit_shade
+struct light_item {
+	vec4 pos_invr;
+	vec4 emit_z;
+	vec4 col_p;
+};
+
+struct lights_block {
+	uint grid0[768];
+	light_item lb[128];
+	uint grid_hi[2304];
+};
+
+#if LIT_STAGE_CHAR
+#define _LIT_DECL_MODE(allow_stage) \
+	float _ips = EV(2).w; \
+	bool _stg = (allow_stage) && (_ips < 0.0); \
+	float _zf_k = _stg ? 1.15 : 0.52; \
+	float _zf_lo = _stg ? 0.25 : 0.16;
+#define _LIT_APPLY_NORM(f_var, ez_v, lxy, z_in, n_in, is_char_in) \
+	if (!(is_char_in)) { \
+		vec2 _sd = _stg ? ((ez_v).xy - (lxy)) : (((ez_v).xy - (lxy)) * _ips); \
+		vec3 _ld = _stg \
+			? normalize(vec3(_sd.x * 0.015, -0.35, -_sd.y * 0.015 + 0.35)) \
+			: normalize(vec3((_sd.x + _sd.y) * 0.018, (_sd.y - _sd.x) * 0.018, max(0.32, (ez_v).w - (z_in) + 0.45))); \
+		(f_var) *= 0.62 + 0.38 * max(0.0, dot((n_in), _ld)); \
+	}
+#define _LIT_ALLOW_LOCC(is_char_in) (!_stg && !(is_char_in))
+#define _STG_OVAL(ao_o, lxy_in, z_in, ir_v, ou, ov, oz) \
+	if ((ou) > -1e4 && (z_in) <= (oz) + 0.14) { \
+		vec2 _po = ((lxy_in) - vec2((ou), (ov))) * (ir_v); \
+		float _ro = dot(_po, _po); \
+		if (_ro <= 1.0) (ao_o) = max((ao_o), _ro < 0.55 ? 0.72 : 0.72 * 0.52); \
+	}
+#define _LIT_EVAL_SHADOW(cs_o, ao_o, is_char_in, is_stage_in, stage_rec_in, stg_cast_in, stg_ao_in, lxy_in, z_in, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
+	if (!(is_char_in)) { \
+		if ((is_stage_in)) { \
+			uint _sfg = uint(EV(7).w + 0.5) & 31u; \
+			if ((_sfg & 1u) != 0u) { \
+				(cs_o) = (stg_cast_in) < 0.14 ? 0.0 : ((stg_cast_in) < 0.54 ? 0.48 : 0.92); \
+			} \
+			if ((_sfg & 2u) != 0u) { \
+				(ao_o) = (stg_ao_in); \
+			} \
+			if ((_sfg & 16u) != 0u && (stage_rec_in)) { \
+				vec2 _ir = vec2(EV(8).w, EV(9).z); \
+				_STG_OVAL(ao_o, lxy_in, z_in, _ir, EV(11).x, EV(11).y, EV(11).z) \
+				_STG_OVAL(ao_o, lxy_in, z_in, _ir, EV(12).x, EV(12).y, EV(12).z) \
+				_STG_OVAL(ao_o, lxy_in, z_in, _ir, EV(8).x, EV(8).y, EV(8).z) \
+				_STG_OVAL(ao_o, lxy_in, z_in, _ir, EV(9).x, EV(9).y, EV(12).w) \
+			} \
+		} else { \
+			EVAL_WORLD_SHADOW_AO(cs_o, ao_o, lxy_in, z_in, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
+		} \
+	}
+#else
+#define _LIT_DECL_MODE(allow_stage) \
+	float _ips = EV(2).w; \
+	const float _zf_k = 0.52; \
+	const float _zf_lo = 0.16;
+#define _LIT_APPLY_NORM(f_var, ez_v, lxy, z_in, n_in, is_char_in) \
+	{ \
+		vec2 _sd = ((ez_v).xy - (lxy)) * _ips; \
+		vec3 _ld = normalize(vec3((_sd.x + _sd.y) * 0.018, (_sd.y - _sd.x) * 0.018, max(0.32, (ez_v).w - (z_in) + 0.45))); \
+		(f_var) *= 0.62 + 0.38 * max(0.0, dot((n_in), _ld)); \
+	}
+#define _LIT_ALLOW_LOCC(is_char_in) true
+#define _LIT_EVAL_SHADOW(cs_o, ao_o, is_char_in, is_stage_in, stage_rec_in, stg_cast_in, stg_ao_in, lxy_in, z_in, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
+	EVAL_WORLD_SHADOW_AO(cs_o, ao_o, lxy_in, z_in, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in)
+#endif
+
+// World-space static cast shadow, contact AO, dynamic hero sun shadow & dual-ring foot oval (0 ptr, 0 loop, 0 sin/sqrt).
+// Exact roof-overhang eave AO runs in Pass 2 (post_fs) over screen-space depth/material to avoid double-darkening.
+#define EVAL_WORLD_SHADOW_AO(cast_out, ao_out, lxy_in, z_in, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
+{ \
+	uint _sf = uint(EV(7).w + 0.5) & 31u; \
+	float _co = 0.0; \
+	float _ao = 0.0; \
+	vec2 _wuv = EV(8).xy + (lxy_in).x * EV(8).zw + ((lxy_in).y + (z_in) * EV(9).w) * EV(9).xy; \
+	if ((_sf & 3u) != 0u && !(is_tree_in)) { \
+		vec4 _s4 = textureLod(sampler2D(shd_tex, shd_smp), _wuv, 0.0); \
+		if ((_sf & 1u) != 0u) { \
+			float _ch = _s4.r * 3.6 - 0.6; \
+			if (_ch > (z_in) - 0.04) { \
+				float _cs = smoothstep((z_in) - 0.04, (z_in) + 0.10, _ch) * _s4.a; \
+				_co = _cs < 0.14 ? 0.0 : (_cs < 0.54 ? 0.48 : 0.92 * _s4.a); \
+			} \
+		} \
+		if ((_sf & 2u) != 0u) { \
+			if ((is_floor_in) || (is_walk_in)) { \
+				_ao = _s4.g; \
+			} else if (!(is_plant_in)) { \
+				float _zb = (is_cliff_in) ? -0.46 : 0.0; \
+				_ao = _s4.g * (1.0 - smoothstep(_zb + 0.02, _zb + 0.28, (z_in))) * 0.65; \
+			} \
+		} \
+	} \
+	if (((is_floor_in) || (is_walk_in)) && (z_in) <= EV(11).z + 0.16) { \
+		if ((_sf & 8u) != 0u) { \
+			vec2 _hd = (_wuv * vec2(98.0, 38.0) - vec2(9.0, 9.0)) - EV(11).xy; \
+			float _hd2 = dot(_hd, _hd); \
+			if (_hd2 < 2.25) { \
+				vec2 _hsd = EV(12).zw; \
+				float _hsd2 = dot(_hsd, _hsd); \
+				if (_hsd2 > 0.0004) { \
+					float _th = dot(_hd, _hsd) / _hsd2; \
+					if (_th > -0.14 && _th < 1.18) { \
+						float _ac2 = max(0.0, _hd2 - _th * _th * _hsd2); \
+						if (_ac2 < 0.058) { \
+							float _tc = clamp(_th, 0.0, 1.0); \
+							float _u = _tc * (1.0 / 0.68); \
+							float _hw = _tc < 0.68 ? (0.15 + 0.28 * _u * (1.0 - _u)) : (0.15 - 0.125 * (_tc - 0.68)); \
+							float _hw2 = _hw * _hw; \
+							float _ex = 1.0 - smoothstep(_hw2 * 0.46, _hw2, _ac2); \
+							float _el = smoothstep(-0.12, 0.08, _th) * (1.0 - smoothstep(0.94, 1.16, _th)); \
+							float _hs = _ex * _el * 0.94; \
+							if (_hs > 0.14) { \
+								_co = max(_co, _hs < 0.54 ? 0.48 : 0.92); \
+							} \
+						} \
+					} \
+				} \
+			} \
+		} \
+		if ((_sf & 16u) != 0u && (z_in) <= EV(11).z + 0.14) { \
+			vec2 _fp = ((lxy_in) - EV(12).xy) * (EV(2).w * vec2(0.125, 0.3125)); \
+			float _fr2 = dot(_fp, _fp); \
+			if (_fr2 <= 1.0) { \
+				_ao = max(_ao, _fr2 < 0.55 ? 0.62 : 0.62 * 0.52); \
+			} \
+		} \
+	} \
+	(cast_out) = _co; \
+	(ao_out) = _ao; \
+}
+
+#define _LOCC_TAP(frac, z_v) \
+	if (_occ < 0.90) { \
+		float _lt = _t0 + _sp * (frac); \
+		float _oh = textureLod(sampler2D(shd_tex, shd_smp), _wuv_l + _deuv * _lt, 0.0).b * 3.6 - 0.6; \
+		float _rz = mix((z_v), _ez.w, _lt); \
+		if (_oh > _rz - 0.02 && _oh > (z_v) + 0.08) { \
+			_occ = max(_occ, smoothstep(_rz - 0.02, _rz + 0.18, _oh) * 0.94); \
+		} \
+	}
+
+// Inline 11-material LUT ramp + exact algebraic RGB saturation + branchless HSV for leaf/petal only
+// + 32x24 screen-space tile-culled forward point lights with unrolled 5-tap world-space 3D occlusion (loop=2)
+// + post-light-loop d215da9 shadows & contact AO. Outputs shaded pre-grade RGB + bevel eligibility bit.
+#define SHADE_SURFACE(col_out, bevel_out, alb_rgb, n_in, ref_v_in, mat_id, is_cust, em_rgb, dim_flag, lfrag_xy, water_off, z_in, is_char_in, allow_stage, is_stage_in, stage_rec_in, stg_cast_in, stg_ao_in, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
+{ \
+	vec3 _sun = EV(0).xyz; \
+	bool _is_flora = ((mat_id) == MAT_LEAF || (mat_id) == MAT_PETAL); \
+	bool _is_lf = (is_cust) && _is_flora; \
+	bool _is_rk = (is_cust) && ((mat_id) == MAT_STONE); \
+	float _ndl = _is_lf ? (0.78 * dot((n_in), _sun) + 0.22 * (n_in).z) : dot((n_in), _sun); \
+	int _step = _ndl < -0.05 ? 0 : (_ndl < 0.36 ? 1 : 2); \
+	if (!(is_cust) && _is_flora && _step == 0 && _ndl > -0.45) { \
+		_step = 1; \
+	} \
+	if (_is_lf) { \
+		_step = _ndl < 0.14 ? 0 : (_ndl < 0.50 ? 1 : (_ndl < 0.80 ? 2 : 3)); \
+	} else if (_is_rk) { \
+		_step = _ndl < 0.08 ? 0 : (_ndl < 0.48 ? 1 : (_ndl < 0.86 ? 2 : 3)); \
+	} \
+	if ((mat_id) == MAT_WATER) { \
+		float _hsh = fract(sin(dot(floor(lfrag_xy) + (water_off), vec2(12.9898, 78.233))) * 43758.5453); \
+		if (_hsh > 0.90) _step = 3; \
+	} \
+	vec4 _rp = eb[0].ramp[min((mat_id), 11u) * 4u + uint(_step)]; \
+	float _mx = max((alb_rgb).r, max((alb_rgb).g, (alb_rgb).b)); \
+	float _refv = max((ref_v_in), 0.05); \
+	float _det = (is_cust) \
+		? (_mx < _refv * 0.62 ? (_mx - _refv) * 0.98 : clamp((_mx - _refv) * 0.90, -0.28, 0.32)) \
+		: clamp((_mx - _refv) * 0.85, -0.35, 0.25); \
+	float _nv = (_mx < 0.30) ? (_mx * min(_rp.w, 1.02)) : clamp((_refv + _det) * _rp.w, 0.0, 1.38); \
+	vec3 _c; \
+	if (_rp.x == 0.0 && _rp.y == 1.0 && _rp.z == 0.0) { \
+		_c = _mx > 1e-6 ? ((alb_rgb) * (_nv / _mx)) : vec3(_nv); \
+	} else { \
+		float _mn = min((alb_rgb).r, min((alb_rgb).g, (alb_rgb).b)); \
+		float _dd = _mx - _mn; \
+		float _ss = _mx > 1e-6 ? _dd / _mx : 0.0; \
+		float _cool = _rp.x; \
+		float _ns = clamp(_ss * _rp.y + _rp.z, 0.0, 1.0); \
+		if (_is_flora) { \
+			float _hh = 0.0; \
+			if (_dd > 1e-5) { \
+				if (_mx == (alb_rgb).r) _hh = mod(((alb_rgb).g - (alb_rgb).b) / _dd, 6.0); \
+				else if (_mx == (alb_rgb).g) _hh = ((alb_rgb).b - (alb_rgb).r) / _dd + 2.0; \
+				else _hh = ((alb_rgb).r - (alb_rgb).g) / _dd + 4.0; \
+				_hh *= 60.0; \
+				if (_hh < 0.0) _hh += 360.0; \
+			} \
+			float _ht = _cool >= 0.0 ? 235.0 : 40.0; \
+			float _hd = mod(_ht - _hh + 540.0, 360.0) - 180.0; \
+			_hh = _hh + clamp(abs(_cool) * 0.95, -abs(_hd), abs(_hd)) * sign(_hd); \
+			vec3 _k = clamp(abs(fract(_hh * (1.0 / 360.0) + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); \
+			_c = _nv * mix(vec3(1.0), _k, _ns); \
+		} else if (_dd > 1e-5) { \
+			_c = _nv * (1.0 - (_ns / _dd) * (_mx - (alb_rgb))); \
+		} else { \
+			_c = vec3(_nv, _nv * (1.0 - _ns), _nv * (1.0 - _ns)); \
+		} \
+		float _lum = dot(_c, LUMA); \
+		float _cf = min(abs(_cool) * (1.0 / 85.0), 0.30); \
+		_c = mix(_c, (_cool >= 0.0 ? COOL : WARM) * _lum, _cf); \
+	} \
+	float _sun_w = _step >= 2 ? 1.0 : (_step == 1 ? 0.45 : 0.0); \
+	vec3 _hemi = vec3(0.92, 0.91, 0.90) + vec3(0.08, 0.09, 0.10) * clamp((n_in).z, -1.0, 1.0); \
+	vec3 _tint = mix(EV(2).rgb * _hemi, EV(1).rgb, _sun_w); \
+	float _em_sum = (em_rgb).r + (em_rgb).g + (em_rgb).b; \
+	(bevel_out) = (_step == 2) && (_mx >= 0.30) && (_em_sum <= 0.08) \
+		&& (((mat_id) == MAT_ROOF) || ((mat_id) == MAT_METAL) || (((mat_id) == MAT_STONE) && (((z_in) >= 0.05) || _is_rk))); \
+	vec3 _warm = vec3(0.0); \
+	bool _has_warm = false; \
+	uint _ln = uint(EV(1).w); \
+	if (_ln > 0u) { \
+		vec2 _lxy = (lfrag_xy); \
+		vec2 _tn = clamp(_lxy * EV(6).zw, vec2(0.0), vec2(0.999999)); \
+		uint _tidx = uint(_tn.y * 24.0) * 32u + uint(_tn.x * 32.0); \
+		uint _bm = lbuf[0].grid0[_tidx]; \
+		if (_bm != 0u || _ln > 32u) { \
+			_LIT_DECL_MODE(allow_stage) \
+			bool _do_locc = _LIT_ALLOW_LOCC(is_char_in) && ((uint(EV(7).w + 0.5) & 4u) != 0u) && (_em_sum <= 0.08); \
+			vec3 _rg = vec3(0.0); \
+			uint _nw = (_ln + 31u) >> 5; \
+			uint _wb = 0u; \
+			while (true) { \
+				uint _base = _wb << 5; \
+				while (_bm != 0u) { \
+					uint _lb = _bm & (0u - _bm); \
+					_bm ^= _lb; \
+					uint _li = _base \
+						+ ((_lb & 0xFFFF0000u) != 0u ? 16u : 0u) \
+						+ ((_lb & 0xFF00FF00u) != 0u ? 8u : 0u) \
+						+ ((_lb & 0xF0F0F0F0u) != 0u ? 4u : 0u) \
+						+ ((_lb & 0xCCCCCCCCu) != 0u ? 2u : 0u) \
+						+ ((_lb & 0xAAAAAAAAu) != 0u ? 1u : 0u); \
+					vec4 _pa = lbuf[0].lb[_li].pos_invr; \
+					vec2 _dp = (_lxy - _pa.xy) * _pa.zw; \
+					float _r2 = dot(_dp, _dp); \
+					if (_r2 < 1.0) { \
+						vec4 _ez = lbuf[0].lb[_li].emit_z; \
+						float _f = 1.0 - _r2; \
+						_f = _f * _f * (3.0 - 2.0 * _f); \
+						_f *= clamp(1.0 - abs((z_in) - _ez.z) * _zf_k, _zf_lo, 1.0); \
+						_LIT_APPLY_NORM(_f, _ez, _lxy, z_in, n_in, is_char_in) \
+						if (_do_locc && _f > 0.02) { \
+							vec2 _wuv_l = EV(8).xy + _lxy.x * EV(8).zw + (_lxy.y + (z_in) * EV(9).w) * EV(9).xy; \
+							vec2 _deuv = (EV(8).xy + _ez.x * EV(8).zw + (_ez.y + _ez.w * EV(9).w) * EV(9).xy) - _wuv_l; \
+							vec2 _wd = _deuv * vec2(98.0, 38.0); \
+							float _wd2 = dot(_wd, _wd); \
+							if (_wd2 > 0.1225) { \
+								float _inv_d = inversesqrt(_wd2); \
+								float _t0 = max(0.14, 0.22 * _inv_d); \
+								float _sp = max(0.0, 1.0 - 0.38 * _inv_d - _t0); \
+								float _occ = 0.0; \
+								_LOCC_TAP(0.10, z_in) \
+								_LOCC_TAP(0.30, z_in) \
+								_LOCC_TAP(0.50, z_in) \
+								_LOCC_TAP(0.70, z_in) \
+								_LOCC_TAP(0.90, z_in) \
+								if (_occ < 0.85 && ((is_floor_in) || (is_walk_in)) && (z_in) <= EV(11).z + 0.14) { \
+									vec2 _vh = EV(11).xy - (_wuv_l * vec2(98.0, 38.0) - vec2(9.0, 9.0)); \
+									if (dot(_vh, _vh) < _wd2) { \
+										float _ht = clamp(dot(_vh, _wd) / _wd2, 0.0, 1.0); \
+										if (_ht > 0.06 && _ht < 0.90) { \
+											float _hd2 = dot(_vh - _wd * _ht, _vh - _wd * _ht); \
+											if (_hd2 < 0.0625 && mix((z_in), _ez.w, _ht) <= EV(11).z + 0.95) { \
+												_occ = max(_occ, 0.82 * (1.0 - smoothstep(0.015, 0.0625, _hd2)) * clamp(1.0 - _ht * 0.20, 0.72, 1.0)); \
+											} \
+										} \
+									} \
+								} \
+								_f *= (1.0 - _occ * 0.94); \
+							} \
+						} \
+						_rg += lbuf[0].lb[_li].col_p.rgb * _f; \
+					} \
+				} \
+				_wb++; \
+				if (_wb >= _nw) break; \
+				_bm = lbuf[0].grid_hi[(_wb - 1u) * 768u + _tidx]; \
+			} \
+			if (any(greaterThan(_rg, vec3(0.0)))) { \
+				_warm = 1.65 * (1.0 - exp(-_rg * (1.0 / 1.65))); \
+				_has_warm = true; \
+			} \
+		} \
+	} \
+	float _cs_v = 0.0; \
+	float _ao_v = 0.0; \
+	if (_em_sum <= 0.08) { \
+		_LIT_EVAL_SHADOW(_cs_v, _ao_v, is_char_in, is_stage_in, stage_rec_in, stg_cast_in, stg_ao_in, lfrag_xy, z_in, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
+		if ((mat_id) == MAT_WATER) { \
+			_cs_v *= 0.28; \
+			_ao_v *= 0.35; \
+		} \
+	} \
+	float _sh_c = _cs_v * EV(10).w; \
+	float _sh_a = _ao_v * EV(11).w; \
+	float _sh2d = clamp(max(_sh_c, _sh_a) + min(_sh_c, _sh_a) * 0.25, 0.0, 1.0); \
+	vec3 _env_light = _tint; \
+	if (_sh2d > 0.001) { \
+		float _eff_sh = _has_warm ? (_sh2d * clamp(1.0 - dot(_warm, LUMA) * 0.80, 0.20, 1.0)) : _sh2d; \
+		vec3 _sh_col; \
+		MAT_SHADOW_TINT(_sh_col, mat_id, EV(10).rgb) \
+		if ((is_floor_in)) { \
+			_sh_col *= vec3(0.76, 0.80, 0.85); \
+			if ((z_in) < -0.4) _sh_col *= vec3(0.90, 0.93, 0.96); \
+		} \
+		_env_light = _tint * (1.0 - _eff_sh * (1.0 - _sh_col)); \
+	} \
+	vec3 _c_out = _c * (_env_light + _warm) + _warm * 0.032 + (em_rgb) * EV(0).w; \
+	if (dim_flag) { \
+		_c_out *= 0.78; \
+	} \
+	(col_out) = _c_out; \
+}
+
+// 4x4 ordered Bayer screen-door clip for newly revealed fog transition geometry (0 ptr, HLSL4-safe).
+#define BAYER_FADE_CLIP(p_in, fq_in) \
+{ \
+	uint _bx = uint(int(floor((p_in).x))) & 3u; \
+	uint _by = uint(int(floor((p_in).y))) & 3u; \
+	uint _bxy = _bx ^ _by; \
+	uint _b4 = ((_bxy & 1u) << 3) | ((_by & 1u) << 2) | (_bxy & 2u) | ((_by & 2u) >> 1); \
+	if (_b4 >= (fq_in)) discard; \
+}
+@end
+
 @vs vs
 layout(binding=0) uniform vs_params {
 	vec4 framesize;
@@ -566,10 +598,9 @@ layout(binding=2) readonly buffer lit_env {
 layout(binding=3) readonly buffer lit_lights {
 	lights_block lbuf[];
 };
-layout(binding=4) uniform texture2D fog_tex;
-layout(binding=5) uniform texture2D shd_tex;
+layout(binding=4) uniform texture2D shd_tex;
 layout(binding=0) uniform sampler smp;
-layout(binding=1) uniform sampler fog_smp;
+layout(binding=1) uniform sampler shd_smp;
 
 in vec2 uv;
 in vec2 vpos;
@@ -581,6 +612,7 @@ flat in vec2 qcs;
 flat in uint kind;
 
 layout(location=0) out vec4 frag_color;
+layout(location=1) out vec4 frag_geo;
 
 const uint F_CHAR = 4u;
 const uint F_STAGE = 256u;
@@ -750,33 +782,21 @@ void main() {
 	gl_FragDepth = float(d) * (1.0 / 65536.0);
 
 	vec2 lpos = is_stage ? ((vpos - EV(7).xy) * EV(7).z) : vpos;
-	bool has_fog = !is_stage && (EV(9).w > 0.5);
-	vec2 fog_ve = vec2(1.0);
-	if (has_fog) {
-		SAMPLE_WORLD_FOG(fog_ve, lpos, z)
-		if (fog_ve.g < 0.025) {
-			vec3 outer_c;
-			OUTER_FOG_RGB(outer_c)
-			frag_color = vec4(outer_c, 1.0);
-			return;
-		}
-	}
-
 	bool is_char = (flags & F_CHAR) != 0u;
 	vec3 shaded;
+	bool bevel_cand = false;
 	vec2 water_off = is_stage ? vec2(0.0) : EV(6).xy;
-	SHADE_SURFACE(shaded, alb_rgb, n, ref_v, mat_id, is_cust, em, is_dim, lpos, water_off, z, is_char, true, is_stage, stage_rec, stg_cast, stg_ao, is_floor, is_cliff, false, false, false);
-	vec2 vig_q = lpos * EV(6).zw - 0.5;
-	vec3 toned;
-	GRADE_TONE(toned, shaded, vig_q)
-	float dith_w = 1.0;
-	if (has_fog) {
-		APPLY_SCENIC_FOG(toned, fog_ve, lpos)
-		dith_w = smoothstep(0.025, 0.08, fog_ve.g);
-	}
-	vec3 graded;
-	BAYER_DITHER(graded, toned, dith_w, gl_FragCoord.xy)
-	frag_color = vec4(graded, 1.0);
+	SHADE_SURFACE(shaded, bevel_cand, alb_rgb, n, ref_v, mat_id, is_cust, em, is_dim, lpos, water_off, z, is_char, true, is_stage, stage_rec, stg_cast, stg_ao, is_floor, is_cliff, false, false, false);
+	vec3 enc_c;
+	ENC_SCENE_COL(enc_c, shaded)
+	uint cls = is_char ? 2u : (is_floor ? 1u : 0u);
+	uint aux = (!is_char && !is_floor && ((em.r + em.g + em.b) > 0.06)) ? 64u : 0u;
+	uint hi7 = bevel_cand ? 128u : 0u;
+	uint mpack = (mat_id & 15u) | (cls << 4) | aux | hi7;
+	vec2 oct_n;
+	PACK_OCT_NRM(oct_n, n)
+	frag_color = vec4(enc_c, float(mpack) * (1.0 / 255.0));
+	frag_geo = vec4(float(d >> 8) * (1.0 / 255.0), float(d & 255) * (1.0 / 255.0), oct_n);
 }
 @end
 
@@ -886,10 +906,9 @@ layout(binding=2) readonly buffer lit_env {
 layout(binding=3) readonly buffer lit_lights {
 	lights_block lbuf[];
 };
-layout(binding=4) uniform texture2D fog_tex;
-layout(binding=5) uniform texture2D shd_tex;
+layout(binding=4) uniform texture2D shd_tex;
 layout(binding=0) uniform sampler smp;
-layout(binding=1) uniform sampler fog_smp;
+layout(binding=1) uniform sampler shd_smp;
 
 in vec2 uv;
 in vec2 vpos;
@@ -899,6 +918,7 @@ flat in vec3 qcsz;
 flat in uint qflags;
 
 layout(location=0) out vec4 frag_color;
+layout(location=1) out vec4 frag_geo;
 
 const uint F_GATE = 1u;
 const uint F_TREE = 2u;
@@ -976,15 +996,6 @@ void main() {
 	}
 	if (!hit) discard;
 
-	vec2 fog_ve;
-	SAMPLE_WORLD_FOG(fog_ve, vpos, qcsz.z)
-	if (fog_ve.g < 0.025) {
-		vec3 outer_c;
-		OUTER_FOG_RGB(outer_c)
-		frag_color = vec4(outer_c, 1.0);
-		return;
-	}
-
 	if (!has_alb) {
 		alb = texelFetch(sampler2D(stex, smp), base_tp + coord * ivec2(2, 1), 0);
 	}
@@ -1011,16 +1022,37 @@ void main() {
 	bool is_cust = (qflags & F_CUSTOM) != 0u;
 	bool is_tree = (qflags & F_TREE) != 0u;
 	bool is_plant = (qflags & F_LOW_PLANT) != 0u;
-	bool is_walk = ((qflags & (F_FLOOR | F_STAIR_GVEG)) != 0u) || (((qflags & F_GATE) != 0u) && (qcsz.z < 0.08));
+	bool is_floor_slice = (qflags & F_FLOOR) != 0u;
+	bool is_stair_gveg = (qflags & F_STAIR_GVEG) != 0u;
+	bool is_walk = is_floor_slice || is_stair_gveg || (((qflags & F_GATE) != 0u) && (qcsz.z < 0.08));
 	vec3 shaded;
-	SHADE_SURFACE(shaded, col, n, nr.a, mat_id, is_cust, em, false, vpos, EV(6).xy, qcsz.z, false, false, false, false, 0.0, 0.0, false, false, is_walk, is_tree, is_plant);
-	vec2 vig_q = vpos * EV(6).zw - 0.5;
-	vec3 toned;
-	GRADE_TONE(toned, shaded, vig_q)
-	APPLY_SCENIC_FOG(toned, fog_ve, vpos)
-	vec3 graded;
-	BAYER_DITHER(graded, toned, smoothstep(0.025, 0.08, fog_ve.g), gl_FragCoord.xy)
-	frag_color = vec4(graded, 1.0);
+	bool bevel_cand = false;
+	SHADE_SURFACE(shaded, bevel_cand, col, n, nr.a, mat_id, is_cust, em, false, vpos, EV(6).xy, qcsz.z, false, false, false, false, 0.0, 0.0, false, false, is_walk, is_tree, is_plant);
+	vec3 enc_c;
+	ENC_SCENE_COL(enc_c, shaded)
+	uint cls = 0u;
+	uint aux = 0u;
+	uint hi7 = 0u;
+	if (is_tree || is_plant) {
+		cls = 3u;
+		if (is_cust && (mat_id == MAT_LEAF || mat_id == MAT_PETAL)) aux = 64u;
+		if (is_plant) hi7 = 128u;
+	} else if (is_floor_slice) {
+		cls = 1u;
+	} else if (is_stair_gveg) {
+		cls = 1u;
+		aux = 64u;
+		if (bevel_cand) hi7 = 128u;
+	} else {
+		if ((em.r + em.g + em.b) > 0.06) aux = 64u;
+		else if (bevel_cand) hi7 = 128u;
+	}
+	uint mpack = (mat_id & 15u) | (cls << 4) | aux | hi7;
+	int d = max(256, int(clamp((qcsz.z + 2.0) * (1.0 / 6.5), 0.0, 1.0) * 65535.0));
+	vec2 oct_n;
+	PACK_OCT_NRM(oct_n, n)
+	frag_color = vec4(enc_c, float(mpack) * (1.0 / 255.0));
+	frag_geo = vec4(float(d >> 8) * (1.0 / 255.0), float(d & 255) * (1.0 / 255.0), oct_n);
 }
 @end
 
@@ -1052,6 +1084,7 @@ layout(binding=2) readonly buffer lit_env {
 
 in vec2 uv;
 layout(location=0) out vec4 frag_color;
+layout(location=1) out vec4 frag_geo;
 
 #define SQ(x) ((x) * (x))
 
@@ -1143,9 +1176,236 @@ void main() {
 		}
 	}
 
-	vec2 vig_q = lfrag_s * EV(6).zw - 0.5;
+	vec3 enc_c;
+	ENC_SCENE_COL(enc_c, col)
+	frag_color = vec4(enc_c, 0.0);
+	frag_geo = vec4(0.0);
+}
+@end
+
+@vs post_vs
+@glsl_options fixup_clipspace
+layout(binding=0) uniform vs_params {
+	vec4 framesize;
+	vec2 texsize;
+	float depth;
+	float dpi_scale;
+};
+
+in vec4 pos;
+in vec4 src;
+
+out vec2 vpos;
+flat out vec2 qorg;
+flat out vec4 qsrc;
+flat out float qdpi;
+
+void main() {
+	vec2 c = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);
+	vec2 xy = pos.xy + c * pos.zw;
+	gl_Position = vec4(xy * framesize.xy + framesize.zw, 0.0, 1.0);
+	vpos = xy;
+	qorg = pos.xy;
+	qsrc = src;
+	qdpi = dpi_scale > 0.0 ? dpi_scale : 1.0;
+}
+@end
+
+@fs post_fs
+@include_block lit_common
+@include_block lit_grade_fog
+layout(binding=0) uniform texture2D scene_col;
+layout(binding=1) uniform texture2D scene_geo;
+layout(binding=2) readonly buffer lit_env {
+	env_block eb[];
+};
+layout(binding=3) uniform texture2D fog_tex;
+layout(binding=0) uniform sampler smp;
+layout(binding=1) uniform sampler fog_smp;
+
+in vec2 vpos;
+flat in vec2 qorg;
+flat in vec4 qsrc;
+flat in float qdpi;
+
+layout(location=0) out vec4 frag_color;
+
+const vec2 Z_DEC = vec2(256.0 * 6.5 / 257.0, 6.5 / 257.0);
+
+void main() {
+	vec2 src_sz = qsrc.xy;
+	float bscale = qsrc.z > 0.001 ? qsrc.z : 1.0;
+	vec2 src_lfrag = clamp((vpos - qorg) / bscale, vec2(0.0), src_sz - vec2(1e-3));
+	ivec2 lim = max(ivec2(1), ivec2(floor(src_sz * qdpi + 0.5)));
+	ivec2 hi = lim - 1;
+	ivec2 sfrag = clamp(ivec2(floor(src_lfrag * qdpi)), ivec2(0), hi);
+	bool is_stage = EV(2).w < 0.0;
+	bool has_fog = !is_stage && (EV(9).w > 0.5);
+	vec2 vig_q = src_lfrag * EV(6).zw - 0.5;
+
+	vec4 g0 = texelFetch(sampler2D(scene_geo, smp), sfrag, 0);
+	bool has_geo = g0.r > 0.0;
+	float z = has_geo ? (dot(g0.rg, Z_DEC) - 2.0) : 0.0;
+	vec2 fog_ve = vec2(1.0);
+	if (has_fog) {
+		SAMPLE_WORLD_FOG(fog_ve, src_lfrag, z)
+		if (fog_ve.g < 0.025) {
+			vec3 outer_c;
+			OUTER_FOG_RGB(outer_c)
+			frag_color = vec4(outer_c, 1.0);
+			return;
+		}
+	}
+
+	vec3 col;
+	if (!has_geo) {
+		if (has_fog) {
+			float bg_lum = clamp((EV(11).w - 0.45) * (1.0 / 0.35), 0.0, 1.0);
+			col = vec3(17.0, 26.0, 39.0) * ((1.0 / 255.0) * bg_lum);
+		} else {
+			vec4 c_sky = texelFetch(sampler2D(scene_col, smp), sfrag, 0);
+			DEC_SCENE_COL(col, c_sky.rgb)
+		}
+	} else {
+		vec4 c0 = texelFetch(sampler2D(scene_col, smp), sfrag, 0);
+		DEC_SCENE_COL(col, c0.rgb)
+		uint mpack = uint(c0.a * 255.0 + 0.5);
+		uint mat = mpack & 15u;
+		uint cls = (mpack >> 4) & 3u;
+		bool aux = (mpack & 64u) != 0u;
+		bool hi7 = (mpack & 128u) != 0u;
+		bool is_floor = (cls == 1u) && !aux;
+		bool is_walk = (cls == 1u) && aux;
+		bool is_char = (cls == 2u);
+		bool is_foliage = (cls == 3u);
+		bool is_cust_lf = is_foliage && aux;
+		bool is_emi = (cls == 0u) && aux;
+		bool can_bevel = !is_foliage && hi7;
+		uint pf = (uint(EV(7).w + 0.5) >> 5) & 15u;
+		int st = max(1, int(floor(qdpi + 0.5)));
+
+		vec3 n = vec3(0.0, 0.0, 1.0);
+		bool need_n = ((pf & 4u) != 0u && can_bevel)
+			|| ((pf & 2u) != 0u && !is_stage && !is_char && !is_emi && !is_floor && !is_cust_lf && mat != MAT_WATER && z > 0.035);
+		if (need_n) {
+			UNPACK_OCT_NRM(n, g0.ba)
+		}
+
+		// 1. Specular highlight bevels on sunlit MAT_ROOF / MAT_METAL / MAT_STONE edges (Play + CreateScreen)
+		if ((pf & 4u) != 0u && can_bevel) {
+			ivec2 nb = clamp(sfrag + ivec2(-st, -st), ivec2(0), hi);
+			vec4 g_nb = texelFetch(sampler2D(scene_geo, smp), nb, 0);
+			float z_nb = g_nb.r > 0.0 ? (dot(g_nb.rg, Z_DEC) - 2.0) : -10.0;
+			uint m_nb = g_nb.r > 0.0 ? (uint(texelFetch(sampler2D(scene_col, smp), nb, 0).a * 255.0 + 0.5) & 15u) : 0u;
+			vec3 n_nb;
+			UNPACK_OCT_NRM(n_nb, g_nb.ba)
+			if (m_nb != mat || dot(n, n_nb) < 0.92 || z_nb < z - 0.08) {
+				float v_mul = (mat == MAT_METAL) ? (1.55 / 1.08) : ((mat == MAT_ROOF) ? (1.44 / 1.08) : (1.19 / 1.03));
+				float s_mul = (mat == MAT_METAL) ? 0.55 : ((mat == MAT_ROOF) ? 0.68 : 0.84);
+				float w_mix = (mat == MAT_STONE) ? (4.0 / 85.0) : (10.0 / 85.0);
+				vec3 bc = col * v_mul;
+				float bmx = max(bc.r, max(bc.g, bc.b));
+				bc = mix(vec3(bmx), bc, s_mul);
+				float blum = dot(bc, LUMA);
+				col = mix(bc, WARM * blum, w_mix);
+			}
+		}
+
+		// 2. Screen-space contact crevice AO (floors/stairs) + 5-step roof-overhang eave AO (walls)
+		if ((pf & 8u) != 0u && !is_stage && !is_char && !is_emi) {
+			float _ssao = 0.0;
+			if (is_floor || is_walk) {
+				const ivec2 _offs[8] = ivec2[8](
+					ivec2(0, -1), ivec2(-1, 0), ivec2(1, 0), ivec2(0, 1),
+					ivec2(-1, -1), ivec2(1, -1), ivec2(0, -2), ivec2(-2, 0)
+				);
+				const float _wts[8] = float[8](0.56, 0.46, 0.30, 0.22, 0.42, 0.28, 0.28, 0.22);
+				for (int _k = 0; _k < 8; _k++) {
+					ivec2 _q = clamp(sfrag + _offs[_k] * st, ivec2(0), hi);
+					vec2 _gq = texelFetch(sampler2D(scene_geo, smp), _q, 0).rg;
+					if (_gq.r > 0.0) {
+						float _dzq = dot(_gq - g0.rg, Z_DEC);
+						if (_dzq > 0.015) {
+							uint _qm = uint(texelFetch(sampler2D(scene_col, smp), _q, 0).a * 255.0 + 0.5);
+							uint _qcls = (_qm >> 4) & 3u;
+							if (_qcls != 2u) {
+								if (_qcls == 3u) {
+									if (is_floor && (_qm & 128u) != 0u) _ssao = max(_ssao, _wts[_k] * 0.72);
+								} else if (_dzq > 0.09) {
+									_ssao = max(_ssao, _wts[_k]);
+								}
+							}
+						}
+					}
+				}
+				// Residual 1-2px crevice contact boost on top of Pass 1 world-space lit-shd AO
+				_ssao *= 0.45;
+			} else if (cls == 0u && (mat == MAT_PLASTER || mat == MAT_WOOD || mat == MAT_STONE)) {
+				for (int _dy = 1; _dy <= 5; _dy++) {
+					float _ew = _dy <= 2 ? 0.78 : (_dy <= 4 ? 0.50 : 0.28);
+					int _qy = sfrag.y - _dy * st;
+					if (_qy >= 0) {
+						vec2 _gq = texelFetch(sampler2D(scene_geo, smp), ivec2(sfrag.x, _qy), 0).rg;
+						if (_gq.r > 0.0 && dot(_gq - g0.rg, Z_DEC) > 0.05) {
+							uint _qmat = uint(texelFetch(sampler2D(scene_col, smp), ivec2(sfrag.x, _qy), 0).a * 255.0 + 0.5) & 15u;
+							if (_qmat == MAT_ROOF) {
+								_ssao = _ew;
+								break;
+							}
+						}
+					}
+				}
+			}
+			if (_ssao > 0.001) {
+				if (mat == MAT_WATER) _ssao *= 0.35;
+				float _sh_a = _ssao * EV(11).w;
+				if (EV(5).z < 0.5) {
+					_sh_a *= clamp(1.0 - max(0.0, dot(col, LUMA) - 0.55) * 0.6, 0.45, 1.0);
+				}
+				vec3 _sh_col;
+				MAT_SHADOW_TINT(_sh_col, mat, EV(10).rgb)
+				if (is_floor) {
+					_sh_col *= vec3(0.76, 0.80, 0.85);
+					if (z < -0.4) _sh_col *= vec3(0.90, 0.93, 0.96);
+				}
+				col *= (1.0 - _sh_a * (1.0 - _sh_col));
+			}
+		}
+
+		// 3. Post-rotation pixel-art contour ink, farZ crease, interior crease, and roof ridge (Play voxels only)
+		if ((pf & 3u) != 0u && !is_stage && !is_char && !is_emi && mat != MAT_WATER) {
+			float dl = texelFetch(sampler2D(scene_geo, smp), max(sfrag - ivec2(1, 0), ivec2(0)), 0).r;
+			float dr = texelFetch(sampler2D(scene_geo, smp), min(sfrag + ivec2(1, 0), hi), 0).r;
+			vec4 gu = texelFetch(sampler2D(scene_geo, smp), max(sfrag - ivec2(0, 1), ivec2(0)), 0);
+			float dd = texelFetch(sampler2D(scene_geo, smp), min(sfrag + ivec2(0, 1), hi), 0).r;
+			float dz = (g0.r - min(min(dl, dr), min(gu.r, dd))) * 255.0;
+			float farZ = (max(max(dl, dr), max(gu.r, dd)) - g0.r) * 255.0;
+			if (!is_floor && dz > (is_cust_lf ? 7.5 : 4.5)) {
+				if ((pf & 1u) != 0u) {
+					col *= is_cust_lf ? vec3(0.42, 0.45, 0.52) : vec3(0.32, 0.34, 0.40);
+				}
+			} else if (!is_cust_lf && !is_floor && farZ > 2.5 && farZ < 10.0) {
+				if ((pf & 1u) != 0u) {
+					col *= vec3(0.58, 0.58, 0.68);
+				}
+			} else if (!is_cust_lf && !is_floor && z > 0.035 && (pf & 2u) != 0u && gu.r > 0.0) {
+				vec3 up;
+				UNPACK_OCT_NRM(up, gu.ba)
+				if (n.z < 0.55 && up.z > 0.90) col *= 0.62;
+				if (mat == MAT_ROOF && up.z < 0.58 && n.z > 0.72) col *= 1.15;
+			}
+		}
+	}
+
+	vec3 toned;
+	GRADE_TONE(toned, col, vig_q)
+	float dith_w = 1.0;
+	if (has_fog) {
+		APPLY_SCENIC_FOG(toned, fog_ve, src_lfrag)
+		dith_w = smoothstep(0.025, 0.08, fog_ve.g);
+	}
 	vec3 graded;
-	GRADE_COLOR(graded, col, vig_q, gl_FragCoord.xy);
+	BAYER_DITHER(graded, toned, dith_w, gl_FragCoord.xy)
 	frag_color = vec4(graded, 1.0);
 }
 @end
@@ -1153,3 +1413,4 @@ void main() {
 @program gbuf vs gfs
 @program slices slice_vs slice_fs
 @program sky sky_vs sky_fs
+@program post post_vs post_fs

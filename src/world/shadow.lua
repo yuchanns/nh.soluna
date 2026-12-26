@@ -48,7 +48,6 @@ local F_STAIR_GVEG <const> = 64
 local W_SOLID <const> = 255
 local W_TREE <const> = 224  -- 0.88 matching d215da9
 local W_PLANT <const> = 199 -- 0.78 matching d215da9
-local MIN_CIRCLE_R <const> = 0.18 -- > sqrt(2)/8 (~0.177) so integer tile centers always cover 4 texels
 
 local function rot_quadrant(rot)
 	-- Map radians in (-pi..pi] to quarter turns 0, 1 (pi/2), 2 (pi), 3 (-pi/2)
@@ -105,13 +104,13 @@ function shadow_mod.emit_geom(batch, spr, sc)
 
 		if (flags & F_TREE) ~= 0 then
 			-- Tree: narrow solid trunk (light blocker + contact AO + trunk shadow) + elevated soft canopy (0.88 shadow)
-			local tr <const> = (name == "ginkgo") and MIN_CIRCLE_R or 0.22
+			local tr <const> = (name == "ginkgo") and 0.16 or 0.22
 			add_caster(x, y, SH_CIRCLE, W_SOLID, tr, tr, z_hi, CF_LIGHT_OCC | CF_SUN_CAST | CF_CONTACT_AO)
 			local cr <const> = math_max(0.45, math_min(1.15, math_max(fx, fy) * 0.38))
 			add_caster(x, y, SH_CANOPY, W_TREE, cr, cr, z_hi, CF_SUN_CAST)
 		elseif (flags & F_LOW_PLANT) ~= 0 then
 			-- Low flora/bamboo: never blocks point lights; casts soft ground contact AO (0.72) + short canopy shadow (0.78)
-			local pr <const> = math_max(MIN_CIRCLE_R, math_min(0.46, math_max(fx, fy) * 0.42))
+			local pr <const> = math_max(0.14, math_min(0.46, math_max(fx, fy) * 0.42))
 			local is_tall_plant <const> = (name == "bamboo" or name == "box" or name == "jade")
 			local pf <const> = is_tall_plant and (CF_SUN_CAST | CF_CONTACT_AO | CF_SOFT_AO) or (CF_CONTACT_AO | CF_SOFT_AO)
 			add_caster(x, y, SH_LOW_PLANT, W_PLANT, pr, pr, z_hi, pf)
@@ -145,7 +144,7 @@ function shadow_mod.emit_geom(batch, spr, sc)
 		elseif name == "candle" or name == "paper_lamp" then
 			-- Small emissive holders: never self-occlude lights
 			if name == "candle" then
-				add_caster(x, y, SH_CIRCLE, W_SOLID, MIN_CIRCLE_R, MIN_CIRCLE_R, z_hi, CF_CONTACT_AO | CF_SOFT_AO)
+				add_caster(x, y, SH_CIRCLE, W_SOLID, 0.14, 0.14, z_hi, CF_CONTACT_AO | CF_SOFT_AO)
 			end
 		elseif name == "stone_lamp" or name == "fountain" then
 			-- Emissive architectural fixtures: cast sun shadow & contact AO, never self-occlude their own point lights
@@ -158,8 +157,8 @@ function shadow_mod.emit_geom(batch, spr, sc)
 			add_caster(x, y, SH_BOX, W_SOLID, hx, hy, z_hi, cf)
 		else
 			-- Boulders, garden rocks, jars, and any other solid props
-			local rx <const> = math_max(MIN_CIRCLE_R, fx * 0.44)
-			local ry <const> = math_max(MIN_CIRCLE_R, fy * 0.44)
+			local rx <const> = math_max(0.14, fx * 0.44)
+			local ry <const> = math_max(0.14, fy * 0.44)
 			local hx <const>, hy <const> = is_ns and ry or rx, is_ns and rx or ry
 			local cf <const> = (h_span >= 0.45) and (CF_LIGHT_OCC | CF_SUN_CAST | CF_CONTACT_AO) or (CF_SUN_CAST | CF_CONTACT_AO)
 			add_caster(x, y, SH_CIRCLE, W_SOLID, hx, hy, z_hi, cf)

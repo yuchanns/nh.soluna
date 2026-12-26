@@ -1,7 +1,11 @@
--- Single-pass forward 3D voxel-slice renderer directly onto Swapchain Pass 1.
--- Applies sun/hemisphere ambient, normal-mapped 11-material mat_ramp, forward point lights
--- with 32x24 light culling, world-space shadows/AO/light occlusion, scenic Fog-of-War,
--- TOD grading, and Bayer dithering without offscreen targets (outlines, bloom follow).
+-- 2-pass 3D voxel-slice renderer using one minimal 2-attachment MRT target (_scene_pass)
+-- plus one fullscreen Swapchain composite pass (lit_post):
+--   Pass 1 (_scene_pass, colors=2 RGBA8 + depth): shaded HDR-headroom color0 + packed material/flags
+--     in color0.a, 16-bit depth + 2-byte octahedral normal in color1 (sun/hemisphere/normals/point lights/
+--     32x24 culling/world shadows/AO/light occlusion).
+--   Pass 2 (Swapchain Pass 1, lit_post): specular highlight bevels, screen-space contact & roof-overhang
+--     AO, post-rotation pixel-art contour ink / interior creases / roof ridges, scenic Fog-of-War,
+--     TOD tone grading, and Bayer dithering (followed by entities & HUD).
 local collectgarbage <const> = collectgarbage
 local math_abs <const> = math.abs
 local math_ceil <const> = math.ceil
@@ -39,6 +43,8 @@ global <const> none
 local TWO_PI <const> = math_pi * 2.0
 local STAGE_MAX_W <const> = 800
 local STAGE_MAX_H <const> = 960
+local MAX_W <const> = 1920
+local MAX_H <const> = 1080
 
 local MIN_PLAY_W <const> = 320
 local MIN_PLAY_H <const> = 240
@@ -111,16 +117,22 @@ Renderer.__index = Renderer
 
 function Renderer:_apply_play_zoom(zoom)
 	local win_w <const>, win_h <const> = self.win_w, self.win_h
+	local max_w <const>, max_h <const> = self._target_w, self._target_h
 	local min_s <const>, max_s <const> = play_zoom_bounds(win_w, win_h)
 	local z <const> = math_max(min_s, math_min(max_s, zoom))
+	-- Keep native 1:1 target pixels while window <= startup target; only upscale via blit_s if grown larger.
+	local blit_s <const> = math_max(1.0, win_w / max_w, win_h / max_h)
+	local proj_s <const> = z / blit_s
+	local vw <const> = blit_s <= 1.0 + 1e-5 and win_w or math_min(max_w, math_max(MIN_ZOOM_W, math_floor(win_w / blit_s + 0.5)))
+	local vh <const> = blit_s <= 1.0 + 1e-5 and win_h or math_min(max_h, math_max(MIN_ZOOM_H, math_floor(win_h / blit_s + 0.5)))
 	local pv <const> = self._play_view
 	self._play_zoom = z
-	pv.scale = 1.0
-	pv.proj_scale = z
-	pv.vw = win_w
-	pv.vh = win_h
-	pv.sx = 0
-	pv.sy = 0
+	pv.scale = blit_s
+	pv.proj_scale = proj_s
+	pv.vw = vw
+	pv.vh = vh
+	pv.sx = math_floor((win_w - vw * blit_s) * 0.5)
+	pv.sy = math_floor((win_h - vh * blit_s) * 0.5)
 end
 
 function Renderer:adjust_zoom(dy)
@@ -203,7 +215,8 @@ function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, clock, ex, ey, 
 	batch:add(env(12, ex, ey, spr))
 	batch:add(env(13, inv_sw, inv_sh, spr))
 	batch:add(env(14, sx, sy, spr))
-	batch:add(env(15, inv_sc, self.shadow_mask, spr))
+	local fx_mask <const> = (self.shadow_mask & 31) | ((self.post_mask & 15) << 5)
+	batch:add(env(15, inv_sc, fx_mask, spr))
 	batch:add(env(16, fog_u0, fog_v0, spr))
 	batch:add(env(17, fog_dux, fog_dvx, spr))
 	batch:add(env(18, fog_duy, fog_dvy, spr))
@@ -330,6 +343,24 @@ function Renderer:load_assets()
 	self._tod_data = tod_mod.load()
 	self:_clear_nrm_sent()
 
+	if not self._scene_pass then
+		local tw <const> = math_min(MAX_W, math_max(MIN_PLAY_W, ((self.win_w + 3) // 4) * 4))
+		local th <const> = math_min(MAX_H, math_max(MIN_PLAY_H, ((self.win_h + 3) // 4) * 4))
+		self._target_w = tw
+		self._target_h = th
+		local scene_pass <const>, scene_col <const>, scene_geo <const> = soluna.target {
+			width = tw,
+			height = th,
+			colors = 2,
+			color0 = "clear",
+			color1 = "clear",
+			depth = 0,
+		}
+		self._scene_pass = scene_pass
+		self._scene_col = scene_col
+		self._scene_geo = scene_geo
+	end
+
 	self:resize(self.win_w, self.win_h)
 	self.ready = true
 	self._set_ready(true)
@@ -352,8 +383,9 @@ function Renderer:resize(win_w, win_h)
 	self.unsupported = false
 
 	local stage_def <const> = self._stages and stage_mod.resolve(self._stages) or nil
-	local smw <const> = (stage_def and stage_def.w) or STAGE_MAX_W
-	local smh <const> = STAGE_MAX_H
+	local stage_w <const> = (stage_def and stage_def.w) or STAGE_MAX_W
+	local smw <const> = math_min(stage_w, self._target_w)
+	local smh <const> = math_min(STAGE_MAX_H, self._target_h)
 	local s = 1
 	while (win_w // (s + 1)) >= 480 and (win_h // (s + 1)) >= 320 do
 		s = s + 1
@@ -431,8 +463,8 @@ end
 local function has_many_struct_diffs(prev, cur, limit)
 	local diff = 0
 	for i = 1, MAP_W * MAP_H do
-		local a <const> = (prev[i] or 0) & CELL_SIG_MASK
-		local b <const> = (cur[i] or 0) & CELL_SIG_MASK
+		local a <const> = prev[i] & CELL_SIG_MASK
+		local b <const> = cur[i] & CELL_SIG_MASK
 		if a ~= b then
 			local na <const> = ((a & 0xff) == 3) and (a - 1) or a
 			local nb <const> = ((b & 0xff) == 3) and (b - 1) or b
@@ -568,13 +600,12 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	local ps <const> = pv.proj_scale or 1.0
 	local sc <const> = self._scene
 	local fog <const> = self._fog
+	local tt <const> = self:_eval_tod(self.hour)
 	local rim_cn <const> = fog.rim_chunk_n
 	if rim_cn == 0 then
+		batch:add(matquad.quad(self.win_w, self.win_h, self._bg_col), 0, 0)
 		return
 	end
-
-	local tt <const> = self:_eval_tod(self.hour)
-	batch:add(matquad.quad(vw, vh, self._bg_col), 0, 0)
 
 	local chunks <const> = sc.chunks
 	local rim_chunks <const> = fog.rim_chunks
@@ -688,6 +719,10 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 		end
 	end
 
+	-- Pass 1 (_scene_pass): MRT color0 (shaded HDR + meta) + color1 (16-bit depth + octahedral normal)
+	batch:pass(self._scene_pass)
+	batch:add(matclip.rect(vw, vh), 0, 0)
+
 	if fog.vis_ver ~= self._fog_uploaded_ver then
 		fog:emit_chunks(batch, gspr, self._fog_emit_snap, self._fog_emit_prev_s)
 		self._fog_uploaded_ver = fog.vis_ver
@@ -771,6 +806,31 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	end
 	if zn > 0 then
 		batch:depth()
+	end
+	batch:add(matclip.rect())
+
+	-- Pass 2 (Swapchain Pass 1): cross-pixel outlines, creases, bevels, SS-AO, scenic fog & tone grade
+	batch:pass(1)
+	local bscale <const> = pv.scale
+	local sx <const>, sy <const> = pv.sx, pv.sy
+	local pw <const>, ph <const> = math_floor(vw * bscale + 0.5), math_floor(vh * bscale + 0.5)
+	if sx > 0 or sy > 0 or sx + pw < self.win_w or sy + ph < self.win_h then
+		batch:add(matquad.quad(self.win_w, self.win_h, self._bg_col), 0, 0)
+	end
+	local cx0 <const> = math_max(0, sx)
+	local cy0 <const> = math_max(0, sy)
+	local cx1 <const> = math_min(self.win_w, sx + pw)
+	local cy1 <const> = math_min(self.win_h, sy + ph)
+	if cx1 > cx0 and cy1 > cy0 then
+		local clipped <const> = (cx0 > 0 or cy0 > 0 or cx1 < self.win_w or cy1 < self.win_h)
+		if clipped then
+			batch:add(matclip.rect(cx1 - cx0, cy1 - cy0), cx0, cy0)
+		end
+		batch:add(lit.post_geo(self._scene_geo))
+		batch:add(lit.post(self._scene_col, sx, sy, vw, vh, bscale))
+		if clipped then
+			batch:add(matclip.rect())
+		end
 	end
 end
 
@@ -866,7 +926,7 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 	local char_n <const>, char_fu <const>, char_fv <const>, char_gz <const> =
 		hero:collect_layers(self._sheets, sc.cells, vw, vh, cam_wx, cam_wy, ca, sa, ps)
 
-	-- Single main Swapchain Pass 1 (activated by Soluna batch:reset): direct forward ground, hero, slices, and entities
+	-- Pass 1 (_scene_pass) -> Pass 2 (Swapchain lit_post), then entities & HUD on Swapchain Pass 1
 	self:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz, clock)
 
 	local cx0 <const> = math_max(0, pv.sx)
@@ -926,6 +986,11 @@ function renderer_mod.new(win_w, win_h)
 	self.unsupported = false
 	self.win_w = win_w or 1280
 	self.win_h = win_h or 720
+	self._target_w = math_min(MAX_W, math_max(MIN_PLAY_W, ((self.win_w + 3) // 4) * 4))
+	self._target_h = math_min(MAX_H, math_max(MIN_PLAY_H, ((self.win_h + 3) // 4) * 4))
+	self._scene_pass = nil
+	self._scene_col = nil
+	self._scene_geo = nil
 	self.scale = 2
 	self.vw = 640
 	self.vh = 360
@@ -951,6 +1016,7 @@ function renderer_mod.new(win_w, win_h)
 	self._set_ready = set_ready
 	self.hour = 15.0
 	self.shadow_mask = 31
+	self.post_mask = 15
 	self._play_zoom = 1.0
 	self._user_zoomed = false
 	self._play_view = {

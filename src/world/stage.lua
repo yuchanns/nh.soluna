@@ -1,5 +1,6 @@
--- Single-pass eye-level mountain-gate stage renderer directly onto Swapchain Pass 1
--- (Early-Z 24h procedural sky + normal-mapped & point-lit stage & carousel heroes; no offscreen targets).
+-- 2-pass eye-level mountain-gate stage renderer into _scene_pass (Pass 1: normal-mapped & point-lit
+-- stage + carousel heroes + Early-Z 24h procedural sky) composited via lit_post onto Swapchain Pass 1
+-- (Pass 2: highlight bevels + TOD tone grading + Bayer dither).
 local math_abs <const> = math.abs
 local math_cos <const> = math.cos
 local math_floor <const> = math.floor
@@ -177,7 +178,7 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 		end
 	end
 
-	-- Single main Swapchain Pass 1: live 24h procedural mountain sky + shaded stage & carousel heroes
+	-- Pass 1 (_scene_pass): render stage, carousel heroes, and Early-Z sky at native stage art resolution (0..vw, 0..vh)
 	local tt <const> = renderer:_eval_tod(params.hour or renderer.hour)
 
 	local win_w <const>, win_h <const> = renderer.win_w, renderer.win_h
@@ -189,6 +190,9 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	local horizon_y <const> = oy + (def.horizon_v or 256)
 	local push <const> = lit.push
 	local sun <const> = tt.sun
+
+	batch:pass(renderer._scene_pass)
+	batch:add(matclip.rect(vw, vh), 0, 0)
 
 	local light_n = 0
 	local lights <const> = def.lights
@@ -256,27 +260,33 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 		batch:add(lit.shd_release(stage_spr))
 		renderer._shd_release_pending = false
 	end
-	renderer:_emit_env(batch, stage_spr, sun[1], sun[2], sun[3], tt, clock, horizon_y, center_u, vw, vh, sx, sy, scale, light_n, -1.0, s2u, s2v, s2z, inv_rx, s3u, s3v, inv_ry, 0.0, s0u, s0v, s0z, s1u, s1v, s1z, s3z)
+	renderer:_emit_env(batch, stage_spr, sun[1], sun[2], sun[3], tt, clock, horizon_y, center_u, vw, vh, 0, 0, 1.0, light_n, -1.0, s2u, s2v, s2z, inv_rx, s3u, s3v, inv_ry, 0.0, s0u, s0v, s0z, s1u, s1v, s1z, s3z)
+	local stage_flags <const> = F_STAGE | F_TILE
+	renderer:_add_param(batch, stage_spr, 0, 0, 1.0, 0)
+	for si = 1, slot_n do
+		local hs <const> = out_slots[si]
+		renderer:_ensure_char_nrm(batch, hs.layers, hs.layer_n)
+	end
+	batch:add(push(G, stage_flags, stage_spr, ox, oy, 0))
+	for si = 1, slot_n do
+		local hs <const> = out_slots[si]
+		local cfl <const> = F_CHAR | F_STAGE | (use_scale2 and F_SCALE2 or 0) | (hs.dim and F_DIM or 0)
+		local clist <const> = hs.layers
+		for li = 1, hs.layer_n do
+			batch:add(push(G, cfl, clist[li][1], hs.u, hs.v, hs.z_occ, clist[li][2]))
+		end
+	end
+	batch:add(lit.sky(vw, vh))
+	batch:add(matclip.rect())
+
+	-- Pass 2 (Swapchain Pass 1): highlight bevels + TOD tone grade + Bayer dither + integer/dynamic scale fit
+	batch:pass(1)
 	if cx1 > cx0 and cy1 > cy0 then
-		local stage_flags <const> = F_STAGE | F_TILE
 		batch:add(matclip.rect(cx1 - cx0, cy1 - cy0), cx0, cy0)
-		renderer:_add_param(batch, stage_spr, sx, sy, scale, 0)
-		for si = 1, slot_n do
-			local hs <const> = out_slots[si]
-			renderer:_ensure_char_nrm(batch, hs.layers, hs.layer_n)
-		end
-		batch:add(push(G, stage_flags, stage_spr, ox, oy, 0))
-		for si = 1, slot_n do
-			local hs <const> = out_slots[si]
-			local cfl <const> = F_CHAR | F_STAGE | (use_scale2 and F_SCALE2 or 0) | (hs.dim and F_DIM or 0)
-			local clist <const> = hs.layers
-			for li = 1, hs.layer_n do
-				batch:add(push(G, cfl, clist[li][1], hs.u, hs.v, hs.z_occ, clist[li][2]))
-			end
-		end
+		batch:add(lit.post_geo(renderer._scene_geo))
+		batch:add(lit.post(renderer._scene_col, sx, sy, vw, vh, scale))
 		batch:add(matclip.rect())
 	end
-	batch:add(lit.sky(win_w, win_h))
 
 	return slot_n, dais_u, dais_v
 end
