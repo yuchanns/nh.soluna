@@ -17,19 +17,29 @@ void materialapi_init(lua_State *L);
 #define EXTLUA_EXPORT __attribute__((visibility("default")))
 #endif
 
+#define FOG_RESET 9
+#define FOG_CHUNK 10
 #define LIGHT_A 11
 #define LIGHT_B 12
 #define CHAR_NRM 13
 #define ENV 14
 #define PARAM 15
 #define NPARAM 1
-#define NENV_VEC4 8
+#define NENV_VEC4 10
 #define NRAMP_VEC4 48
 #define MAX_LIGHTS 128
 #define LGRID_W 32
 #define LGRID_H 24
 #define LGRID_N (LGRID_W * LGRID_H)
 #define LGRID_BANKS (MAX_LIGHTS / 32)
+#define FOG_W 196
+#define FOG_H 76
+#define FOG_PAD 3
+#define FOG_CW (80 + FOG_PAD * 2)
+#define FOG_CH (21 + FOG_PAD * 2)
+#define FOG_CELLS (FOG_CW * FOG_CH)
+#define FOG_X0 11
+#define FOG_Y0 11
 #define CHAR_FLAG 4
 #define TILE 8
 #define SCALE2 1024
@@ -92,6 +102,18 @@ struct light_b_data {
 	uint16_t cb_q;
 };
 
+struct fog_reset_data {
+	uint16_t mode;
+	uint16_t snap;
+	uint16_t prev_blend_q;
+	uint16_t pad[3];
+};
+
+struct fog_chunk_data {
+	uint16_t tag;
+	uint8_t nib[10];
+};
+
 struct light_item {
 	float pos_invr[4];
 	float emit_z[4];
@@ -115,6 +137,8 @@ _Static_assert(sizeof(struct data) <= MATERIAL_DATA_SIZE, "data must fit in MATE
 _Static_assert(sizeof(struct pdata) <= MATERIAL_DATA_SIZE, "pdata must fit in MATERIAL_DATA_SIZE");
 _Static_assert(sizeof(struct light_a_data) <= MATERIAL_DATA_SIZE, "light_a_data must fit in MATERIAL_DATA_SIZE");
 _Static_assert(sizeof(struct light_b_data) <= MATERIAL_DATA_SIZE, "light_b_data must fit in MATERIAL_DATA_SIZE");
+_Static_assert(sizeof(struct fog_reset_data) <= MATERIAL_DATA_SIZE, "fog_reset_data must fit in MATERIAL_DATA_SIZE");
+_Static_assert(sizeof(struct fog_chunk_data) <= MATERIAL_DATA_SIZE, "fog_chunk_data must fit in MATERIAL_DATA_SIZE");
 
 struct model_info {
 	int base;
@@ -161,8 +185,15 @@ static int env_dirty = 1;
 static int env_ramp_uploaded = 0;
 static struct lights_block lights_data;
 static int lights_count = 0;
-static int lights_last_count = 0;
 static int lights_dirty = 0;
+static uint8_t fog_raw[FOG_CELLS];
+static uint8_t fog_hr[FOG_CH][FOG_W];
+static uint8_t fog_hg[FOG_CH][FOG_W];
+static uint8_t fog_hb[FOG_CH][FOG_W];
+static const uint8_t fog_zero_row[FOG_W];
+static uint8_t fog_rgba[FOG_W * FOG_H * 4];
+static int fog_dirty = 0;
+static int fog_snap = 1;
 static struct model_info models[MAX_MODELS];
 static int model_n = 0;
 static uint8_t sprite_model[MAX_SPRITES];
@@ -244,6 +275,48 @@ submit(const struct material_item *item, void *out) {
 				lights_dirty = 1;
 			}
 		}
+		return NULL;
+	}
+	if (d->mode == FOG_RESET) {
+		const struct fog_reset_data *q = (const struct fog_reset_data *)item->data;
+		memset(fog_raw, 0, sizeof(fog_raw));
+		if (q->snap) {
+			fog_snap = 1;
+		} else {
+			fog_snap = 0;
+			if (q->prev_blend_q >= 65535u) {
+				for (int i = 0; i < FOG_W * FOG_H; i++) {
+					uint8_t *px = &fog_rgba[i * 4];
+					px[2] = px[0];
+					px[3] = px[1];
+				}
+			} else {
+				float t = (float)q->prev_blend_q * (1.0f / 65535.0f);
+				for (int i = 0; i < FOG_W * FOG_H; i++) {
+					uint8_t *px = &fog_rgba[i * 4];
+					float pv = (float)px[2] + ((float)px[0] - (float)px[2]) * t;
+					float pe = (float)px[3] + ((float)px[1] - (float)px[3]) * t;
+					px[2] = (uint8_t)(pv + 0.5f);
+					px[3] = (uint8_t)(pe + 0.5f);
+				}
+			}
+		}
+		fog_dirty = 1;
+		return NULL;
+	}
+	if ((d->mode & 0x0fu) == FOG_CHUNK) {
+		const struct fog_chunk_data *q = (const struct fog_chunk_data *)item->data;
+		int off = (int)(q->tag >> 4);
+		for (int i = 0; i < 10; i++) {
+			int c0 = off + i * 2;
+			if (c0 >= FOG_CELLS)
+				break;
+			uint8_t b = q->nib[i];
+			fog_raw[c0] = b & 0x07u;
+			if (c0 + 1 < FOG_CELLS)
+				fog_raw[c0 + 1] = (b >> 4) & 0x07u;
+		}
+		fog_dirty = 1;
 		return NULL;
 	}
 	if (d->mode == CHAR_NRM) {
@@ -638,13 +711,278 @@ build_light_grid(int n) {
 }
 
 static int
-llights_commit(lua_State *L) {
-	if (lights_count <= 0)
+lfog_reset(lua_State *L) {
+	int spr = (int)luaL_checkinteger(L, 1) - 1;
+	int snap = lua_toboolean(L, 2) ? 1 : 0;
+	float blend = (float)luaL_optnumber(L, 3, 1.0);
+	if (blend < 0.0f) blend = 0.0f;
+	else if (blend > 1.0f) blend = 1.0f;
+	struct fog_reset_data d;
+	memset(&d, 0, sizeof(d));
+	d.mode = FOG_RESET;
+	d.snap = (uint16_t)snap;
+	d.prev_blend_q = (uint16_t)lrintf(blend * 65535.0f);
+	struct material_push_item item;
+	memset(&item, 0, sizeof(item));
+	item.sprite = spr;
+	item.data = &d;
+	return material_push(L, gbuf_id, &item);
+}
+
+static int
+lfog_chunk(lua_State *L) {
+	int spr = (int)luaL_checkinteger(L, 1) - 1;
+	int off = (int)luaL_checkinteger(L, 2);
+	if (off < 0 || off >= FOG_CELLS)
+		return luaL_error(L, "Invalid fog chunk offset %d", off);
+	uint64_t lo = (uint64_t)luaL_checkinteger(L, 3);
+	uint64_t hi = (uint64_t)luaL_checkinteger(L, 4);
+	struct fog_chunk_data d;
+	d.tag = (uint16_t)(FOG_CHUNK | ((uint16_t)off << 4));
+	for (int i = 0; i < 5; i++) {
+		d.nib[i] = (uint8_t)((lo >> (i * 8)) & 0xffu);
+		d.nib[5 + i] = (uint8_t)((hi >> (i * 8)) & 0xffu);
+	}
+	struct material_push_item item;
+	memset(&item, 0, sizeof(item));
+	item.sprite = spr;
+	item.data = &d;
+	return material_push(L, gbuf_id, &item);
+}
+
+// Fixed-point 16-bit Gaussian weights matching d215da9 FOG_W[11] (round(w * 65536)).
+static const uint32_t FOG_WR[11] = {
+	12450u, 11116u, 7911u, 4488u, 2029u, 731u, 210u, 48u, 9u, 1u, 0u
+};
+static const uint32_t FOG_WG[11] = {
+	7934u, 7578u, 6603u, 5248u, 3806u, 2518u, 1519u, 836u, 420u, 192u, 80u
+};
+static const uint32_t FOG_WB[6] = {
+	23768u, 15723u, 4552u, 577u, 32u, 1u
+};
+
+static inline uint8_t
+clamp_u8_q16(uint32_t v) {
+	uint32_t c = (v * 255u + 32768u) >> 16;
+	return c > 255u ? 255u : (uint8_t)c;
+}
+
+static void
+build_fog_map(void) {
+	int min_cx = FOG_CW, max_cx = -1;
+	int min_cy = FOG_CH, max_cy = -1;
+	for (int cy = 0; cy < FOG_CH; cy++) {
+		const uint8_t *row = fog_raw + cy * FOG_CW;
+		for (int cx = 0; cx < FOG_CW; cx++) {
+			if (row[cx] != 0) {
+				if (cx < min_cx) min_cx = cx;
+				if (cx > max_cx) max_cx = cx;
+				if (cy < min_cy) min_cy = cy;
+				if (cy > max_cy) max_cy = cy;
+			}
+		}
+	}
+	if (max_cx < min_cx) {
+		for (int i = 0; i < FOG_W * FOG_H; i++) {
+			uint8_t *px = &fog_rgba[i * 4];
+			px[0] = 0u;
+			px[1] = 0u;
+			if (fog_snap) {
+				px[2] = 0u;
+				px[3] = 0u;
+			}
+		}
+		return;
+	}
+	int fx0 = FOG_X0 + min_cx * 2 - 10;
+	int fx1 = FOG_X0 + max_cx * 2 + 1 + 10;
+	int fy0 = FOG_Y0 + min_cy * 2 - 10;
+	int fy1 = FOG_Y0 + max_cy * 2 + 1 + 10;
+	if (fx0 < 0) fx0 = 0;
+	if (fx1 >= FOG_W) fx1 = FOG_W - 1;
+	if (fy0 < 0) fy0 = 0;
+	if (fy1 >= FOG_H) fy1 = FOG_H - 1;
+
+	// Horizontal 21-tap Gaussian per unique cell row (planar branchless SIMD-friendly).
+	uint8_t rr[FOG_W + 20], rg[FOG_W + 20], rb[FOG_W + 20];
+	memset(rr, 0, sizeof(rr));
+	memset(rg, 0, sizeof(rg));
+	memset(rb, 0, sizeof(rb));
+	for (int cy = min_cy; cy <= max_cy; cy++) {
+		const uint8_t *raw_row = fog_raw + cy * FOG_CW;
+		for (int cx = min_cx; cx <= max_cx; cx++) {
+			uint8_t fl = raw_row[cx];
+			int p = 10 + FOG_X0 + cx * 2;
+			uint8_t vr = fl & 1u;
+			uint8_t vg = (fl >> 1) & 1u;
+			uint8_t vb = (fl >> 2) & 1u;
+			rr[p] = vr; rr[p + 1] = vr;
+			rg[p] = vg; rg[p + 1] = vg;
+			rb[p] = vb; rb[p + 1] = vb;
+		}
+		uint8_t *hr = fog_hr[cy];
+		uint8_t *hg = fog_hg[cy];
+		uint8_t *hb = fog_hb[cy];
+		for (int x = fx0; x <= fx1; x++) {
+			int p = x + 10;
+			uint32_t sr = (uint32_t)rr[p] * FOG_WR[0]
+				+ (uint32_t)(rr[p - 1] + rr[p + 1]) * FOG_WR[1]
+				+ (uint32_t)(rr[p - 2] + rr[p + 2]) * FOG_WR[2]
+				+ (uint32_t)(rr[p - 3] + rr[p + 3]) * FOG_WR[3]
+				+ (uint32_t)(rr[p - 4] + rr[p + 4]) * FOG_WR[4]
+				+ (uint32_t)(rr[p - 5] + rr[p + 5]) * FOG_WR[5]
+				+ (uint32_t)(rr[p - 6] + rr[p + 6]) * FOG_WR[6]
+				+ (uint32_t)(rr[p - 7] + rr[p + 7]) * FOG_WR[7]
+				+ (uint32_t)(rr[p - 8] + rr[p + 8]) * FOG_WR[8]
+				+ (uint32_t)(rr[p - 9] + rr[p + 9]) * FOG_WR[9];
+			uint32_t sg = (uint32_t)rg[p] * FOG_WG[0]
+				+ (uint32_t)(rg[p - 1] + rg[p + 1]) * FOG_WG[1]
+				+ (uint32_t)(rg[p - 2] + rg[p + 2]) * FOG_WG[2]
+				+ (uint32_t)(rg[p - 3] + rg[p + 3]) * FOG_WG[3]
+				+ (uint32_t)(rg[p - 4] + rg[p + 4]) * FOG_WG[4]
+				+ (uint32_t)(rg[p - 5] + rg[p + 5]) * FOG_WG[5]
+				+ (uint32_t)(rg[p - 6] + rg[p + 6]) * FOG_WG[6]
+				+ (uint32_t)(rg[p - 7] + rg[p + 7]) * FOG_WG[7]
+				+ (uint32_t)(rg[p - 8] + rg[p + 8]) * FOG_WG[8]
+				+ (uint32_t)(rg[p - 9] + rg[p + 9]) * FOG_WG[9]
+				+ (uint32_t)(rg[p - 10] + rg[p + 10]) * FOG_WG[10];
+			uint32_t sb = (uint32_t)rb[p] * FOG_WB[0]
+				+ (uint32_t)(rb[p - 1] + rb[p + 1]) * FOG_WB[1]
+				+ (uint32_t)(rb[p - 2] + rb[p + 2]) * FOG_WB[2]
+				+ (uint32_t)(rb[p - 3] + rb[p + 3]) * FOG_WB[3]
+				+ (uint32_t)(rb[p - 4] + rb[p + 4]) * FOG_WB[4]
+				+ (uint32_t)(rb[p - 5] + rb[p + 5]) * FOG_WB[5];
+			hr[x] = clamp_u8_q16(sr);
+			hg[x] = clamp_u8_q16(sg);
+			hb[x] = clamp_u8_q16(sb);
+		}
+	}
+
+	// Vertical 21-tap Gaussian + unvisited-room spill suppression (pre-resolved row pointers, branchless x loop).
+	const uint8_t *row_r[FOG_H], *row_g[FOG_H], *row_b[FOG_H];
+	for (int y = 0; y < FOG_H; y++) {
+		int cy = (y >= FOG_Y0) ? ((y - FOG_Y0) >> 1) : -1;
+		if (cy >= min_cy && cy <= max_cy) {
+			row_r[y] = fog_hr[cy];
+			row_g[y] = fog_hg[cy];
+			row_b[y] = fog_hb[cy];
+		} else {
+			row_r[y] = fog_zero_row;
+			row_g[y] = fog_zero_row;
+			row_b[y] = fog_zero_row;
+		}
+	}
+	for (int y = 0; y < FOG_H; y++) {
+		uint8_t *dst_row = fog_rgba + y * FOG_W * 4;
+		if (y < fy0 || y > fy1) {
+			for (int x = 0; x < FOG_W; x++) {
+				uint8_t *px = dst_row + x * 4;
+				px[0] = 0u;
+				px[1] = 0u;
+				if (fog_snap) {
+					px[2] = 0u;
+					px[3] = 0u;
+				}
+			}
+			continue;
+		}
+		const uint8_t *pr[21], *pg[21], *pb[11];
+		for (int k = -10; k <= 10; k++) {
+			int sy = y + k;
+			if (sy < 0) sy = 0;
+			else if (sy >= FOG_H) sy = FOG_H - 1;
+			pr[k + 10] = row_r[sy];
+			pg[k + 10] = row_g[sy];
+		}
+		for (int k = -5; k <= 5; k++) {
+			int sy = y + k;
+			if (sy < 0) sy = 0;
+			else if (sy >= FOG_H) sy = FOG_H - 1;
+			pb[k + 5] = row_b[sy];
+		}
+		for (int x = 0; x < fx0; x++) {
+			uint8_t *px = dst_row + x * 4;
+			px[0] = 0u;
+			px[1] = 0u;
+			if (fog_snap) {
+				px[2] = 0u;
+				px[3] = 0u;
+			}
+		}
+		for (int x = fx0; x <= fx1; x++) {
+			uint32_t sr = (uint32_t)pr[10][x] * FOG_WR[0]
+				+ (uint32_t)(pr[9][x] + pr[11][x]) * FOG_WR[1]
+				+ (uint32_t)(pr[8][x] + pr[12][x]) * FOG_WR[2]
+				+ (uint32_t)(pr[7][x] + pr[13][x]) * FOG_WR[3]
+				+ (uint32_t)(pr[6][x] + pr[14][x]) * FOG_WR[4]
+				+ (uint32_t)(pr[5][x] + pr[15][x]) * FOG_WR[5]
+				+ (uint32_t)(pr[4][x] + pr[16][x]) * FOG_WR[6]
+				+ (uint32_t)(pr[3][x] + pr[17][x]) * FOG_WR[7]
+				+ (uint32_t)(pr[2][x] + pr[18][x]) * FOG_WR[8]
+				+ (uint32_t)(pr[1][x] + pr[19][x]) * FOG_WR[9];
+			uint32_t sg = (uint32_t)pg[10][x] * FOG_WG[0]
+				+ (uint32_t)(pg[9][x] + pg[11][x]) * FOG_WG[1]
+				+ (uint32_t)(pg[8][x] + pg[12][x]) * FOG_WG[2]
+				+ (uint32_t)(pg[7][x] + pg[13][x]) * FOG_WG[3]
+				+ (uint32_t)(pg[6][x] + pg[14][x]) * FOG_WG[4]
+				+ (uint32_t)(pg[5][x] + pg[15][x]) * FOG_WG[5]
+				+ (uint32_t)(pg[4][x] + pg[16][x]) * FOG_WG[6]
+				+ (uint32_t)(pg[3][x] + pg[17][x]) * FOG_WG[7]
+				+ (uint32_t)(pg[2][x] + pg[18][x]) * FOG_WG[8]
+				+ (uint32_t)(pg[1][x] + pg[19][x]) * FOG_WG[9]
+				+ (uint32_t)(pg[0][x] + pg[20][x]) * FOG_WG[10];
+			uint32_t sb = (uint32_t)pb[5][x] * FOG_WB[0]
+				+ (uint32_t)(pb[4][x] + pb[6][x]) * FOG_WB[1]
+				+ (uint32_t)(pb[3][x] + pb[7][x]) * FOG_WB[2]
+				+ (uint32_t)(pb[2][x] + pb[8][x]) * FOG_WB[3]
+				+ (uint32_t)(pb[1][x] + pb[9][x]) * FOG_WB[4]
+				+ (uint32_t)(pb[0][x] + pb[10][x]) * FOG_WB[5];
+			// sr, sg, sb are in [0 .. 255 * 65536]; apply (1 - 0.85*b) and (1 - 0.90*b) matching d215da9.
+			uint32_t r8 = (sr + 32768u) >> 16;
+			uint32_t g8 = (sg + 32768u) >> 16;
+			uint32_t b8 = (sb + 32768u) >> 16;
+			if (b8 > 0u) {
+				if (b8 > 255u) b8 = 255u;
+				uint32_t keep_r = 65536u - ((b8 * 55706u) / 255u);
+				uint32_t keep_g = 65536u - ((b8 * 58982u) / 255u);
+				r8 = (r8 * keep_r + 32768u) >> 16;
+				g8 = (g8 * keep_g + 32768u) >> 16;
+			}
+			uint8_t *px = dst_row + x * 4;
+			px[0] = r8 > 255u ? 255u : (uint8_t)r8;
+			px[1] = g8 > 255u ? 255u : (uint8_t)g8;
+			if (fog_snap) {
+				px[2] = px[0];
+				px[3] = px[1];
+			}
+		}
+		for (int x = fx1 + 1; x < FOG_W; x++) {
+			uint8_t *px = dst_row + x * 4;
+			px[0] = 0u;
+			px[1] = 0u;
+			if (fog_snap) {
+				px[2] = 0u;
+				px[3] = 0u;
+			}
+		}
+	}
+}
+
+static int
+lfog_commit(lua_State *L) {
+	if (!fog_dirty)
 		return 0;
-	if (!lights_dirty && lights_count == lights_last_count)
+	fog_dirty = 0;
+	build_fog_map();
+	lua_pushlightuserdata(L, fog_rgba);
+	return 1;
+}
+
+static int
+llights_commit(lua_State *L) {
+	if (!lights_dirty || lights_count <= 0)
 		return 0;
 	lights_dirty = 0;
-	lights_last_count = lights_count;
 	build_light_grid(lights_count);
 	size_t sz;
 	if (lights_count <= 32) {
@@ -670,10 +1008,13 @@ luaopen_ext_material_lit(lua_State *L) {
 		{ "param", lparam },
 		{ "env", lenv },
 		{ "light", llight },
+		{ "fog_reset", lfog_reset },
+		{ "fog_chunk", lfog_chunk },
 		{ "nrm", lnrm },
 		{ "sky", lsky },
 		{ "env_commit", lenv_commit },
 		{ "lights_commit", llights_commit },
+		{ "fog_commit", lfog_commit },
 		{ NULL, NULL },
 	};
 	luaL_newlib(L, l);
@@ -689,6 +1030,10 @@ luaopen_ext_material_lit(lua_State *L) {
 	lua_setfield(L, -2, "lights_size");
 	lua_pushinteger(L, MAX_LIGHTS);
 	lua_setfield(L, -2, "max_lights");
+	lua_pushinteger(L, FOG_W);
+	lua_setfield(L, -2, "fog_width");
+	lua_pushinteger(L, FOG_H);
+	lua_setfield(L, -2, "fog_height");
 	material_push_hooks(L, hooks_gbuf);
 	lua_setfield(L, -2, "hooks_gbuf");
 	material_push_hooks(L, hooks_slices);

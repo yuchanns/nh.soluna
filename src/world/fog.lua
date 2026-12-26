@@ -1,6 +1,7 @@
 -- World-space 3-state scenic Fog-of-War builder and 4x4 spatial chunk visibility tracker.
--- Recomputes active world-space fog cells and explored/rim chunk lists ONLY when vis_ver changes;
--- camera panning, 360-degree rotation, zooming, and viewport resizing require zero fog passes.
+-- Recomputes active world-space fog cells, 2-step exterior rim (r <= 4.0) + 1-tile open-passage
+-- floor bridge, and chunk lists ONLY when vis_ver changes; camera pan, orbit, zoom, TOD, and fade
+-- require zero fog rebuilds or texture uploads.
 local math_floor <const> = math.floor
 local math_max <const> = math.max
 local math_min <const> = math.min
@@ -10,6 +11,7 @@ local string_byte <const> = string.byte
 local table_create <const> = table.create
 local type <const> = type
 
+local lit <const> = require "ext.material.lit"
 local coords <const> = require "world.coords"
 
 global <const> none
@@ -17,14 +19,17 @@ global <const> none
 local MAP_W <const> = coords.MAP_W
 local MAP_H <const> = coords.MAP_H
 local FOG_PAD <const> = coords.FOG_PAD
+local FOG_CW <const> = MAP_W + FOG_PAD * 2
+local FOG_CH <const> = MAP_H + FOG_PAD * 2
+local FOG_CELLS <const> = FOG_CW * FOG_CH
 
--- Flat grid covering [-GRID_PAD .. MAP_W - 1 + GRID_PAD] for O(1) explored+rim culling
-local GRID_PAD <const> = 8
+-- Flat grid covering [-GRID_PAD .. MAP_W - 1 + GRID_PAD] for O(1) explored/rim culling
+local GRID_PAD <const> = 12
 local GRID_W <const> = MAP_W + GRID_PAD * 2
 local GRID_H <const> = MAP_H + GRID_PAD * 2
 
--- 4x4 spatial chunk grid matching src/world/scene.lua (BORDER = 4)
-local BORDER <const> = 4
+-- 4x4 spatial chunk grid matching src/world/scene.lua (BORDER = 7)
+local BORDER <const> = 7
 local CHUNK_SHIFT <const> = 2
 local CHUNK_OX <const> = BORDER
 local CHUNK_W <const> = ((MAP_W + BORDER * 2 - 1) >> CHUNK_SHIFT) + 1
@@ -35,8 +40,15 @@ local F_FOG_VIS <const> = 1
 local F_FOG_EXP <const> = 2
 local F_FOG_BLK <const> = 4
 
--- Precomputed 29-neighbor offsets within scenic_radius = 3.1 (d2 <= 9.61)
-local SCENIC_OFFS <const> = table_create(29, 0)
+-- Terrain enum values that represent open walk/passage tiles (excludes stone=0, wall/secret=1, closed_door=7, tree=19, ironbars=20).
+local function is_open_passage(t)
+	return (t >= 2 and t <= 6) or (t >= 8 and t <= 18) or t == 21
+end
+
+local ORTHO_OFFS <const> = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }
+
+-- Precomputed 28-neighbor offsets within scenic_radius = 3.1 (d2 <= 9.61)
+local SCENIC_OFFS <const> = table_create(28, 0)
 do
 	local n = 0
 	for dy = -3, 3 do
@@ -50,13 +62,14 @@ do
 	end
 end
 
--- Precomputed circular 29-cell rim offsets (r <= 3.0 tiles, skips dead corners of 7x7 square)
-local RIM_OFFS <const> = table_create(29, 0)
+-- Precomputed circular 48-neighbor rim offsets (0 < r <= 4.0 tiles, covering full soft mist radius)
+local RIM_OFFS <const> = table_create(48, 0)
 do
 	local n = 0
-	for dy = -3, 3 do
-		for dx = -3, 3 do
-			if dx * dx + dy * dy <= 9 then
+	for dy = -4, 4 do
+		for dx = -4, 4 do
+			local d2 <const> = dx * dx + dy * dy
+			if d2 > 0 and d2 <= 16 then
 				n = n + 1
 				RIM_OFFS[n] = { dx, dy }
 			end
@@ -66,6 +79,20 @@ end
 
 local Fog <const> = {}
 Fog.__index = Fog
+
+local function mark_rim_chunk(rim_cstamp, rim_chunks, rim_cn, stamp, rx, ry)
+	local rc_x <const> = (rx + CHUNK_OX) >> CHUNK_SHIFT
+	local rc_y <const> = (ry + CHUNK_OX) >> CHUNK_SHIFT
+	if rc_x >= 0 and rc_x < CHUNK_W and rc_y >= 0 and rc_y < CHUNK_H then
+		local rcid <const> = rc_y * CHUNK_W + rc_x + 1
+		if rim_cstamp[rcid] ~= stamp then
+			rim_cstamp[rcid] = stamp
+			rim_cn = rim_cn + 1
+			rim_chunks[rim_cn] = rcid
+		end
+	end
+	return rim_cn
+end
 
 function Fog:rebuild(terr, vis_src)
 	local vis
@@ -79,10 +106,15 @@ function Fog:rebuild(terr, vis_src)
 	end
 	self.vis = vis
 
-	local cx_arr <const> = self._cx
-	local cy_arr <const> = self._cy
-	local fl_arr <const> = self._cfl
+	local cell_fl <const> = self._cell_fl
+	local exp_grid <const> = self._exp_grid
+	local blk_grid <const> = self._blk_grid
 	local rim_grid <const> = self._rim_grid
+	local floor_rim_grid <const> = self._floor_rim_grid
+	local exp_xs <const> = self._exp_xs
+	local exp_ys <const> = self._exp_ys
+	local open_xs <const> = self._open_xs
+	local open_ys <const> = self._open_ys
 	local exp_cstamp <const> = self._exp_cstamp
 	local rim_cstamp <const> = self._rim_cstamp
 	local exp_chunks <const> = self.exp_chunks
@@ -94,15 +126,20 @@ function Fog:rebuild(terr, vis_src)
 	local stamp <const> = self._rim_stamp + 1
 	self._rim_stamp = stamp
 
-	local n = 0
+	local en = 0
+	local on = 0
+	local cell_n = 0
 	local exp_cn = 0
 	local rim_cn = 0
 	local has_exp = false
 	local exp_x0, exp_x1 = 1e9, -1e9
 	local exp_y0, exp_y1 = 1e9, -1e9
 
+	-- Pass 1: classify playable & scenic cells into visible / explored / unexplored-block (blk_grid).
 	for y = -FOG_PAD, MAP_H - 1 + FOG_PAD do
 		local in_y <const> = (y >= 0 and y < MAP_H)
+		local row_off <const> = (y + FOG_PAD) * FOG_CW + FOG_PAD + 1
+		local grow_off <const> = (y + GRID_PAD) * GRID_W + GRID_PAD + 1
 		for x = -FOG_PAD, MAP_W - 1 + FOG_PAD do
 			local fl = 0
 			if in_y and x >= 0 and x < MAP_W then
@@ -116,6 +153,12 @@ function Fog:rebuild(terr, vis_src)
 						fl = F_FOG_EXP
 					else
 						fl = F_FOG_BLK
+						blk_grid[grow_off + x] = stamp
+					end
+					if v >= 1 and is_open_passage(t) then
+						on = on + 1
+						open_xs[on] = x
+						open_ys[on] = y
 					end
 				end
 			end
@@ -151,9 +194,15 @@ function Fog:rebuild(terr, vis_src)
 				end
 			end
 
+			cell_fl[row_off + x] = fl
 			if fl ~= 0 then
+				cell_n = cell_n + 1
 				if (fl & F_FOG_EXP) ~= 0 then
 					has_exp = true
+					exp_grid[grow_off + x] = stamp
+					en = en + 1
+					exp_xs[en] = x
+					exp_ys[en] = y
 					if x < exp_x0 then exp_x0 = x end
 					if x > exp_x1 then exp_x1 = x end
 					if y < exp_y0 then exp_y0 = y end
@@ -176,40 +225,58 @@ function Fog:rebuild(terr, vis_src)
 						if y < exp_cy0[ecid] then exp_cy0[ecid] = y end
 						if y > exp_cy1[ecid] then exp_cy1[ecid] = y end
 					end
-
-					for ri = 1, #RIM_OFFS do
-						local ro <const> = RIM_OFFS[ri]
-						local rx <const> = x + ro[1]
-						local ry <const> = y + ro[2]
-						local gx <const> = rx + GRID_PAD
-						local gy <const> = ry + GRID_PAD
-						if gx >= 0 and gx < GRID_W and gy >= 0 and gy < GRID_H then
-							local ridx <const> = gy * GRID_W + gx + 1
-							if rim_grid[ridx] ~= stamp then
-								rim_grid[ridx] = stamp
-								local rc_x <const> = (rx + CHUNK_OX) >> CHUNK_SHIFT
-								local rc_y <const> = (ry + CHUNK_OX) >> CHUNK_SHIFT
-								if rc_x >= 0 and rc_x < CHUNK_W and rc_y >= 0 and rc_y < CHUNK_H then
-									local rcid <const> = rc_y * CHUNK_W + rc_x + 1
-									if rim_cstamp[rcid] ~= stamp then
-										rim_cstamp[rcid] = stamp
-										rim_cn = rim_cn + 1
-										rim_chunks[rim_cn] = rcid
-									end
-								end
-							end
-						end
-					end
 				end
-				n = n + 1
-				cx_arr[n] = x
-				cy_arr[n] = y
-				fl_arr[n] = fl
 			end
 		end
 	end
 
-	self.cell_n = n
+	-- Pass 2a: stamp explored cells + r <= 4.0 exterior scenic rim ONLY (never stamping unexplored playable blk_grid cells).
+	for i = 1, en do
+		local x <const>, y <const> = exp_xs[i], exp_ys[i]
+		local gidx <const> = (y + GRID_PAD) * GRID_W + (x + GRID_PAD) + 1
+		if rim_grid[gidx] ~= stamp then
+			rim_grid[gidx] = stamp
+			floor_rim_grid[gidx] = stamp
+			rim_cn = mark_rim_chunk(rim_cstamp, rim_chunks, rim_cn, stamp, x, y)
+		end
+		for ri = 1, #RIM_OFFS do
+			local ro <const> = RIM_OFFS[ri]
+			local rx <const> = x + ro[1]
+			local ry <const> = y + ro[2]
+			local gx <const> = rx + GRID_PAD
+			local gy <const> = ry + GRID_PAD
+			if gx >= 0 and gx < GRID_W and gy >= 0 and gy < GRID_H then
+				local ridx <const> = gy * GRID_W + gx + 1
+				if rim_grid[ridx] ~= stamp and blk_grid[ridx] ~= stamp then
+					rim_grid[ridx] = stamp
+					floor_rim_grid[ridx] = stamp
+					rim_cn = mark_rim_chunk(rim_cstamp, rim_chunks, rim_cn, stamp, rx, ry)
+				end
+			end
+		end
+	end
+
+	-- Pass 2b: 1-tile orthogonal open-passage adjacent floor bridge ONLY (never props, lights, diagonals, or behind closed doors/walls/ironbars).
+	for i = 1, on do
+		local x <const>, y <const> = open_xs[i], open_ys[i]
+		for oi = 1, 4 do
+			local o <const> = ORTHO_OFFS[oi]
+			local nx <const> = x + o[1]
+			local ny <const> = y + o[2]
+			if nx >= 0 and nx < MAP_W and ny >= 0 and ny < MAP_H then
+				local ngidx <const> = (ny + GRID_PAD) * GRID_W + (nx + GRID_PAD) + 1
+				if blk_grid[ngidx] == stamp and floor_rim_grid[ngidx] ~= stamp then
+					local nt <const> = (terr[ny * MAP_W + nx + 1] or 0) & 0xff
+					if is_open_passage(nt) then
+						floor_rim_grid[ngidx] = stamp
+						rim_cn = mark_rim_chunk(rim_cstamp, rim_chunks, rim_cn, stamp, nx, ny)
+					end
+				end
+			end
+		end
+	end
+
+	self.cell_n = cell_n
 	self.exp_chunk_n = exp_cn
 	self.rim_chunk_n = rim_cn
 	self.has_exp = has_exp
@@ -217,6 +284,15 @@ function Fog:rebuild(terr, vis_src)
 	self.exp_x1 = exp_x1
 	self.exp_y0 = exp_y0
 	self.exp_y1 = exp_y1
+end
+
+function Fog:is_exp(wx, wy)
+	local gx <const> = math_floor(wx + 0.5) + GRID_PAD
+	local gy <const> = math_floor(wy + 0.5) + GRID_PAD
+	if gx < 0 or gx >= GRID_W or gy < 0 or gy >= GRID_H then
+		return false
+	end
+	return self._exp_grid[gy * GRID_W + gx + 1] == self._rim_stamp
 end
 
 function Fog:is_near_exp(wx, wy)
@@ -228,15 +304,55 @@ function Fog:is_near_exp(wx, wy)
 	return self._rim_grid[gy * GRID_W + gx + 1] == self._rim_stamp
 end
 
+function Fog:is_ground_rim(wx, wy)
+	local gx <const> = math_floor(wx + 0.5) + GRID_PAD
+	local gy <const> = math_floor(wy + 0.5) + GRID_PAD
+	if gx < 0 or gx >= GRID_W or gy < 0 or gy >= GRID_H then
+		return false
+	end
+	return self._floor_rim_grid[gy * GRID_W + gx + 1] == self._rim_stamp
+end
+
+function Fog:emit_chunks(batch, spr, snap, prev_blend)
+	batch:add(lit.fog_reset(spr, snap, prev_blend))
+	local cfl <const> = self._cell_fl
+	local fog_chunk <const> = lit.fog_chunk
+	for off = 0, FOG_CELLS - 1, 20 do
+		local lo = 0
+		local hi = 0
+		local base <const> = off + 1
+		for k = 0, 9 do
+			local v <const> = cfl[base + k]
+			if v and v ~= 0 then
+				lo = lo | (v << (k * 4))
+			end
+		end
+		for k = 0, 9 do
+			local v <const> = cfl[base + 10 + k]
+			if v and v ~= 0 then
+				hi = hi | (v << (k * 4))
+			end
+		end
+		if lo ~= 0 or hi ~= 0 then
+			batch:add(fog_chunk(spr, off, lo, hi))
+		end
+	end
+end
+
 local fog_mod <const> = {}
 
 function fog_mod.new()
-	local self <const> = setmetatable(table_create(0, 20), Fog)
-	self._cx = table_create(2400, 0)
-	self._cy = table_create(2400, 0)
-	self._cfl = table_create(2400, 0)
+	local self <const> = setmetatable(table_create(0, 28), Fog)
+	self._cell_fl = table_create(FOG_CELLS, 0)
 	self._vis_buf = table_create(MAP_W * MAP_H, 0)
+	self._exp_grid = table_create(GRID_W * GRID_H, 0)
+	self._blk_grid = table_create(GRID_W * GRID_H, 0)
 	self._rim_grid = table_create(GRID_W * GRID_H, 0)
+	self._floor_rim_grid = table_create(GRID_W * GRID_H, 0)
+	self._exp_xs = table_create(2400, 0)
+	self._exp_ys = table_create(2400, 0)
+	self._open_xs = table_create(1680, 0)
+	self._open_ys = table_create(1680, 0)
 	self._rim_stamp = 0
 	self._exp_cstamp = table_create(CHUNK_N, 0)
 	self._rim_cstamp = table_create(CHUNK_N, 0)
