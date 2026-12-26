@@ -1,6 +1,7 @@
 -- Single-pass forward 3D voxel-slice renderer directly onto Swapchain Pass 1.
--- Applies sun/hemisphere ambient, normal-mapped 11-material mat_ramp, forward point lights,
--- TOD grading, and Bayer dithering without offscreen targets (culling, fog, shadows, outlines, bloom follow).
+-- Applies sun/hemisphere ambient, normal-mapped 11-material mat_ramp, forward point lights
+-- with 32x24 light culling, world-space scenic Fog-of-War, TOD grading, and Bayer dithering
+-- without offscreen targets (shadows, outlines, bloom follow).
 local collectgarbage <const> = collectgarbage
 local math_abs <const> = math.abs
 local math_ceil <const> = math.ceil
@@ -46,6 +47,8 @@ local PLAY_ZOOM_MAX <const> = 6.0
 local PLAY_ZOOM_STEP <const> = 1.12
 local MAP_W <const> = coords.MAP_W
 local MAP_H <const> = coords.MAP_H
+-- Match C cell_sig (clibs/nhbridge/nh_runtime.c): terrain | orient<<8 | room<<16.
+local CELL_SIG_MASK <const> = 0x00ffffff
 local project_rot <const> = coords.project_rot
 local unproject_rot <const> = coords.unproject_rot
 
@@ -59,25 +62,25 @@ local F_GROUND_SIDE <const> = 8192
 local SLICE_MAX_BUDGET <const> = 65000
 local MAX_LIGHTS <const> = lit.max_lights
 local MIN_LIGHT_PEAK <const> = 0.025
-local BG_R <const>, BG_G <const>, BG_B <const> = 17 / 255, 26 / 255, 39 / 255
+local FOG_FADE_DUR <const> = 0.20
 local INV_GAMMA <const> = 1.0 / 2.2
 
-local function eval_bg_color(tt, expo_s)
-	local lum <const> = tt.bg_lum
-	local gain <const> = tt.gain
-	local lift <const> = tt.lift
-	local sat <const> = tt.sat
-	local r = lift[1] + (BG_R * lum * expo_s) * (gain[1] - lift[1])
-	local g = lift[2] + (BG_G * lum * expo_s) * (gain[2] - lift[2])
-	local b = lift[3] + (BG_B * lum * expo_s) * (gain[3] - lift[3])
-	local l <const> = r * 0.2126 + g * 0.7152 + b * 0.0722
-	r = math_max(0, math_min(1, l + (r - l) * sat))
-	g = math_max(0, math_min(1, l + (g - l) * sat))
-	b = math_max(0, math_min(1, l + (b - l) * sat))
-	return 0xff000000
-		| (math_floor(r * 255 + 0.5) << 16)
-		| (math_floor(g * 255 + 0.5) << 8)
-		| math_floor(b * 255 + 0.5)
+local function outer_fog_argb(tt)
+	local day_mix <const> = math_max(0.0, math_min(1.0, tt.fog_day))
+	local dusk_mix <const> = math_max(0.0, math_min(1.0, tt.fog_dusk))
+	local ml_r <const> = 0.84 + (0.74 - 0.84) * dusk_mix
+	local ml_g <const> = 0.87 + (0.67 - 0.87) * dusk_mix
+	local ml_b <const> = 0.90 + (0.77 - 0.90) * dusk_mix
+	local md_r <const> = 0.74 + (0.54 - 0.74) * dusk_mix
+	local md_g <const> = 0.78 + (0.48 - 0.78) * dusk_mix
+	local md_b <const> = 0.83 + (0.64 - 0.83) * dusk_mix
+	local day_r <const> = ml_r + (md_r - ml_r) * 0.85
+	local day_g <const> = ml_g + (md_g - ml_g) * 0.85
+	local day_b <const> = ml_b + (md_b - ml_b) * 0.85
+	local r <const> = math_floor((0.024 + (day_r - 0.024) * day_mix) * 255.0 + 0.5)
+	local g <const> = math_floor((0.020 + (day_g - 0.020) * day_mix) * 255.0 + 0.5)
+	local b <const> = math_floor((0.050 + (day_b - 0.050) * day_mix) * 255.0 + 0.5)
+	return 0xff000000 | (r << 16) | (g << 8) | b
 end
 
 local function play_zoom_bounds(win_w, win_h)
@@ -159,12 +162,12 @@ function Renderer:_eval_tod(hour)
 		local expo_s <const> = tt.expo ^ INV_GAMMA
 		self._tod_hour = hour
 		self._expo_s = expo_s
-		self._bg_col = eval_bg_color(tt, expo_s)
+		self._bg_col = outer_fog_argb(tt)
 	end
 	return tt
 end
 
-function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, clock, ex, ey, sw, sh, sx, sy, scale, light_n, light_ips)
+function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, clock, ex, ey, sw, sh, sx, sy, scale, light_n, light_ips, fog_u0, fog_v0, fog_dux, fog_dvx, fog_duy, fog_dvy, fog_blend, fog_zmul)
 	local env <const> = lit.env
 	local gain <const> = tt.gain
 	local lift <const> = tt.lift
@@ -187,9 +190,13 @@ function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, clock, ex, ey, 
 	batch:add(env(13, inv_sw, inv_sh, spr))
 	batch:add(env(14, sx, sy, spr))
 	batch:add(env(15, inv_sc, 0, spr))
+	batch:add(env(16, fog_u0, fog_v0, spr))
+	batch:add(env(17, fog_dux, fog_dvx, spr))
+	batch:add(env(18, fog_duy, fog_dvy, spr))
+	batch:add(env(19, fog_blend, fog_zmul, spr))
 end
 
-function Renderer:_emit_play_lights(batch, spr, tt, clock, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+function Renderer:_emit_play_lights(batch, spr, tt, clock, vw, vh, cam_wx, cam_wy, ca, sa, ps, fog_s)
 	local lamp_g <const>, win_g <const> = tt.lamp_g, tt.win_g
 	if lamp_g <= MIN_LIGHT_PEAK and win_g <= MIN_LIGHT_PEAK then
 		return 0
@@ -198,15 +205,14 @@ function Renderer:_emit_play_lights(batch, spr, tt, clock, vw, vh, cam_wx, cam_w
 	local fog <const> = self._fog
 	local fver <const> = fog.vis_ver
 	local rp <const> = self._rim_pools
-	if self._rim_pool_scene ~= sc or self._rim_pool_fog ~= fog or self._rim_pool_ver ~= fver then
+	if self._rim_pool_ver ~= fver or self._rim_pool_scene ~= sc then
 		self._rim_pool_scene = sc
-		self._rim_pool_fog = fog
 		self._rim_pool_ver = fver
 		local pools <const> = sc.pools
 		local rpn = 0
 		for i = 1, #pools do
 			local p <const> = pools[i]
-			if fog:is_near_exp(p.ex, p.ey) then
+			if fog:is_exp(p.ex, p.ey) then
 				rpn = rpn + 1
 				rp[rpn] = p
 			end
@@ -216,36 +222,41 @@ function Renderer:_emit_play_lights(batch, spr, tt, clock, vw, vh, cam_wx, cam_w
 		end
 		self._rim_pool_n = rpn
 	end
+	local fog_fading <const> = fog.fading
 	local light_push <const> = lit.light
 	local ln = 0
 	for i = 1, self._rim_pool_n do
 		local p <const> = rp[i]
-		local kind <const> = p.kind
-		local g <const> = (kind == 3) and win_g or lamp_g
-		if g >= MIN_LIGHT_PEAK then
-			local u <const>, v <const> = project_rot(p.wx, p.wy, p.wz, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-			local rx <const>, ry <const> = p.rx * ps, p.ry * ps
-			if u + rx > 0 and u - rx < vw and v + ry > 0 and v - ry < vh then
-				local flk = 1.0
-				if kind == 2 then
-					flk = 1.0 + 0.06 * math_sin(clock * 14 + p.tick) + 0.04 * math_sin(clock * 27)
-				elseif kind == 1 then
-					flk = 1.0 + 0.025 * math_sin(clock * 6 + p.tick)
-				end
-				local inten <const> = p.inten * g * flk
-				if inten >= MIN_LIGHT_PEAK then
-					local col <const> = p.col
-					local eu <const>, ev <const> = project_rot(p.ex, p.ey, p.ez, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-					local pa <const>, pb <const> = light_push(
-						ln, spr, u, v, 1.0 / rx, 1.0 / ry,
-						eu, ev, p.wz, p.ez,
-						col[1] * inten, col[2] * inten, col[3] * inten
-					)
-					batch:add(pa)
-					batch:add(pb)
-					ln = ln + 1
-					if ln >= MAX_LIGHTS then
-						break
+		local cov <const> = fog_fading and fog:light_cov(p.ex, p.ey, fog_s) or 1.0
+		if cov > 0.001 then
+			local kind <const> = p.kind
+			local g <const> = (kind == 3) and win_g or lamp_g
+			if g >= MIN_LIGHT_PEAK then
+				local u <const>, v <const> = project_rot(p.wx, p.wy, p.wz, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+				local rx <const>, ry <const> = p.rx * ps, p.ry * ps
+				if u + rx > 0 and u - rx < vw and v + ry > 0 and v - ry < vh then
+					local flk = 1.0
+					if kind == 2 then
+						flk = 1.0 + 0.06 * math_sin(clock * 14 + p.tick) + 0.04 * math_sin(clock * 27)
+					elseif kind == 1 then
+						flk = 1.0 + 0.025 * math_sin(clock * 6 + p.tick)
+					end
+					local base_inten <const> = p.inten * g * flk
+					if base_inten >= MIN_LIGHT_PEAK then
+						local inten <const> = base_inten * cov
+						local col <const> = p.col
+						local eu <const>, ev <const> = project_rot(p.ex, p.ey, p.ez, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+						local pa <const>, pb <const> = light_push(
+							ln, spr, u, v, 1.0 / rx, 1.0 / ry,
+							eu, ev, p.wz, p.ez,
+							col[1] * inten, col[2] * inten, col[3] * inten
+						)
+						batch:add(pa)
+						batch:add(pb)
+						ln = ln + 1
+						if ln >= MAX_LIGHTS then
+							break
+						end
 					end
 				end
 			end
@@ -399,9 +410,22 @@ end
 
 function Renderer:_copy_terrain(src)
 	local dst <const> = self._prev_terrain
+	local diff = 0
 	for i = 1, MAP_W * MAP_H do
-		dst[i] = src[i] or 0
+		local prev <const> = dst[i] or 0
+		local cur <const> = src[i] or 0
+		dst[i] = cur
+		local a <const> = prev & CELL_SIG_MASK
+		local b <const> = cur & CELL_SIG_MASK
+		if a ~= b then
+			local na <const> = ((a & 0xff) == 3) and (a - 1) or a
+			local nb <const> = ((b & 0xff) == 3) and (b - 1) or b
+			if na ~= nb then
+				diff = diff + 1
+			end
+		end
 	end
+	return diff
 end
 
 function Renderer:_clear_scene_scratch()
@@ -439,7 +463,6 @@ function Renderer:_clear_scene_scratch()
 		self._rim_pool_n = 0
 	end
 	self._rim_pool_scene = nil
-	self._rim_pool_fog = nil
 	self._rim_pool_ver = -1
 end
 
@@ -451,6 +474,7 @@ function Renderer:sync_world(snap)
 	local level_changed <const> = (world.dnum ~= self._dnum or world.dlevel ~= self._dlevel)
 	local terrain_changed <const> = level_changed or (world.terrain_ver ~= self._terrain_ver) or (self._scene == nil)
 
+	local map_reset = level_changed
 	if terrain_changed then
 		local patched = false
 		if not level_changed and self._scene then
@@ -463,7 +487,10 @@ function Renderer:sync_world(snap)
 		self._dnum = world.dnum
 		self._dlevel = world.dlevel
 		self._terrain_ver = world.terrain_ver
-		self:_copy_terrain(world.terrain)
+		local struct_diff <const> = self:_copy_terrain(world.terrain)
+		if not patched and struct_diff > 16 then
+			map_reset = true
+		end
 	end
 
 	local vis_ver <const> = world.vis_ver or 0
@@ -471,20 +498,39 @@ function Renderer:sync_world(snap)
 	self._last_world_vis_ver = vis_ver
 	self._terrain_ref = world.terrain
 
-	if self._hero:sync(world.hero, level_changed, world.vis, vis_changed) then
+	if self._hero:sync(world.hero, map_reset, world.vis, vis_changed) then
 		self._snap_cam = true
+		self._fog_pending_snap = true
 	end
 
 	if terrain_changed then
 		self._applied_vis_seq = -1
+		if map_reset then
+			self._fog_pending_snap = true
+		end
 	end
 end
 
-function Renderer:_add_bucket_prop(z_buckets, z_list, zn, bz, item)
-	local list = z_buckets[bz]
+local function quantize_cov(cov)
+	if cov <= 0.0 then
+		return -1
+	end
+	if cov >= 1.0 then
+		return 0
+	end
+	local q <const> = math_floor(cov * 16.0 + 0.5)
+	if q <= 0 then
+		return -1
+	end
+	return q >= 16 and 0 or q
+end
+
+function Renderer:_add_bucket_prop(z_buckets, z_list, zn, bz, fade_q, item)
+	local key <const> = fade_q == 0 and bz or (bz + fade_q * 100.0)
+	local list = z_buckets[key]
 	if not list then
-		list = { n = 0, z = bz }
-		z_buckets[bz] = list
+		list = { n = 0, z = bz, fade_q = fade_q }
+		z_buckets[key] = list
 	end
 	if list.n == 0 then
 		zn = zn + 1
@@ -503,7 +549,7 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	local sc <const> = self._scene
 	local fog <const> = self._fog
 	local rim_cn <const> = fog.rim_chunk_n
-	if not fog.has_exp or rim_cn == 0 then
+	if rim_cn == 0 then
 		return
 	end
 
@@ -533,6 +579,10 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	local zn = 0
 	local slice_budget = SLICE_MAX_BUDGET
 
+	local fb <const> = self._fog_blend
+	local fog_s <const> = fb * fb * (3.0 - 2.0 * fb)
+	local fog_fading <const> = fog.fading
+
 	for rci = 1, rim_cn do
 		local ch <const> = chunks[rim_chunks[rci]]
 		if ch then
@@ -552,20 +602,23 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 				local grounds <const> = ch.grounds
 				for i = 1, #grounds do
 					local o <const> = grounds[i]
-					if fog:is_near_exp(o.x, o.y) then
+					local gfade_q <const> = fog_fading and quantize_cov(fog:ground_cov(o.x, o.y, fog_s))
+						or (fog:is_ground_rim(o.x, o.y) and 0 or -1)
+					if gfade_q >= 0 then
 						local sx <const>, sy <const> = project_rot(o.x, o.y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
 						if inside or (sx > -gm_x and sx < vw + gm_x and sy > -gm_y and sy < vh + gm_y) then
+							local fbits <const> = gfade_q << 4
 							gn = gn + 1
-							gbuf_str[gn] = push(G, o.soil and F_GROUND_SOIL or F_GROUND_TILE, gspr, sx, sy, 0, o.tid, o.wpack)
+							gbuf_str[gn] = push(G, (o.soil and F_GROUND_SOIL or F_GROUND_TILE) | fbits, gspr, sx, sy, 0, o.tid, o.wpack)
 							local cm <const> = o.cliff_mask
 							if cm ~= 0 then
 								if (cm & side_x_bit) ~= 0 then
 									gn = gn + 1
-									gbuf_str[gn] = push(G, side_x_flag, gspr, sx, sy, 0, 0, 0)
+									gbuf_str[gn] = push(G, side_x_flag | fbits, gspr, sx, sy, 0, 0, 0)
 								end
 								if (cm & side_y_bit) ~= 0 then
 									gn = gn + 1
-									gbuf_str[gn] = push(G, side_y_flag, gspr, sx, sy, 0, 0, 0)
+									gbuf_str[gn] = push(G, side_y_flag | fbits, gspr, sx, sy, 0, 0, 0)
 								end
 							end
 						end
@@ -575,7 +628,9 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 				local props <const> = ch.props
 				for i = 1, #props do
 					local b <const> = props[i]
-					if fog:is_near_exp(b.x, b.y) then
+					local pfade_q <const> = fog_fading and quantize_cov(fog:prop_cov(b.x, b.y, fog_s))
+						or (fog:is_near_exp(b.x, b.y) and 0 or -1)
+					if pfade_q >= 0 then
 						local m <const> = b.model
 						if slice_budget >= m.layers then
 							local sx <const>, sy <const> = project_rot(b.x, b.y, b.z, vw, vh, cam_wx, cam_wy, ca, sa, ps)
@@ -587,6 +642,7 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 								slice_budget = slice_budget - m.layers
 								b.sx = sx
 								b.sy = sy
+								b.fade_q = pfade_q
 								local mc <const> = m.count + 1
 								m.count = mc
 								m.placements[mc] = b
@@ -606,17 +662,32 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 			local pl <const> = m.placements
 			for i = 1, mc do
 				local b <const> = pl[i]
-				zn = self:_add_bucket_prop(z_buckets, z_list, zn, b.z, b)
+				zn = self:_add_bucket_prop(z_buckets, z_list, zn, b.z, b.fade_q, b)
 			end
 			m.count = 0
 		end
 	end
 
+	if fog.vis_ver ~= self._fog_uploaded_ver then
+		fog:emit_chunks(batch, gspr, self._fog_emit_snap, self._fog_emit_prev_s)
+		self._fog_uploaded_ver = fog.vis_ver
+	end
+
 	local sun <const> = tt.sun
 	local sun_rx <const> = ca * sun[1] - sa * sun[2]
 	local sun_ry <const> = sa * sun[1] + ca * sun[2]
-	local light_n <const> = self:_emit_play_lights(batch, gspr, tt, clock, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-	self:_emit_env(batch, gspr, sun_rx, sun_ry, sun[3], tt, clock, cam_wx * 35.5, cam_wy * 35.5, vw, vh, 0, 0, 1, light_n, 1.0 / ps)
+	local light_n <const> = self:_emit_play_lights(batch, gspr, tt, clock, vw, vh, cam_wx, cam_wy, ca, sa, ps, fog_s)
+	local inv_x <const> = 1.0 / (71.0 * ps)
+	local inv_y <const> = 1.0 / (35.5 * ps)
+	local su <const> = 2.0 / 196.0
+	local sv <const> = 2.0 / 76.0
+	local fog_dux <const> = (ca - sa) * inv_x * su
+	local fog_dvx <const> = (-sa - ca) * inv_x * sv
+	local fog_duy <const> = (ca + sa) * inv_y * su
+	local fog_dvy <const> = (ca - sa) * inv_y * sv
+	local fog_u0 <const> = (cam_wx + 9.0) * su - (vw * 0.5) * fog_dux - (vh * 0.5) * fog_duy
+	local fog_v0 <const> = (cam_wy + 9.0) * sv - (vw * 0.5) * fog_dvx - (vh * 0.5) * fog_dvy
+	self:_emit_env(batch, gspr, sun_rx, sun_ry, sun[3], tt, clock, cam_wx * 35.5, cam_wy * 35.5, vw, vh, 0, 0, 1, light_n, 1.0 / ps, fog_u0, fog_v0, fog_dux, fog_dvx, fog_duy, fog_dvy, fog_s, coords.RISE * ps)
 	self:_add_param(batch, gspr, ca, sa, ps, 0)
 	if gn > 0 then
 		for i = gn + 1, self._last_gbuf_n do
@@ -638,7 +709,7 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	local slice_mat <const> = self._slice_mat
 	for zi = 1, zn do
 		local list <const> = z_list[zi]
-		local d <const> = (list.z + 2.0) / 6.5
+		local d <const> = ((list.z + 2.0) / 6.5 + list.fade_q) * 0.0625
 		batch:depth(d)
 		local s <const> = batch:mark()
 		for i = 1, list.n do
@@ -685,12 +756,24 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 	local hero <const> = self._hero
 	hero:update(dt, key_held, want_run)
 
+	if self._fog_blend < 1.0 then
+		self._fog_blend = math_min(1.0, self._fog_blend + dt * (1.0 / FOG_FADE_DUR))
+	end
 	local vis_seq <const> = hero.active_vis_seq
 	if vis_seq ~= self._applied_vis_seq and hero.active_vis and self._terrain_ref then
 		self._applied_vis_seq = vis_seq
+		local snap <const> = self._fog_pending_snap
+		local prev_b <const> = self._fog_blend
+		local prev_s <const> = prev_b * prev_b * (3.0 - 2.0 * prev_b)
 		self._fog_seq = self._fog_seq + 1
 		self._fog.vis_ver = self._fog_seq
-		self._fog:rebuild(self._terrain_ref, hero.active_vis)
+		self._fog:rebuild(self._terrain_ref, hero.active_vis, snap, prev_s)
+		self._fog_emit_snap = snap
+		self._fog_emit_prev_s = prev_s
+		self._fog_pending_snap = false
+		self._fog_blend = snap and 1.0 or 0.0
+	elseif self._fog_blend >= 1.0 and self._fog.fading then
+		self._fog:finish_fade()
 	end
 
 	local pv <const> = self._play_view
@@ -770,6 +853,11 @@ local function init_play_state(self)
 	self._last_world_vis_ver = -1
 	self._applied_vis_seq = -1
 	self._fog_seq = 0
+	self._fog_uploaded_ver = -1
+	self._fog_blend = 1.0
+	self._fog_pending_snap = true
+	self._fog_emit_snap = true
+	self._fog_emit_prev_s = 1.0
 	local prev <const> = self._prev_terrain
 	for i = 1, MAP_W * MAP_H do
 		prev[i] = 0
@@ -849,7 +937,6 @@ function renderer_mod.new(win_w, win_h)
 	self._rim_pools = table_create(32, 0)
 	self._rim_pool_n = 0
 	self._rim_pool_scene = nil
-	self._rim_pool_fog = nil
 	self._rim_pool_ver = -1
 	init_play_state(self)
 

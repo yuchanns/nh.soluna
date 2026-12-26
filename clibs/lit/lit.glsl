@@ -2,14 +2,14 @@
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 
 struct env_block {
-	vec4 ev[8];
+	vec4 ev[10];
 	vec4 ramp[48];
 };
 #define EV(i) eb[0].ev[i]
 
-// Pow-free sRGB tone knee (max error 0.194/255 vs exact pow(2.2)/pow(1/2.2)) + lift/gain/sat/vignette + 4-op bit Bayer.
+// Pow-free sRGB tone knee (max error 0.194/255 vs exact pow(2.2)/pow(1/2.2)) + lift/gain/sat/vignette.
 // CPU precomputes: EV(3).rgb = gain - lift, EV(3).w = expo^(1/2.2), EV(5).x = vig * 1.6, EV(6).zw = 1/view_wh, EV(7).z = 1/stage_scale.
-#define GRADE_COLOR(out_rgb, in_rgb, vig_q, frag_xy) \
+#define GRADE_TONE(out_rgb, in_rgb, vig_q) \
 { \
 	vec3 _gc = max((in_rgb), vec3(0.0)) * EV(3).w; \
 	if (any(greaterThan(_gc, vec3(0.882765)))) { \
@@ -21,13 +21,24 @@ struct env_block {
 	float _gl = dot(_gc, LUMA); \
 	_gc = mix(vec3(_gl), _gc, EV(4).w); \
 	_gc *= 1.0 - EV(5).x * dot((vig_q), (vig_q)); \
-	_gc = clamp(_gc, 0.0, 1.0); \
+	(out_rgb) = clamp(_gc, 0.0, 1.0); \
+}
+
+#define BAYER_DITHER(out_rgb, in_rgb, dith_w_in, frag_xy) \
+{ \
 	uint _bx = uint(int((frag_xy).x)) & 3u; \
 	uint _by = uint(int((frag_xy).y)) & 3u; \
 	uint _bxy = _bx ^ _by; \
 	uint _bay = ((_by & 1u) << 2) | ((_bxy & 1u) << 3) | ((_by & 2u) >> 1) | (_bxy & 2u); \
-	float _dith = (float(_bay) * (1.0 / 16.0) - 0.5) * (1.0 / 255.0); \
-	(out_rgb) = floor(clamp(_gc + _dith, 0.0, 1.0) * 255.0 + 0.5) * (1.0 / 255.0); \
+	float _dith = (dith_w_in) * (float(_bay) * (1.0 / 16.0) - 0.5) * (1.0 / 255.0); \
+	(out_rgb) = floor(clamp((in_rgb) + _dith, 0.0, 1.0) * 255.0 + 0.5) * (1.0 / 255.0); \
+}
+
+#define GRADE_COLOR(out_rgb, in_rgb, vig_q, frag_xy) \
+{ \
+	vec3 _gt; \
+	GRADE_TONE(_gt, in_rgb, vig_q) \
+	BAYER_DITHER(out_rgb, _gt, 1.0, frag_xy) \
 }
 @end
 
@@ -200,6 +211,104 @@ struct lights_block {
 	} \
 	(col_out) = _c_out; \
 }
+
+// 4x4 ordered Bayer screen-door clip for newly revealed fog transition geometry (0 ptr, HLSL4-safe).
+#define BAYER_FADE_CLIP(p_in, fq_in) \
+{ \
+	uint _bx = uint(int(floor((p_in).x))) & 3u; \
+	uint _by = uint(int(floor((p_in).y))) & 3u; \
+	uint _bxy = _bx ^ _by; \
+	uint _b4 = ((_bxy & 1u) << 3) | ((_by & 1u) << 2) | (_bxy & 2u) | ((_by & 2u) >> 1); \
+	if (_b4 >= (fq_in)) discard; \
+}
+
+// Vectorized 4-corner 2D value noise (0 ptr<function>, bit-identical to 4x hash21).
+#define _FOG_VNOISE(out_v, p_in) \
+{ \
+	vec2 _fi = floor(p_in); \
+	vec2 _ff = fract(p_in); \
+	_ff = _ff * _ff * (3.0 - 2.0 * _ff); \
+	vec4 _hx = fract(vec4(_fi.x, _fi.x + 1.0, _fi.x, _fi.x + 1.0) * 123.34); \
+	vec4 _hy = fract(vec4(_fi.y, _fi.y, _fi.y + 1.0, _fi.y + 1.0) * 456.21); \
+	vec4 _hd = _hx * (_hx + 45.32) + _hy * (_hy + 45.32); \
+	vec4 _hv = fract((_hx + _hd) * (_hy + _hd)); \
+	(out_v) = mix(mix(_hv.x, _hv.y, _ff.x), mix(_hv.z, _hv.w, _ff.x), _ff.y); \
+}
+
+// World-space 196x76 RGBA8 zero-LOD bilinear fog lookup using precomputed affine basis in EV(8)/EV(9).
+// EV(8) = (u_org, v_org, du_dx, dv_dx), EV(9) = (du_dy, dv_dy, fog_blend, fog_zmul = 43.4784429*ps or 0).
+#define SAMPLE_WORLD_FOG(fve_out, lxy_in, z_in) \
+{ \
+	vec2 _fuv0 = EV(8).xy + (lxy_in).x * EV(8).zw + (lxy_in).y * EV(9).xy; \
+	vec4 _f4 = textureLod(sampler2D(fog_tex, fog_smp), _fuv0, 0.0); \
+	vec2 _fve = mix(_f4.ba, _f4.rg, EV(9).z); \
+	if ((z_in) > 0.15 && (_fve.r < 0.85 || _fve.g < 0.90)) { \
+		vec2 _fuvz = _fuv0 + ((z_in) * EV(9).w) * EV(9).xy; \
+		vec4 _f4z = textureLod(sampler2D(fog_tex, fog_smp), _fuvz, 0.0); \
+		_fve = max(_fve, mix(_f4z.ba, _f4z.rg, EV(9).z)); \
+	} \
+	(fve_out) = _fve; \
+}
+
+#define OUTER_FOG_RGB(out_rgb) \
+{ \
+	float _odm = clamp(EV(5).z, 0.0, 1.0); \
+	float _odk = clamp(EV(5).w, 0.0, 1.0); \
+	vec3 _oml = mix(vec3(0.84, 0.87, 0.90), vec3(0.74, 0.67, 0.77), _odk); \
+	vec3 _omd = mix(vec3(0.74, 0.78, 0.83), vec3(0.54, 0.48, 0.64), _odk); \
+	vec3 _obg = mix(_oml, _omd, 0.85); \
+	(out_rgb) = floor(clamp(mix(vec3(0.024, 0.020, 0.050), _obg, _odm), 0.0, 1.0) * 255.0 + 0.5) * (1.0 / 255.0); \
+}
+
+// Scenic 3-state Fog-of-War composite matching d215da9 (skipped completely on 100% visible interior pixels).
+#define APPLY_SCENIC_FOG(c_io, fog_ve_in, lxy_in) \
+{ \
+	if ((fog_ve_in).r < 0.85 || (fog_ve_in).g < 0.90) { \
+		vec2 _fuv = EV(8).xy + (lxy_in).x * EV(8).zw + (lxy_in).y * EV(9).xy; \
+		vec2 _wp = _fuv * vec2(98.0, 38.0) - vec2(9.0, 9.0); \
+		vec2 _dp = vec2(_wp.x - _wp.y, _wp.x + _wp.y) * vec2(35.5, 17.75); \
+		vec2 _fs = _dp * vec2(0.0038, 0.0085) + vec2(EV(5).y * 0.016, EV(5).y * 0.003); \
+		float _fn1, _fn2; \
+		_FOG_VNOISE(_fn1, _fs) \
+		_FOG_VNOISE(_fn2, _fs * 2.2 + vec2(13.7, 5.3)) \
+		float _drift = 0.65 * _fn1 + 0.35 * _fn2; \
+		float _vis_f = smoothstep(0.14, 0.85, (fog_ve_in).r); \
+		float _exp_s = (fog_ve_in).g; \
+		float _edge_fade = smoothstep(0.025, 0.16, _exp_s); \
+		float _day_mix = clamp(EV(5).z, 0.0, 1.0); \
+		vec3 _fc_out = vec3(0.0); \
+		if (_day_mix > 0.001) { \
+			float _dusk_mix = clamp(EV(5).w, 0.0, 1.0); \
+			float _fluma = dot((c_io), vec3(0.299, 0.587, 0.114)); \
+			float _emd = _exp_s + (_drift - 0.5) * 0.13 * (1.0 - abs(2.0 * _exp_s - 1.0)); \
+			float _ub = clamp(1.0 - smoothstep(0.04, 0.72, _emd), 0.0, 1.0); \
+			float _ud = _ub * (0.405 + 0.595 * sqrt(sqrt(_ub))); \
+			vec3 _mmc = mix(vec3(0.79, 0.82, 0.86), vec3(0.68, 0.63, 0.75), _dusk_mix); \
+			vec3 _mem_d = mix(mix(vec3(_fluma), (c_io), 0.56), _mmc, 0.34 + 0.04 * _drift); \
+			vec3 _sc_d = mix(_mem_d, (c_io), _vis_f); \
+			float _vg = clamp((lxy_in).y * EV(6).w, 0.0, 1.0); \
+			vec3 _ml = mix(vec3(0.84, 0.87, 0.90), vec3(0.74, 0.67, 0.77), _dusk_mix); \
+			vec3 _md = mix(vec3(0.74, 0.78, 0.83), vec3(0.54, 0.48, 0.64), _dusk_mix); \
+			vec3 _bg_d = mix(_ml, _md, 0.85); \
+			float _mt = clamp(_ud * 0.65 + _vg * 0.20 + (1.0 - _drift) * 0.25, 0.0, 1.0); \
+			vec3 _fc_d = mix(_bg_d, mix(_ml, _md, _mt), _edge_fade); \
+			_fc_out = mix(_sc_d, _fc_d, _ud); \
+		} \
+		if (_day_mix < 0.999) { \
+			float _emn = _exp_s + (_drift - 0.5) * 0.07 * (1.0 - abs(2.0 * _exp_s - 1.0)); \
+			float _lb_f = clamp(smoothstep(0.03, 0.82, _emn), 0.0, 1.0); \
+			float _lr = _lb_f * (0.040 + 0.960 * sqrt(sqrt(_lb_f))); \
+			vec3 _mn = (c_io) / (1.0 + max((c_io) - 0.44, vec3(0.0)) * 1.2); \
+			float _mnl = dot(_mn, vec3(0.299, 0.587, 0.114)); \
+			_mn = mix(vec3(_mnl), _mn, 0.54) * vec3(0.46, 0.44, 0.58) + vec3(0.014, 0.011, 0.028); \
+			vec3 _sc_n = mix(_mn, (c_io), _vis_f); \
+			vec3 _nv_col = mix(vec3(0.024, 0.020, 0.050), vec3(0.056, 0.046, 0.105), _drift * (0.18 + 0.30 * _lr) * _edge_fade); \
+			vec3 _c_night = mix(_nv_col, _sc_n, _lr); \
+			_fc_out = _day_mix > 0.001 ? mix(_c_night, _fc_out, _day_mix) : _c_night; \
+		} \
+		(c_io) = _fc_out; \
+	} \
+}
 @end
 
 @vs vs
@@ -283,7 +392,9 @@ layout(binding=2) readonly buffer lit_env {
 layout(binding=3) readonly buffer lit_lights {
 	lights_block lbuf[];
 };
+layout(binding=4) uniform texture2D fog_tex;
 layout(binding=0) uniform sampler smp;
+layout(binding=1) uniform sampler fog_smp;
 
 in vec2 uv;
 in vec2 vpos;
@@ -328,6 +439,10 @@ void main() {
 	bool is_dim = false;
 
 	if ((flags & F_GROUND_MASK) != 0u) {
+		uint fade_q = (flags >> 4) & 15u;
+		if (fade_q != 0u) {
+			BAYER_FADE_CLIP(vpos, fade_q)
+		}
 		// Rotated seamless top-down ground tiles, 4-corner mountain soil blend, & cliff sides
 		if ((flags & F_GROUND_SIDE) != 0u) {
 			int edge = int(flags >> 14);
@@ -444,16 +559,36 @@ void main() {
 		is_cust = (uint(int(e_raw.a * 255.0 + 0.5)) & 2u) != 0u;
 	}
 
+	int d = max(256, int(clamp((z + 2.0) * (1.0 / 6.5), 0.0, 1.0) * 65535.0));
+	gl_FragDepth = float(d) * (1.0 / 65536.0);
+
 	vec2 lpos = is_stage ? ((vpos - EV(7).xy) * EV(7).z) : vpos;
+	bool has_fog = !is_stage && (EV(9).w > 0.5);
+	vec2 fog_ve = vec2(1.0);
+	if (has_fog) {
+		SAMPLE_WORLD_FOG(fog_ve, lpos, z)
+		if (fog_ve.g < 0.025) {
+			vec3 outer_c;
+			OUTER_FOG_RGB(outer_c)
+			frag_color = vec4(outer_c, 1.0);
+			return;
+		}
+	}
+
 	bool is_char = (flags & F_CHAR) != 0u;
 	vec3 shaded;
 	vec2 water_off = is_stage ? vec2(0.0) : EV(6).xy;
 	SHADE_SURFACE(shaded, alb_rgb, n, ref_v, mat_id, is_cust, em, is_dim, lpos, water_off, z, is_char, true);
 	vec2 vig_q = lpos * EV(6).zw - 0.5;
+	vec3 toned;
+	GRADE_TONE(toned, shaded, vig_q)
+	float dith_w = 1.0;
+	if (has_fog) {
+		APPLY_SCENIC_FOG(toned, fog_ve, lpos)
+		dith_w = smoothstep(0.025, 0.08, fog_ve.g);
+	}
 	vec3 graded;
-	GRADE_COLOR(graded, shaded, vig_q, gl_FragCoord.xy);
-	int d = max(256, int(clamp((z + 2.0) * (1.0 / 6.5), 0.0, 1.0) * 65535.0));
-	gl_FragDepth = float(d) * (1.0 / 65536.0);
+	BAYER_DITHER(graded, toned, dith_w, gl_FragCoord.xy)
 	frag_color = vec4(graded, 1.0);
 }
 @end
@@ -529,7 +664,11 @@ void main() {
 	vec2 pad = abs(hray) + 0.5;
 	uv = c * (wh + pad * 2.0) - pad;
 	vec2 q = (uv - off_xy) * vec2(1.0, -1.0) * pos.w;
-	float base_z = depth * 6.5 - 2.0;
+	float d16 = depth * 16.0;
+	float fade_f = floor(d16);
+	uint fade_q = uint(clamp(int(fade_f), 0, 15));
+	float raw_d = d16 - fade_f;
+	float base_z = raw_d * 6.5 - 2.0;
 	float z_world = base_z + pos.z;
 	vec2 p = q * m;
 	vec2 xy = pos.xy + vec2(35.5 * (p.x - p.y), 17.75 * (p.x + p.y) - pos.z * pscale * SLICE_RISE);
@@ -545,7 +684,7 @@ void main() {
 	qrect = ivec4(base_x, base_y, w_raw >> 1, h_raw);
 	qray = vec4(start_off, step_uv);
 	qcsz = vec3(cs.x, cs.y, z_world);
-	qflags = flags | (uint(inner_n) << 16) | (uint(leaf_trim) << 20);
+	qflags = flags | (uint(inner_n) << 16) | (uint(leaf_trim) << 20) | (fade_q << 22);
 }
 @end
 
@@ -560,7 +699,9 @@ layout(binding=2) readonly buffer lit_env {
 layout(binding=3) readonly buffer lit_lights {
 	lights_block lbuf[];
 };
+layout(binding=4) uniform texture2D fog_tex;
 layout(binding=0) uniform sampler smp;
+layout(binding=1) uniform sampler fog_smp;
 
 in vec2 uv;
 in vec2 vpos;
@@ -574,6 +715,10 @@ layout(location=0) out vec4 frag_color;
 const uint F_CUSTOM = 128u;
 
 void main() {
+	uint fade_q = (qflags >> 22) & 15u;
+	if (fade_q != 0u) {
+		BAYER_FADE_CLIP(vpos, fade_q)
+	}
 	ivec2 base_tp = qrect.xy;
 	ivec2 qzi = qrect.zw;
 	uint inner_n = (qflags >> 16) & 7u;
@@ -638,6 +783,15 @@ void main() {
 	}
 	if (!hit) discard;
 
+	vec2 fog_ve;
+	SAMPLE_WORLD_FOG(fog_ve, vpos, qcsz.z)
+	if (fog_ve.g < 0.025) {
+		vec3 outer_c;
+		OUTER_FOG_RGB(outer_c)
+		frag_color = vec4(outer_c, 1.0);
+		return;
+	}
+
 	if (!has_alb) {
 		alb = texelFetch(sampler2D(stex, smp), base_tp + coord * ivec2(2, 1), 0);
 	}
@@ -665,8 +819,11 @@ void main() {
 	vec3 shaded;
 	SHADE_SURFACE(shaded, col, n, nr.a, mat_id, is_cust, em, false, vpos, EV(6).xy, qcsz.z, false, false);
 	vec2 vig_q = vpos * EV(6).zw - 0.5;
+	vec3 toned;
+	GRADE_TONE(toned, shaded, vig_q)
+	APPLY_SCENIC_FOG(toned, fog_ve, vpos)
 	vec3 graded;
-	GRADE_COLOR(graded, shaded, vig_q, gl_FragCoord.xy);
+	BAYER_DITHER(graded, toned, smoothstep(0.025, 0.08, fog_ve.g), gl_FragCoord.xy)
 	frag_color = vec4(graded, 1.0);
 }
 @end

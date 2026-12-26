@@ -20,7 +20,9 @@ bind:vbuffer(0, inst)
 bind:view(0, ctx.views.storage)
 bind:view(2, assert(lit.env_view, "Missing lit.env_view"))
 bind:view(3, assert(lit.lights_view, "Missing lit.lights_view"))
+bind:view(4, assert(lit.fog_view, "Missing lit.fog_view"))
 bind:sampler(0, ctx.default_sampler)
+bind:sampler(1, assert(lit.fog_smp, "Missing lit.fog_smp"))
 
 local cobj <const> = matext.new {
 	id = ctx.id,
