@@ -41,6 +41,7 @@ local CHUNK_N <const> = CHUNK_W * CHUNK_H
 local F_FOG_VIS <const> = 1
 local F_FOG_EXP <const> = 2
 local F_FOG_BLK <const> = 4
+local F_FOG_HARD_BLK <const> = 8
 
 -- Worst-case 360-degree camera-up world projection per unit z: (RISE / 35.5) * sqrt(2) = sqrt(3).
 local MAX_UP_Z_360 <const> = 1.733
@@ -225,7 +226,7 @@ function Fog:rebuild(terr, vis_src, snap, prev_s)
 					elseif v == 1 then
 						fl = F_FOG_EXP
 					else
-						fl = F_FOG_BLK
+						fl = F_FOG_BLK | F_FOG_HARD_BLK
 						blk_grid[grow_off + x] = stamp
 					end
 					if v >= 1 and is_open_passage(t) then
@@ -259,9 +260,13 @@ function Fog:rebuild(terr, vis_src, snap, prev_s)
 						end
 					end
 				end
-				if min_e <= 9.61 and not (min_u < 1.5625 and min_e > 3.24) then
+				if min_u < min_e and min_u <= 9 then
+					-- Scenic stone strictly closer to unexplored dungeon than explored dungeon stays in opaque fog,
+					-- preventing Gaussian blur from leaping across narrow unexplored corridors onto far-side scenery.
+					fl = F_FOG_BLK
+				elseif min_e <= 9 then
 					fl = F_FOG_EXP
-					if min_v <= 5.5225 and min_u >= 2.25 then
+					if min_v <= 5 and min_u >= 4 then
 						fl = fl | F_FOG_VIS
 					end
 				end
@@ -322,6 +327,8 @@ function Fog:rebuild(terr, vis_src, snap, prev_s)
 							floor_fn = mark_fade(floor_w0, floor_fidxs, floor_fn, ngidx)
 						end
 						floor_rim_grid[ngidx] = stamp
+						-- Release hard block on rendered 1-tile open-passage floor bridge so corridor ends fade smoothly into mist.
+						cell_fl[(ny + FOG_PAD) * FOG_CW + FOG_PAD + nx + 1] = F_FOG_BLK
 						rim_cn = mark_rim_chunk(rim_cstamp, rim_chunks, rim_cn, stamp, nx, ny)
 					end
 				end

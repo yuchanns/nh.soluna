@@ -1528,18 +1528,15 @@ void main() {
 	}
 
 	vec3 toned;
-	if (has_fog && (ev7w & 1024u) != 0u && fog_ve.g < (EV(5).z > 0.999 ? 0.035 : 0.028)) {
+	if (has_fog && !has_geo) {
+		OUTER_FOG_RGB(toned)
+	} else if (has_fog && (ev7w & 1024u) != 0u && fog_ve.g < (EV(5).z > 0.999 ? 0.035 : 0.028)) {
 		toned = vec3(0.0);
 	} else {
 	vec3 col;
 	if (!has_geo) {
-		if (has_fog) {
-			float bg_lum = clamp((EV(11).w - 0.45) * (1.0 / 0.35), 0.0, 1.0);
-			col = vec3(17.0, 26.0, 39.0) * ((1.0 / 255.0) * bg_lum);
-		} else {
-			vec4 c_sky = texelFetch(sampler2D(scene_col, smp), sp, 0);
-			DEC_SCENE_COL(col, c_sky.rgb)
-		}
+		vec4 c_sky = texelFetch(sampler2D(scene_col, smp), sp, 0);
+		DEC_SCENE_COL(col, c_sky.rgb)
 	} else {
 		vec4 c0 = texelFetch(sampler2D(scene_col, smp), sp, 0);
 		DEC_SCENE_COL(col, c0.rgb)
