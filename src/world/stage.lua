@@ -198,6 +198,7 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	local act_tw <const> = stg_rot and rt_h or rt_w
 	local act_th <const> = stg_rot and rt_w or rt_h
 
+	renderer._scene_cache_valid = false
 	batch:pass(renderer._scene_pass)
 	batch:add(matclip.rect(act_tw, act_th), 0, 0)
 

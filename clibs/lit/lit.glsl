@@ -1553,7 +1553,8 @@ void main() {
 		bool is_emi = (cls == 0u) && aux;
 		bool can_bevel = !is_foliage && !is_char && hi7;
 		uint pf = (ev7w >> 5) & 15u;
-		int st = max(1, int(floor(qdpi + 0.5)));
+		float eff_dpi = is_stage ? (qdpi / max(EV(7).z, 1e-4)) : (qdpi * qsrc.z);
+		int st = max(1, int(floor(eff_dpi + 0.5)));
 		ivec2 sax = ax * st;
 		ivec2 say = ay * st;
 
