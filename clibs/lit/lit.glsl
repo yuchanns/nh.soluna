@@ -280,7 +280,7 @@ struct lights_block {
 #endif
 
 // World-space static cast shadow, contact AO, dynamic hero sun shadow & dual-ring foot oval (0 ptr, 0 loop, 0 sin/sqrt).
-// Exact roof-overhang eave AO runs in Pass 2 (post_fs) over screen-space depth/material to avoid double-darkening.
+// Exact roof-overhang eave AO runs in Pass 5 (post_fs) over screen-space depth/material to avoid double-darkening.
 #define EVAL_WORLD_SHADOW_AO(cast_out, ao_out, lxy_in, z_in, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
 { \
 	uint _sf = uint(EV(7).w + 0.5) & 31u; \
@@ -354,6 +354,26 @@ struct lights_block {
 		} \
 	}
 
+#if LIT_GROUND_ONLY
+#define _LIT_WATER_STEP(step_v, mat_id, lfrag_xy, water_off)
+#define _LIT_WATER_SHD(cs_v, ao_v, mat_id)
+#define _LIT_BEVEL_EXPR(bevel_out, is_char_in, step_v, mx_v, em_sum_v, mat_id, z_in, is_rk) (bevel_out) = false;
+#else
+#define _LIT_WATER_STEP(step_v, mat_id, lfrag_xy, water_off) \
+	if ((mat_id) == MAT_WATER) { \
+		float _hsh = fract(sin(dot(floor(lfrag_xy) + (water_off), vec2(12.9898, 78.233))) * 43758.5453); \
+		if (_hsh > 0.90) (step_v) = 3; \
+	}
+#define _LIT_WATER_SHD(cs_v, ao_v, mat_id) \
+	if ((mat_id) == MAT_WATER) { \
+		(cs_v) *= 0.28; \
+		(ao_v) *= 0.35; \
+	}
+#define _LIT_BEVEL_EXPR(bevel_out, is_char_in, step_v, mx_v, em_sum_v, mat_id, z_in, is_rk) \
+	(bevel_out) = !(is_char_in) && ((step_v) == 2) && ((mx_v) >= 0.30) && ((em_sum_v) <= 0.08) \
+		&& (((mat_id) == MAT_ROOF) || ((mat_id) == MAT_METAL) || (((mat_id) == MAT_STONE) && (((z_in) >= 0.05) || (is_rk))));
+#endif
+
 // Inline 11-material LUT ramp + exact algebraic RGB saturation + branchless HSV for leaf/petal only
 // + 32x24 screen-space tile-culled forward point lights with unrolled 5-tap world-space 3D occlusion (loop=2)
 // + post-light-loop d215da9 shadows & contact AO. Outputs shaded pre-grade RGB + bevel eligibility bit.
@@ -373,10 +393,7 @@ struct lights_block {
 	} else if (_is_rk) { \
 		_step = _ndl < 0.08 ? 0 : (_ndl < 0.48 ? 1 : (_ndl < 0.86 ? 2 : 3)); \
 	} \
-	if ((mat_id) == MAT_WATER) { \
-		float _hsh = fract(sin(dot(floor(lfrag_xy) + (water_off), vec2(12.9898, 78.233))) * 43758.5453); \
-		if (_hsh > 0.90) _step = 3; \
-	} \
+	_LIT_WATER_STEP(_step, mat_id, lfrag_xy, water_off) \
 	vec4 _rp = eb[0].ramp[min((mat_id), 11u) * 4u + uint(_step)]; \
 	float _mx = max((alb_rgb).r, max((alb_rgb).g, (alb_rgb).b)); \
 	float _refv = max((ref_v_in), 0.05); \
@@ -420,8 +437,7 @@ struct lights_block {
 	vec3 _hemi = vec3(0.92, 0.91, 0.90) + vec3(0.08, 0.09, 0.10) * clamp((n_in).z, -1.0, 1.0); \
 	vec3 _tint = mix(EV(2).rgb * _hemi, EV(1).rgb, _sun_w); \
 	float _em_sum = (em_rgb).r + (em_rgb).g + (em_rgb).b; \
-	(bevel_out) = !(is_char_in) && (_step == 2) && (_mx >= 0.30) && (_em_sum <= 0.08) \
-		&& (((mat_id) == MAT_ROOF) || ((mat_id) == MAT_METAL) || (((mat_id) == MAT_STONE) && (((z_in) >= 0.05) || _is_rk))); \
+	_LIT_BEVEL_EXPR(bevel_out, is_char_in, _step, _mx, _em_sum, mat_id, z_in, _is_rk) \
 	vec3 _warm = vec3(0.0); \
 	bool _has_warm = false; \
 	uint _ln = uint(EV(1).w); \
@@ -476,7 +492,8 @@ struct lights_block {
 									if (dot(_vh, _vh) < _wd2) { \
 										float _ht = clamp(dot(_vh, _wd) / _wd2, 0.0, 1.0); \
 										if (_ht > 0.06 && _ht < 0.90) { \
-											float _hd2 = dot(_vh - _wd * _ht, _vh - _wd * _ht); \
+											vec2 _hdv = _vh - _wd * _ht; \
+											float _hd2 = dot(_hdv, _hdv); \
 											if (_hd2 < 0.0625 && mix((z_in), _ez.w, _ht) <= EV(11).z + 0.95) { \
 												_occ = max(_occ, 0.82 * (1.0 - smoothstep(0.015, 0.0625, _hd2)) * clamp(1.0 - _ht * 0.20, 0.72, 1.0)); \
 											} \
@@ -503,10 +520,7 @@ struct lights_block {
 	float _ao_v = 0.0; \
 	if (_em_sum <= 0.08) { \
 		_LIT_EVAL_SHADOW(_cs_v, _ao_v, is_char_in, is_stage_in, stage_rec_in, stg_cast_in, stg_ao_in, lfrag_xy, z_in, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
-		if ((mat_id) == MAT_WATER) { \
-			_cs_v *= 0.28; \
-			_ao_v *= 0.35; \
-		} \
+		_LIT_WATER_SHD(_cs_v, _ao_v, mat_id) \
 	} \
 	float _sh_c = _cs_v * EV(10).w; \
 	float _sh_a = _ao_v * EV(11).w; \
@@ -613,6 +627,7 @@ void main() {
 
 @fs gfs
 #define LIT_STAGE_CHAR 1
+#define LIT_GROUND_ONLY 0
 @include_block lit_common
 @include_block lit_shade
 layout(binding=0) uniform texture2D t0;
@@ -645,13 +660,6 @@ const uint F_GROUND_SOIL = 4096u;
 const uint F_GROUND_SIDE = 8192u;
 const uint F_GROUND_MASK = 14336u;
 const float RISE = 43.4784429;
-
-#define HASH21(out_h, p_in) \
-{ \
-	vec2 _hp = fract((p_in) * vec2(123.34, 456.21)); \
-	_hp += dot(_hp, _hp + 45.32); \
-	(out_h) = fract(_hp.x * _hp.y); \
-}
 
 void main() {
 	uint m = kind & 255u;
@@ -716,12 +724,11 @@ void main() {
 				vec2 vi = floor(wpos);
 				vec2 vf = fract(wpos);
 				vec2 vu = vf * vf * (3.0 - 2.0 * vf);
-				float h00, h10, h01, h11;
-				HASH21(h00, vi);
-				HASH21(h10, vi + vec2(1.0, 0.0));
-				HASH21(h01, vi + vec2(0.0, 1.0));
-				HASH21(h11, vi + vec2(1.0, 1.0));
-				float jit = (mix(mix(h00, h10, vu.x), mix(h01, h11, vu.x), vu.y) - 0.5) * 0.24;
+				vec4 hx = fract(vec4(vi.x, vi.x + 1.0, vi.x, vi.x + 1.0) * 123.34);
+				vec4 hy = fract(vec4(vi.y, vi.y, vi.y + 1.0, vi.y + 1.0) * 456.21);
+				vec4 hd = hx * (hx + 45.32) + hy * (hy + 45.32);
+				vec4 hv = fract((hx + hd) * (hy + hd));
+				float jit = (mix(mix(hv.x, hv.y, vu.x), mix(hv.z, hv.w, vu.x), vu.y) - 0.5) * 0.24;
 				w1 += jit;
 				w2 -= jit * 0.5;
 				int best = (w1 >= w0 && w1 >= w2) ? 1 : (w2 >= w0 ? 2 : 0);
@@ -817,6 +824,133 @@ void main() {
 	uint aux = (!is_char && !is_floor && ((em.r + em.g + em.b) > 0.06)) ? 64u : 0u;
 	uint hi7 = (!is_char && bevel_cand) ? 128u : 0u;
 	uint mpack = (mat_id & 15u) | (cls << 4) | aux | hi7;
+	vec2 oct_n;
+	PACK_OCT_NRM(oct_n, n)
+	frag_color = vec4(enc_c, float(mpack) * (1.0 / 255.0));
+	frag_geo = vec4(float(d >> 8) * (1.0 / 255.0), float(d & 255) * (1.0 / 255.0), oct_n);
+}
+@end
+
+@vs ground_vs
+@glsl_options fixup_clipspace
+layout(binding=0) uniform vs_params {
+	vec4 framesize;
+	vec2 texsize;
+	float depth;
+	float dpi_scale;
+};
+
+in vec4 pos;
+in vec2 p1;
+in uvec2 pack;
+
+out vec2 uv;
+out vec2 vpos;
+flat out ivec3 qbd;
+flat out vec3 qcsz;
+flat out uint qpack;
+
+const float VS_RISE = 43.4784429;
+
+void main() {
+	vec2 c = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);
+	bool is_soil = (pack.y & 0x01000000u) != 0u;
+	bool is_rot = (pack.y & 0x80000000u) != 0u;
+	float pscale = p1.x > 0.001 ? p1.x : 1.0;
+	vec2 q = c - 0.5;
+	float z = is_soil ? -0.46 : 0.0;
+	vec2 rq = vec2(pos.z * q.x - pos.w * q.y, pos.w * q.x + pos.z * q.y);
+	vec2 xy = pos.xy + vec2(35.5 * (rq.x - rq.y), 17.75 * (rq.x + rq.y) - VS_RISE * z) * pscale;
+	float z_w = z + p1.y;
+	int d_i = max(256, int(clamp((z_w + 2.0) * (1.0 / 6.5), 0.0, 1.0) * 65535.0));
+	float hw_d = float(d_i) * (1.0 / 65536.0);
+	vec2 clip_xy = is_rot ? xy.yx : xy;
+	gl_Position = vec4(clip_xy * framesize.xy + framesize.zw, hw_d, 1.0);
+	uv = q;
+	vpos = xy;
+	qbd = ivec3(int(pack.x & 65535u), int(pack.x >> 16), d_i);
+	qcsz = vec3(pos.z, pos.w, z_w);
+	qpack = pack.y;
+}
+@end
+
+@fs ground_fs
+#define LIT_STAGE_CHAR 0
+#define LIT_GROUND_ONLY 1
+@include_block lit_common
+@include_block lit_shade
+layout(binding=0) uniform texture2D t0;
+layout(binding=2) readonly buffer lit_env {
+	env_block eb[];
+};
+layout(binding=3) readonly buffer lit_lights {
+	lights_block lbuf[];
+};
+layout(binding=4) uniform texture2D shd_tex;
+layout(binding=0) uniform sampler smp;
+layout(binding=1) uniform sampler shd_smp;
+
+in vec2 uv;
+in vec2 vpos;
+flat in ivec3 qbd;
+flat in vec3 qcsz;
+flat in uint qpack;
+
+layout(location=0) out vec4 frag_color;
+layout(location=1) out vec4 frag_geo;
+
+void main() {
+	// Dedicated Hardware Early-Z steady flat ground & outer soil shader (0 gl_FragDepth, 0 discard, 0 cliff/stage/char/water).
+	int tidx;
+	if ((qpack & 0x01000000u) != 0u) {
+		int mask = int(qpack & 4095u);
+		int c00 = mask & 3;
+		int c10 = (mask >> 2) & 3;
+		int c01 = (mask >> 4) & 3;
+		int c11 = (mask >> 6) & 3;
+		vec2 t = clamp(uv + 0.5, vec2(0.0), vec2(1.0));
+		float w00 = (1.0 - t.x) * (1.0 - t.y);
+		float w10 = t.x * (1.0 - t.y);
+		float w01 = (1.0 - t.x) * t.y;
+		float w11 = t.x * t.y;
+		float w0 = (c00 == 0 ? w00 : 0.0) + (c10 == 0 ? w10 : 0.0) + (c01 == 0 ? w01 : 0.0) + (c11 == 0 ? w11 : 0.0);
+		float w1 = (c00 == 1 ? w00 : 0.0) + (c10 == 1 ? w10 : 0.0) + (c01 == 1 ? w01 : 0.0) + (c11 == 1 ? w11 : 0.0);
+		float w2 = (c00 == 2 ? w00 : 0.0) + (c10 == 2 ? w10 : 0.0) + (c01 == 2 ? w01 : 0.0) + (c11 == 2 ? w11 : 0.0);
+		int wpack = int((qpack >> 12) & 4095u);
+		vec2 wpos = (vec2(float(wpack & 63), float((wpack >> 6) & 63)) + uv + 0.5) * 4.5;
+		vec2 vi = floor(wpos);
+		vec2 vf = fract(wpos);
+		vec2 vu = vf * vf * (3.0 - 2.0 * vf);
+		vec4 hx = fract(vec4(vi.x, vi.x + 1.0, vi.x, vi.x + 1.0) * 123.34);
+		vec4 hy = fract(vec4(vi.y, vi.y, vi.y + 1.0, vi.y + 1.0) * 456.21);
+		vec4 hd = hx * (hx + 45.32) + hy * (hy + 45.32);
+		vec4 hv = fract((hx + hd) * (hy + hd));
+		float jit = (mix(mix(hv.x, hv.y, vu.x), mix(hv.z, hv.w, vu.x), vu.y) - 0.5) * 0.24;
+		w1 += jit;
+		w2 -= jit * 0.5;
+		int best = (w1 >= w0 && w1 >= w2) ? 1 : (w2 >= w0 ? 2 : 0);
+		tidx = 8 + best;
+	} else {
+		tidx = int(qpack & 4095u);
+	}
+	int ix = clamp(int(floor((uv.x + 0.5) * 128.0)), -4, 131);
+	int iy = clamp(int(floor((0.5 - uv.y) * 128.0)), -4, 131);
+	ivec2 p_alb = qbd.xy + ivec2(tidx * 272 + 4 + ix, 4 + iy);
+	vec4 alb = texelFetch(sampler2D(t0, smp), p_alb, 0);
+	vec3 alb_rgb = alb.rgb;
+	uint mat_id = uint(int(alb.a * 255.0 + 0.5)) & 15u;
+	vec4 nr = texelFetch(sampler2D(t0, smp), p_alb + ivec2(136, 0), 0);
+	vec2 na = nr.xy * 2.0 - 1.0;
+	vec3 n = normalize(vec3(qcsz.x * na.x - qcsz.y * na.y, qcsz.y * na.x + qcsz.x * na.y, nr.z * 2.0 - 1.0));
+	float ref_v = nr.a;
+
+	vec3 shaded;
+	bool bevel_cand = false;
+	SHADE_SURFACE(shaded, bevel_cand, alb_rgb, n, ref_v, mat_id, false, vec3(0.0), false, vpos, vec2(0.0), qcsz.z, false, false, false, false, 0.0, 0.0, true, false, false, false, false);
+	vec3 enc_c;
+	ENC_SCENE_COL(enc_c, shaded)
+	uint mpack = (mat_id & 15u) | 16u;
+	int d = qbd.z;
 	vec2 oct_n;
 	PACK_OCT_NRM(oct_n, n)
 	frag_color = vec4(enc_c, float(mpack) * (1.0 / 255.0));
@@ -923,6 +1057,7 @@ void main() {
 
 @fs slice_fs
 #define LIT_STAGE_CHAR 0
+#define LIT_GROUND_ONLY 0
 @include_block lit_common
 @include_block lit_shade
 layout(binding=1) uniform texture2D stex;
@@ -1392,6 +1527,10 @@ void main() {
 		}
 	}
 
+	vec3 toned;
+	if (has_fog && (ev7w & 1024u) != 0u && fog_ve.g < (EV(5).z > 0.999 ? 0.035 : 0.028)) {
+		toned = vec3(0.0);
+	} else {
 	vec3 col;
 	if (!has_geo) {
 		if (has_fog) {
@@ -1545,8 +1684,8 @@ void main() {
 		DEC_BLOOM(bl, be)
 	}
 
-	vec3 toned;
 	GRADE_TONE(toned, col, bl, vig_q)
+	}
 	float dith_w = 1.0;
 	if (has_fog) {
 		APPLY_SCENIC_FOG(toned, fog_ve, src_lfrag)
@@ -1559,6 +1698,7 @@ void main() {
 @end
 
 @program gbuf vs gfs
+@program ground ground_vs ground_fs
 @program slices slice_vs slice_fs
 @program sky sky_vs sky_fs
 @program bloom bloom_vs bloom_fs

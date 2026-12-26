@@ -1,8 +1,11 @@
--- World-space 3-state scenic Fog-of-War builder and 4x4 spatial chunk visibility tracker.
--- Recomputes active world-space fog cells, 2-step exterior rim (r <= 4.0) + 1-tile open-passage
--- floor bridge, per-cell reveal fade coverage, and chunk lists ONLY when vis_ver changes;
--- camera pan, orbit, zoom, TOD, and fade require zero fog rebuilds or texture uploads.
+-- World-space 3-state scenic Fog-of-War builder and 4x4 chunk visibility tracker.
+-- Delegates the single 21-tap Gaussian blur, 2D binary SAT (196x76 uint16), and render-thread
+-- upload notification to native C (clibs/lit/lit.c) so Lua never duplicates the blur or holds
+-- redundant blur buffers. Recomputes ONLY when vis_ver changes (or fade finishes); pan, orbit,
+-- zoom, and TOD require zero rebuilds.
+local math_abs <const> = math.abs
 local math_floor <const> = math.floor
+local math_max <const> = math.max
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_byte <const> = string.byte
@@ -38,6 +41,11 @@ local CHUNK_N <const> = CHUNK_W * CHUNK_H
 local F_FOG_VIS <const> = 1
 local F_FOG_EXP <const> = 2
 local F_FOG_BLK <const> = 4
+
+-- Worst-case 360-degree camera-up world projection per unit z: (RISE / 35.5) * sqrt(2) = sqrt(3).
+local MAX_UP_Z_360 <const> = 1.733
+local TILE_HALF_PAD <const> = 0.52
+local GROUND_360_RAD <const> = TILE_HALF_PAD + 0.49 * MAX_UP_Z_360
 
 -- Terrain enum values that represent open walk/passage tiles (excludes stone=0, wall/secret=1, closed_door=7, tree=19, ironbars=20).
 local function is_open_passage(t)
@@ -156,6 +164,8 @@ function Fog:finish_fade()
 	self._floor_fn = 0
 
 	self.fading = false
+	lit.fog_finish_fade()
+	self._exp_ver = self._exp_ver + 1
 end
 
 function Fog:rebuild(terr, vis_src, snap, prev_s)
@@ -324,6 +334,9 @@ function Fog:rebuild(terr, vis_src, snap, prev_s)
 	self._floor_fn = floor_fn
 	self.fading = (exp_fn > 0) or (rim_fn > 0) or (floor_fn > 0)
 	self.rim_chunk_n = rim_cn
+	-- Single native C 21-tap Gaussian blur + 2D SAT (zero duplicate blur or staging copy).
+	lit.fog_build(cell_fl, snap, prev_s)
+	self._exp_ver = self._exp_ver + 1
 end
 
 function Fog:is_exp(wx, wy)
@@ -365,42 +378,71 @@ function Fog:ground_cov(wx, wy, fog_s)
 	return eval_cov(self._floor_rim_grid, self._floor_w0, self._rim_stamp, self.fading, wx, wy, fog_s)
 end
 
-function Fog:emit_chunks(batch, spr, snap, prev_blend)
-	batch:add(lit.fog_reset(spr, snap, prev_blend))
-	local cfl <const> = self._cell_fl
-	local fog_chunk <const> = lit.fog_chunk
-	for off = 0, FOG_CELLS - 1, 20 do
-		local lo = 0
-		local hi = 0
-		local base <const> = off + 1
-		for k = 0, 9 do
-			local v <const> = cfl[base + k]
-			if v and v ~= 0 then
-				lo = lo | (v << (k * 4))
-			end
-		end
-		for k = 0, 9 do
-			local v <const> = cfl[base + 10 + k]
-			if v and v ~= 0 then
-				hi = hi | (v << (k * 4))
-			end
-		end
-		if lo ~= 0 or hi ~= 0 then
-			batch:add(fog_chunk(spr, off, lo, hi))
-		end
+-- Exact O(1) 4-read C SAT visibility queries (exact bilinear footprint [floor(2*(w-r)+17.5)..floor(2*(w+r)+17.5)+1]).
+function Fog:box_visible(wx, wy, rx, ry)
+	return lit.fog_box_vis(wx, wy, rx, ry)
+end
+
+function Fog:ground_flat_visible(wx, wy)
+	return lit.fog_box_vis(wx, wy, TILE_HALF_PAD)
+end
+
+function Fog:ground_360_possible(wx, wy)
+	return lit.fog_box_vis(wx, wy, GROUND_360_RAD)
+end
+
+function Fog:ground_dyn_visible(wx, wy, is_soil, has_cliff, up_x, up_y)
+	if has_cliff then
+		return lit.fog_prop_vis(wx, wy, TILE_HALF_PAD, -0.49, 0.0, up_x, up_y)
+	end
+	if is_soil then
+		return lit.fog_box_vis(wx - 0.46 * up_x, wy - 0.46 * up_y, TILE_HALF_PAD)
+	end
+	return lit.fog_box_vis(wx, wy, TILE_HALF_PAD)
+end
+
+function Fog:prop_360_possible(wx, wy, rad, z_lo, z_hi)
+	local mz <const> = math_max(math_abs(z_lo), math_abs(z_hi))
+	return lit.fog_box_vis(wx, wy, rad + mz * MAX_UP_Z_360)
+end
+
+function Fog:prop_dyn_visible(wx, wy, rad, z_lo, z_hi, up_x, up_y)
+	return lit.fog_prop_vis(wx, wy, rad, z_lo, z_hi, up_x, up_y)
+end
+
+function Fog:light_visible(wx, wy, rx, ry)
+	local r <const> = math_max(rx * (1.0 / 50.2), (ry or rx * 0.65) * (1.0 / 25.1)) + 0.5
+	return lit.fog_box_vis(wx, wy, r)
+end
+
+function Fog:chunk_possible(ch)
+	local cx <const> = (ch.min_x + ch.max_x) * 0.5
+	local cy <const> = (ch.min_y + ch.max_y) * 0.5
+	local hx <const> = (ch.max_x - ch.min_x) * 0.5
+	local hy <const> = (ch.max_y - ch.min_y) * 0.5
+	local base_pad <const> = ch.has_canopy and 1.75 or ((#ch.props > 0) and 1.1 or TILE_HALF_PAD)
+	local z_pad <const> = math_max(ch.max_z_top, 0.49) * MAX_UP_Z_360
+	return lit.fog_box_vis(cx, cy, hx + base_pad + z_pad, hy + base_pad + z_pad)
+end
+
+function Fog:emit_chunks(batch, spr)
+	local pkt <const> = lit.fog_notify(spr)
+	if pkt then
+		batch:add(pkt)
 	end
 end
 
 local fog_mod <const> = {}
 
 function fog_mod.new()
-	local self <const> = setmetatable(table_create(0, 24), Fog)
+	local self <const> = setmetatable(table_create(0, 26), Fog)
 	self._cell_fl = table_create(FOG_CELLS, 0)
 	self._vis_buf = table_create(MAP_W * MAP_H, 0)
 	self._exp_grid = table_create(GRID_W * GRID_H, 0)
 	self._blk_grid = table_create(GRID_W * GRID_H, 0)
 	self._rim_grid = table_create(GRID_W * GRID_H, 0)
 	self._floor_rim_grid = table_create(GRID_W * GRID_H, 0)
+	self._exp_ver = 0
 	self._exp_xs = table_create(2400, 0)
 	self._exp_ys = table_create(2400, 0)
 	self._open_xs = table_create(1680, 0)
