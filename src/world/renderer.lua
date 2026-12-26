@@ -127,11 +127,11 @@ end
 
 local function resolve_world_scale()
 	local settings <const> = soluna.settings()
-	local ws <const> = settings and settings.world_scale
+	local ws <const> = settings.world_scale
 	if type(ws) == "number" and ws > 0.0 then
 		return math_max(MIN_WORLD_SCALE, math_min(1.0, ws))
 	end
-	local dpr <const> = settings and settings.dpr
+	local dpr <const> = settings.dpr
 	if type(dpr) == "number" and dpr > MAX_WORLD_DPR then
 		return math_max(MIN_WORLD_SCALE, math_min(1.0, MAX_WORLD_DPR / dpr))
 	end
@@ -183,8 +183,10 @@ function Renderer:_update_play_viewport()
 	pv.scale = blit_s
 	pv.vw = vw
 	pv.vh = vh
-	pv.sx = math_floor((win_w - vw * blit_s) * 0.5)
-	pv.sy = math_floor((win_h - vh * blit_s) * 0.5)
+	local dx <const> = (win_w - vw * blit_s) * 0.5
+	local dy <const> = (win_h - vh * blit_s) * 0.5
+	pv.sx = dx < 0 and math_ceil(dx) or math_floor(dx)
+	pv.sy = dy < 0 and math_ceil(dy) or math_floor(dy)
 	if self._user_zoomed then
 		self._target_zoom = math_max(min_s, math_min(max_s, self._target_zoom))
 		self:_set_play_zoom(math_max(min_s, math_min(max_s, self._play_zoom)))
@@ -479,8 +481,10 @@ function Renderer:resize(win_w, win_h)
 	self.scale = s
 	self.vw = vw
 	self.vh = vh
-	self.sx = math_floor((win_w - vw * s) * 0.5)
-	self.sy = math_floor((win_h - vh * s) * 0.5)
+	local sdx <const> = (win_w - vw * s) * 0.5
+	local sdy <const> = (win_h - vh * s) * 0.5
+	self.sx = sdx < 0 and math_ceil(sdx) or math_floor(sdx)
+	self.sy = sdy < 0 and math_ceil(sdy) or math_floor(sdy)
 	S.begin_batch()
 	self._set_vw(vw)
 	self._set_vh(vh)
@@ -1408,7 +1412,7 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	-- Pass 5 (Swapchain Pass 1): cross-pixel outlines, creases, bevels, SS-AO, Bloom, scenic fog & tone grade
 	local bscale <const> = pv.scale
 	local sx <const>, sy <const> = pv.sx, pv.sy
-	local pw <const>, ph <const> = math_floor(vw * bscale + 0.5), math_floor(vh * bscale + 0.5)
+	local pw <const>, ph <const> = math_ceil(vw * bscale - 1e-6), math_ceil(vh * bscale - 1e-6)
 	if sx > 0 or sy > 0 or sx + pw < self.win_w or sy + ph < self.win_h then
 		batch:add(matquad.quad(self.win_w, self.win_h, self._bg_col), 0, 0)
 	end
@@ -1554,8 +1558,8 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 
 	local cx0 <const> = math_max(0, pv.sx)
 	local cy0 <const> = math_max(0, pv.sy)
-	local cx1 <const> = math_min(self.win_w, math_floor(pv.sx + vw * pv.scale + 0.5))
-	local cy1 <const> = math_min(self.win_h, math_floor(pv.sy + vh * pv.scale + 0.5))
+	local cx1 <const> = math_min(self.win_w, pv.sx + math_ceil(vw * pv.scale - 1e-6))
+	local cy1 <const> = math_min(self.win_h, pv.sy + math_ceil(vh * pv.scale - 1e-6))
 	if cx1 > cx0 and cy1 > cy0 then
 		batch:add(matclip.rect(cx1 - cx0, cy1 - cy0), cx0, cy0)
 		self._entities:draw(batch, snap.world, pv, curs_tx, curs_ty, self._fog.vis)

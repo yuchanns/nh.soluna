@@ -48,7 +48,7 @@ function detectBrowserLang(): LangId {
 
 const DESKTOP_ACTIVE_FPS = 60
 const MOBILE_ACTIVE_FPS = 30
-const DEFAULT_IDLE_FPS = 12
+const IDLE_FRAME_MS = 1000 / 12
 const MIN_FPS = 15
 
 function parseQueryArgs(): {
@@ -56,7 +56,6 @@ function parseQueryArgs(): {
   isDebug: boolean
   resolvedLang: LangId
   activeFps: number
-  idleFps: number
   extra: string[]
 } {
   const url = new URL(window.location.href)
@@ -109,8 +108,7 @@ function parseQueryArgs(): {
       activeFps = Math.round(parsedFps)
     }
   }
-  const idleFps = Math.min(activeFps, DEFAULT_IDLE_FPS)
-  return { entryGame, isDebug, resolvedLang, activeFps, idleFps, extra }
+  return { entryGame, isDebug, resolvedLang, activeFps, extra }
 }
 
 async function ensureCrossOriginIsolation(ui: BootUi): Promise<boolean> {
@@ -165,9 +163,8 @@ interface FramePacer {
 // Emscripten/Web ignores sokol_app swap_interval; cap active rendering (60 FPS
 // desktop / 30 FPS coarse-pointer touch, overridable via ?fps=) and drop to
 // 12 FPS when idle/reading while waking immediately on input or Lua animations.
-function installFramePacer(activeFps: number, idleFps: number): FramePacer {
+function installFramePacer(activeFps: number): FramePacer {
   const activeFrameMs = 1000 / activeFps
-  const idleFrameMs = 1000 / idleFps
   const rawRaf = window.requestAnimationFrame.bind(window)
   const rawCancel = window.cancelAnimationFrame.bind(window)
   let luaActive = true
@@ -231,7 +228,7 @@ function installFramePacer(activeFps: number, idleFps: number): FramePacer {
         return
       }
       const active = luaActive || performance.now() < holdUntilMs
-      const minInterval = active ? activeFrameMs : idleFrameMs
+      const minInterval = active ? activeFrameMs : IDLE_FRAME_MS
       const targetMs = active === wasActive ? nextRenderMs : lastRenderMs + minInterval
       if (ts > lastRenderMs && ts + FRAME_JITTER_MS < targetMs) {
         entry.rawId = rawRaf(tick)
@@ -571,7 +568,7 @@ function installViewportInputGuards(canvas: HTMLCanvasElement): void {
 }
 
 export async function bootRuntime(ui: BootUi): Promise<void> {
-  const { entryGame, isDebug, resolvedLang, activeFps, idleFps, extra } = parseQueryArgs()
+  const { entryGame, isDebug, resolvedLang, activeFps, extra } = parseQueryArgs()
   const localizedTitle = LOCALIZED_TITLES[resolvedLang]
   document.title = isDebug ? `${localizedTitle} [DEBUG]` : localizedTitle
   ui.canvas.setAttribute('aria-label', localizedTitle)
@@ -581,7 +578,7 @@ export async function bootRuntime(ui: BootUi): Promise<void> {
 
   // Register the frame pacer before viewport input guards so passive capture listeners
   // always wake on wheel/pinch events before stopImmediatePropagation() runs.
-  const framePacer = installFramePacer(activeFps, idleFps)
+  const framePacer = installFramePacer(activeFps)
   installViewportInputGuards(ui.canvas)
   let runtimeMod: SolunaModule | null = null
   const isSolunaImeTextarea = (el: EventTarget | null): boolean => {
