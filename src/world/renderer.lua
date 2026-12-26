@@ -54,7 +54,9 @@ local MIN_ZOOM_W <const> = 240
 local MIN_ZOOM_H <const> = 180
 local PLAY_ZOOM_MIN <const> = 0.5
 local PLAY_ZOOM_MAX <const> = 6.0
-local PLAY_ZOOM_STEP <const> = 1.12
+local PLAY_ZOOM_STEP <const> = 1.06
+local PLAY_ZOOM_SPEED <const> = 16.0
+local PLAY_ZOOM_EPS <const> = 0.0008
 local MAP_W <const> = coords.MAP_W
 local MAP_H <const> = coords.MAP_H
 -- Match C cell_sig (clibs/nhbridge/nh_runtime.c): terrain | orient<<8 | room<<16.
@@ -101,13 +103,14 @@ local function play_zoom_bounds(win_w, win_h)
 	return min_s, max_s
 end
 
-local function default_play_zoom(win_w, win_h)
-	local min_s <const>, max_s <const> = play_zoom_bounds(win_w, win_h)
+local function default_play_zoom(win_w, win_h, min_s, max_s)
+	local short_s <const> = math_min(win_w, win_h)
+	local long_s <const> = math_max(win_w, win_h)
 	local s
-	if win_w < 640 then
-		s = math_floor((win_w / 520) * 4.0 + 0.5) * 0.25
+	if short_s < 600 then
+		s = math_floor((short_s / 520) * 4.0 + 0.5) * 0.25
 	else
-		s = math_max(1.0, math_floor((win_w / 1280) * 2.0 + 0.5) * 0.5)
+		s = math_max(1.0, math_floor((long_s / 1280) * 2.0 + 0.5) * 0.5)
 	end
 	return math_max(min_s, math_min(max_s, s))
 end
@@ -124,11 +127,24 @@ end
 local Renderer <const> = {}
 Renderer.__index = Renderer
 
+function Renderer:_set_play_zoom(zoom)
+	local z <const> = math_max(self._zoom_min, math_min(self._zoom_max, zoom))
+	self._play_zoom = z
+	local pv <const> = self._play_view
+	pv.proj_scale = z / pv.scale
+end
+
 function Renderer:_apply_play_zoom(zoom)
+	self:_set_play_zoom(zoom)
+	self._target_zoom = self._play_zoom
+end
+
+function Renderer:_update_play_viewport()
 	local win_w <const>, win_h <const> = self.win_w, self.win_h
 	local tw <const>, th <const> = self._target_w, self._target_h
 	local min_s <const>, max_s <const> = play_zoom_bounds(win_w, win_h)
-	local z <const> = math_max(min_s, math_min(max_s, zoom))
+	self._zoom_min = min_s
+	self._zoom_max = max_s
 	-- Keep native 1:1 target pixels while window <= startup target; transpose target axes on portrait<->landscape rotation.
 	local blit_n <const> = math_max(1.0, win_w / tw, win_h / th)
 	local blit_r <const> = math_max(1.0, win_w / th, win_h / tw)
@@ -136,31 +152,32 @@ function Renderer:_apply_play_zoom(zoom)
 	local max_w <const> = rot and th or tw
 	local max_h <const> = rot and tw or th
 	local blit_s <const> = rot and blit_r or blit_n
-	local proj_s <const> = z / blit_s
 	local vw <const> = blit_s <= 1.0 + 1e-5 and win_w or math_min(max_w, math_max(MIN_ZOOM_W, math_floor(win_w / blit_s + 0.5)))
 	local vh <const> = blit_s <= 1.0 + 1e-5 and win_h or math_min(max_h, math_max(MIN_ZOOM_H, math_floor(win_h / blit_s + 0.5)))
 	local pv <const> = self._play_view
-	self._play_zoom = z
 	pv.rot = rot
 	pv.scale = blit_s
-	pv.proj_scale = proj_s
 	pv.vw = vw
 	pv.vh = vh
 	pv.sx = math_floor((win_w - vw * blit_s) * 0.5)
 	pv.sy = math_floor((win_h - vh * blit_s) * 0.5)
+	if self._user_zoomed then
+		self._target_zoom = math_max(min_s, math_min(max_s, self._target_zoom))
+		self:_set_play_zoom(self._play_zoom)
+	else
+		self:_apply_play_zoom(default_play_zoom(win_w, win_h, min_s, max_s))
+	end
 end
 
 function Renderer:adjust_zoom(dy)
 	if not dy or dy == 0 or self.unsupported then
-		return self._play_zoom
+		return self._target_zoom
 	end
-	local steps <const> = math_max(-4, math_min(4, dy))
-	local raw <const> = self._play_zoom * (PLAY_ZOOM_STEP ^ steps)
-	local nearest_half <const> = math_floor(raw * 2.0 + 0.5) * 0.5
-	local next_z <const> = math_abs(raw - nearest_half) <= 0.03 and nearest_half or raw
+	local steps <const> = math_max(-6, math_min(6, dy))
+	local next_z <const> = math_max(self._zoom_min, math_min(self._zoom_max, self._target_zoom * (PLAY_ZOOM_STEP ^ steps)))
 	self._user_zoomed = true
-	self:_apply_play_zoom(next_z)
-	return self._play_zoom
+	self._target_zoom = next_z
+	return next_z
 end
 
 function Renderer:rotate_camera(delta_rad)
@@ -440,7 +457,7 @@ function Renderer:resize(win_w, win_h)
 	self._set_sx(self.sx)
 	self._set_sy(self.sy)
 	S.end_batch()
-	self:_apply_play_zoom(self._user_zoomed and self._play_zoom or default_play_zoom(win_w, win_h))
+	self:_update_play_viewport()
 end
 
 function Renderer:cycle_tod()
@@ -1369,6 +1386,15 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 		self.cam_angle = wrap_angle(self.cam_angle + adiff * (1 - math_exp(-dt * 14.0)))
 	end
 
+	local zdiff <const> = self._target_zoom - self._play_zoom
+	if zdiff ~= 0.0 then
+		if math_abs(zdiff) < PLAY_ZOOM_EPS * self._target_zoom then
+			self:_set_play_zoom(self._target_zoom)
+		elseif dt > 0.0 then
+			self:_set_play_zoom(self._play_zoom + zdiff * (1.0 - math_exp(-dt * PLAY_ZOOM_SPEED)))
+		end
+	end
+
 	local cam_wx <const>, cam_wy <const> = self._cam_wx, self._cam_wy
 	local angle <const> = self.cam_angle
 	local ca <const>, sa <const> = math_cos(angle), math_sin(angle)
@@ -1432,6 +1458,10 @@ function Renderer:reset_play_state()
 	self:_clear_scene_scratch()
 	init_play_state(self)
 	self._shd_release_pending = had_shd
+	self._user_zoomed = false
+	if not self.unsupported then
+		self:_apply_play_zoom(default_play_zoom(self.win_w, self.win_h, self._zoom_min, self._zoom_max))
+	end
 end
 
 function renderer_mod.new(win_w, win_h)
@@ -1495,7 +1525,9 @@ function renderer_mod.new(win_w, win_h)
 		canopy_sub = 0, canopy_cull = 0, slices_sub = 0, slices_cull = 0,
 		lights_sub = 0, lights_cull = 0,
 	}
+	self._zoom_min, self._zoom_max = play_zoom_bounds(self.win_w, self.win_h)
 	self._play_zoom = 1.0
+	self._target_zoom = 1.0
 	self._user_zoomed = false
 	self._play_view = {
 		rot = false, scale = 1.0, proj_scale = 1.0, vw = 1280, vh = 720,
