@@ -1196,7 +1196,7 @@ build_main_fog_map(int snap) {
 		}
 	}
 
-	// Vertical 21-tap Gaussian + unvisited-room spill suppression (pre-resolved row pointers, branchless x loop).
+	// Vertical 21-tap Gaussian + unvisited-room spill suppression (pre-resolved row pointers, early skip on hard-blocked cells).
 	const uint8_t *row_r[FOG_H], *row_g[FOG_H], *row_b[FOG_H];
 	for (int y = 0; y < FOG_H; y++) {
 		int cy = (y >= FOG_Y0) ? ((y - FOG_Y0) >> 1) : -1;
@@ -1247,7 +1247,22 @@ build_main_fog_map(int snap) {
 				px[3] = 0u;
 			}
 		}
+		int cy_raw = (y >= FOG_Y0) ? ((y - FOG_Y0) >> 1) : -1;
+		const uint8_t *raw_y = (cy_raw >= 0 && cy_raw < FOG_CH) ? (main_fog_raw + cy_raw * FOG_CW) : NULL;
 		for (int x = fx0; x <= fx1; x++) {
+			int cx_raw = (x >= FOG_X0) ? ((x - FOG_X0) >> 1) : -1;
+			uint8_t cfl = (raw_y && cx_raw >= 0 && cx_raw < FOG_CW) ? raw_y[cx_raw] : 0u;
+			uint8_t *px = dst_row + x * 4;
+			if ((cfl & 8u) != 0u) {
+				// Unrendered unexplored playable cells clamp directly to opaque deep fog.
+				px[0] = 0u;
+				px[1] = 0u;
+				if (snap) {
+					px[2] = 0u;
+					px[3] = 0u;
+				}
+				continue;
+			}
 			uint32_t sr = (uint32_t)pr[10][x] * FOG_WR[0]
 				+ (uint32_t)(pr[9][x] + pr[11][x]) * FOG_WR[1]
 				+ (uint32_t)(pr[8][x] + pr[12][x]) * FOG_WR[2]
@@ -1275,18 +1290,19 @@ build_main_fog_map(int snap) {
 				+ (uint32_t)(pb[2][x] + pb[8][x]) * FOG_WB[3]
 				+ (uint32_t)(pb[1][x] + pb[9][x]) * FOG_WB[4]
 				+ (uint32_t)(pb[0][x] + pb[10][x]) * FOG_WB[5];
-			// sr, sg, sb are in [0 .. 255 * 65536]; apply (1 - 0.85*b) and (1 - 0.90*b) matching d215da9.
+			// sr, sg, sb are in [0 .. 255 * 65536]; strengthen block suppression on blocked scenic/bridge cells (bit 2).
 			uint32_t r8 = (sr + 32768u) >> 16;
 			uint32_t g8 = (sg + 32768u) >> 16;
 			uint32_t b8 = (sb + 32768u) >> 16;
 			if (b8 > 0u) {
 				if (b8 > 255u) b8 = 255u;
-				uint32_t keep_r = 65536u - ((b8 * 55706u) / 255u);
-				uint32_t keep_g = 65536u - ((b8 * 58982u) / 255u);
+				uint32_t mul_r = (cfl & 4u) ? 65536u : 55706u;
+				uint32_t mul_g = (cfl & 4u) ? 65536u : 58982u;
+				uint32_t keep_r = 65536u - ((b8 * mul_r) / 255u);
+				uint32_t keep_g = 65536u - ((b8 * mul_g) / 255u);
 				r8 = (r8 * keep_r + 32768u) >> 16;
 				g8 = (g8 * keep_g + 32768u) >> 16;
 			}
-			uint8_t *px = dst_row + x * 4;
 			px[0] = r8 > 255u ? 255u : (uint8_t)r8;
 			px[1] = g8 > 255u ? 255u : (uint8_t)g8;
 			if (snap) {
@@ -1341,7 +1357,7 @@ lfog_build(lua_State *L) {
 
 	for (int i = 0; i < FOG_CELLS; i++) {
 		lua_rawgeti(L, 1, i + 1);
-		main_fog_raw[i] = (uint8_t)((lua_tointeger(L, -1)) & 0x07u);
+		main_fog_raw[i] = (uint8_t)((lua_tointeger(L, -1)) & 0x0fu);
 		lua_pop(L, 1);
 	}
 	if (!snap) {
