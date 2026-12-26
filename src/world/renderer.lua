@@ -47,6 +47,8 @@ local PLAY_ZOOM_MAX <const> = 6.0
 local PLAY_ZOOM_STEP <const> = 1.12
 local MAP_W <const> = coords.MAP_W
 local MAP_H <const> = coords.MAP_H
+-- Match C cell_sig (clibs/nhbridge/nh_runtime.c): terrain | orient<<8 | room<<16.
+local CELL_SIG_MASK <const> = 0x00ffffff
 local project_rot <const> = coords.project_rot
 local unproject_rot <const> = coords.unproject_rot
 
@@ -410,10 +412,17 @@ function Renderer:_copy_terrain(src)
 	local dst <const> = self._prev_terrain
 	local diff = 0
 	for i = 1, MAP_W * MAP_H do
-		local v <const> = src[i] or 0
-		if dst[i] ~= v then
-			dst[i] = v
-			diff = diff + 1
+		local prev <const> = dst[i] or 0
+		local cur <const> = src[i] or 0
+		dst[i] = cur
+		local a <const> = prev & CELL_SIG_MASK
+		local b <const> = cur & CELL_SIG_MASK
+		if a ~= b then
+			local na <const> = ((a & 0xff) == 3) and (a - 1) or a
+			local nb <const> = ((b & 0xff) == 3) and (b - 1) or b
+			if na ~= nb then
+				diff = diff + 1
+			end
 		end
 	end
 	return diff
@@ -465,6 +474,7 @@ function Renderer:sync_world(snap)
 	local level_changed <const> = (world.dnum ~= self._dnum or world.dlevel ~= self._dlevel)
 	local terrain_changed <const> = level_changed or (world.terrain_ver ~= self._terrain_ver) or (self._scene == nil)
 
+	local map_reset = level_changed
 	if terrain_changed then
 		local patched = false
 		if not level_changed and self._scene then
@@ -477,9 +487,9 @@ function Renderer:sync_world(snap)
 		self._dnum = world.dnum
 		self._dlevel = world.dlevel
 		self._terrain_ver = world.terrain_ver
-		local terrain_diff <const> = self:_copy_terrain(world.terrain)
-		if not patched and terrain_diff > 16 then
-			self._fog_pending_snap = true
+		local struct_diff <const> = self:_copy_terrain(world.terrain)
+		if not patched and struct_diff > 16 then
+			map_reset = true
 		end
 	end
 
@@ -488,17 +498,31 @@ function Renderer:sync_world(snap)
 	self._last_world_vis_ver = vis_ver
 	self._terrain_ref = world.terrain
 
-	if self._hero:sync(world.hero, level_changed, world.vis, vis_changed) then
+	if self._hero:sync(world.hero, map_reset, world.vis, vis_changed) then
 		self._snap_cam = true
 		self._fog_pending_snap = true
 	end
 
 	if terrain_changed then
 		self._applied_vis_seq = -1
-		if level_changed then
+		if map_reset then
 			self._fog_pending_snap = true
 		end
 	end
+end
+
+local function quantize_cov(cov)
+	if cov <= 0.0 then
+		return -1
+	end
+	if cov >= 1.0 then
+		return 0
+	end
+	local q <const> = math_floor(cov * 16.0 + 0.5)
+	if q <= 0 then
+		return -1
+	end
+	return q >= 16 and 0 or q
 end
 
 function Renderer:_add_bucket_prop(z_buckets, z_list, zn, bz, fade_q, item)
@@ -578,34 +602,23 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 				local grounds <const> = ch.grounds
 				for i = 1, #grounds do
 					local o <const> = grounds[i]
-					local gcov <const> = fog_fading and fog:ground_cov(o.x, o.y, fog_s) or (fog:is_ground_rim(o.x, o.y) and 1.0 or 0.0)
-					if gcov > 0.0 then
-						local gfade_q = 0
-						local emit_g = true
-						if gcov < 1.0 then
-							gfade_q = math_floor(gcov * 16.0 + 0.5)
-							if gfade_q <= 0 then
-								emit_g = false
-							elseif gfade_q >= 16 then
-								gfade_q = 0
-							end
-						end
-						if emit_g then
-							local sx <const>, sy <const> = project_rot(o.x, o.y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-							if inside or (sx > -gm_x and sx < vw + gm_x and sy > -gm_y and sy < vh + gm_y) then
-								local fbits <const> = gfade_q << 4
-								gn = gn + 1
-								gbuf_str[gn] = push(G, (o.soil and F_GROUND_SOIL or F_GROUND_TILE) | fbits, gspr, sx, sy, 0, o.tid, o.wpack)
-								local cm <const> = o.cliff_mask
-								if cm ~= 0 then
-									if (cm & side_x_bit) ~= 0 then
-										gn = gn + 1
-										gbuf_str[gn] = push(G, side_x_flag | fbits, gspr, sx, sy, 0, 0, 0)
-									end
-									if (cm & side_y_bit) ~= 0 then
-										gn = gn + 1
-										gbuf_str[gn] = push(G, side_y_flag | fbits, gspr, sx, sy, 0, 0, 0)
-									end
+					local gfade_q <const> = fog_fading and quantize_cov(fog:ground_cov(o.x, o.y, fog_s))
+						or (fog:is_ground_rim(o.x, o.y) and 0 or -1)
+					if gfade_q >= 0 then
+						local sx <const>, sy <const> = project_rot(o.x, o.y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+						if inside or (sx > -gm_x and sx < vw + gm_x and sy > -gm_y and sy < vh + gm_y) then
+							local fbits <const> = gfade_q << 4
+							gn = gn + 1
+							gbuf_str[gn] = push(G, (o.soil and F_GROUND_SOIL or F_GROUND_TILE) | fbits, gspr, sx, sy, 0, o.tid, o.wpack)
+							local cm <const> = o.cliff_mask
+							if cm ~= 0 then
+								if (cm & side_x_bit) ~= 0 then
+									gn = gn + 1
+									gbuf_str[gn] = push(G, side_x_flag | fbits, gspr, sx, sy, 0, 0, 0)
+								end
+								if (cm & side_y_bit) ~= 0 then
+									gn = gn + 1
+									gbuf_str[gn] = push(G, side_y_flag | fbits, gspr, sx, sy, 0, 0, 0)
 								end
 							end
 						end
@@ -615,35 +628,24 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 				local props <const> = ch.props
 				for i = 1, #props do
 					local b <const> = props[i]
-					local pcov <const> = fog_fading and fog:prop_cov(b.x, b.y, fog_s) or (fog:is_near_exp(b.x, b.y) and 1.0 or 0.0)
-					if pcov > 0.0 then
-						local pfade_q = 0
-						local emit_p = true
-						if pcov < 1.0 then
-							pfade_q = math_floor(pcov * 16.0 + 0.5)
-							if pfade_q <= 0 then
-								emit_p = false
-							elseif pfade_q >= 16 then
-								pfade_q = 0
-							end
-						end
-						if emit_p then
-							local m <const> = b.model
-							if slice_budget >= m.layers then
-								local sx <const>, sy <const> = project_rot(b.x, b.y, b.z, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-								if inside
-									or (sx > -2 - m.rx * ps
-										and sx < vw + 2 + m.rx * ps
-										and sy > -2 - (m.ry + m.bot) * ps
-										and sy < vh + 2 + (m.ry + m.top) * ps) then
-									slice_budget = slice_budget - m.layers
-									b.sx = sx
-									b.sy = sy
-									b.fade_q = pfade_q
-									local mc <const> = m.count + 1
-									m.count = mc
-									m.placements[mc] = b
-								end
+					local pfade_q <const> = fog_fading and quantize_cov(fog:prop_cov(b.x, b.y, fog_s))
+						or (fog:is_near_exp(b.x, b.y) and 0 or -1)
+					if pfade_q >= 0 then
+						local m <const> = b.model
+						if slice_budget >= m.layers then
+							local sx <const>, sy <const> = project_rot(b.x, b.y, b.z, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+							if inside
+								or (sx > -2 - m.rx * ps
+									and sx < vw + 2 + m.rx * ps
+									and sy > -2 - (m.ry + m.bot) * ps
+									and sy < vh + 2 + (m.ry + m.top) * ps) then
+								slice_budget = slice_budget - m.layers
+								b.sx = sx
+								b.sy = sy
+								b.fade_q = pfade_q
+								local mc <const> = m.count + 1
+								m.count = mc
+								m.placements[mc] = b
 							end
 						end
 					end
@@ -707,7 +709,7 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	local slice_mat <const> = self._slice_mat
 	for zi = 1, zn do
 		local list <const> = z_list[zi]
-		local d <const> = (list.z + 2.0) / 6.5 + list.fade_q
+		local d <const> = ((list.z + 2.0) / 6.5 + list.fade_q) * 0.0625
 		batch:depth(d)
 		local s <const> = batch:mark()
 		for i = 1, list.n do

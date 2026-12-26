@@ -664,9 +664,10 @@ void main() {
 	vec2 pad = abs(hray) + 0.5;
 	uv = c * (wh + pad * 2.0) - pad;
 	vec2 q = (uv - off_xy) * vec2(1.0, -1.0) * pos.w;
-	float fade_f = floor(depth);
+	float d16 = depth * 16.0;
+	float fade_f = floor(d16);
 	uint fade_q = uint(clamp(int(fade_f), 0, 15));
-	float raw_d = depth - fade_f;
+	float raw_d = d16 - fade_f;
 	float base_z = raw_d * 6.5 - 2.0;
 	float z_world = base_z + pos.z;
 	vec2 p = q * m;

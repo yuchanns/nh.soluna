@@ -61,14 +61,13 @@ do
 	end
 end
 
--- Precomputed circular 48-neighbor rim offsets (0 < r <= 4.0 tiles, covering full soft mist radius)
-local RIM_OFFS <const> = table_create(48, 0)
+-- Precomputed circular 49-neighbor rim offsets (0 <= r <= 4.0 tiles, covering center + soft mist radius)
+local RIM_OFFS <const> = table_create(49, 0)
 do
 	local n = 0
 	for dy = -4, 4 do
 		for dx = -4, 4 do
-			local d2 <const> = dx * dx + dy * dy
-			if d2 > 0 and d2 <= 16 then
+			if dx * dx + dy * dy <= 16 then
 				n = n + 1
 				RIM_OFFS[n] = { dx, dy }
 			end
@@ -94,7 +93,7 @@ local function mark_rim_chunk(rim_cstamp, rim_chunks, rim_cn, stamp, rx, ry)
 end
 
 local function advance_fade(w0_map, idxs, n, had_prev, prev_s)
-	if not had_prev or prev_s >= 1.0 then
+	if not had_prev or not prev_s or prev_s >= 1.0 then
 		for i = 1, n do
 			w0_map[idxs[i]] = nil
 		end
@@ -106,6 +105,15 @@ local function advance_fade(w0_map, idxs, n, had_prev, prev_s)
 		w0_map[idx] = w0 + (1.0 - w0) * prev_s
 	end
 	return n
+end
+
+local function mark_fade(w0_map, fidxs, fn, idx)
+	if w0_map[idx] == nil then
+		fn = fn + 1
+		fidxs[fn] = idx
+	end
+	w0_map[idx] = 0.0
+	return fn
 end
 
 local function eval_cov(grid, w0_map, stamp, fading, wx, wy, fog_s)
@@ -176,20 +184,18 @@ function Fog:rebuild(terr, vis_src, snap, prev_s)
 
 	local prev_stamp <const> = self._rim_stamp
 	local had_prev <const> = (prev_stamp > 0) and (not snap)
-	local ps <const> = prev_s or 1.0
 	local stamp <const> = prev_stamp + 1
 	self._rim_stamp = stamp
 
 	local exp_w0 <const>, exp_fidxs <const> = self._exp_w0, self._exp_fidxs
 	local rim_w0 <const>, rim_fidxs <const> = self._rim_w0, self._rim_fidxs
 	local floor_w0 <const>, floor_fidxs <const> = self._floor_w0, self._floor_fidxs
-	local exp_fn = advance_fade(exp_w0, exp_fidxs, self._exp_fn, had_prev, ps)
-	local rim_fn = advance_fade(rim_w0, rim_fidxs, self._rim_fn, had_prev, ps)
-	local floor_fn = advance_fade(floor_w0, floor_fidxs, self._floor_fn, had_prev, ps)
+	local exp_fn = advance_fade(exp_w0, exp_fidxs, self._exp_fn, had_prev, prev_s)
+	local rim_fn = advance_fade(rim_w0, rim_fidxs, self._rim_fn, had_prev, prev_s)
+	local floor_fn = advance_fade(floor_w0, floor_fidxs, self._floor_fn, had_prev, prev_s)
 
 	local en = 0
 	local on = 0
-	local cell_n = 0
 	local rim_cn = 0
 
 	-- Pass 1: classify playable & scenic cells into visible / explored / unexplored-block (blk_grid).
@@ -252,22 +258,15 @@ function Fog:rebuild(terr, vis_src, snap, prev_s)
 			end
 
 			cell_fl[row_off + x] = fl
-			if fl ~= 0 then
-				cell_n = cell_n + 1
-				if (fl & F_FOG_EXP) ~= 0 then
-					local gidx <const> = grow_off + x
-					if had_prev and exp_grid[gidx] ~= prev_stamp then
-						if exp_w0[gidx] == nil then
-							exp_fn = exp_fn + 1
-							exp_fidxs[exp_fn] = gidx
-						end
-						exp_w0[gidx] = 0.0
-					end
-					exp_grid[gidx] = stamp
-					en = en + 1
-					exp_xs[en] = x
-					exp_ys[en] = y
+			if (fl & F_FOG_EXP) ~= 0 then
+				local gidx <const> = grow_off + x
+				if had_prev and exp_grid[gidx] ~= prev_stamp then
+					exp_fn = mark_fade(exp_w0, exp_fidxs, exp_fn, gidx)
 				end
+				exp_grid[gidx] = stamp
+				en = en + 1
+				exp_xs[en] = x
+				exp_ys[en] = y
 			end
 		end
 	end
@@ -276,52 +275,22 @@ function Fog:rebuild(terr, vis_src, snap, prev_s)
 	-- Coordinates x in [-3..82], y in [-3..23] + RIM_OFFS in [-4..4] stay strictly inside [1..GRID_W-2] x [1..GRID_H-2].
 	for i = 1, en do
 		local x <const>, y <const> = exp_xs[i], exp_ys[i]
-		local gidx <const> = (y + GRID_PAD) * GRID_W + (x + GRID_PAD) + 1
-		if rim_grid[gidx] ~= stamp then
-			if had_prev and rim_grid[gidx] ~= prev_stamp then
-				if rim_w0[gidx] == nil then
-					rim_fn = rim_fn + 1
-					rim_fidxs[rim_fn] = gidx
-				end
-				rim_w0[gidx] = 0.0
-			end
-			rim_grid[gidx] = stamp
-			if floor_rim_grid[gidx] ~= stamp then
-				if had_prev and floor_rim_grid[gidx] ~= prev_stamp then
-					if floor_w0[gidx] == nil then
-						floor_fn = floor_fn + 1
-						floor_fidxs[floor_fn] = gidx
-					end
-					floor_w0[gidx] = 0.0
-				end
-				floor_rim_grid[gidx] = stamp
-			end
-			rim_cn = mark_rim_chunk(rim_cstamp, rim_chunks, rim_cn, stamp, x, y)
-		end
 		for ri = 1, #RIM_OFFS do
 			local ro <const> = RIM_OFFS[ri]
 			local rx <const> = x + ro[1]
 			local ry <const> = y + ro[2]
 			local ridx <const> = (ry + GRID_PAD) * GRID_W + (rx + GRID_PAD) + 1
 			if rim_grid[ridx] ~= stamp and blk_grid[ridx] ~= stamp then
-				if had_prev and rim_grid[ridx] ~= prev_stamp then
-					if rim_w0[ridx] == nil then
-						rim_fn = rim_fn + 1
-						rim_fidxs[rim_fn] = ridx
+				if had_prev then
+					if rim_grid[ridx] ~= prev_stamp then
+						rim_fn = mark_fade(rim_w0, rim_fidxs, rim_fn, ridx)
 					end
-					rim_w0[ridx] = 0.0
+					if floor_rim_grid[ridx] ~= prev_stamp then
+						floor_fn = mark_fade(floor_w0, floor_fidxs, floor_fn, ridx)
+					end
 				end
 				rim_grid[ridx] = stamp
-				if floor_rim_grid[ridx] ~= stamp then
-					if had_prev and floor_rim_grid[ridx] ~= prev_stamp then
-						if floor_w0[ridx] == nil then
-							floor_fn = floor_fn + 1
-							floor_fidxs[floor_fn] = ridx
-						end
-						floor_w0[ridx] = 0.0
-					end
-					floor_rim_grid[ridx] = stamp
-				end
+				floor_rim_grid[ridx] = stamp
 				rim_cn = mark_rim_chunk(rim_cstamp, rim_chunks, rim_cn, stamp, rx, ry)
 			end
 		end
@@ -340,11 +309,7 @@ function Fog:rebuild(terr, vis_src, snap, prev_s)
 					local nt <const> = (terr[ny * MAP_W + nx + 1] or 0) & 0xff
 					if is_open_passage(nt) then
 						if had_prev and floor_rim_grid[ngidx] ~= prev_stamp then
-							if floor_w0[ngidx] == nil then
-								floor_fn = floor_fn + 1
-								floor_fidxs[floor_fn] = ngidx
-							end
-							floor_w0[ngidx] = 0.0
+							floor_fn = mark_fade(floor_w0, floor_fidxs, floor_fn, ngidx)
 						end
 						floor_rim_grid[ngidx] = stamp
 						rim_cn = mark_rim_chunk(rim_cstamp, rim_chunks, rim_cn, stamp, nx, ny)
@@ -358,7 +323,6 @@ function Fog:rebuild(terr, vis_src, snap, prev_s)
 	self._rim_fn = rim_fn
 	self._floor_fn = floor_fn
 	self.fading = (exp_fn > 0) or (rim_fn > 0) or (floor_fn > 0)
-	self.cell_n = cell_n
 	self.rim_chunk_n = rim_cn
 end
 
@@ -455,7 +419,6 @@ function fog_mod.new()
 	self.rim_chunks = table_create(CHUNK_N, 0)
 	self.rim_chunk_n = 0
 	self.vis = nil
-	self.cell_n = 0
 	self.vis_ver = -1
 	self.fading = false
 	return self
