@@ -227,39 +227,36 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 		end
 	end
 
-	-- Pack up to 3 visible carousel hero foot ovals into EV(11), EV(12), EV(8) (EV(8..9) unused on stage).
+	-- Pack all visible carousel hero foot ovals (slot_n <= 4 because outer_dx >= edge_dx) into free stage EV lanes.
+	-- EV(11).xyz = slot 0, EV(12).xyz = slot 1, EV(8).xyz = slot 2, (EV(9).xy, EV(12).w) = slot 3, (EV(8).w, EV(9).z) = inv_r.
 	local inv_rx <const> = 1.0 / (use_scale2 and 17.0 or 9.5)
 	local inv_ry <const> = 1.0 / (use_scale2 and 5.2 or 3.0)
 	local s0u, s0v, s0z = -1e5, -1e5, 0.0
 	local s1u, s1v, s1z = -1e5, -1e5, 0.0
 	local s2u, s2v, s2z = -1e5, -1e5, 0.0
-	local picked = 0
-	for si = 1, slot_n do
-		local hs <const> = out_slots[si]
-		if hs.is_center then
-			s0u, s0v, s0z = hs.u + 0.5, hs.v - 1.0, hs.z_occ
-			picked = 1
-			break
-		end
+	local s3u, s3v, s3z = -1e5, -1e5, 0.0
+	if slot_n >= 1 then
+		local h0 <const> = out_slots[1]
+		s0u, s0v, s0z = h0.u + 0.5, h0.v - 1.0, h0.z_occ
 	end
-	for si = 1, slot_n do
-		local hs <const> = out_slots[si]
-		if not hs.is_center then
-			if picked == 0 then
-				s0u, s0v, s0z = hs.u + 0.5, hs.v - 1.0, hs.z_occ
-				picked = 1
-			elseif picked == 1 then
-				s1u, s1v, s1z = hs.u + 0.5, hs.v - 1.0, hs.z_occ
-				picked = 2
-			elseif picked == 2 then
-				s2u, s2v, s2z = hs.u + 0.5, hs.v - 1.0, hs.z_occ
-				picked = 3
-				break
-			end
-		end
+	if slot_n >= 2 then
+		local h1 <const> = out_slots[2]
+		s1u, s1v, s1z = h1.u + 0.5, h1.v - 1.0, h1.z_occ
+	end
+	if slot_n >= 3 then
+		local h2 <const> = out_slots[3]
+		s2u, s2v, s2z = h2.u + 0.5, h2.v - 1.0, h2.z_occ
+	end
+	if slot_n >= 4 then
+		local h3 <const> = out_slots[4]
+		s3u, s3v, s3z = h3.u + 0.5, h3.v - 1.0, h3.z_occ
 	end
 
-	renderer:_emit_env(batch, stage_spr, sun[1], sun[2], sun[3], tt, clock, horizon_y, center_u, vw, vh, sx, sy, scale, light_n, -1.0, s2u, s2v, s2z, inv_rx, inv_ry, 0.0, 1.0, 0.0, s0u, s0v, s0z, s1u, s1v, s1z, 0.0)
+	if renderer._shd_release_pending then
+		batch:add(lit.shd_release(stage_spr))
+		renderer._shd_release_pending = false
+	end
+	renderer:_emit_env(batch, stage_spr, sun[1], sun[2], sun[3], tt, clock, horizon_y, center_u, vw, vh, sx, sy, scale, light_n, -1.0, s2u, s2v, s2z, inv_rx, s3u, s3v, inv_ry, 0.0, s0u, s0v, s0z, s1u, s1v, s1z, s3z)
 	if cx1 > cx0 and cy1 > cy0 then
 		local stage_flags <const> = F_STAGE | F_TILE
 		batch:add(matclip.rect(cx1 - cx0, cy1 - cy0), cx0, cy0)

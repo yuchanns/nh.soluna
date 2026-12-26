@@ -85,6 +85,12 @@ struct lights_block {
 		(f_var) *= 0.62 + 0.38 * max(0.0, dot((n_in), _ld)); \
 	}
 #define _LIT_ALLOW_LOCC(is_char_in) (!_stg && !(is_char_in))
+#define _STG_OVAL(ao_o, lxy_in, z_in, ir_v, ou, ov, oz) \
+	if ((ou) > -1e4 && (z_in) <= (oz) + 0.14) { \
+		vec2 _po = ((lxy_in) - vec2((ou), (ov))) * (ir_v); \
+		float _ro = dot(_po, _po); \
+		if (_ro <= 1.0) (ao_o) = max((ao_o), _ro < 0.55 ? 0.72 : 0.72 * 0.52); \
+	}
 #define _LIT_EVAL_SHADOW(cs_o, ao_o, is_char_in, is_stage_in, stage_rec_in, stg_cast_in, stg_ao_in, lxy_in, z_in, nz_in, mat_id, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
 	if (!(is_char_in)) { \
 		if ((is_stage_in)) { \
@@ -96,22 +102,11 @@ struct lights_block {
 				(ao_o) = (stg_ao_in); \
 			} \
 			if ((_sfg & 16u) != 0u && (stage_rec_in)) { \
-				vec2 _ir = vec2(EV(8).w, EV(9).x); \
-				if (EV(11).x > -1e4 && (z_in) <= EV(11).z + 0.14) { \
-					vec2 _p0 = ((lxy_in) - EV(11).xy) * _ir; \
-					float _r0 = dot(_p0, _p0); \
-					if (_r0 <= 1.0) (ao_o) = max((ao_o), _r0 < 0.55 ? 0.72 : 0.72 * 0.52); \
-				} \
-				if (EV(12).x > -1e4 && (z_in) <= EV(12).z + 0.14) { \
-					vec2 _p1 = ((lxy_in) - EV(12).xy) * _ir; \
-					float _r1 = dot(_p1, _p1); \
-					if (_r1 <= 1.0) (ao_o) = max((ao_o), _r1 < 0.55 ? 0.72 : 0.72 * 0.52); \
-				} \
-				if (EV(8).x > -1e4 && (z_in) <= EV(8).z + 0.14) { \
-					vec2 _p2 = ((lxy_in) - EV(8).xy) * _ir; \
-					float _r2 = dot(_p2, _p2); \
-					if (_r2 <= 1.0) (ao_o) = max((ao_o), _r2 < 0.55 ? 0.72 : 0.72 * 0.52); \
-				} \
+				vec2 _ir = vec2(EV(8).w, EV(9).z); \
+				_STG_OVAL(ao_o, lxy_in, z_in, _ir, EV(11).x, EV(11).y, EV(11).z) \
+				_STG_OVAL(ao_o, lxy_in, z_in, _ir, EV(12).x, EV(12).y, EV(12).z) \
+				_STG_OVAL(ao_o, lxy_in, z_in, _ir, EV(8).x, EV(8).y, EV(8).z) \
+				_STG_OVAL(ao_o, lxy_in, z_in, _ir, EV(9).x, EV(9).y, EV(12).w) \
 			} \
 		} else { \
 			EVAL_WORLD_SHADOW_AO(cs_o, ao_o, lxy_in, z_in, nz_in, mat_id, is_floor_in, is_cliff_in, is_walk_in, is_tree_in, is_plant_in) \
@@ -154,12 +149,12 @@ struct lights_block {
 				_ao = _s4.g; \
 			} else if (!(is_plant_in)) { \
 				float _zb = (is_cliff_in) ? -0.46 : 0.0; \
-				_ao = _s4.g * smoothstep(_zb + 0.28, _zb + 0.02, (z_in)) * 0.65; \
+				_ao = _s4.g * (1.0 - smoothstep(_zb + 0.02, _zb + 0.28, (z_in))) * 0.65; \
 				if ((nz_in) < 0.55 && ((mat_in) == MAT_PLASTER || (mat_in) == MAT_WOOD || (mat_in) == MAT_STONE)) { \
 					float _eh = _s4.b * 3.6 - 0.6; \
 					float _de = _eh - (z_in); \
 					if (_eh > 1.10 && _de > 0.12 && _de < 0.58) { \
-						_ao = max(_ao, smoothstep(0.58, 0.24, _de) * 0.55); \
+						_ao = max(_ao, (1.0 - smoothstep(0.24, 0.58, _de)) * 0.55); \
 					} \
 				} \
 			} \

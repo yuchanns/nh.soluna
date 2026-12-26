@@ -162,9 +162,19 @@ function Renderer:_eval_tod(hour)
 	if self._tod_hour ~= hour then
 		tod_mod.eval(self._tod_data, hour, tt)
 		local expo_s <const> = tt.expo ^ INV_GAMMA
+		local sun <const> = tt.sun
+		local inv_sz <const> = sun[3] > 1e-4 and (1.0 / sun[3]) or 1.0
+		local sun_dx <const> = sun[1] * inv_sz
+		local sun_dy <const> = sun[2] * inv_sz
+		local sh_len <const> = math_sqrt(sun_dx * sun_dx + sun_dy * sun_dy)
+		local hsd_s <const> = sh_len > 1e-4 and (math_max(sh_len * 0.92, 0.18) / sh_len) or 0.0
 		self._tod_hour = hour
 		self._expo_s = expo_s
 		self._bg_col = outer_fog_argb(tt)
+		self._tod_sun_dx = sun_dx
+		self._tod_sun_dy = sun_dy
+		self._tod_hsd_x = -sun_dx * hsd_s
+		self._tod_hsd_y = -sun_dy * hsd_s
 	end
 	return tt
 end
@@ -684,18 +694,16 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	end
 
 	local sun <const> = tt.sun
-	local sun_rz <const> = sun[3]
-	local inv_sz <const> = sun_rz > 1e-4 and (1.0 / sun_rz) or 1.0
-	local sun_dx <const> = sun[1] * inv_sz
-	local sun_dy <const> = sun[2] * inv_sz
+	local sun_dx <const>, sun_dy <const> = self._tod_sun_dx, self._tod_sun_dy
 	if self._shd_geom_ver ~= self._shd_uploaded_geom_ver then
-		self._shadow:emit_geom(batch, gspr, sc)
-		self._shadow:emit_sun(batch, gspr, sun_dx, sun_dy)
+		shadow_mod.emit_geom(batch, gspr, sc)
+		shadow_mod.emit_sun(batch, gspr, sun_dx, sun_dy)
 		self._shd_uploaded_geom_ver = self._shd_geom_ver
+		self._shd_release_pending = false
 		self._shd_sun_dx = sun_dx
 		self._shd_sun_dy = sun_dy
 	elseif self._shd_sun_dx ~= sun_dx or self._shd_sun_dy ~= sun_dy then
-		self._shadow:emit_sun(batch, gspr, sun_dx, sun_dy)
+		shadow_mod.emit_sun(batch, gspr, sun_dx, sun_dy)
 		self._shd_sun_dx = sun_dx
 		self._shd_sun_dy = sun_dy
 	end
@@ -718,9 +726,7 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	local dy_foot <const> = (hdir == 1 or hdir == 2 or hdir == 8) and 0 or -2
 	local foot_u <const> = char_fu + 0.5 * ps
 	local foot_v <const> = char_fv + (-1 + dy_foot) * ps
-	local sh_len <const> = math_sqrt(sun_dx * sun_dx + sun_dy * sun_dy)
-	local hsd_s <const> = sh_len > 1e-4 and (math_max(sh_len * 0.92, 0.18) / sh_len) or 0.0
-	self:_emit_env(batch, gspr, sun_rx, sun_ry, sun_rz, tt, clock, cam_wx * 35.5, cam_wy * 35.5, vw, vh, 0, 0, 1, light_n, 1.0 / ps, fog_u0, fog_v0, fog_dux, fog_dvx, fog_duy, fog_dvy, fog_s, coords.RISE * ps, hero.x, hero.y, char_gz or 0.0, foot_u, foot_v, -sun_dx * hsd_s, -sun_dy * hsd_s)
+	self:_emit_env(batch, gspr, sun_rx, sun_ry, sun[3], tt, clock, cam_wx * 35.5, cam_wy * 35.5, vw, vh, 0, 0, 1, light_n, 1.0 / ps, fog_u0, fog_v0, fog_dux, fog_dvx, fog_duy, fog_dvy, fog_s, coords.RISE * ps, hero.x, hero.y, char_gz, foot_u, foot_v, self._tod_hsd_x, self._tod_hsd_y)
 	self:_add_param(batch, gspr, ca, sa, ps, 0)
 	if gn > 0 then
 		for i = gn + 1, self._last_gbuf_n do
@@ -893,10 +899,10 @@ local function init_play_state(self)
 	self._fog_emit_prev_s = 1.0
 	self._shd_geom_ver = 0
 	self._shd_uploaded_geom_ver = -1
+	self._shd_release_pending = false
 	self._shd_sun_dx = nil
 	self._shd_sun_dy = nil
 	self._fog = fog_mod.new()
-	self._shadow = shadow_mod.new()
 	self._hero = hero_mod.new()
 	self._entities = entities_mod.new()
 	self.cam_angle = 0.0
@@ -907,8 +913,10 @@ local function init_play_state(self)
 end
 
 function Renderer:reset_play_state()
+	local had_shd <const> = (self._shd_uploaded_geom_ver >= 0) or self._shd_release_pending
 	self:_clear_scene_scratch()
 	init_play_state(self)
+	self._shd_release_pending = had_shd
 end
 
 function renderer_mod.new(win_w, win_h)

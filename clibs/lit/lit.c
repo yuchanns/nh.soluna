@@ -258,6 +258,11 @@ decode_shd_z(uint8_t q) {
 
 static void
 stamp_shd_caster(struct shd_geom_pkt *g, uint8_t *ao_src, float wx, float wy, int shape, uint8_t w, float hx, float hy, float zhi, uint8_t fl) {
+	if (shape == 1 || shape == 4 || shape == 5) {
+		// Ensure circular/elliptical casters always cover nearest 4-texel/tile sample centers (dist <= sqrt(2)/8 ~= 0.177)
+		if (hx < 0.18f) hx = 0.18f;
+		if (hy < 0.18f) hy = 0.18f;
+	}
 	float reach_x = (shape == 3) ? hy : hx;
 	float reach_y = (shape == 3 || (shape >= 7 && shape <= 15)) ? hx : hy;
 	int tx0 = (int)floorf((wx - reach_x + 9.0f) * 4.0f);
@@ -443,7 +448,12 @@ submit(const struct material_item *item, void *out) {
 		if (render_shd_geom)
 			free(render_shd_geom);
 		render_shd_geom = pkt;
-		shd_geom_dirty = 1;
+		if (pkt) {
+			shd_geom_dirty = 1;
+		} else {
+			shd_geom_dirty = 0;
+			shd_sun_dirty = 0;
+		}
 		return NULL;
 	}
 	if (d->mode == SHD_SUN) {
@@ -1257,6 +1267,23 @@ lshd_commit_geom(lua_State *L) {
 }
 
 static int
+lshd_release(lua_State *L) {
+	int spr = (int)luaL_checkinteger(L, 1) - 1;
+	if (stage_shd_geom) {
+		free(stage_shd_geom);
+		stage_shd_geom = NULL;
+	}
+	struct shd_pkt_data d;
+	memset(&d, 0, sizeof(d));
+	d.mode = SHD_GEOM_PKT;
+	struct material_push_item item;
+	memset(&item, 0, sizeof(item));
+	item.sprite = spr;
+	item.data = &d;
+	return material_push(L, gbuf_id, &item);
+}
+
+static int
 lshd_sun(lua_State *L) {
 	int spr = (int)luaL_checkinteger(L, 1) - 1;
 	struct shd_sun_data d;
@@ -1354,7 +1381,7 @@ build_shadow_cast(const struct shd_geom_pkt *g, int geom_changed) {
 					if (cw != 199u || (is_open && dz <= 0.65f)) {
 						float cast_top = decode_shd_z(g->can_h[qidx]) - dz;
 						if (cast_top > z_self + 0.02f && (is_open || (dz >= 0.20f && cast_top > self_h + 0.06f))) {
-							if (cast_top > best_h || (cast_top > z_self + 0.02f && best_w == 0u)) {
+							if (cast_top > best_h) {
 								best_h = cast_top;
 								best_w = cw;
 							}
@@ -1425,6 +1452,7 @@ luaopen_ext_material_lit(lua_State *L) {
 		{ "shd_begin", lshd_begin },
 		{ "shd_caster", lshd_caster },
 		{ "shd_commit_geom", lshd_commit_geom },
+		{ "shd_release", lshd_release },
 		{ "shd_sun", lshd_sun },
 		{ "nrm", lnrm },
 		{ "sky", lsky },
