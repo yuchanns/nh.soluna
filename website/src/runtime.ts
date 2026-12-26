@@ -256,79 +256,8 @@ function installViewportInputGuards(canvas: HTMLCanvasElement): void {
   let pinchLastDist = 0
   let pinchAcc = 0
   let singleTouchForwarded = false
-  let heldMouseMask = 0
   let wheelAcc = 0
   let lastWheelMs = 0
-
-  const mouseButtonMask = (button: number): number => (
-    button === 0 ? 1 : button === 2 ? 2 : button === 1 ? 4 : 0
-  )
-
-  const releaseCanvasButton = (button: number, buttons: number, clientX: number, clientY: number): void => {
-    const mask = mouseButtonMask(button)
-    if (mask === 0 || (heldMouseMask & mask) === 0) {
-      return
-    }
-    heldMouseMask &= ~mask
-    dispatchingSynthetic = true
-    try {
-      canvas.dispatchEvent(new MouseEvent('mouseup', {
-        button,
-        buttons,
-        clientX,
-        clientY,
-        bubbles: false,
-        cancelable: true,
-      }))
-    }
-    finally {
-      dispatchingSynthetic = false
-    }
-  }
-
-  const syncReleasedButtons = (buttons: number, clientX: number, clientY: number): void => {
-    if (heldMouseMask === 0) {
-      return
-    }
-    if ((heldMouseMask & 1) !== 0 && (buttons & 1) === 0) {
-      releaseCanvasButton(0, buttons, clientX, clientY)
-    }
-    if ((heldMouseMask & 2) !== 0 && (buttons & 2) === 0) {
-      releaseCanvasButton(2, buttons, clientX, clientY)
-    }
-    if ((heldMouseMask & 4) !== 0 && (buttons & 4) === 0) {
-      releaseCanvasButton(1, buttons, clientX, clientY)
-    }
-  }
-
-  canvas.addEventListener('mousedown', (event: MouseEvent) => {
-    heldMouseMask |= mouseButtonMask(event.button)
-  }, { capture: true })
-
-  window.addEventListener('mouseup', (event: MouseEvent) => {
-    if (dispatchingSynthetic) {
-      return
-    }
-    if (event.target === canvas) {
-      heldMouseMask &= ~mouseButtonMask(event.button)
-      return
-    }
-    releaseCanvasButton(event.button, event.buttons, event.clientX, event.clientY)
-  }, { capture: true })
-
-  window.addEventListener('mousemove', (event: MouseEvent) => {
-    syncReleasedButtons(event.buttons, event.clientX, event.clientY)
-  }, { capture: true })
-
-  canvas.addEventListener('lostpointercapture', (event: PointerEvent) => {
-    if (event.pointerType === 'mouse') {
-      syncReleasedButtons(event.buttons, event.clientX, event.clientY)
-    }
-  })
-
-  window.addEventListener('blur', () => {
-    heldMouseMask = 0
-  })
 
   const dispatchCanvasWheel = (steps: number, clientX: number, clientY: number): void => {
     const clamped = Math.max(-6, Math.min(6, Math.trunc(steps)))
