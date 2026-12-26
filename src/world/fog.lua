@@ -1,6 +1,6 @@
 -- World-space 3-state scenic Fog-of-War builder and 4x4 chunk visibility tracker.
 -- Delegates the single 21-tap Gaussian blur, 2D binary SAT (196x76 uint16), and render-thread
--- FOG_PKT handoff to native C (clibs/lit/lit.c) so Lua never duplicates the blur or holds
+-- upload notification to native C (clibs/lit/lit.c) so Lua never duplicates the blur or holds
 -- redundant blur buffers. Recomputes ONLY when vis_ver changes (or fade finishes); pan, orbit,
 -- zoom, and TOD require zero rebuilds.
 local math_abs <const> = math.abs
@@ -334,7 +334,7 @@ function Fog:rebuild(terr, vis_src, snap, prev_s)
 	self._floor_fn = floor_fn
 	self.fading = (exp_fn > 0) or (rim_fn > 0) or (floor_fn > 0)
 	self.rim_chunk_n = rim_cn
-	-- Single native C 21-tap Gaussian blur + 2D SAT + FOG_PKT snapshot (zero duplicate blur in render thread).
+	-- Single native C 21-tap Gaussian blur + 2D SAT (zero duplicate blur or staging copy).
 	lit.fog_build(cell_fl, snap, prev_s)
 	self._exp_ver = self._exp_ver + 1
 end
@@ -426,7 +426,7 @@ function Fog:chunk_possible(ch)
 end
 
 function Fog:emit_chunks(batch, spr)
-	local pkt <const> = lit.fog_commit_pkt(spr)
+	local pkt <const> = lit.fog_notify(spr)
 	if pkt then
 		batch:add(pkt)
 	end

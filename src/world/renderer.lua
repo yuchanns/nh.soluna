@@ -548,6 +548,8 @@ function Renderer:_clear_scene_scratch()
 		for i = 1, #pool do
 			local e <const> = pool[i]
 			e.ch = nil
+			clear_arr(e.sm_g, e.sm_gn); clear_arr(e.sm_st, e.sm_gn); e.sm_gn = 0; e.sm_has_dyn = false
+			clear_arr(e.vis_sm_g, e.vis_sm_gn); e.vis_sm_gn = 0
 			clear_arr(e.st_g, e.st_gn); e.st_gn = 0
 			clear_arr(e.dy_g, e.dy_gn); e.dy_gn = 0
 			clear_arr(e.ag_g, e.ag_gn); e.ag_gn = 0
@@ -647,6 +649,8 @@ end
 local function alloc_vis_chunk_entry()
 	return {
 		ch = nil,
+		sm_g = table_create(16, 0), sm_st = table_create(16, 0), sm_gn = 0, sm_has_dyn = false,
+		vis_sm_g = table_create(16, 0), vis_sm_gn = 0,
 		st_g = table_create(16, 0), st_gn = 0,
 		dy_g = table_create(16, 0), dy_gn = 0,
 		ag_g = table_create(16, 0), ag_gn = 0,
@@ -714,27 +718,43 @@ function Renderer:_sync_fog_cache(sc, fog, use_cull)
 				e = alloc_vis_chunk_entry()
 				pool[idx] = e
 			end
+			local sm_g <const>, sm_st <const> = e.sm_g, e.sm_st
 			local st_g <const>, dy_g <const> = e.st_g, e.dy_g
 			local st_p <const>, dy_p <const> = e.st_p, e.dy_p
+			local sm_gn, sm_has_dyn = 0, false
 			local st_gn, dy_gn = 0, 0
 			local st_pn, dy_pn = 0, 0
 			local g_cull, p_cull, c_cull, sl_cull = 0, 0, 0, 0
 
+			-- Preserve exact ch.grounds order for cliff sides + orthogonally adjacent soil tiles (equal depth 15526).
 			local grounds <const> = ch.grounds
 			for i = 1, #grounds do
 				local o <const> = grounds[i]
 				if fog:is_ground_rim(o.x, o.y) then
-					if not use_cull then
+					if o.cliff_mask ~= 0 or o.cliff_adj then
+						if not use_cull or fog:ground_flat_visible(o.x, o.y) then
+							sm_gn = sm_gn + 1
+							sm_g[sm_gn] = o
+							sm_st[sm_gn] = true
+						elseif not fog:ground_360_possible(o.x, o.y) then
+							g_cull = g_cull + 1
+						else
+							sm_gn = sm_gn + 1
+							sm_g[sm_gn] = o
+							sm_st[sm_gn] = false
+							sm_has_dyn = true
+						end
+					elseif not use_cull then
 						st_gn = st_gn + 1
 						st_g[st_gn] = o
-					elseif not o.soil and o.cliff_mask == 0 then
+					elseif not o.soil then
 						if fog:ground_flat_visible(o.x, o.y) then
 							st_gn = st_gn + 1
 							st_g[st_gn] = o
 						else
 							g_cull = g_cull + 1
 						end
-					elseif not o.soil and fog:ground_flat_visible(o.x, o.y) then
+					elseif fog:ground_flat_visible(o.x, o.y) then
 						st_gn = st_gn + 1
 						st_g[st_gn] = o
 					elseif not fog:ground_360_possible(o.x, o.y) then
@@ -756,12 +776,10 @@ function Renderer:_sync_fog_cache(sc, fog, use_cull)
 					else
 						local m <const> = b.model
 						local rad <const> = m.rad_w + 0.06
-						local z_lo <const> = b.z + m.z_lo
-						local z_hi <const> = b.z + m.z_hi
-						if (z_hi > 0.15 or (z_lo == 0 and z_hi == 0)) and fog:box_visible(b.x, b.y, rad) then
+						if fog:box_visible(b.x, b.y, rad) then
 							st_pn = st_pn + 1
 							st_p[st_pn] = b
-						elseif not fog:prop_360_possible(b.x, b.y, rad, z_lo, z_hi) then
+						elseif not fog:prop_360_possible(b.x, b.y, rad, b.z + m.z_lo, b.z + m.z_hi) then
 							if m.cull_tier == 2 then
 								c_cull = c_cull + 1
 							else
@@ -776,14 +794,17 @@ function Renderer:_sync_fog_cache(sc, fog, use_cull)
 				end
 			end
 
-			if st_gn == 0 and dy_gn == 0 and st_pn == 0 and dy_pn == 0 then
+			if sm_gn == 0 and st_gn == 0 and dy_gn == 0 and st_pn == 0 and dy_pn == 0 then
 				empty = empty + 1
 			else
+				for i = sm_gn + 1, e.sm_gn do sm_g[i] = nil; sm_st[i] = nil end
 				for i = st_gn + 1, e.st_gn do st_g[i] = nil end
 				for i = dy_gn + 1, e.dy_gn do dy_g[i] = nil end
 				for i = st_pn + 1, e.st_pn do st_p[i] = nil end
 				for i = dy_pn + 1, e.dy_pn do dy_p[i] = nil end
 				e.ch = ch
+				e.sm_gn = sm_gn
+				e.sm_has_dyn = sm_has_dyn
 				e.st_gn = st_gn
 				e.dy_gn = dy_gn
 				e.st_pn = st_pn
@@ -796,6 +817,10 @@ function Renderer:_sync_fog_cache(sc, fog, use_cull)
 				e.dy_p_cull = 0
 				e.dy_c_cull = 0
 				e.dy_sl_cull = 0
+				if not sm_has_dyn then
+					for i = 1, e.vis_sm_gn do e.vis_sm_g[i] = nil end
+					e.vis_sm_gn = 0
+				end
 				if dy_gn == 0 then
 					for i = 1, e.ag_gn do e.ag_g[i] = nil end
 					e.ag_gn = 0
@@ -804,7 +829,7 @@ function Renderer:_sync_fog_cache(sc, fog, use_cull)
 					for i = 1, e.ag_pn do e.ag_p[i] = nil end
 					e.ag_pn = 0
 				end
-				e.has_any = (st_gn + st_pn) > 0
+				e.has_any = (sm_gn + st_gn + st_pn) > 0
 				n = idx
 			end
 		end
@@ -813,6 +838,8 @@ function Renderer:_sync_fog_cache(sc, fog, use_cull)
 	for i = n + 1, self._vis_chunk_n do
 		local e <const> = pool[i]
 		e.ch = nil
+		clear_arr(e.sm_g, e.sm_gn); clear_arr(e.sm_st, e.sm_gn); e.sm_gn = 0; e.sm_has_dyn = false
+		clear_arr(e.vis_sm_g, e.vis_sm_gn); e.vis_sm_gn = 0
 		clear_arr(e.st_g, e.st_gn); e.st_gn = 0
 		clear_arr(e.dy_g, e.dy_gn); e.dy_gn = 0
 		clear_arr(e.ag_g, e.ag_gn); e.ag_gn = 0
@@ -826,7 +853,7 @@ function Renderer:_sync_fog_cache(sc, fog, use_cull)
 	return n
 end
 
--- Stage 2 dynamic angle filter: runs ONLY when _exp_ver or cam_angle changes; tests ONLY dy_g/dy_p fringe.
+-- Stage 2 dynamic angle filter: runs ONLY when _exp_ver or cam_angle changes; tests ONLY fog-fringe items.
 function Renderer:_sync_angle_fringe(fog, angle, ca, sa)
 	if self._fc_angle == angle then
 		return
@@ -840,14 +867,31 @@ function Renderer:_sync_angle_fringe(fog, angle, ca, sa)
 	local pool <const> = self._vis_chunk_pool
 	for i = 1, self._vis_chunk_n do
 		local e <const> = pool[i]
+		local g_cull = 0
+		local vis_sm_n = e.sm_gn
+		if e.sm_has_dyn then
+			local sm_g <const>, sm_st <const>, vis_sm_g <const> = e.sm_g, e.sm_st, e.vis_sm_g
+			vis_sm_n = 0
+			for k = 1, e.sm_gn do
+				local o <const> = sm_g[k]
+				if sm_st[k] or fog:ground_dyn_visible(o.x, o.y, o.soil, o.cliff_mask ~= 0, up_x, up_y) then
+					vis_sm_n = vis_sm_n + 1
+					vis_sm_g[vis_sm_n] = o
+				else
+					g_cull = g_cull + 1
+				end
+			end
+			for k = vis_sm_n + 1, e.vis_sm_gn do vis_sm_g[k] = nil end
+			e.vis_sm_gn = vis_sm_n
+		end
+
 		local dy_gn <const> = e.dy_gn
 		local ag_gn = 0
-		local g_cull = 0
 		if dy_gn > 0 then
 			local dy_g <const>, ag_g <const> = e.dy_g, e.ag_g
 			for k = 1, dy_gn do
 				local o <const> = dy_g[k]
-				if fog:ground_dyn_visible(o.x, o.y, o.soil, o.cliff_mask ~= 0, up_x, up_y) then
+				if fog:ground_dyn_visible(o.x, o.y, o.soil, false, up_x, up_y) then
 					ag_gn = ag_gn + 1
 					ag_g[ag_gn] = o
 				else
@@ -885,7 +929,7 @@ function Renderer:_sync_angle_fringe(fog, angle, ca, sa)
 		e.dy_p_cull = p_cull
 		e.dy_c_cull = c_cull
 		e.dy_sl_cull = sl_cull
-		e.has_any = (e.st_gn + ag_gn + e.st_pn + ag_pn) > 0
+		e.has_any = (vis_sm_n + e.st_gn + ag_gn + e.st_pn + ag_pn) > 0
 	end
 end
 
@@ -989,6 +1033,41 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 			if cu1 > 0 and cu0 < vw and cv1 > 0 and cv0 < vh then
 				local inside <const> = (cu0 >= 0 and cu1 <= vw and cv0 >= 0 and cv1 <= vh)
 				local ch_emitted = 0
+				local sml <const> = e.sm_has_dyn and e.vis_sm_g or e.sm_g
+				local sml_n <const> = e.sm_has_dyn and e.vis_sm_gn or e.sm_gn
+				for i = 1, sml_n do
+					local o <const> = sml[i]
+					local gfade_q <const> = fog_fading and quantize_cov(fog:ground_cov(o.x, o.y, fog_s)) or 0
+					if gfade_q >= 0 then
+						local sx <const>, sy <const> = project_rot(o.x, o.y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+						if inside or (sx > -gm_x and sx < vw + gm_x and sy > -gm_y and sy < vh + gm_y) then
+							local cm <const> = o.cliff_mask
+							local fbits <const> = gfade_q << 4
+							if o.soil then
+								gn = gn + 1
+								gbuf_str[gn] = push(G, F_GROUND_SOIL | fbits, gspr, sx, sy, 0, o.tid, o.wpack)
+							elseif gfade_q == 0 then
+								grn = grn + 1
+								ground_str[grn] = gpush(G, F_GROUND_TILE, gspr, sx, sy, 0, o.tid, o.wpack)
+							else
+								gn = gn + 1
+								gbuf_str[gn] = push(G, F_GROUND_TILE | fbits, gspr, sx, sy, 0, o.tid, o.wpack)
+							end
+							if cm ~= 0 then
+								if (cm & side_x_bit) ~= 0 then
+									gn = gn + 1
+									gbuf_str[gn] = push(G, side_x_flag | fbits, gspr, sx, sy, 0, 0, 0)
+								end
+								if (cm & side_y_bit) ~= 0 then
+									gn = gn + 1
+									gbuf_str[gn] = push(G, side_y_flag | fbits, gspr, sx, sy, 0, 0, 0)
+								end
+							end
+							g_sub = g_sub + 1
+							ch_emitted = ch_emitted + 1
+						end
+					end
+				end
 				for pass_g = 1, 2 do
 					local gl <const> = pass_g == 1 and e.st_g or e.ag_g
 					local gl_n <const> = pass_g == 1 and e.st_gn or e.ag_gn
@@ -998,35 +1077,13 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 						if gfade_q >= 0 then
 							local sx <const>, sy <const> = project_rot(o.x, o.y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
 							if inside or (sx > -gm_x and sx < vw + gm_x and sy > -gm_y and sy < vh + gm_y) then
-								local cm <const> = o.cliff_mask
 								local gbase_flag <const> = o.soil and F_GROUND_SOIL or F_GROUND_TILE
 								if gfade_q == 0 then
 									grn = grn + 1
 									ground_str[grn] = gpush(G, gbase_flag, gspr, sx, sy, 0, o.tid, o.wpack)
-									if cm ~= 0 then
-										if (cm & side_x_bit) ~= 0 then
-											grn = grn + 1
-											ground_str[grn] = gpush(G, side_x_flag, gspr, sx, sy, 0, 0, 0)
-										end
-										if (cm & side_y_bit) ~= 0 then
-											grn = grn + 1
-											ground_str[grn] = gpush(G, side_y_flag, gspr, sx, sy, 0, 0, 0)
-										end
-									end
 								else
-									local fbits <const> = gfade_q << 4
 									gn = gn + 1
-									gbuf_str[gn] = push(G, gbase_flag | fbits, gspr, sx, sy, 0, o.tid, o.wpack)
-									if cm ~= 0 then
-										if (cm & side_x_bit) ~= 0 then
-											gn = gn + 1
-											gbuf_str[gn] = push(G, side_x_flag | fbits, gspr, sx, sy, 0, 0, 0)
-										end
-										if (cm & side_y_bit) ~= 0 then
-											gn = gn + 1
-											gbuf_str[gn] = push(G, side_y_flag | fbits, gspr, sx, sy, 0, 0, 0)
-										end
-									end
+									gbuf_str[gn] = push(G, gbase_flag | (gfade_q << 4), gspr, sx, sy, 0, o.tid, o.wpack)
 								end
 								g_sub = g_sub + 1
 								ch_emitted = ch_emitted + 1

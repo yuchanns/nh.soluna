@@ -20,7 +20,7 @@ void materialapi_init(lua_State *L);
 
 #define SHD_SUN 6
 #define SHD_GEOM_PKT 7
-#define FOG_PKT 9
+#define FOG_NOTIFY 9
 #define LIGHT_A 11
 #define LIGHT_B 12
 #define CHAR_NRM 13
@@ -141,17 +141,6 @@ struct light_b_data {
 	uint16_t cb_q;
 };
 
-struct fog_pkt_data {
-	uint16_t mode;
-	uint16_t pad;
-	uint32_t ptr_lo;
-	uint32_t ptr_hi;
-};
-
-struct fog_pkt {
-	uint8_t rgba[FOG_W * FOG_H * 4];
-};
-
 struct shd_pkt_data {
 	uint16_t mode;
 	uint16_t pad;
@@ -207,7 +196,6 @@ _Static_assert(sizeof(struct data) == MATERIAL_DATA_SIZE, "data must match MATER
 _Static_assert(sizeof(struct pdata) == MATERIAL_DATA_SIZE, "pdata must match MATERIAL_DATA_SIZE");
 _Static_assert(sizeof(struct light_a_data) == MATERIAL_DATA_SIZE, "light_a_data must match MATERIAL_DATA_SIZE");
 _Static_assert(sizeof(struct light_b_data) == MATERIAL_DATA_SIZE, "light_b_data must match MATERIAL_DATA_SIZE");
-_Static_assert(sizeof(struct fog_pkt_data) == MATERIAL_DATA_SIZE, "fog_pkt_data must match MATERIAL_DATA_SIZE");
 _Static_assert(sizeof(struct shd_pkt_data) == MATERIAL_DATA_SIZE, "shd_pkt_data must match MATERIAL_DATA_SIZE");
 _Static_assert(sizeof(struct shd_sun_data) == MATERIAL_DATA_SIZE, "shd_sun_data must match MATERIAL_DATA_SIZE");
 
@@ -260,7 +248,7 @@ static int env_ramp_uploaded = 0;
 static struct lights_block lights_data;
 static int lights_count = 0;
 static int lights_dirty = 0;
-// Main logic thread fog state (blur + SAT + pending handoff); never touched by render thread.
+// Single fog blur + SAT buffer; start.lua synchronously waits for render_service "frame" (which copies into transient buffer before returning).
 static uint8_t main_fog_raw[FOG_CELLS];
 static uint8_t main_fog_hr[FOG_CH][FOG_W];
 static uint8_t main_fog_hg[FOG_CH][FOG_W];
@@ -268,9 +256,7 @@ static uint8_t main_fog_hb[FOG_CH][FOG_W];
 static const uint8_t fog_zero_row[FOG_W];
 static uint8_t main_fog_rgba[FOG_W * FOG_H * 4];
 static uint16_t main_fog_sat[FOG_H + 1][FOG_W + 1];
-static struct fog_pkt *main_pending_fog_pkt = NULL;
-// Render thread fog upload staging buffer; never touched by main logic thread.
-static uint8_t fog_rgba[FOG_W * FOG_H * 4];
+static int main_fog_pending = 0;
 static int fog_dirty = 0;
 static struct shd_geom_pkt *stage_shd_geom = NULL;
 static uint8_t stage_shd_ao_src[SHD_PIX];
@@ -506,15 +492,8 @@ submit(const struct material_item *item, void *out) {
 		}
 		return NULL;
 	}
-	if (d->mode == FOG_PKT) {
-		const struct fog_pkt_data *q = (const struct fog_pkt_data *)item->data;
-		uint64_t addr = ((uint64_t)q->ptr_hi << 32) | (uint64_t)q->ptr_lo;
-		struct fog_pkt *pkt = (struct fog_pkt *)(uintptr_t)addr;
-		if (pkt) {
-			memcpy(fog_rgba, pkt->rgba, sizeof(fog_rgba));
-			free(pkt);
-			fog_dirty = 1;
-		}
+	if (d->mode == FOG_NOTIFY) {
+		fog_dirty = 1;
 		return NULL;
 	}
 	if (d->mode == CHAR_NRM) {
@@ -566,12 +545,7 @@ static material_error
 submit_ground(const struct material_item *item, void *out) {
 	struct ground_inst *p = (struct ground_inst *)out;
 	const struct data *d = (const struct data *)item->data;
-	uint32_t gkind = 0u;
-	if (d->flags & GROUND_SIDE) {
-		gkind = 2u + ((uint32_t)(d->flags >> 14) & 3u);
-	} else if (d->flags & GROUND_SOIL) {
-		gkind = 1u;
-	}
+	uint32_t gkind = (d->flags & GROUND_SOIL) ? 1u : 0u;
 	uint32_t u = (uint32_t)(uint16_t)(int)item->rect.u;
 	uint32_t v = (uint32_t)(uint16_t)(int)item->rect.v;
 	p->pos[0] = item->x;
@@ -1389,14 +1363,7 @@ lfog_build(lua_State *L) {
 	}
 	build_main_fog_map(snap);
 	rebuild_fog_sat(!snap);
-
-	struct fog_pkt *pkt = (struct fog_pkt *)malloc(sizeof(*pkt));
-	if (!pkt)
-		return luaL_error(L, "out of memory allocating fog packet");
-	memcpy(pkt->rgba, main_fog_rgba, sizeof(pkt->rgba));
-	if (main_pending_fog_pkt)
-		free(main_pending_fog_pkt);
-	main_pending_fog_pkt = pkt;
+	main_fog_pending = 1;
 	return 0;
 }
 
@@ -1410,28 +1377,21 @@ lfog_finish_fade(lua_State *L) {
 static int
 lfog_release(lua_State *L) {
 	(void)L;
-	if (main_pending_fog_pkt) {
-		free(main_pending_fog_pkt);
-		main_pending_fog_pkt = NULL;
-	}
+	main_fog_pending = 0;
 	memset(main_fog_rgba, 0, sizeof(main_fog_rgba));
 	memset(main_fog_sat, 0, sizeof(main_fog_sat));
 	return 0;
 }
 
 static int
-lfog_commit_pkt(lua_State *L) {
+lfog_notify(lua_State *L) {
 	int spr = (int)luaL_checkinteger(L, 1) - 1;
-	struct fog_pkt *pkt = main_pending_fog_pkt;
-	if (!pkt)
+	if (!main_fog_pending)
 		return 0;
-	main_pending_fog_pkt = NULL;
-	uint64_t addr = (uint64_t)(uintptr_t)pkt;
-	struct fog_pkt_data d;
+	main_fog_pending = 0;
+	struct data d;
 	memset(&d, 0, sizeof(d));
-	d.mode = FOG_PKT;
-	d.ptr_lo = (uint32_t)(addr & 0xffffffffu);
-	d.ptr_hi = (uint32_t)(addr >> 32);
+	d.mode = FOG_NOTIFY;
 	struct material_push_item item;
 	memset(&item, 0, sizeof(item));
 	item.sprite = spr;
@@ -1484,7 +1444,7 @@ lfog_commit(lua_State *L) {
 	if (!fog_dirty)
 		return 0;
 	fog_dirty = 0;
-	lua_pushlightuserdata(L, fog_rgba);
+	lua_pushlightuserdata(L, main_fog_rgba);
 	return 1;
 }
 
@@ -1777,7 +1737,7 @@ luaopen_ext_material_lit(lua_State *L) {
 		{ "fog_build", lfog_build },
 		{ "fog_finish_fade", lfog_finish_fade },
 		{ "fog_release", lfog_release },
-		{ "fog_commit_pkt", lfog_commit_pkt },
+		{ "fog_notify", lfog_notify },
 		{ "fog_box_vis", lfog_box_vis },
 		{ "fog_prop_vis", lfog_prop_vis },
 		{ "shd_begin", lshd_begin },

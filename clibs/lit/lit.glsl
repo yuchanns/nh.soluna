@@ -846,40 +846,30 @@ in uvec2 pack;
 
 out vec2 uv;
 out vec2 vpos;
-out float vz;
-out float side_depth;
-flat out ivec2 qbase;
-flat out vec2 qcs;
+flat out ivec3 qbd;
+flat out vec3 qcsz;
 flat out uint qpack;
 
 const float VS_RISE = 43.4784429;
 
 void main() {
 	vec2 c = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);
-	uint gkind = (pack.y >> 24) & 7u;
+	bool is_soil = (pack.y & 0x01000000u) != 0u;
 	bool is_rot = (pack.y & 0x80000000u) != 0u;
 	float pscale = p1.x > 0.001 ? p1.x : 1.0;
 	vec2 q = c - 0.5;
-	float z = (gkind == 1u) ? -0.46 : 0.0;
-	side_depth = 0.0;
-	if (gkind >= 2u) {
-		int side = int(gkind - 2u);
-		q = side < 2 ? vec2(side == 0 ? 0.5 : -0.5, q.x) : vec2(q.x, side == 2 ? 0.5 : -0.5);
-		side_depth = c.y;
-		z = -0.49 * c.y;
-	}
+	float z = is_soil ? -0.46 : 0.0;
 	vec2 rq = vec2(pos.z * q.x - pos.w * q.y, pos.w * q.x + pos.z * q.y);
 	vec2 xy = pos.xy + vec2(35.5 * (rq.x - rq.y), 17.75 * (rq.x + rq.y) - VS_RISE * z) * pscale;
 	float z_w = z + p1.y;
-	float d_v = max(256.0, floor(clamp((z_w + 2.0) * (1.0 / 6.5), 0.0, 1.0) * 65535.0));
-	float hw_d = d_v * (1.0 / 65536.0);
+	int d_i = max(256, int(clamp((z_w + 2.0) * (1.0 / 6.5), 0.0, 1.0) * 65535.0));
+	float hw_d = float(d_i) * (1.0 / 65536.0);
 	vec2 clip_xy = is_rot ? xy.yx : xy;
 	gl_Position = vec4(clip_xy * framesize.xy + framesize.zw, hw_d, 1.0);
 	uv = q;
 	vpos = xy;
-	vz = z_w;
-	qbase = ivec2(int(pack.x & 65535u), int(pack.x >> 16));
-	qcs = pos.zw;
+	qbd = ivec3(int(pack.x & 65535u), int(pack.x >> 16), d_i);
+	qcsz = vec3(pos.z, pos.w, z_w);
 	qpack = pack.y;
 }
 @end
@@ -902,94 +892,65 @@ layout(binding=1) uniform sampler shd_smp;
 
 in vec2 uv;
 in vec2 vpos;
-in float vz;
-in float side_depth;
-flat in ivec2 qbase;
-flat in vec2 qcs;
+flat in ivec3 qbd;
+flat in vec3 qcsz;
 flat in uint qpack;
 
 layout(location=0) out vec4 frag_color;
 layout(location=1) out vec4 frag_geo;
 
 void main() {
-	// Dedicated Hardware Early-Z steady Play ground & cliff shader (0 gl_FragDepth, 0 discard, 0 stage/char/water).
-	uint gkind = (qpack >> 24) & 7u;
-	vec3 alb_rgb;
-	vec3 n;
-	float ref_v;
-	uint mat_id;
-	bool is_floor;
-	bool is_cliff;
-
-	if (gkind >= 2u) {
-		is_floor = false;
-		is_cliff = true;
-		int edge = int(gkind - 2u);
-		float lip = side_depth * 21.3;
-		vec3 daub = vec3(104.0, 114.0, 136.0);
-		if (lip < 2.0) daub = vec3(167.0, 138.0, 111.0);
-		else if (lip < 3.3) daub = vec3(120.0, 97.0, 90.0);
-		else if (lip < 4.0) daub = vec3(114.0, 113.0, 131.0);
-		else if (lip > 19.5) daub = vec3(98.0, 105.0, 125.0);
-		alb_rgb = daub * (1.0 / 255.0);
-		vec2 wn = edge < 2 ? vec2(edge == 0 ? 1.0 : -1.0, 0.0) : vec2(0.0, edge == 2 ? 1.0 : -1.0);
-		n = vec3(qcs.x * wn.x - qcs.y * wn.y, qcs.y * wn.x + qcs.x * wn.y, 0.0);
-		ref_v = 0.45;
-		mat_id = MAT_STONE;
+	// Dedicated Hardware Early-Z steady flat ground & outer soil shader (0 gl_FragDepth, 0 discard, 0 cliff/stage/char/water).
+	int tidx;
+	if ((qpack & 0x01000000u) != 0u) {
+		int mask = int(qpack & 4095u);
+		int c00 = mask & 3;
+		int c10 = (mask >> 2) & 3;
+		int c01 = (mask >> 4) & 3;
+		int c11 = (mask >> 6) & 3;
+		vec2 t = clamp(uv + 0.5, vec2(0.0), vec2(1.0));
+		float w00 = (1.0 - t.x) * (1.0 - t.y);
+		float w10 = t.x * (1.0 - t.y);
+		float w01 = (1.0 - t.x) * t.y;
+		float w11 = t.x * t.y;
+		float w0 = (c00 == 0 ? w00 : 0.0) + (c10 == 0 ? w10 : 0.0) + (c01 == 0 ? w01 : 0.0) + (c11 == 0 ? w11 : 0.0);
+		float w1 = (c00 == 1 ? w00 : 0.0) + (c10 == 1 ? w10 : 0.0) + (c01 == 1 ? w01 : 0.0) + (c11 == 1 ? w11 : 0.0);
+		float w2 = (c00 == 2 ? w00 : 0.0) + (c10 == 2 ? w10 : 0.0) + (c01 == 2 ? w01 : 0.0) + (c11 == 2 ? w11 : 0.0);
+		int wpack = int((qpack >> 12) & 4095u);
+		vec2 wpos = (vec2(float(wpack & 63), float((wpack >> 6) & 63)) + uv + 0.5) * 4.5;
+		vec2 vi = floor(wpos);
+		vec2 vf = fract(wpos);
+		vec2 vu = vf * vf * (3.0 - 2.0 * vf);
+		vec4 hx = fract(vec4(vi.x, vi.x + 1.0, vi.x, vi.x + 1.0) * 123.34);
+		vec4 hy = fract(vec4(vi.y, vi.y, vi.y + 1.0, vi.y + 1.0) * 456.21);
+		vec4 hd = hx * (hx + 45.32) + hy * (hy + 45.32);
+		vec4 hv = fract((hx + hd) * (hy + hd));
+		float jit = (mix(mix(hv.x, hv.y, vu.x), mix(hv.z, hv.w, vu.x), vu.y) - 0.5) * 0.24;
+		w1 += jit;
+		w2 -= jit * 0.5;
+		int best = (w1 >= w0 && w1 >= w2) ? 1 : (w2 >= w0 ? 2 : 0);
+		tidx = 8 + best;
 	} else {
-		is_floor = true;
-		is_cliff = false;
-		int tidx;
-		if (gkind == 1u) {
-			int mask = int(qpack & 4095u);
-			int c00 = mask & 3;
-			int c10 = (mask >> 2) & 3;
-			int c01 = (mask >> 4) & 3;
-			int c11 = (mask >> 6) & 3;
-			vec2 t = clamp(uv + 0.5, vec2(0.0), vec2(1.0));
-			float w00 = (1.0 - t.x) * (1.0 - t.y);
-			float w10 = t.x * (1.0 - t.y);
-			float w01 = (1.0 - t.x) * t.y;
-			float w11 = t.x * t.y;
-			float w0 = (c00 == 0 ? w00 : 0.0) + (c10 == 0 ? w10 : 0.0) + (c01 == 0 ? w01 : 0.0) + (c11 == 0 ? w11 : 0.0);
-			float w1 = (c00 == 1 ? w00 : 0.0) + (c10 == 1 ? w10 : 0.0) + (c01 == 1 ? w01 : 0.0) + (c11 == 1 ? w11 : 0.0);
-			float w2 = (c00 == 2 ? w00 : 0.0) + (c10 == 2 ? w10 : 0.0) + (c01 == 2 ? w01 : 0.0) + (c11 == 2 ? w11 : 0.0);
-			int wpack = int((qpack >> 12) & 4095u);
-			vec2 wpos = (vec2(float(wpack & 63), float((wpack >> 6) & 63)) + uv + 0.5) * 4.5;
-			vec2 vi = floor(wpos);
-			vec2 vf = fract(wpos);
-			vec2 vu = vf * vf * (3.0 - 2.0 * vf);
-			vec4 hx = fract(vec4(vi.x, vi.x + 1.0, vi.x, vi.x + 1.0) * 123.34);
-			vec4 hy = fract(vec4(vi.y, vi.y, vi.y + 1.0, vi.y + 1.0) * 456.21);
-			vec4 hd = hx * (hx + 45.32) + hy * (hy + 45.32);
-			vec4 hv = fract((hx + hd) * (hy + hd));
-			float jit = (mix(mix(hv.x, hv.y, vu.x), mix(hv.z, hv.w, vu.x), vu.y) - 0.5) * 0.24;
-			w1 += jit;
-			w2 -= jit * 0.5;
-			int best = (w1 >= w0 && w1 >= w2) ? 1 : (w2 >= w0 ? 2 : 0);
-			tidx = 8 + best;
-		} else {
-			tidx = int(qpack & 4095u);
-		}
-		int ix = clamp(int(floor((uv.x + 0.5) * 128.0)), -4, 131);
-		int iy = clamp(int(floor((0.5 - uv.y) * 128.0)), -4, 131);
-		ivec2 p_alb = qbase + ivec2(tidx * 272 + 4 + ix, 4 + iy);
-		vec4 alb = texelFetch(sampler2D(t0, smp), p_alb, 0);
-		alb_rgb = alb.rgb;
-		mat_id = uint(int(alb.a * 255.0 + 0.5)) & 15u;
-		vec4 nr = texelFetch(sampler2D(t0, smp), p_alb + ivec2(136, 0), 0);
-		vec2 na = nr.xy * 2.0 - 1.0;
-		n = normalize(vec3(qcs.x * na.x - qcs.y * na.y, qcs.y * na.x + qcs.x * na.y, nr.z * 2.0 - 1.0));
-		ref_v = nr.a;
+		tidx = int(qpack & 4095u);
 	}
+	int ix = clamp(int(floor((uv.x + 0.5) * 128.0)), -4, 131);
+	int iy = clamp(int(floor((0.5 - uv.y) * 128.0)), -4, 131);
+	ivec2 p_alb = qbd.xy + ivec2(tidx * 272 + 4 + ix, 4 + iy);
+	vec4 alb = texelFetch(sampler2D(t0, smp), p_alb, 0);
+	vec3 alb_rgb = alb.rgb;
+	uint mat_id = uint(int(alb.a * 255.0 + 0.5)) & 15u;
+	vec4 nr = texelFetch(sampler2D(t0, smp), p_alb + ivec2(136, 0), 0);
+	vec2 na = nr.xy * 2.0 - 1.0;
+	vec3 n = normalize(vec3(qcsz.x * na.x - qcsz.y * na.y, qcsz.y * na.x + qcsz.x * na.y, nr.z * 2.0 - 1.0));
+	float ref_v = nr.a;
 
 	vec3 shaded;
 	bool bevel_cand = false;
-	SHADE_SURFACE(shaded, bevel_cand, alb_rgb, n, ref_v, mat_id, false, vec3(0.0), false, vpos, vec2(0.0), vz, false, false, false, false, 0.0, 0.0, is_floor, is_cliff, false, false, false);
+	SHADE_SURFACE(shaded, bevel_cand, alb_rgb, n, ref_v, mat_id, false, vec3(0.0), false, vpos, vec2(0.0), qcsz.z, false, false, false, false, 0.0, 0.0, true, false, false, false, false);
 	vec3 enc_c;
 	ENC_SCENE_COL(enc_c, shaded)
-	uint mpack = (mat_id & 15u) | (is_floor ? 16u : 0u);
-	int d = max(256, int(clamp((vz + 2.0) * (1.0 / 6.5), 0.0, 1.0) * 65535.0));
+	uint mpack = (mat_id & 15u) | 16u;
+	int d = qbd.z;
 	vec2 oct_n;
 	PACK_OCT_NRM(oct_n, n)
 	frag_color = vec4(enc_c, float(mpack) * (1.0 / 255.0));

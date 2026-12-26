@@ -243,7 +243,6 @@ local function ensure_chunk(chunks, x, y)
 			max_top = 4, max_bot = 26,
 			max_z_top = 0.0,
 			has_canopy = false,
-			has_cliff = false,
 		}
 		chunks[cid] = ch
 	end
@@ -273,7 +272,6 @@ local function build_chunks(grounds, props)
 		if g.x > ch.max_x then ch.max_x = g.x end
 		if g.y < ch.min_y then ch.min_y = g.y end
 		if g.y > ch.max_y then ch.max_y = g.y end
-		if g.cliff_mask ~= 0 then ch.has_cliff = true end
 	end
 	for i = 1, #props do
 		local p <const> = props[i]
@@ -506,10 +504,15 @@ function scene_mod.build(models, ground_idx, world)
 		local wpack <const> = (x & 63) | ((y & 63) << 6)
 
 		if t == "stone" then
+			local cliff_adj <const> = b:kind(x + 1, y) ~= "stone"
+				or b:kind(x - 1, y) ~= "stone"
+				or b:kind(x, y + 1) ~= "stone"
+				or b:kind(x, y - 1) ~= "stone"
 			gn = gn + 1
 			grounds[gn] = {
 				x = x, y = y,
 				soil = true,
+				cliff_adj = cliff_adj,
 				tid = b:soil_mask(x, y),
 				wpack = wpack,
 				cliff_mask = 0,
@@ -529,6 +532,7 @@ function scene_mod.build(models, ground_idx, world)
 				grounds[gn] = {
 					x = x, y = y,
 					soil = true,
+					cliff_adj = false,
 					tid = b:soil_mask(x, y),
 					wpack = wpack,
 					cliff_mask = cm,
@@ -548,6 +552,7 @@ function scene_mod.build(models, ground_idx, world)
 				grounds[gn] = {
 					x = x, y = y,
 					soil = false,
+					cliff_adj = false,
 					tid = tid,
 					wpack = wpack,
 					cliff_mask = cm,
