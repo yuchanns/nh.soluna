@@ -1,8 +1,12 @@
--- World-space 3-state scenic Fog-of-War builder and 4x4 spatial chunk visibility tracker.
--- Recomputes active world-space fog cells, 2-step exterior rim (r <= 4.0) + 1-tile open-passage
--- floor bridge, per-cell reveal fade coverage, and chunk lists ONLY when vis_ver changes;
--- camera pan, orbit, zoom, TOD, and fade require zero fog rebuilds or texture uploads.
+-- World-space 3-state scenic Fog-of-War builder, exact Gaussian exp field for 4-tier deep-fog
+-- culling (ground, regular props, big canopies, point lights), and 4x4 chunk visibility tracker.
+-- Recomputes active world-space fog cells, blurred exp map, tiered cull grids, 2-step exterior rim
+-- (r <= 4.0) + 1-tile open-passage floor bridge, per-cell reveal fade coverage, and chunk lists
+-- ONLY when vis_ver changes (or fade finishes); pan, orbit, zoom, and TOD require zero rebuilds.
+local math_ceil <const> = math.ceil
 local math_floor <const> = math.floor
+local math_max <const> = math.max
+local math_min <const> = math.min
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_byte <const> = string.byte
@@ -38,6 +42,22 @@ local CHUNK_N <const> = CHUNK_W * CHUNK_H
 local F_FOG_VIS <const> = 1
 local F_FOG_EXP <const> = 2
 local F_FOG_BLK <const> = 4
+
+-- Blurred fog texture geometry & fixed-point Gaussian weights matching clibs/lit/lit.c (2 texels/tile).
+local FOG_W <const> = 196
+local FOG_H <const> = 76
+local FOG_X0 <const> = 11
+local FOG_Y0 <const> = 11
+local FOG_PIX <const> = FOG_W * FOG_H
+-- Threshold 8/255 (~0.0314): at fog_exp <= 0.0314, APPLY_SCENIC_FOG outputs 0.000/255 scene weight in Day
+-- and <= 0.002/255 in Night (0/255 8-bit diff); keeps tall props near the mist rim from shifting z-sampled edge fade.
+local DEEP_FOG_U8 <const> = 8
+local FOG_WG0 <const>, FOG_WG1 <const>, FOG_WG2 <const>, FOG_WG3 <const>, FOG_WG4 <const>, FOG_WG5 <const> =
+	7934, 7578, 6603, 5248, 3806, 2518
+local FOG_WG6 <const>, FOG_WG7 <const>, FOG_WG8 <const>, FOG_WG9 <const>, FOG_WG10 <const> =
+	1519, 836, 420, 192, 80
+local FOG_WB0 <const>, FOG_WB1 <const>, FOG_WB2 <const>, FOG_WB3 <const>, FOG_WB4 <const>, FOG_WB5 <const> =
+	23768, 15723, 4552, 577, 32, 1
 
 -- Terrain enum values that represent open walk/passage tiles (excludes stone=0, wall/secret=1, closed_door=7, tree=19, ironbars=20).
 local function is_open_passage(t)
@@ -136,6 +156,306 @@ local function eval_cov(grid, w0_map, stamp, fading, wx, wy, fog_s)
 	return w0 + (1.0 - w0) * fog_s
 end
 
+function Fog:_refresh_tier_grids(use_prev)
+	local cur <const> = self._exp_cur
+	local prev <const> = self._exp_prev
+	local tile_exp <const> = self._tile_exp
+	local prop_h <const> = self._prop_h
+	local prop_exp <const> = self._prop_exp
+	local can_h <const> = self._can_h
+	local can_exp <const> = self._canopy_exp
+
+	for gy = 0, GRID_H - 1 do
+		local wy <const> = gy - GRID_PAD
+		local fy0 <const> = FOG_Y0 + (wy + FOG_PAD) * 2
+		local y_lo <const> = fy0 >= 0 and fy0 or 0
+		local y_hi <const> = (fy0 + 1) < FOG_H and (fy0 + 1) or (FOG_H - 1)
+		local grow <const> = gy * GRID_W + 1
+		if y_lo > y_hi then
+			for gx = 0, GRID_W - 1 do
+				tile_exp[grow + gx] = 0
+			end
+		else
+			for gx = 0, GRID_W - 1 do
+				local wx <const> = gx - GRID_PAD
+				local fx0 <const> = FOG_X0 + (wx + FOG_PAD) * 2
+				local x_lo <const> = fx0 >= 0 and fx0 or 0
+				local x_hi <const> = (fx0 + 1) < FOG_W and (fx0 + 1) or (FOG_W - 1)
+				local mv = 0
+				if x_lo <= x_hi then
+					for fy = y_lo, y_hi do
+						local frow <const> = fy * FOG_W + 1
+						for fx = x_lo, x_hi do
+							local idx <const> = frow + fx
+							local v = cur[idx]
+							if use_prev then
+								local pv <const> = prev[idx]
+								if pv > v then v = pv end
+							end
+							if v > mv then mv = v end
+						end
+					end
+				end
+				tile_exp[grow + gx] = mv
+			end
+		end
+	end
+
+	-- Separable 3x3 (props/cliffs) and 5x5 (big canopies) max filters over tile_exp.
+	for gy = 0, GRID_H - 1 do
+		local row <const> = gy * GRID_W + 1
+		for gx = 0, GRID_W - 1 do
+			local m1 = tile_exp[row + gx]
+			if gx > 0 then
+				local v <const> = tile_exp[row + gx - 1]
+				if v > m1 then m1 = v end
+			end
+			if gx + 1 < GRID_W then
+				local v <const> = tile_exp[row + gx + 1]
+				if v > m1 then m1 = v end
+			end
+			prop_h[row + gx] = m1
+			local m2 = m1
+			if gx > 1 then
+				local v <const> = tile_exp[row + gx - 2]
+				if v > m2 then m2 = v end
+			end
+			if gx + 2 < GRID_W then
+				local v <const> = tile_exp[row + gx + 2]
+				if v > m2 then m2 = v end
+			end
+			can_h[row + gx] = m2
+		end
+	end
+
+	for gy = 0, GRID_H - 1 do
+		local row <const> = gy * GRID_W + 1
+		local r_m1 <const> = gy > 0 and ((gy - 1) * GRID_W + 1) or row
+		local r_p1 <const> = (gy + 1 < GRID_H) and ((gy + 1) * GRID_W + 1) or row
+		local r_m2 <const> = gy > 1 and ((gy - 2) * GRID_W + 1) or r_m1
+		local r_p2 <const> = (gy + 2 < GRID_H) and ((gy + 2) * GRID_W + 1) or r_p1
+		for gx = 0, GRID_W - 1 do
+			local p = prop_h[row + gx]
+			local pa <const> = prop_h[r_m1 + gx]
+			if pa > p then p = pa end
+			local pb <const> = prop_h[r_p1 + gx]
+			if pb > p then p = pb end
+			prop_exp[row + gx] = p
+
+			local c = can_h[row + gx]
+			local c1 <const> = can_h[r_m1 + gx]
+			if c1 > c then c = c1 end
+			local c2 <const> = can_h[r_p1 + gx]
+			if c2 > c then c = c2 end
+			local c3 <const> = can_h[r_m2 + gx]
+			if c3 > c then c = c3 end
+			local c4 <const> = can_h[r_p2 + gx]
+			if c4 > c then c = c4 end
+			can_exp[row + gx] = c
+		end
+	end
+
+	self._exp_ver = self._exp_ver + 1
+end
+
+function Fog:_build_exp_map(snap, prev_s)
+	local cell_fl <const> = self._cell_fl
+	local cur <const> = self._exp_cur
+	local prev <const> = self._exp_prev
+
+	if not snap then
+		if not prev_s or prev_s >= 1.0 then
+			for i = 1, FOG_PIX do
+				prev[i] = cur[i]
+			end
+		else
+			for i = 1, FOG_PIX do
+				local pv <const> = prev[i]
+				prev[i] = math_floor(pv + (cur[i] - pv) * prev_s + 0.5)
+			end
+		end
+	end
+
+	local min_cx, max_cx = FOG_CW, -1
+	local min_cy, max_cy = FOG_CH, -1
+	for cy = 0, FOG_CH - 1 do
+		local row <const> = cy * FOG_CW + 1
+		for cx = 0, FOG_CW - 1 do
+			if cell_fl[row + cx] ~= 0 then
+				if cx < min_cx then min_cx = cx end
+				if cx > max_cx then max_cx = cx end
+				if cy < min_cy then min_cy = cy end
+				if cy > max_cy then max_cy = cy end
+			end
+		end
+	end
+
+	if max_cx < min_cx then
+		for i = 1, FOG_PIX do
+			cur[i] = 0
+			if snap then prev[i] = 0 end
+		end
+		self:_refresh_tier_grids(not snap)
+		return
+	end
+
+	local fx0 <const> = math_max(0, FOG_X0 + min_cx * 2 - 10)
+	local fx1 <const> = math_min(FOG_W - 1, FOG_X0 + max_cx * 2 + 1 + 10)
+	local fy0 <const> = math_max(0, FOG_Y0 + min_cy * 2 - 10)
+	local fy1 <const> = math_min(FOG_H - 1, FOG_Y0 + max_cy * 2 + 1 + 10)
+
+	local rg <const> = self._blur_rg
+	local rb <const> = self._blur_rb
+	local hg_rows <const> = self._blur_hg
+	local hb_rows <const> = self._blur_hb
+
+	for cy = min_cy, max_cy do
+		local raw_row <const> = cy * FOG_CW + 1
+		for cx = min_cx, max_cx do
+			local fl <const> = cell_fl[raw_row + cx]
+			local p <const> = 11 + FOG_X0 + cx * 2
+			local vg <const> = (fl >> 1) & 1
+			local vb <const> = (fl >> 2) & 1
+			rg[p] = vg
+			rg[p + 1] = vg
+			rb[p] = vb
+			rb[p + 1] = vb
+		end
+		local hg <const> = hg_rows[cy + 1]
+		local hb <const> = hb_rows[cy + 1]
+		for x = fx0, fx1 do
+			local p <const> = x + 11
+			local sg <const> = rg[p] * FOG_WG0
+				+ (rg[p - 1] + rg[p + 1]) * FOG_WG1
+				+ (rg[p - 2] + rg[p + 2]) * FOG_WG2
+				+ (rg[p - 3] + rg[p + 3]) * FOG_WG3
+				+ (rg[p - 4] + rg[p + 4]) * FOG_WG4
+				+ (rg[p - 5] + rg[p + 5]) * FOG_WG5
+				+ (rg[p - 6] + rg[p + 6]) * FOG_WG6
+				+ (rg[p - 7] + rg[p + 7]) * FOG_WG7
+				+ (rg[p - 8] + rg[p + 8]) * FOG_WG8
+				+ (rg[p - 9] + rg[p + 9]) * FOG_WG9
+				+ (rg[p - 10] + rg[p + 10]) * FOG_WG10
+			local sb <const> = rb[p] * FOG_WB0
+				+ (rb[p - 1] + rb[p + 1]) * FOG_WB1
+				+ (rb[p - 2] + rb[p + 2]) * FOG_WB2
+				+ (rb[p - 3] + rb[p + 3]) * FOG_WB3
+				+ (rb[p - 4] + rb[p + 4]) * FOG_WB4
+				+ (rb[p - 5] + rb[p + 5]) * FOG_WB5
+			local g8 <const> = (sg * 255 + 32768) >> 16
+			local b8 <const> = (sb * 255 + 32768) >> 16
+			hg[x + 1] = g8 > 255 and 255 or g8
+			hb[x + 1] = b8 > 255 and 255 or b8
+		end
+		for cx = min_cx, max_cx do
+			local p <const> = 11 + FOG_X0 + cx * 2
+			rg[p] = 0
+			rg[p + 1] = 0
+			rb[p] = 0
+			rb[p + 1] = 0
+		end
+	end
+
+	local zero_row <const> = self._blur_zero
+	local row_g <const> = self._row_g
+	local row_b <const> = self._row_b
+	for y = 0, FOG_H - 1 do
+		local cy <const> = (y >= FOG_Y0) and ((y - FOG_Y0) >> 1) or -1
+		if cy >= min_cy and cy <= max_cy then
+			row_g[y + 1] = hg_rows[cy + 1]
+			row_b[y + 1] = hb_rows[cy + 1]
+		else
+			row_g[y + 1] = zero_row
+			row_b[y + 1] = zero_row
+		end
+	end
+
+	for y = 0, FOG_H - 1 do
+		local dst_row <const> = y * FOG_W + 1
+		if y < fy0 or y > fy1 then
+			for x = 0, FOG_W - 1 do
+				cur[dst_row + x] = 0
+				if snap then prev[dst_row + x] = 0 end
+			end
+		else
+			local g0 <const> = row_g[y + 1]
+			local gm1 <const> = row_g[y > 0 and y or 1]
+			local gp1 <const> = row_g[(y + 1 < FOG_H) and (y + 2) or FOG_H]
+			local gm2 <const> = row_g[y > 1 and (y - 1) or 1]
+			local gp2 <const> = row_g[(y + 2 < FOG_H) and (y + 3) or FOG_H]
+			local gm3 <const> = row_g[y > 2 and (y - 2) or 1]
+			local gp3 <const> = row_g[(y + 3 < FOG_H) and (y + 4) or FOG_H]
+			local gm4 <const> = row_g[y > 3 and (y - 3) or 1]
+			local gp4 <const> = row_g[(y + 4 < FOG_H) and (y + 5) or FOG_H]
+			local gm5 <const> = row_g[y > 4 and (y - 4) or 1]
+			local gp5 <const> = row_g[(y + 5 < FOG_H) and (y + 6) or FOG_H]
+			local gm6 <const> = row_g[y > 5 and (y - 5) or 1]
+			local gp6 <const> = row_g[(y + 6 < FOG_H) and (y + 7) or FOG_H]
+			local gm7 <const> = row_g[y > 6 and (y - 6) or 1]
+			local gp7 <const> = row_g[(y + 7 < FOG_H) and (y + 8) or FOG_H]
+			local gm8 <const> = row_g[y > 7 and (y - 7) or 1]
+			local gp8 <const> = row_g[(y + 8 < FOG_H) and (y + 9) or FOG_H]
+			local gm9 <const> = row_g[y > 8 and (y - 8) or 1]
+			local gp9 <const> = row_g[(y + 9 < FOG_H) and (y + 10) or FOG_H]
+			local gm10 <const> = row_g[y > 9 and (y - 9) or 1]
+			local gp10 <const> = row_g[(y + 10 < FOG_H) and (y + 11) or FOG_H]
+
+			local b0 <const> = row_b[y + 1]
+			local bm1 <const> = row_b[y > 0 and y or 1]
+			local bp1 <const> = row_b[(y + 1 < FOG_H) and (y + 2) or FOG_H]
+			local bm2 <const> = row_b[y > 1 and (y - 1) or 1]
+			local bp2 <const> = row_b[(y + 2 < FOG_H) and (y + 3) or FOG_H]
+			local bm3 <const> = row_b[y > 2 and (y - 2) or 1]
+			local bp3 <const> = row_b[(y + 3 < FOG_H) and (y + 4) or FOG_H]
+			local bm4 <const> = row_b[y > 3 and (y - 3) or 1]
+			local bp4 <const> = row_b[(y + 4 < FOG_H) and (y + 5) or FOG_H]
+			local bm5 <const> = row_b[y > 4 and (y - 4) or 1]
+			local bp5 <const> = row_b[(y + 5 < FOG_H) and (y + 6) or FOG_H]
+
+			for x = 0, fx0 - 1 do
+				cur[dst_row + x] = 0
+				if snap then prev[dst_row + x] = 0 end
+			end
+			for x = fx0, fx1 do
+				local xi <const> = x + 1
+				local sg <const> = g0[xi] * FOG_WG0
+					+ (gm1[xi] + gp1[xi]) * FOG_WG1
+					+ (gm2[xi] + gp2[xi]) * FOG_WG2
+					+ (gm3[xi] + gp3[xi]) * FOG_WG3
+					+ (gm4[xi] + gp4[xi]) * FOG_WG4
+					+ (gm5[xi] + gp5[xi]) * FOG_WG5
+					+ (gm6[xi] + gp6[xi]) * FOG_WG6
+					+ (gm7[xi] + gp7[xi]) * FOG_WG7
+					+ (gm8[xi] + gp8[xi]) * FOG_WG8
+					+ (gm9[xi] + gp9[xi]) * FOG_WG9
+					+ (gm10[xi] + gp10[xi]) * FOG_WG10
+				local sb <const> = b0[xi] * FOG_WB0
+					+ (bm1[xi] + bp1[xi]) * FOG_WB1
+					+ (bm2[xi] + bp2[xi]) * FOG_WB2
+					+ (bm3[xi] + bp3[xi]) * FOG_WB3
+					+ (bm4[xi] + bp4[xi]) * FOG_WB4
+					+ (bm5[xi] + bp5[xi]) * FOG_WB5
+				local g8 = (sg + 32768) >> 16
+				local b8 = (sb + 32768) >> 16
+				if b8 > 0 then
+					if b8 > 255 then b8 = 255 end
+					local keep_g <const> = 65536 - ((b8 * 58982) // 255)
+					g8 = (g8 * keep_g + 32768) >> 16
+				end
+				if g8 > 255 then g8 = 255 end
+				cur[dst_row + x] = g8
+				if snap then prev[dst_row + x] = g8 end
+			end
+			for x = fx1 + 1, FOG_W - 1 do
+				cur[dst_row + x] = 0
+				if snap then prev[dst_row + x] = 0 end
+			end
+		end
+	end
+
+	self:_refresh_tier_grids(not snap)
+end
+
 function Fog:finish_fade()
 	local ew <const>, ei <const> = self._exp_w0, self._exp_fidxs
 	for i = 1, self._exp_fn do
@@ -156,6 +476,7 @@ function Fog:finish_fade()
 	self._floor_fn = 0
 
 	self.fading = false
+	self:_refresh_tier_grids(false)
 end
 
 function Fog:rebuild(terr, vis_src, snap, prev_s)
@@ -324,6 +645,7 @@ function Fog:rebuild(terr, vis_src, snap, prev_s)
 	self._floor_fn = floor_fn
 	self.fading = (exp_fn > 0) or (rim_fn > 0) or (floor_fn > 0)
 	self.rim_chunk_n = rim_cn
+	self:_build_exp_map(snap, prev_s)
 end
 
 function Fog:is_exp(wx, wy)
@@ -365,6 +687,81 @@ function Fog:ground_cov(wx, wy, fog_s)
 	return eval_cov(self._floor_rim_grid, self._floor_w0, self._rim_stamp, self.fading, wx, wy, fog_s)
 end
 
+local function sample_grid_u8(grid, wx, wy)
+	local gx <const> = math_floor(wx + 0.5) + GRID_PAD
+	local gy <const> = math_floor(wy + 0.5) + GRID_PAD
+	if gx < 0 or gx >= GRID_W or gy < 0 or gy >= GRID_H then
+		return 0
+	end
+	return grid[gy * GRID_W + gx + 1]
+end
+
+-- Tier 1 (Ground): flat tile footprint (or 3x3 expanded for cliff sides reaching z = -0.46).
+function Fog:ground_visible(wx, wy, has_cliff)
+	local grid <const> = has_cliff and self._prop_exp or self._tile_exp
+	return sample_grid_u8(grid, wx, wy) >= DEEP_FOG_U8
+end
+
+-- Tier 2 (Small props tier==0, Wide props tier==1) & Tier 3 (Big canopies tier==2):
+-- Checks base footprint max-exp plus live camera-up projected mid/top over the 3D swept column.
+function Fog:prop_visible(wx, wy, z_top, up_x, up_y, tier)
+	local grid <const> = (tier == 2) and self._canopy_exp or (tier == 1 and self._prop_exp or self._tile_exp)
+	if sample_grid_u8(grid, wx, wy) >= DEEP_FOG_U8 then
+		return true
+	end
+	if z_top > 0.15 then
+		if sample_grid_u8(grid, wx + z_top * up_x, wy + z_top * up_y) >= DEEP_FOG_U8 then
+			return true
+		end
+		if z_top > 1.2 then
+			local hz <const> = z_top * 0.5
+			if sample_grid_u8(grid, wx + hz * up_x, wy + hz * up_y) >= DEEP_FOG_U8 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Tier 4 (Point lights): keeps a light iff its world center or elliptical pool boundary touches non-deep fog.
+function Fog:light_visible(wx, wy, rx)
+	local grid <const> = self._prop_exp
+	if sample_grid_u8(grid, wx, wy) >= DEEP_FOG_U8 then
+		return true
+	end
+	local r <const> = math_min(2.5, rx * (1.0 / 35.5) * 0.7)
+	if r > 0.25 then
+		if sample_grid_u8(grid, wx - r, wy) >= DEEP_FOG_U8
+			or sample_grid_u8(grid, wx + r, wy) >= DEEP_FOG_U8
+			or sample_grid_u8(grid, wx, wy - r) >= DEEP_FOG_U8
+			or sample_grid_u8(grid, wx, wy + r) >= DEEP_FOG_U8 then
+			return true
+		end
+	end
+	return false
+end
+
+-- Conservative 360-degree chunk visibility check (used once per fog update to prune empty deep-fog chunks).
+function Fog:chunk_possible(ch)
+	local tile_exp <const> = self._tile_exp
+	local base_pad <const> = ch.has_canopy and 2 or ((#ch.props > 0 or ch.has_cliff) and 1 or 0)
+	local z_pad <const> = math_ceil(math_max(0.0, ch.max_z_top) * 1.74)
+	local pad <const> = base_pad + z_pad
+	local gx0 <const> = math_max(0, math_floor(ch.min_x) - pad + GRID_PAD)
+	local gx1 <const> = math_min(GRID_W - 1, math_ceil(ch.max_x) + pad + GRID_PAD)
+	local gy0 <const> = math_max(0, math_floor(ch.min_y) - pad + GRID_PAD)
+	local gy1 <const> = math_min(GRID_H - 1, math_ceil(ch.max_y) + pad + GRID_PAD)
+	for gy = gy0, gy1 do
+		local row <const> = gy * GRID_W + 1
+		for gx = gx0, gx1 do
+			if tile_exp[row + gx] >= DEEP_FOG_U8 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 function Fog:emit_chunks(batch, spr, snap, prev_blend)
 	batch:add(lit.fog_reset(spr, snap, prev_blend))
 	local cfl <const> = self._cell_fl
@@ -394,13 +791,69 @@ end
 local fog_mod <const> = {}
 
 function fog_mod.new()
-	local self <const> = setmetatable(table_create(0, 24), Fog)
+	local self <const> = setmetatable(table_create(0, 40), Fog)
 	self._cell_fl = table_create(FOG_CELLS, 0)
 	self._vis_buf = table_create(MAP_W * MAP_H, 0)
 	self._exp_grid = table_create(GRID_W * GRID_H, 0)
 	self._blk_grid = table_create(GRID_W * GRID_H, 0)
 	self._rim_grid = table_create(GRID_W * GRID_H, 0)
 	self._floor_rim_grid = table_create(GRID_W * GRID_H, 0)
+	local exp_cur <const> = table_create(FOG_PIX, 0)
+	local exp_prev <const> = table_create(FOG_PIX, 0)
+	for i = 1, FOG_PIX do
+		exp_cur[i] = 0
+		exp_prev[i] = 0
+	end
+	self._exp_cur = exp_cur
+	self._exp_prev = exp_prev
+	local gcells <const> = GRID_W * GRID_H
+	local tile_exp <const> = table_create(gcells, 0)
+	local prop_h <const> = table_create(gcells, 0)
+	local prop_exp <const> = table_create(gcells, 0)
+	local can_h <const> = table_create(gcells, 0)
+	local can_exp <const> = table_create(gcells, 0)
+	for i = 1, gcells do
+		tile_exp[i] = 0
+		prop_h[i] = 0
+		prop_exp[i] = 0
+		can_h[i] = 0
+		can_exp[i] = 0
+	end
+	self._tile_exp = tile_exp
+	self._prop_h = prop_h
+	self._prop_exp = prop_exp
+	self._can_h = can_h
+	self._canopy_exp = can_exp
+	local blur_rg <const> = table_create(FOG_W + 20, 0)
+	local blur_rb <const> = table_create(FOG_W + 20, 0)
+	for i = 1, FOG_W + 20 do
+		blur_rg[i] = 0
+		blur_rb[i] = 0
+	end
+	self._blur_rg = blur_rg
+	self._blur_rb = blur_rb
+	local blur_zero <const> = table_create(FOG_W, 0)
+	for i = 1, FOG_W do
+		blur_zero[i] = 0
+	end
+	self._blur_zero = blur_zero
+	local blur_hg <const> = table_create(FOG_CH, 0)
+	local blur_hb <const> = table_create(FOG_CH, 0)
+	for cy = 1, FOG_CH do
+		local rg_r <const> = table_create(FOG_W, 0)
+		local rb_r <const> = table_create(FOG_W, 0)
+		for x = 1, FOG_W do
+			rg_r[x] = 0
+			rb_r[x] = 0
+		end
+		blur_hg[cy] = rg_r
+		blur_hb[cy] = rb_r
+	end
+	self._blur_hg = blur_hg
+	self._blur_hb = blur_hb
+	self._row_g = table_create(FOG_H, 0)
+	self._row_b = table_create(FOG_H, 0)
+	self._exp_ver = 0
 	self._exp_xs = table_create(2400, 0)
 	self._exp_ys = table_create(2400, 0)
 	self._open_xs = table_create(1680, 0)

@@ -67,7 +67,10 @@ local function register_slice_set(models_dl, bank, models, model_list, prev_map)
 		local rise <const> = RISE / z_scale
 		local rw <const> = math_max(md.ox, md.w - md.ox) / scale
 		local rh <const> = math_max(md.oy, md.h - md.oy) / scale
-		local r <const> = math_sqrt(rw * rw + rh * rh) * 1.41421356
+		local rad_w <const> = math_sqrt(rw * rw + rh * rh)
+		local r <const> = rad_w * 1.41421356
+		local z_lo <const> = z0 / z_scale
+		local z_hi <const> = (z0 + layers) / z_scale
 		lit.register(slices[1], layers, z0, scale, z_scale, flags)
 		for k = 2, #slices do
 			prev_map[slices[k]] = slices[k - 1]
@@ -86,8 +89,10 @@ local function register_slice_set(models_dl, bank, models, model_list, prev_map)
 			ry = HALF_Y * r + rise + 4,
 			top = math_max(0, (z0 + layers) * rise) + 4,
 			bot = math_max(0, -z0 * rise) + 4,
-			z_lo = z0 / z_scale,
-			z_hi = (z0 + layers) / z_scale,
+			z_lo = z_lo,
+			z_hi = z_hi,
+			rad_w = rad_w,
+			cull_tier = (rad_w > 1.0 or z_hi >= 2.0) and 2 or (rad_w > 0.65 and 1 or 0),
 			footprint = { md.fp_x or 1.0, md.fp_y or 1.0 },
 			flags = flags,
 			placements = table_create(64, 0),

@@ -80,6 +80,12 @@ struct inst {
 	uint32_t mode;
 };
 
+struct ground_inst {
+	float pos[4];
+	float p1[2];
+	uint32_t pack[2];
+};
+
 struct slice_inst {
 	float pos[4];
 	uint32_t pack[4];
@@ -186,6 +192,7 @@ struct lights_block {
 	uint32_t grid_hi[(LGRID_BANKS - 1) * LGRID_N];
 };
 
+_Static_assert(sizeof(struct ground_inst) == 32, "ground_inst must be 32 bytes");
 _Static_assert(sizeof(struct slice_inst) == 32, "slice_inst must be 32 bytes");
 _Static_assert(sizeof(struct sky_inst) == 16, "sky_inst must be 16 bytes");
 _Static_assert(sizeof(struct post_inst) == 32, "post_inst must be 32 bytes");
@@ -217,6 +224,7 @@ struct model_info {
 };
 
 static int gbuf_id = 0;
+static int ground_id = 0;
 static int sky_id = 0;
 static int bloom_id = 0;
 static int post_id = 0;
@@ -584,6 +592,32 @@ submit(const struct material_item *item, void *out) {
 }
 
 static material_error
+submit_ground(const struct material_item *item, void *out) {
+	struct ground_inst *p = (struct ground_inst *)out;
+	const struct data *d = (const struct data *)item->data;
+	uint32_t gkind = 0u;
+	if (d->flags & GROUND_SIDE) {
+		gkind = 2u + ((uint32_t)(d->flags >> 14) & 3u);
+	} else if (d->flags & GROUND_SOIL) {
+		gkind = 1u;
+	}
+	uint32_t u = (uint32_t)(uint16_t)(int)item->rect.u;
+	uint32_t v = (uint32_t)(uint16_t)(int)item->rect.v;
+	p->pos[0] = item->x;
+	p->pos[1] = item->y;
+	p->pos[2] = prm[0];
+	p->pos[3] = prm[1];
+	p->p1[0] = prm[2];
+	p->p1[1] = d->z;
+	p->pack[0] = u | (v << 16);
+	p->pack[1] = ((uint32_t)d->a & 4095u)
+		| (((uint32_t)d->b & 4095u) << 12)
+		| (gkind << 24)
+		| (prm[3] > 0.5f ? 0x80000000u : 0u);
+	return NULL;
+}
+
+static material_error
 submit_slice(const struct material_item *item, void *out) {
 	struct slice_inst *p = (struct slice_inst *)out;
 	if (item->sprite < 0 || item->sprite >= MAX_SPRITES || sprite_model[item->sprite] == 0)
@@ -668,6 +702,16 @@ pipeline_gbuf(sg_pipeline_desc *desc) {
 }
 
 static void
+pipeline_ground(sg_pipeline_desc *desc) {
+	desc->layout.attrs[ATTR_ground_pos].format = SG_VERTEXFORMAT_FLOAT4;
+	desc->layout.attrs[ATTR_ground_p1].format = SG_VERTEXFORMAT_FLOAT2;
+	desc->layout.attrs[ATTR_ground_pack].format = SG_VERTEXFORMAT_UINT2;
+	desc->color_count = 2;
+	desc->depth.compare = SG_COMPAREFUNC_GREATER_EQUAL;
+	desc->depth.write_enabled = true;
+}
+
+static void
 pipeline_slices(sg_pipeline_desc *desc) {
 	desc->layout.attrs[ATTR_slices_pos].format = SG_VERTEXFORMAT_FLOAT4;
 	desc->layout.attrs[ATTR_slices_pack].format = SG_VERTEXFORMAT_UINT4;
@@ -709,6 +753,13 @@ static const struct material_hook hooks_gbuf[] = {
 	{ NULL, { NULL } },
 };
 
+static const struct material_hook hooks_ground[] = {
+	{ "shader", { .shader = ground_shader_desc } },
+	{ "pipeline", { .pipeline = pipeline_ground } },
+	{ "submit", { .submit = submit_ground } },
+	{ NULL, { NULL } },
+};
+
 static const struct material_hook hooks_slices[] = {
 	{ "shader", { .shader = slices_shader_desc } },
 	{ "pipeline", { .pipeline = pipeline_slices } },
@@ -740,6 +791,12 @@ static const struct material_hook hooks_post[] = {
 static int
 lset_id(lua_State *L) {
 	gbuf_id = (int)luaL_checkinteger(L, 1);
+	return 0;
+}
+
+static int
+lset_ground_id(lua_State *L) {
+	ground_id = (int)luaL_checkinteger(L, 1);
 	return 0;
 }
 
@@ -826,6 +883,23 @@ lpush(lua_State *L) {
 	item.sprite = (int)luaL_checkinteger(L, 3) - 1;
 	item.data = &d;
 	return material_push(L, gbuf_id, &item);
+}
+
+static int
+lground_push(lua_State *L) {
+	struct data d;
+	d.mode = (uint16_t)luaL_checkinteger(L, 1);
+	d.flags = (uint16_t)luaL_checkinteger(L, 2);
+	d.z = (float)luaL_optnumber(L, 6, 0);
+	d.a = (uint16_t)luaL_optinteger(L, 7, 0);
+	d.b = (uint16_t)luaL_optinteger(L, 8, 0);
+	struct material_push_item item;
+	memset(&item, 0, sizeof(item));
+	item.x = (float)luaL_checknumber(L, 4);
+	item.y = (float)luaL_checknumber(L, 5);
+	item.sprite = (int)luaL_checkinteger(L, 3) - 1;
+	item.data = &d;
+	return material_push(L, ground_id, &item);
 }
 
 static int
@@ -1597,6 +1671,7 @@ luaopen_ext_material_lit(lua_State *L) {
 	luaL_checkversion(L);
 	luaL_Reg l[] = {
 		{ "set_id", lset_id },
+		{ "set_ground_id", lset_ground_id },
 		{ "set_sky_id", lset_sky_id },
 		{ "set_bloom_id", lset_bloom_id },
 		{ "set_post_id", lset_post_id },
@@ -1604,6 +1679,7 @@ luaopen_ext_material_lit(lua_State *L) {
 		{ "register", lregister_model },
 		{ "reset_models", lreset_models },
 		{ "push", lpush },
+		{ "ground_push", lground_push },
 		{ "param", lparam },
 		{ "env", lenv },
 		{ "light", llight },
@@ -1629,6 +1705,8 @@ luaopen_ext_material_lit(lua_State *L) {
 	luaL_newlib(L, l);
 	lua_pushinteger(L, sizeof(struct inst));
 	lua_setfield(L, -2, "instance_size");
+	lua_pushinteger(L, sizeof(struct ground_inst));
+	lua_setfield(L, -2, "ground_instance_size");
 	lua_pushinteger(L, sizeof(struct slice_inst));
 	lua_setfield(L, -2, "slice_instance_size");
 	lua_pushinteger(L, sizeof(struct sky_inst));
@@ -1653,6 +1731,8 @@ luaopen_ext_material_lit(lua_State *L) {
 	lua_setfield(L, -2, "shd_height");
 	material_push_hooks(L, hooks_gbuf);
 	lua_setfield(L, -2, "hooks_gbuf");
+	material_push_hooks(L, hooks_ground);
+	lua_setfield(L, -2, "hooks_ground");
 	material_push_hooks(L, hooks_slices);
 	lua_setfield(L, -2, "hooks_slices");
 	material_push_hooks(L, hooks_sky);

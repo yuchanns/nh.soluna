@@ -241,6 +241,9 @@ local function ensure_chunk(chunks, x, y)
 			min_y = 1e9, max_y = -1e9,
 			max_rx = 56, max_ry = 64,
 			max_top = 4, max_bot = 26,
+			max_z_top = 0.0,
+			has_canopy = false,
+			has_cliff = false,
 		}
 		chunks[cid] = ch
 	end
@@ -251,10 +254,13 @@ local function expand_chunk_prop(ch, p)
 	local m <const> = p.model
 	local ptop <const> = math_max(0, p.z * RISE + m.top)
 	local pbot <const> = math_max(0, -p.z * RISE + m.bot)
+	local ztop <const> = p.z + (m.z_hi or 0.0)
 	if m.rx > ch.max_rx then ch.max_rx = m.rx end
 	if m.ry > ch.max_ry then ch.max_ry = m.ry end
 	if ptop > ch.max_top then ch.max_top = ptop end
 	if pbot > ch.max_bot then ch.max_bot = pbot end
+	if ztop > ch.max_z_top then ch.max_z_top = ztop end
+	if m.cull_tier == 2 then ch.has_canopy = true end
 end
 
 local function build_chunks(grounds, props)
@@ -267,6 +273,7 @@ local function build_chunks(grounds, props)
 		if g.x > ch.max_x then ch.max_x = g.x end
 		if g.y < ch.min_y then ch.min_y = g.y end
 		if g.y > ch.max_y then ch.max_y = g.y end
+		if g.cliff_mask ~= 0 then ch.has_cliff = true end
 	end
 	for i = 1, #props do
 		local p <const> = props[i]

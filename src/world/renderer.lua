@@ -74,6 +74,8 @@ local MAX_LIGHTS <const> = lit.max_lights
 local MIN_LIGHT_PEAK <const> = 0.025
 local FOG_FADE_DUR <const> = 0.20
 local INV_GAMMA <const> = 1.0 / 2.2
+-- Camera-up world projection factor per unit z: RISE / 35.5 = sqrt(3/2).
+local UP_Z_SCALE <const> = coords.RISE / 35.5
 
 local function outer_fog_argb(tt)
 	local day_mix <const> = math_max(0.0, math_min(1.0, tt.fog_day))
@@ -213,7 +215,8 @@ function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, clock, ex, ey, 
 	local inv_sh <const> = sh > 1 and (1.0 / sh) or 1.0
 	local inv_sc <const> = scale > 1e-4 and (1.0 / scale) or 1.0
 	local ao_str <const> = 0.45 + 0.35 * tt.bg_lum
-	local bloom_gain <const> = (self.bloom_enabled and tt.bloom or 0.0) * 1.8
+	local bloom_active <const> = self.bloom_enabled and tt.bloom > 0.001
+	local bloom_gain <const> = bloom_active and (tt.bloom * 1.8) or 0.0
 	batch:add(env(0, sun_x, sun_y, spr))
 	batch:add(env(1, sun_z, tt.emi, spr))
 	batch:add(env(2, tt.lit[1], tt.lit[2], spr))
@@ -229,7 +232,7 @@ function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, clock, ex, ey, 
 	batch:add(env(12, ex, ey, spr))
 	batch:add(env(13, inv_sw, inv_sh, spr))
 	batch:add(env(14, bloom_gain, 0.0, spr))
-	local fx_mask <const> = (self.shadow_mask & 31) | ((self.post_mask & 15) << 5) | (target_rot and 512 or 0)
+	local fx_mask <const> = (self.shadow_mask & 31) | ((self.post_mask & 15) << 5) | (target_rot and 512 or 0) | (self.deep_fog_cull and 1024 or 0)
 	batch:add(env(15, inv_sc, fx_mask, spr))
 	batch:add(env(16, fog_u0, fog_v0, spr))
 	batch:add(env(17, fog_dux, fog_dvx, spr))
@@ -244,6 +247,9 @@ function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, clock, ex, ey, 
 end
 
 function Renderer:_emit_play_lights(batch, spr, tt, clock, vw, vh, cam_wx, cam_wy, ca, sa, ps, fog_s)
+	local stats <const> = self.cull_stats
+	stats.lights_sub = 0
+	stats.lights_cull = 0
 	local lamp_g <const>, win_g <const> = tt.lamp_g, tt.win_g
 	if lamp_g <= MIN_LIGHT_PEAK and win_g <= MIN_LIGHT_PEAK then
 		return 0
@@ -270,45 +276,53 @@ function Renderer:_emit_play_lights(batch, spr, tt, clock, vw, vh, cam_wx, cam_w
 		self._rim_pool_n = rpn
 	end
 	local fog_fading <const> = fog.fading
+	local use_cull <const> = self.deep_fog_cull
 	local light_push <const> = lit.light
 	local ln = 0
+	local lcull = 0
 	for i = 1, self._rim_pool_n do
 		local p <const> = rp[i]
 		local cov <const> = fog_fading and fog:light_cov(p.ex, p.ey, fog_s) or 1.0
 		if cov > 0.001 then
-			local kind <const> = p.kind
-			local g <const> = (kind == 3) and win_g or lamp_g
-			if g >= MIN_LIGHT_PEAK then
-				local u <const>, v <const> = project_rot(p.wx, p.wy, p.wz, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-				local rx <const>, ry <const> = p.rx * ps, p.ry * ps
-				if u + rx > 0 and u - rx < vw and v + ry > 0 and v - ry < vh then
-					local flk = 1.0
-					if kind == 2 then
-						flk = 1.0 + 0.06 * math_sin(clock * 14 + p.tick) + 0.04 * math_sin(clock * 27)
-					elseif kind == 1 then
-						flk = 1.0 + 0.025 * math_sin(clock * 6 + p.tick)
-					end
-					local base_inten <const> = p.inten * g * flk
-					if base_inten >= MIN_LIGHT_PEAK then
-						local inten <const> = base_inten * cov
-						local col <const> = p.col
-						local eu <const>, ev <const> = project_rot(p.ex, p.ey, p.ez, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-						local pa <const>, pb <const> = light_push(
-							ln, spr, u, v, 1.0 / rx, 1.0 / ry,
-							eu, ev, p.wz, p.ez,
-							col[1] * inten, col[2] * inten, col[3] * inten
-						)
-						batch:add(pa)
-						batch:add(pb)
-						ln = ln + 1
-						if ln >= MAX_LIGHTS then
-							break
+			if use_cull and not fog:light_visible(p.wx, p.wy, p.rx) then
+				lcull = lcull + 1
+			else
+				local kind <const> = p.kind
+				local g <const> = (kind == 3) and win_g or lamp_g
+				if g >= MIN_LIGHT_PEAK then
+					local u <const>, v <const> = project_rot(p.wx, p.wy, p.wz, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+					local rx <const>, ry <const> = p.rx * ps, p.ry * ps
+					if u + rx > 0 and u - rx < vw and v + ry > 0 and v - ry < vh then
+						local flk = 1.0
+						if kind == 2 then
+							flk = 1.0 + 0.06 * math_sin(clock * 14 + p.tick) + 0.04 * math_sin(clock * 27)
+						elseif kind == 1 then
+							flk = 1.0 + 0.025 * math_sin(clock * 6 + p.tick)
+						end
+						local base_inten <const> = p.inten * g * flk
+						if base_inten >= MIN_LIGHT_PEAK then
+							local inten <const> = base_inten * cov
+							local col <const> = p.col
+							local eu <const>, ev <const> = project_rot(p.ex, p.ey, p.ez, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+							local pa <const>, pb <const> = light_push(
+								ln, spr, u, v, 1.0 / rx, 1.0 / ry,
+								eu, ev, p.wz, p.ez,
+								col[1] * inten, col[2] * inten, col[3] * inten
+							)
+							batch:add(pa)
+							batch:add(pb)
+							ln = ln + 1
+							if ln >= MAX_LIGHTS then
+								break
+							end
 						end
 					end
 				end
 			end
 		end
 	end
+	stats.lights_sub = ln
+	stats.lights_cull = lcull
 	return ln
 end
 
@@ -559,6 +573,17 @@ function Renderer:_clear_scene_scratch()
 	end
 	self._rim_pool_scene = nil
 	self._rim_pool_ver = -1
+	local ac <const> = self._active_chunks
+	if ac then
+		for i = 1, self._active_chunk_n do
+			ac[i] = nil
+		end
+		self._active_chunk_n = 0
+	end
+	self._active_chunk_scene = nil
+	self._active_chunk_ver = -1
+	self._active_chunk_cull = nil
+	self._empty_chunk_base = 0
 end
 
 function Renderer:sync_world(snap)
@@ -638,8 +663,42 @@ function Renderer:_add_bucket_prop(z_buckets, z_list, zn, bz, fade_q, item)
 	return zn
 end
 
+function Renderer:_sync_active_chunks(sc, fog, use_cull)
+	local ever <const> = fog._exp_ver
+	if self._active_chunk_scene == sc and self._active_chunk_ver == ever and self._active_chunk_cull == use_cull then
+		return self._active_chunk_n
+	end
+	self._active_chunk_scene = sc
+	self._active_chunk_ver = ever
+	self._active_chunk_cull = use_cull
+	local chunks <const> = sc.chunks
+	local rim_chunks <const> = fog.rim_chunks
+	local rim_cn <const> = fog.rim_chunk_n
+	local ac <const> = self._active_chunks
+	local n = 0
+	local empty = 0
+	for rci = 1, rim_cn do
+		local ch <const> = chunks[rim_chunks[rci]]
+		if not ch then
+			empty = empty + 1
+		elseif use_cull and not fog:chunk_possible(ch) then
+			empty = empty + 1
+		else
+			n = n + 1
+			ac[n] = ch
+		end
+	end
+	for i = n + 1, self._active_chunk_n do
+		ac[i] = nil
+	end
+	self._active_chunk_n = n
+	self._empty_chunk_base = empty
+	return n
+end
+
 function Renderer:_emit_bloom(batch, act_tw, act_th)
-	if not self.bloom_enabled or self._tod.bloom <= 0.001 then
+	local bloom_active <const> = self.bloom_enabled and self._tod.bloom > 0.001
+	if not bloom_active then
 		return
 	end
 	local bw <const> = math_max(1, act_tw // 2)
@@ -674,8 +733,6 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 		return
 	end
 
-	local chunks <const> = sc.chunks
-	local rim_chunks <const> = fog.rim_chunks
 	local gm_x <const>, gm_y <const> = 56 * ps, 64 * ps
 
 	local X <const> = 35.5 * (ca - sa)
@@ -689,7 +746,10 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 
 	local gbuf_str <const> = self._gbuf_str
 	local gn = 0
+	local ground_str <const> = self._ground_str
+	local grn = 0
 	local push <const> = lit.push
+	local gpush <const> = lit.ground_push
 	local gspr <const> = self._ground_spr
 
 	local z_buckets <const> = self._z_buckets
@@ -700,77 +760,144 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	local fb <const> = self._fog_blend
 	local fog_s <const> = fb * fb * (3.0 - 2.0 * fb)
 	local fog_fading <const> = fog.fading
+	local use_cull <const> = self.deep_fog_cull
+	local up_x <const> = -UP_Z_SCALE * (ca + sa)
+	local up_y <const> = -UP_Z_SCALE * (ca - sa)
 
-	for rci = 1, rim_cn do
-		local ch <const> = chunks[rim_chunks[rci]]
-		if ch then
-			local u00 <const>, v00 <const> = project_rot(ch.min_x, ch.min_y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-			local u10 <const>, v10 <const> = project_rot(ch.max_x, ch.min_y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-			local u01 <const>, v01 <const> = project_rot(ch.min_x, ch.max_y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-			local u11 <const>, v11 <const> = project_rot(ch.max_x, ch.max_y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-			local pad_x <const> = ch.max_rx * ps + 2
-			local pad_top <const> = (ch.max_ry + ch.max_top) * ps + 2
-			local pad_bot <const> = (ch.max_ry + ch.max_bot) * ps + 2
-			local cu0 <const> = math_min(u00, u10, u01, u11) - pad_x
-			local cu1 <const> = math_max(u00, u10, u01, u11) + pad_x
-			local cv0 <const> = math_min(v00, v10, v01, v11) - pad_top
-			local cv1 <const> = math_max(v00, v10, v01, v11) + pad_bot
-			if cu1 > 0 and cu0 < vw and cv1 > 0 and cv0 < vh then
-				local inside <const> = (cu0 >= 0 and cu1 <= vw and cv0 >= 0 and cv1 <= vh)
-				local grounds <const> = ch.grounds
-				for i = 1, #grounds do
-					local o <const> = grounds[i]
-					local gfade_q <const> = fog_fading and quantize_cov(fog:ground_cov(o.x, o.y, fog_s))
-						or (fog:is_ground_rim(o.x, o.y) and 0 or -1)
-					if gfade_q >= 0 then
+	local ac_n <const> = self:_sync_active_chunks(sc, fog, use_cull)
+	local active_chunks <const> = self._active_chunks
+	local empty_frust = 0
+	local drawn_chunks = 0
+	local g_sub, g_cull = 0, 0
+	local p_sub, p_cull = 0, 0
+	local c_sub, c_cull = 0, 0
+	local sl_sub, sl_cull = 0, 0
+
+	for aci = 1, ac_n do
+		local ch <const> = active_chunks[aci]
+		local u00 <const>, v00 <const> = project_rot(ch.min_x, ch.min_y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+		local u10 <const>, v10 <const> = project_rot(ch.max_x, ch.min_y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+		local u01 <const>, v01 <const> = project_rot(ch.min_x, ch.max_y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+		local u11 <const>, v11 <const> = project_rot(ch.max_x, ch.max_y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+		local pad_x <const> = ch.max_rx * ps + 2
+		local pad_top <const> = (ch.max_ry + ch.max_top) * ps + 2
+		local pad_bot <const> = (ch.max_ry + ch.max_bot) * ps + 2
+		local cu0 <const> = math_min(u00, u10, u01, u11) - pad_x
+		local cu1 <const> = math_max(u00, u10, u01, u11) + pad_x
+		local cv0 <const> = math_min(v00, v10, v01, v11) - pad_top
+		local cv1 <const> = math_max(v00, v10, v01, v11) + pad_bot
+		if cu1 > 0 and cu0 < vw and cv1 > 0 and cv0 < vh then
+			local inside <const> = (cu0 >= 0 and cu1 <= vw and cv0 >= 0 and cv1 <= vh)
+			local ch_emitted = 0
+			local grounds <const> = ch.grounds
+			for i = 1, #grounds do
+				local o <const> = grounds[i]
+				local gfade_q <const> = fog_fading and quantize_cov(fog:ground_cov(o.x, o.y, fog_s))
+					or (fog:is_ground_rim(o.x, o.y) and 0 or -1)
+				if gfade_q >= 0 then
+					local cm <const> = o.cliff_mask
+					if use_cull and not fog:ground_visible(o.x, o.y, cm ~= 0) then
+						g_cull = g_cull + 1
+					else
 						local sx <const>, sy <const> = project_rot(o.x, o.y, 0, vw, vh, cam_wx, cam_wy, ca, sa, ps)
 						if inside or (sx > -gm_x and sx < vw + gm_x and sy > -gm_y and sy < vh + gm_y) then
-							local fbits <const> = gfade_q << 4
-							gn = gn + 1
-							gbuf_str[gn] = push(G, (o.soil and F_GROUND_SOIL or F_GROUND_TILE) | fbits, gspr, sx, sy, 0, o.tid, o.wpack)
-							local cm <const> = o.cliff_mask
-							if cm ~= 0 then
-								if (cm & side_x_bit) ~= 0 then
-									gn = gn + 1
-									gbuf_str[gn] = push(G, side_x_flag | fbits, gspr, sx, sy, 0, 0, 0)
+							local gbase_flag <const> = o.soil and F_GROUND_SOIL or F_GROUND_TILE
+							if gfade_q == 0 then
+								grn = grn + 1
+								ground_str[grn] = gpush(G, gbase_flag, gspr, sx, sy, 0, o.tid, o.wpack)
+								if cm ~= 0 then
+									if (cm & side_x_bit) ~= 0 then
+										grn = grn + 1
+										ground_str[grn] = gpush(G, side_x_flag, gspr, sx, sy, 0, 0, 0)
+									end
+									if (cm & side_y_bit) ~= 0 then
+										grn = grn + 1
+										ground_str[grn] = gpush(G, side_y_flag, gspr, sx, sy, 0, 0, 0)
+									end
 								end
-								if (cm & side_y_bit) ~= 0 then
-									gn = gn + 1
-									gbuf_str[gn] = push(G, side_y_flag | fbits, gspr, sx, sy, 0, 0, 0)
+							else
+								local fbits <const> = gfade_q << 4
+								gn = gn + 1
+								gbuf_str[gn] = push(G, gbase_flag | fbits, gspr, sx, sy, 0, o.tid, o.wpack)
+								if cm ~= 0 then
+									if (cm & side_x_bit) ~= 0 then
+										gn = gn + 1
+										gbuf_str[gn] = push(G, side_x_flag | fbits, gspr, sx, sy, 0, 0, 0)
+									end
+									if (cm & side_y_bit) ~= 0 then
+										gn = gn + 1
+										gbuf_str[gn] = push(G, side_y_flag | fbits, gspr, sx, sy, 0, 0, 0)
+									end
 								end
 							end
-						end
-					end
-				end
-
-				local props <const> = ch.props
-				for i = 1, #props do
-					local b <const> = props[i]
-					local pfade_q <const> = fog_fading and quantize_cov(fog:prop_cov(b.x, b.y, fog_s))
-						or (fog:is_near_exp(b.x, b.y) and 0 or -1)
-					if pfade_q >= 0 then
-						local m <const> = b.model
-						if slice_budget >= m.layers then
-							local sx <const>, sy <const> = project_rot(b.x, b.y, b.z, vw, vh, cam_wx, cam_wy, ca, sa, ps)
-							if inside
-								or (sx > -2 - m.rx * ps
-									and sx < vw + 2 + m.rx * ps
-									and sy > -2 - (m.ry + m.bot) * ps
-									and sy < vh + 2 + (m.ry + m.top) * ps) then
-								slice_budget = slice_budget - m.layers
-								b.sx = sx
-								b.sy = sy
-								b.fade_q = pfade_q
-								local mc <const> = m.count + 1
-								m.count = mc
-								m.placements[mc] = b
-							end
+							g_sub = g_sub + 1
+							ch_emitted = ch_emitted + 1
 						end
 					end
 				end
 			end
+
+			local props <const> = ch.props
+			for i = 1, #props do
+				local b <const> = props[i]
+				local pfade_q <const> = fog_fading and quantize_cov(fog:prop_cov(b.x, b.y, fog_s))
+					or (fog:is_near_exp(b.x, b.y) and 0 or -1)
+				if pfade_q >= 0 then
+					local m <const> = b.model
+					local tier <const> = m.cull_tier
+					if use_cull and not fog:prop_visible(b.x, b.y, b.z + m.z_hi, up_x, up_y, tier) then
+						if tier == 2 then
+							c_cull = c_cull + 1
+						else
+							p_cull = p_cull + 1
+						end
+						sl_cull = sl_cull + m.layers
+					elseif slice_budget >= m.layers then
+						local sx <const>, sy <const> = project_rot(b.x, b.y, b.z, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+						if inside
+							or (sx > -2 - m.rx * ps
+								and sx < vw + 2 + m.rx * ps
+								and sy > -2 - (m.ry + m.bot) * ps
+								and sy < vh + 2 + (m.ry + m.top) * ps) then
+							slice_budget = slice_budget - m.layers
+							b.sx = sx
+							b.sy = sy
+							b.fade_q = pfade_q
+							local mc <const> = m.count + 1
+							m.count = mc
+							m.placements[mc] = b
+							ch_emitted = ch_emitted + 1
+							if tier == 2 then
+								c_sub = c_sub + 1
+							else
+								p_sub = p_sub + 1
+							end
+							sl_sub = sl_sub + m.layers
+						end
+					end
+				end
+			end
+			if ch_emitted == 0 then
+				empty_frust = empty_frust + 1
+			else
+				drawn_chunks = drawn_chunks + 1
+			end
 		end
 	end
+
+	local stats <const> = self.cull_stats
+	stats.rim_chunks = rim_cn
+	stats.active_chunks = ac_n
+	stats.empty_chunks = self._empty_chunk_base + empty_frust
+	stats.drawn_chunks = drawn_chunks
+	stats.ground_sub = g_sub
+	stats.ground_cull = g_cull
+	stats.prop_sub = p_sub
+	stats.prop_cull = p_cull
+	stats.canopy_sub = c_sub
+	stats.canopy_cull = c_cull
+	stats.slices_sub = sl_sub
+	stats.slices_cull = sl_cull
 
 	local model_list <const> = self._model_list
 	for mi = 1, #model_list do
@@ -876,6 +1003,13 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	end
 	if zn > 0 then
 		batch:depth()
+	end
+	if grn > 0 then
+		for i = grn + 1, self._last_ground_n do
+			ground_str[i] = nil
+		end
+		self._last_ground_n = grn
+		batch:add(table_concat(ground_str, "", 1, grn))
 	end
 	batch:add(matclip.rect())
 
@@ -1099,6 +1233,19 @@ function renderer_mod.new(win_w, win_h)
 	self.shadow_mask = 31
 	self.post_mask = 15
 	self.bloom_enabled = true
+	self.deep_fog_cull = true
+	self._active_chunks = table_create(128, 0)
+	self._active_chunk_n = 0
+	self._active_chunk_scene = nil
+	self._active_chunk_ver = -1
+	self._active_chunk_cull = nil
+	self._empty_chunk_base = 0
+	self.cull_stats = {
+		rim_chunks = 0, active_chunks = 0, empty_chunks = 0, drawn_chunks = 0,
+		ground_sub = 0, ground_cull = 0, prop_sub = 0, prop_cull = 0,
+		canopy_sub = 0, canopy_cull = 0, slices_sub = 0, slices_cull = 0,
+		lights_sub = 0, lights_cull = 0,
+	}
 	self._play_zoom = 1.0
 	self._user_zoomed = false
 	self._play_view = {
@@ -1120,8 +1267,10 @@ function renderer_mod.new(win_w, win_h)
 	self._expo_s = 1.0
 	self._bg_col = 0xff111a27
 	self._nrm_sent = table_create(0, 64)
-	self._gbuf_str = table_create(1024, 0)
+	self._gbuf_str = table_create(256, 0)
 	self._last_gbuf_n = 0
+	self._ground_str = table_create(1024, 0)
+	self._last_ground_n = 0
 	self._z_buckets = table_create(0, 16)
 	self._z_list = table_create(16, 0)
 	self._rim_pools = table_create(32, 0)

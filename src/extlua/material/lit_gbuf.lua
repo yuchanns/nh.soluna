@@ -10,7 +10,7 @@ local ctx <const> = ...
 lit.set_id(ctx.id)
 
 local size <const> = lit.instance_size
-local cap <const> = ctx.settings.draw_instance < 8192 and ctx.settings.draw_instance or 8192
+local cap <const> = ctx.settings.draw_instance < 2048 and ctx.settings.draw_instance or 2048
 local inst <const> = render.buffer {
 	type = "vertex",
 	label = "lit-gbuf",
