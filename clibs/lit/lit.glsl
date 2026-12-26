@@ -212,6 +212,16 @@ struct lights_block {
 	(col_out) = _c_out; \
 }
 
+// 4x4 ordered Bayer screen-door clip for newly revealed fog transition geometry (0 ptr, HLSL4-safe).
+#define BAYER_FADE_CLIP(p_in, fq_in) \
+{ \
+	uint _bx = uint(int(floor((p_in).x))) & 3u; \
+	uint _by = uint(int(floor((p_in).y))) & 3u; \
+	uint _bxy = _bx ^ _by; \
+	uint _b4 = ((_bxy & 1u) << 3) | ((_by & 1u) << 2) | (_bxy & 2u) | ((_by & 2u) >> 1); \
+	if (_b4 >= (fq_in)) discard; \
+}
+
 // Vectorized 4-corner 2D value noise (0 ptr<function>, bit-identical to 4x hash21).
 #define _FOG_VNOISE(out_v, p_in) \
 { \
@@ -429,6 +439,10 @@ void main() {
 	bool is_dim = false;
 
 	if ((flags & F_GROUND_MASK) != 0u) {
+		uint fade_q = (flags >> 4) & 15u;
+		if (fade_q != 0u) {
+			BAYER_FADE_CLIP(vpos, fade_q)
+		}
 		// Rotated seamless top-down ground tiles, 4-corner mountain soil blend, & cliff sides
 		if ((flags & F_GROUND_SIDE) != 0u) {
 			int edge = int(flags >> 14);
@@ -650,7 +664,10 @@ void main() {
 	vec2 pad = abs(hray) + 0.5;
 	uv = c * (wh + pad * 2.0) - pad;
 	vec2 q = (uv - off_xy) * vec2(1.0, -1.0) * pos.w;
-	float base_z = depth * 6.5 - 2.0;
+	float fade_f = floor(depth);
+	uint fade_q = uint(clamp(int(fade_f), 0, 15));
+	float raw_d = depth - fade_f;
+	float base_z = raw_d * 6.5 - 2.0;
 	float z_world = base_z + pos.z;
 	vec2 p = q * m;
 	vec2 xy = pos.xy + vec2(35.5 * (p.x - p.y), 17.75 * (p.x + p.y) - pos.z * pscale * SLICE_RISE);
@@ -666,7 +683,7 @@ void main() {
 	qrect = ivec4(base_x, base_y, w_raw >> 1, h_raw);
 	qray = vec4(start_off, step_uv);
 	qcsz = vec3(cs.x, cs.y, z_world);
-	qflags = flags | (uint(inner_n) << 16) | (uint(leaf_trim) << 20);
+	qflags = flags | (uint(inner_n) << 16) | (uint(leaf_trim) << 20) | (fade_q << 22);
 }
 @end
 
@@ -697,6 +714,10 @@ layout(location=0) out vec4 frag_color;
 const uint F_CUSTOM = 128u;
 
 void main() {
+	uint fade_q = (qflags >> 22) & 15u;
+	if (fade_q != 0u) {
+		BAYER_FADE_CLIP(vpos, fade_q)
+	}
 	ivec2 base_tp = qrect.xy;
 	ivec2 qzi = qrect.zw;
 	uint inner_n = (qflags >> 16) & 7u;
