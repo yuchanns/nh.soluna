@@ -247,6 +247,10 @@ function Host:is_open()
 end
 
 function Host:toggle_debug(prompt, session, inp)
+	local mk <const> = self.active_kind_sig()
+	if mk ~= nil and mk ~= "debug" then
+		return
+	end
 	self._debug:toggle(prompt, session, inp)
 end
 
@@ -335,7 +339,7 @@ function host_mod.new(ui_layout, draw_ctx, session, prompt, blink_sig)
 		local is_extcmd <const> = S.memo(function() return active_kind_sig() == "extcmd" end)
 		local is_exited <const> = S.memo(function() return active_kind_sig() == "exited" end)
 
-		local dbg <const> = debug_dlg.new(ui_layout, draw_ctx, shared, dbg_open_sig, set_dbg_open, is_debug)
+		local dbg <const> = debug_dlg.new(ui_layout, draw_ctx, prompt, shared, dbg_open_sig, set_dbg_open, is_debug)
 		local menu <const> = menu_dlg.new(ui_layout, draw_ctx, prompt, shared, is_menu)
 		local text <const> = text_dlg.new(ui_layout, draw_ctx, prompt, shared, is_text)
 		local extcmd <const> = extcmd_dlg.new(ui_layout, draw_ctx, session, prompt, blink_sig, shared, is_extcmd)
@@ -347,10 +351,10 @@ function host_mod.new(ui_layout, draw_ctx, session, prompt, blink_sig)
 		registry.extcmd = extcmd
 		registry.exited = exited
 
-		-- Ensure debug overlay closes cleanly when session exits.
+		-- Ensure debug overlay closes cleanly when session exits or enters a NetHack modal/targeting prompt.
 		S.effect(function()
 			local ps <const> = prompt.state_sig()
-			if ps and ps.kind == "exited" then
+			if ps and (MODAL_KINDS[ps.kind] or ps.targeting) then
 				dbg:close()
 			end
 		end)
