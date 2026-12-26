@@ -4,7 +4,7 @@ depth : true
 service_path : "src/service/?.lua;/src/service/?.lua"
 extlua_entry : extlua_init
 extlua_preload : extlua_lit
-extlua_material : { lit_gbuf lit_slices lit_sky lit_post }
+extlua_material : { lit_gbuf lit_slices lit_sky lit_bloom lit_post }
 extlua_material_path : "src/extlua/material/?.lua;/src/extlua/material/?.lua"
 width : 1280
 height : 720

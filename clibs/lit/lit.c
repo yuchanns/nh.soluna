@@ -100,6 +100,20 @@ struct post_data {
 	float bscale;
 };
 
+struct bloom_inst {
+	float pos[4];
+	float lim[4];
+};
+
+struct bloom_data {
+	uint16_t mode;
+	uint16_t pad;
+	uint16_t dst_w;
+	uint16_t dst_h;
+	uint16_t src_w;
+	uint16_t src_h;
+};
+
 struct env_block {
 	float ev[NENV_VEC4 * 4];
 	float ramp[NRAMP_VEC4 * 4];
@@ -176,6 +190,8 @@ _Static_assert(sizeof(struct slice_inst) == 32, "slice_inst must be 32 bytes");
 _Static_assert(sizeof(struct sky_inst) == 16, "sky_inst must be 16 bytes");
 _Static_assert(sizeof(struct post_inst) == 32, "post_inst must be 32 bytes");
 _Static_assert(sizeof(struct post_data) == MATERIAL_DATA_SIZE, "post_data must match MATERIAL_DATA_SIZE");
+_Static_assert(sizeof(struct bloom_inst) == 32, "bloom_inst must be 32 bytes");
+_Static_assert(sizeof(struct bloom_data) == MATERIAL_DATA_SIZE, "bloom_data must match MATERIAL_DATA_SIZE");
 _Static_assert(sizeof(struct env_block) == (NENV_VEC4 + NRAMP_VEC4) * 16, "env_block size mismatch");
 _Static_assert(sizeof(struct light_item) == 48, "light_item must be 48 bytes");
 _Static_assert(offsetof(struct lights_block, lb) == LGRID_N * sizeof(uint32_t), "lights_block lb offset mismatch");
@@ -202,6 +218,7 @@ struct model_info {
 
 static int gbuf_id = 0;
 static int sky_id = 0;
+static int bloom_id = 0;
 static int post_id = 0;
 static float prm[NPARAM * 4];
 static struct env_block env_data = {
@@ -606,6 +623,21 @@ submit_sky(const struct material_item *item, void *out) {
 }
 
 static material_error
+submit_bloom(const struct material_item *item, void *out) {
+	struct bloom_inst *p = (struct bloom_inst *)out;
+	const struct bloom_data *d = (const struct bloom_data *)item->data;
+	p->pos[0] = 0.0f;
+	p->pos[1] = 0.0f;
+	p->pos[2] = (float)d->dst_w;
+	p->pos[3] = (float)d->dst_h;
+	p->lim[0] = (float)d->src_w;
+	p->lim[1] = (float)d->src_h;
+	p->lim[2] = (float)d->mode;
+	p->lim[3] = 0.0f;
+	return NULL;
+}
+
+static material_error
 submit_post(const struct material_item *item, void *out) {
 	struct post_inst *p = (struct post_inst *)out;
 	const struct post_data *d = (const struct post_data *)item->data;
@@ -653,6 +685,15 @@ pipeline_sky(sg_pipeline_desc *desc) {
 }
 
 static void
+pipeline_bloom(sg_pipeline_desc *desc) {
+	desc->layout.attrs[ATTR_bloom_pos].format = SG_VERTEXFORMAT_FLOAT4;
+	desc->layout.attrs[ATTR_bloom_lim].format = SG_VERTEXFORMAT_FLOAT4;
+	desc->color_count = 1;
+	desc->depth.compare = SG_COMPAREFUNC_ALWAYS;
+	desc->depth.write_enabled = false;
+}
+
+static void
 pipeline_post(sg_pipeline_desc *desc) {
 	desc->layout.attrs[ATTR_post_pos].format = SG_VERTEXFORMAT_FLOAT4;
 	desc->layout.attrs[ATTR_post_src].format = SG_VERTEXFORMAT_FLOAT4;
@@ -682,6 +723,13 @@ static const struct material_hook hooks_sky[] = {
 	{ NULL, { NULL } },
 };
 
+static const struct material_hook hooks_bloom[] = {
+	{ "shader", { .shader = bloom_shader_desc } },
+	{ "pipeline", { .pipeline = pipeline_bloom } },
+	{ "submit", { .submit = submit_bloom } },
+	{ NULL, { NULL } },
+};
+
 static const struct material_hook hooks_post[] = {
 	{ "shader", { .shader = post_shader_desc } },
 	{ "pipeline", { .pipeline = pipeline_post } },
@@ -698,6 +746,12 @@ lset_id(lua_State *L) {
 static int
 lset_sky_id(lua_State *L) {
 	sky_id = (int)luaL_checkinteger(L, 1);
+	return 0;
+}
+
+static int
+lset_bloom_id(lua_State *L) {
+	bloom_id = (int)luaL_checkinteger(L, 1);
 	return 0;
 }
 
@@ -832,7 +886,23 @@ lsky(lua_State *L) {
 }
 
 static int
-lpost_geo(lua_State *L) {
+lbloom(lua_State *L) {
+	struct bloom_data d;
+	memset(&d, 0, sizeof(d));
+	d.mode = (uint16_t)luaL_checkinteger(L, 2);
+	d.dst_w = (uint16_t)luaL_checkinteger(L, 3);
+	d.dst_h = (uint16_t)luaL_checkinteger(L, 4);
+	d.src_w = (uint16_t)luaL_checkinteger(L, 5);
+	d.src_h = (uint16_t)luaL_checkinteger(L, 6);
+	struct material_push_item item;
+	memset(&item, 0, sizeof(item));
+	item.sprite = (int)luaL_checkinteger(L, 1) - 1;
+	item.data = &d;
+	return material_push(L, bloom_id, &item);
+}
+
+static int
+lpost_tex(lua_State *L) {
 	struct material_push_item item;
 	memset(&item, 0, sizeof(item));
 	item.sprite = (int)luaL_checkinteger(L, 1) - 1;
@@ -1528,6 +1598,7 @@ luaopen_ext_material_lit(lua_State *L) {
 	luaL_Reg l[] = {
 		{ "set_id", lset_id },
 		{ "set_sky_id", lset_sky_id },
+		{ "set_bloom_id", lset_bloom_id },
 		{ "set_post_id", lset_post_id },
 		{ "view", lview },
 		{ "register", lregister_model },
@@ -1545,7 +1616,9 @@ luaopen_ext_material_lit(lua_State *L) {
 		{ "shd_sun", lshd_sun },
 		{ "nrm", lnrm },
 		{ "sky", lsky },
-		{ "post_geo", lpost_geo },
+		{ "bloom", lbloom },
+		{ "post_geo", lpost_tex },
+		{ "post_bloom", lpost_tex },
 		{ "post", lpost },
 		{ "env_commit", lenv_commit },
 		{ "lights_commit", llights_commit },
@@ -1560,6 +1633,8 @@ luaopen_ext_material_lit(lua_State *L) {
 	lua_setfield(L, -2, "slice_instance_size");
 	lua_pushinteger(L, sizeof(struct sky_inst));
 	lua_setfield(L, -2, "sky_instance_size");
+	lua_pushinteger(L, sizeof(struct bloom_inst));
+	lua_setfield(L, -2, "bloom_instance_size");
 	lua_pushinteger(L, sizeof(struct post_inst));
 	lua_setfield(L, -2, "post_instance_size");
 	lua_pushinteger(L, sizeof(struct env_block));
@@ -1582,6 +1657,8 @@ luaopen_ext_material_lit(lua_State *L) {
 	lua_setfield(L, -2, "hooks_slices");
 	material_push_hooks(L, hooks_sky);
 	lua_setfield(L, -2, "hooks_sky");
+	material_push_hooks(L, hooks_bloom);
+	lua_setfield(L, -2, "hooks_bloom");
 	material_push_hooks(L, hooks_post);
 	lua_setfield(L, -2, "hooks_post");
 	return 1;

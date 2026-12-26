@@ -14,7 +14,7 @@ local size <const> = lit.post_instance_size
 local inst <const> = render.buffer {
 	type = "vertex",
 	label = "lit-post",
-	size = size * 2,
+	size = size * 3,
 }
 local bind <const> = render.bindings()
 bind:vbuffer(0, inst)
@@ -44,14 +44,12 @@ local cobj <const> = matext.new {
 	label = "lit-post",
 }
 
-local base = 0
-local geo_ready = false
+local step = 0
 local m <const> = {}
 
 function m:reset()
 	cobj:reset()
-	base = 0
-	geo_ready = false
+	step = 0
 end
 
 function m:submit(ptr, n)
@@ -59,16 +57,18 @@ function m:submit(ptr, n)
 end
 
 function m:draw(ptr, n, tv, pass)
-	if not geo_ready then
+	if step == 0 then
 		bind:view(1, lit.view(tv))
-		base = base + n
-		bind:base(base)
-		geo_ready = true
+		step = 1
+		return
+	elseif step == 1 then
+		bind:view(4, lit.view(tv))
+		step = 2
+		bind:base(2)
 		return
 	end
-	geo_ready = false
+	step = 0
 	cobj:draw(ptr, 1, tv, pass)
-	base = base + 1
 end
 
 return { cobj = m }
