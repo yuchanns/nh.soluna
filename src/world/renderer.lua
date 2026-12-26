@@ -1,11 +1,13 @@
--- 2-pass 3D voxel-slice renderer using one minimal 2-attachment MRT target (_scene_pass)
--- plus one fullscreen Swapchain composite pass (lit_post):
+-- 5-pass 3D voxel-slice renderer using one minimal 2-attachment MRT target (_scene_pass),
+-- two half-res Bloom targets (_bloom_a/_bloom_b), and one Swapchain composite pass (lit_post):
 --   Pass 1 (_scene_pass, colors=2 RGBA8 + depth): shaded HDR-headroom color0 + packed material/flags
 --     in color0.a, 16-bit depth + 2-byte octahedral normal in color1 (sun/hemisphere/normals/point lights/
 --     32x24 culling/world shadows/AO/light occlusion).
---   Pass 2 (Swapchain Pass 1, lit_post): specular highlight bevels, screen-space contact & roof-overhang
---     AO, post-rotation pixel-art contour ink / interior creases / roof ridges, scenic Fog-of-War,
---     TOD tone grading, and Bayer dithering (followed by entities & HUD).
+--   Passes 2-4 (_bloom_a -> _bloom_b -> _bloom_a, half-res colors=1 RGBA8): 2x2 emissive/water/highlight
+--     extract + 11-tap bilinear separable Gaussian blur at DPI-invariant half-CSS resolution (skipped when bloom_enabled == false).
+--   Pass 5 (Swapchain Pass 1, lit_post): specular highlight bevels, screen-space contact & roof-overhang
+--     AO, post-rotation pixel-art contour ink / interior creases / roof ridges, linear additive Bloom,
+--     TOD tone grading, scenic Fog-of-War, and Bayer dithering (followed by entities & HUD).
 local collectgarbage <const> = collectgarbage
 local math_abs <const> = math.abs
 local math_ceil <const> = math.ceil
@@ -202,7 +204,7 @@ function Renderer:_eval_tod(hour)
 	return tt
 end
 
-function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, clock, ex, ey, sw, sh, sx, sy, scale, light_n, light_ips, fog_u0, fog_v0, fog_dux, fog_dvx, fog_duy, fog_dvy, fog_blend, fog_zmul, hx, hy, hz, hfx, hfy, sdx, sdy, target_rot)
+function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, clock, ex, ey, sw, sh, scale, light_n, light_ips, fog_u0, fog_v0, fog_dux, fog_dvx, fog_duy, fog_dvy, fog_blend, fog_zmul, hx, hy, hz, hfx, hfy, sdx, sdy, target_rot)
 	local env <const> = lit.env
 	local gain <const> = tt.gain
 	local lift <const> = tt.lift
@@ -211,6 +213,7 @@ function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, clock, ex, ey, 
 	local inv_sh <const> = sh > 1 and (1.0 / sh) or 1.0
 	local inv_sc <const> = scale > 1e-4 and (1.0 / scale) or 1.0
 	local ao_str <const> = 0.45 + 0.35 * tt.bg_lum
+	local bloom_gain <const> = (self.bloom_enabled and tt.bloom or 0.0) * 1.8
 	batch:add(env(0, sun_x, sun_y, spr))
 	batch:add(env(1, sun_z, tt.emi, spr))
 	batch:add(env(2, tt.lit[1], tt.lit[2], spr))
@@ -225,7 +228,7 @@ function Renderer:_emit_env(batch, spr, sun_x, sun_y, sun_z, tt, clock, ex, ey, 
 	batch:add(env(11, tt.fog_day, tt.fog_dusk, spr))
 	batch:add(env(12, ex, ey, spr))
 	batch:add(env(13, inv_sw, inv_sh, spr))
-	batch:add(env(14, sx, sy, spr))
+	batch:add(env(14, bloom_gain, 0.0, spr))
 	local fx_mask <const> = (self.shadow_mask & 31) | ((self.post_mask & 15) << 5) | (target_rot and 512 or 0)
 	batch:add(env(15, inv_sc, fx_mask, spr))
 	batch:add(env(16, fog_u0, fog_v0, spr))
@@ -369,6 +372,25 @@ function Renderer:load_assets()
 		self._scene_pass = scene_pass
 		self._scene_col = scene_col
 		self._scene_geo = scene_geo
+		local bw <const>, bh <const> = math_max(1, tw // 2), math_max(1, th // 2)
+		local ba_pass <const>, ba_col <const> = soluna.target {
+			width = bw,
+			height = bh,
+			colors = 1,
+			color0 = "dontcare",
+			depth = 0,
+		}
+		local bb_pass <const>, bb_col <const> = soluna.target {
+			width = bw,
+			height = bh,
+			colors = 1,
+			color0 = "dontcare",
+			depth = 0,
+		}
+		self._bloom_a_pass = ba_pass
+		self._bloom_a = ba_col
+		self._bloom_b_pass = bb_pass
+		self._bloom_b = bb_col
 	end
 
 	self:resize(self.win_w, self.win_h)
@@ -616,6 +638,29 @@ function Renderer:_add_bucket_prop(z_buckets, z_list, zn, bz, fade_q, item)
 	return zn
 end
 
+function Renderer:_emit_bloom(batch, act_tw, act_th)
+	if not self.bloom_enabled or self._tod.bloom <= 0.001 then
+		return
+	end
+	local bw <const> = math_max(1, act_tw // 2)
+	local bh <const> = math_max(1, act_th // 2)
+	local bloom <const> = lit.bloom
+	batch:pass(self._bloom_a_pass)
+	batch:add(matclip.rect(bw, bh), 0, 0)
+	batch:add(bloom(self._scene_col, 0, bw, bh, act_tw, act_th))
+	batch:add(matclip.rect())
+
+	batch:pass(self._bloom_b_pass)
+	batch:add(matclip.rect(bw, bh), 0, 0)
+	batch:add(bloom(self._bloom_a, 1, bw, bh, bw, bh))
+	batch:add(matclip.rect())
+
+	batch:pass(self._bloom_a_pass)
+	batch:add(matclip.rect(bw, bh), 0, 0)
+	batch:add(bloom(self._bloom_b, 2, bw, bh, bw, bh))
+	batch:add(matclip.rect())
+end
+
 function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz, clock)
 	local pv <const> = self._play_view
 	local vw <const>, vh <const> = pv.vw, pv.vh
@@ -742,9 +787,11 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	end
 
 	-- Pass 1 (_scene_pass): MRT color0 (shaded HDR + meta) + color1 (16-bit depth + octahedral normal)
-	local rot <const> = pv.rot == true
+	local rot <const> = pv.rot
+	local act_tw <const> = rot and vh or vw
+	local act_th <const> = rot and vw or vh
 	batch:pass(self._scene_pass)
-	batch:add(matclip.rect(rot and vh or vw, rot and vw or vh), 0, 0)
+	batch:add(matclip.rect(act_tw, act_th), 0, 0)
 
 	if fog.vis_ver ~= self._fog_uploaded_ver then
 		fog:emit_chunks(batch, gspr, self._fog_emit_snap, self._fog_emit_prev_s)
@@ -784,7 +831,7 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	local dy_foot <const> = (hdir == 1 or hdir == 2 or hdir == 8) and 0 or -2
 	local foot_u <const> = char_fu + 0.5 * ps
 	local foot_v <const> = char_fv + (-1 + dy_foot) * ps
-	self:_emit_env(batch, gspr, sun_rx, sun_ry, sun[3], tt, clock, cam_wx * 35.5, cam_wy * 35.5, vw, vh, 0, 0, 1, light_n, 1.0 / ps, fog_u0, fog_v0, fog_dux, fog_dvx, fog_duy, fog_dvy, fog_s, coords.RISE * ps, hero.x, hero.y, char_gz, foot_u, foot_v, self._tod_hsd_x, self._tod_hsd_y, rot)
+	self:_emit_env(batch, gspr, sun_rx, sun_ry, sun[3], tt, clock, cam_wx * 35.5, cam_wy * 35.5, vw, vh, 1, light_n, 1.0 / ps, fog_u0, fog_v0, fog_dux, fog_dvx, fog_duy, fog_dvy, fog_s, coords.RISE * ps, hero.x, hero.y, char_gz, foot_u, foot_v, self._tod_hsd_x, self._tod_hsd_y, rot)
 	self:_add_param(batch, gspr, ca, sa, ps, rot and 1.0 or 0.0)
 	if gn > 0 then
 		for i = gn + 1, self._last_gbuf_n do
@@ -832,7 +879,10 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 	end
 	batch:add(matclip.rect())
 
-	-- Pass 2 (Swapchain Pass 1): cross-pixel outlines, creases, bevels, SS-AO, scenic fog & tone grade
+	-- Passes 2-4: Half-res Bloom (BRIGHT -> BLUR_H -> BLUR_V)
+	self:_emit_bloom(batch, act_tw, act_th)
+
+	-- Pass 5 (Swapchain Pass 1): cross-pixel outlines, creases, bevels, SS-AO, Bloom, scenic fog & tone grade
 	batch:pass(1)
 	local bscale <const> = pv.scale
 	local sx <const>, sy <const> = pv.sx, pv.sy
@@ -850,6 +900,7 @@ function Renderer:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char
 			batch:add(matclip.rect(cx1 - cx0, cy1 - cy0), cx0, cy0)
 		end
 		batch:add(lit.post_geo(self._scene_geo))
+		batch:add(lit.post_bloom(self._bloom_a))
 		batch:add(lit.post(self._scene_col, sx, sy, vw, vh, bscale))
 		if clipped then
 			batch:add(matclip.rect())
@@ -1013,6 +1064,10 @@ function renderer_mod.new(win_w, win_h)
 	self._scene_pass = nil
 	self._scene_col = nil
 	self._scene_geo = nil
+	self._bloom_a_pass = nil
+	self._bloom_a = nil
+	self._bloom_b_pass = nil
+	self._bloom_b = nil
 	self._stage_rot = false
 	self._stage_rt_s = 1.0
 	self._stage_rt_w = 640
@@ -1043,6 +1098,7 @@ function renderer_mod.new(win_w, win_h)
 	self.hour = 15.0
 	self.shadow_mask = 31
 	self.post_mask = 15
+	self.bloom_enabled = true
 	self._play_zoom = 1.0
 	self._user_zoomed = false
 	self._play_view = {

@@ -34,6 +34,20 @@ struct env_block {
 	(out_c) = mix(_de * (16.0 / 11.0), vec3(1.0) + (0.3125 / max(vec3(1.0) - _de, vec3(0.002)) - 1.0) * (1.0 / 2.2), step(vec3(0.6875), _de)); \
 }
 
+// Pow-free HDR Reinhard-sqrt codec for half-res RGBA8 bloom targets (exact d215da9 dark halo tail precision).
+#define ENC_BLOOM(out_e, in_c) \
+{ \
+	vec3 _bx = max((in_c), vec3(0.0)); \
+	(out_e) = sqrt(_bx / (vec3(1.0) + _bx)); \
+}
+
+#define DEC_BLOOM(out_c, in_e) \
+{ \
+	vec3 _be = clamp((in_e), vec3(0.0), vec3(0.996)); \
+	vec3 _bs = _be * _be; \
+	(out_c) = _bs / max(vec3(1e-4), vec3(1.0) - _bs); \
+}
+
 // 2-byte octahedral unit-normal codec for RGBA8 color1.ba (8-bit UNORM per axis, max error < 1.0 deg, zero NaN).
 #define PACK_OCT_NRM(out_v2, n_in) \
 { \
@@ -69,15 +83,24 @@ struct env_block {
 @end
 
 @block lit_grade_fog
-// Pow-free sRGB tone knee (max error 0.194/255 vs exact pow(2.2)/pow(1/2.2)) + lift/gain/sat/vignette.
-// CPU precomputes: EV(3).rgb = gain - lift, EV(3).w = expo^(1/2.2), EV(5).x = vig * 1.6, EV(6).zw = 1/view_wh, EV(7).z = 1/stage_scale.
-#define GRADE_TONE(out_rgb, in_rgb, vig_q) \
+// Pow-free linear bloom composite + sRGB tone knee (max error 0.194/255 vs pow(2.2)/pow(1/2.2)) + lift/gain/sat/vignette.
+// CPU precomputes: EV(3).rgb = gain - lift, EV(3).w = expo^(1/2.2), EV(5).x = vig * 1.6, EV(6).zw = 1/view_wh, EV(7).x = bloom * 1.8, EV(7).z = 1/stage_scale.
+#define GRADE_TONE(out_rgb, in_rgb, bl_rgb, vig_q) \
 { \
-	vec3 _gc = max((in_rgb), vec3(0.0)) * EV(3).w; \
-	if (any(greaterThan(_gc, vec3(0.882765)))) { \
-		vec3 _g2 = _gc * _gc; \
+	vec3 _c0 = max((in_rgb), vec3(0.0)); \
+	float _bg = EV(7).x; \
+	vec3 _gc; \
+	if (_bg > 0.001 && any(greaterThan((bl_rgb), vec3(0.0005)))) { \
+		vec3 _g2 = (_c0 * _c0 + (bl_rgb) * _bg) * (EV(3).w * EV(3).w); \
 		vec3 _gk = max(_g2 - 0.779274, vec3(0.0)); \
 		_gc = sqrt(min(_g2, vec3(0.779274)) + _gk / (1.0 + _gk * (1.0 / 0.220726))); \
+	} else { \
+		_gc = _c0 * EV(3).w; \
+		if (any(greaterThan(_gc, vec3(0.882765)))) { \
+			vec3 _g2 = _gc * _gc; \
+			vec3 _gk = max(_g2 - 0.779274, vec3(0.0)); \
+			_gc = sqrt(min(_g2, vec3(0.779274)) + _gk / (1.0 + _gk * (1.0 / 0.220726))); \
+		} \
 	} \
 	_gc = EV(4).rgb + _gc * EV(3).rgb; \
 	float _gl = dot(_gc, LUMA); \
@@ -563,7 +586,7 @@ void main() {
 		xy = pos.xy + vec2(35.5 * (rq.x - rq.y), 17.75 * (rq.x + rq.y) - VS_RISE * z) * pscale;
 		uv = q;
 	} else if (m == 1u && (flags & 256u) != 0u) {
-		// CreateScreen stage & carousel heroes mapped directly onto Swapchain Pass 1
+		// CreateScreen stage & carousel heroes in Pass 1 (_scene_pass)
 		vec2 wh = pos.zw;
 		uv = c * wh;
 		xy = p0.xy + (pos.xy + uv) * pscale;
@@ -782,7 +805,7 @@ void main() {
 	int d = max(256, int(clamp((z + 2.0) * (1.0 / 6.5), 0.0, 1.0) * 65535.0));
 	gl_FragDepth = float(d) * (1.0 / 65536.0);
 
-	vec2 lpos = is_stage ? ((vpos - EV(7).xy) * EV(7).z) : vpos;
+	vec2 lpos = is_stage ? (vpos * EV(7).z) : vpos;
 	bool is_char = (flags & F_CHAR) != 0u;
 	vec3 shaded;
 	bool bevel_cand = false;
@@ -1102,7 +1125,7 @@ layout(location=1) out vec4 frag_geo;
 
 void main() {
 	// Dedicated Early-Z CreateScreen 24h procedural mountain sky (zero textures, zero pow())
-	vec2 lfrag_s = (uv - EV(7).xy) * EV(7).z;
+	vec2 lfrag_s = uv * EV(7).z;
 	ivec2 frag_i = ivec2(floor(lfrag_s));
 	float horizon_y = EV(6).x;
 	float center_x = EV(6).y;
@@ -1188,6 +1211,107 @@ void main() {
 }
 @end
 
+@vs bloom_vs
+@glsl_options fixup_clipspace
+layout(binding=0) uniform vs_params {
+	vec4 framesize;
+	vec2 texsize;
+	float depth;
+	float dpi_scale;
+};
+
+in vec4 pos;
+in vec4 lim;
+
+flat out vec3 qlim;
+flat out float qdpi;
+
+void main() {
+	vec2 c = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);
+	float inv_bs = 1.0 / max(1.0, dpi_scale);
+	vec2 xy = (pos.xy + c * pos.zw) * inv_bs;
+	gl_Position = vec4(xy * framesize.xy + framesize.zw, 0.0, 1.0);
+	qlim = lim.xyz;
+	qdpi = dpi_scale;
+}
+@end
+
+@fs bloom_fs
+@include_block lit_common
+layout(binding=0) uniform texture2D bsrc;
+layout(binding=0) uniform sampler bsmp;
+
+flat in vec3 qlim;
+flat in float qdpi;
+
+layout(location=0) out vec4 frag_color;
+
+// Bilinear-paired 11-tap continuous 2-Gaussian bloom kernel (21-texel support [-10..+10] at half-CSS resolution)
+const float BLOOM_W[6] = float[6](
+	0.1542350, 0.2332298, 0.1115627, 0.0523605, 0.0200126, 0.0057170
+);
+const float BLOOM_OFF[6] = float[6](
+	0.0, 1.418549, 3.409118, 5.396921, 7.362852, 9.328919
+);
+
+void main() {
+	ivec2 frag = ivec2(floor(gl_FragCoord.xy));
+	int mode = int(qlim.z + 0.5);
+	float bscale = max(1.0, qdpi);
+	if (mode == 0) {
+		// Half-CSS-res 2x2 emissive + water glint + highlight bloom extract (single texture read via color0.a mpack)
+		ivec2 hi = max(ivec2(0), ivec2(floor(qlim.xy * qdpi + 0.5)) - 1);
+		vec2 p0 = vec2(frag) * (2.0 * bscale);
+		int o0 = int(floor(0.5 * bscale));
+		int o1 = int(floor(1.5 * bscale - 0.25));
+		ivec2 base = ivec2(floor(p0 + 0.5));
+		vec3 sum = vec3(0.0);
+		#define BRIGHT_TAP(ox, oy) \
+		{ \
+			vec4 _c4 = texelFetch(sampler2D(bsrc, bsmp), min(base + ivec2(ox, oy), hi), 0); \
+			vec3 _sc; \
+			DEC_SCENE_COL(_sc, _c4.rgb) \
+			vec3 _lin = _sc * _sc; \
+			float _lum = dot(_lin, LUMA); \
+			if (_lum > 0.25) { \
+				uint _mp = uint(_c4.a * 255.0 + 0.5); \
+				bool _eow = ((_mp & 0x70u) == 0x40u) || ((_mp & 15u) == MAT_WATER); \
+				float _w = _eow ? clamp((_lum - 0.25) * (1.0 / 0.55), 0.0, 1.0) : clamp((_lum - 0.92) * (1.0 / 0.55), 0.0, 1.0); \
+				sum += _lin * _w; \
+			} \
+		}
+		BRIGHT_TAP(o0, o0)
+		BRIGHT_TAP(o1, o0)
+		BRIGHT_TAP(o0, o1)
+		BRIGHT_TAP(o1, o1)
+		vec3 enc;
+		ENC_BLOOM(enc, sum * 0.25)
+		frag_color = vec4(enc, 1.0);
+		return;
+	}
+	// Separable 11-tap bilinear Gaussian blur at DPI-invariant half-CSS resolution (mode 1 = H, mode 2 = V)
+	vec2 b_phys = vec2(textureSize(sampler2D(bsrc, bsmp), 0));
+	vec2 bh_sz = max(vec2(1.0), floor(qlim.xy * (qdpi / bscale) + 0.5));
+	vec2 uv_min = vec2(0.5) / b_phys;
+	vec2 uv_max = max(uv_min, (bh_sz - 0.5) / b_phys);
+	vec2 base_uv = clamp((vec2(frag) + 0.5) / b_phys, uv_min, uv_max);
+	vec2 axis = mode == 1 ? vec2(1.0 / b_phys.x, 0.0) : vec2(0.0, 1.0 / b_phys.y);
+	vec3 c0;
+	DEC_BLOOM(c0, textureLod(sampler2D(bsrc, bsmp), base_uv, 0.0).rgb)
+	vec3 acc = c0 * BLOOM_W[0];
+	for (int i = 1; i <= 5; i++) {
+		vec2 off = axis * BLOOM_OFF[i];
+		vec3 s0, s1;
+		DEC_BLOOM(s0, textureLod(sampler2D(bsrc, bsmp), clamp(base_uv - off, uv_min, uv_max), 0.0).rgb)
+		DEC_BLOOM(s1, textureLod(sampler2D(bsrc, bsmp), clamp(base_uv + off, uv_min, uv_max), 0.0).rgb)
+		acc += (s0 + s1) * BLOOM_W[i];
+	}
+	vec3 enc;
+	ENC_BLOOM(enc, acc)
+	frag_color = vec4(enc, 1.0);
+}
+@end
+
 @vs post_vs
 @glsl_options fixup_clipspace
 layout(binding=0) uniform vs_params {
@@ -1225,6 +1349,7 @@ layout(binding=2) readonly buffer lit_env {
 	env_block eb[];
 };
 layout(binding=3) uniform texture2D fog_tex;
+layout(binding=4) uniform texture2D bloom_tex;
 layout(binding=0) uniform sampler smp;
 layout(binding=1) uniform sampler fog_smp;
 
@@ -1236,7 +1361,6 @@ flat in float qdpi;
 layout(location=0) out vec4 frag_color;
 
 const vec2 Z_DEC = vec2(256.0 * 6.5 / 257.0, 6.5 / 257.0);
-#define SCENE_P(p) (is_rot ? (p).yx : (p))
 
 void main() {
 	vec2 src_sz = qsrc.xy;
@@ -1249,7 +1373,10 @@ void main() {
 	bool is_stage = EV(2).w < 0.0;
 	bool has_fog = !is_stage && (EV(9).w > 0.5);
 	vec2 vig_q = src_lfrag / src_sz - 0.5;
-	ivec2 sp = SCENE_P(sfrag);
+	ivec2 shi = is_rot ? hi.yx : hi;
+	ivec2 sp = is_rot ? sfrag.yx : sfrag;
+	ivec2 ax = is_rot ? ivec2(0, 1) : ivec2(1, 0);
+	ivec2 ay = is_rot ? ivec2(1, 0) : ivec2(0, 1);
 
 	vec4 g0 = texelFetch(sampler2D(scene_geo, smp), sp, 0);
 	bool has_geo = g0.r > 0.0;
@@ -1291,6 +1418,8 @@ void main() {
 		bool can_bevel = !is_foliage && !is_char && hi7;
 		uint pf = (ev7w >> 5) & 15u;
 		int st = max(1, int(floor(qdpi + 0.5)));
+		ivec2 sax = ax * st;
+		ivec2 say = ay * st;
 
 		vec3 n = vec3(0.0, 0.0, 1.0);
 		bool need_n = ((pf & 4u) != 0u && can_bevel)
@@ -1301,7 +1430,7 @@ void main() {
 
 		// 1. Specular highlight bevels on sunlit MAT_ROOF / MAT_METAL / MAT_STONE edges (Play + CreateScreen)
 		if ((pf & 4u) != 0u && can_bevel) {
-			ivec2 nbp = SCENE_P(clamp(sfrag + ivec2(-st, -st), ivec2(0), hi));
+			ivec2 nbp = max(sp - ivec2(st), ivec2(0));
 			vec4 g_nb = texelFetch(sampler2D(scene_geo, smp), nbp, 0);
 			float z_nb = g_nb.r > 0.0 ? (dot(g_nb.rg, Z_DEC) - 2.0) : -10.0;
 			uint m_nb = g_nb.r > 0.0 ? (uint(texelFetch(sampler2D(scene_col, smp), nbp, 0).a * 255.0 + 0.5) & 15u) : 0u;
@@ -1329,7 +1458,7 @@ void main() {
 				);
 				const float _wts[8] = float[8](0.56, 0.46, 0.30, 0.22, 0.42, 0.28, 0.28, 0.22);
 				for (int _k = 0; _k < 8; _k++) {
-					ivec2 _qp = SCENE_P(clamp(sfrag + _offs[_k] * st, ivec2(0), hi));
+					ivec2 _qp = clamp(sp + _offs[_k].x * sax + _offs[_k].y * say, ivec2(0), shi);
 					vec2 _gq = texelFetch(sampler2D(scene_geo, smp), _qp, 0).rg;
 					if (_gq.r > 0.0) {
 						float _dzq = dot(_gq - g0.rg, Z_DEC);
@@ -1351,9 +1480,8 @@ void main() {
 			} else if (cls == 0u && (mat == MAT_PLASTER || mat == MAT_WOOD || mat == MAT_STONE)) {
 				for (int _dy = 1; _dy <= 5; _dy++) {
 					float _ew = _dy <= 2 ? 0.78 : (_dy <= 4 ? 0.50 : 0.28);
-					int _qy = sfrag.y - _dy * st;
-					if (_qy >= 0) {
-						ivec2 _ep = SCENE_P(ivec2(sfrag.x, _qy));
+					ivec2 _ep = sp - say * _dy;
+					if (_ep.x >= 0 && _ep.y >= 0) {
 						vec2 _gq = texelFetch(sampler2D(scene_geo, smp), _ep, 0).rg;
 						if (_gq.r > 0.0 && dot(_gq - g0.rg, Z_DEC) > 0.05) {
 							uint _qmat = uint(texelFetch(sampler2D(scene_col, smp), _ep, 0).a * 255.0 + 0.5) & 15u;
@@ -1383,10 +1511,10 @@ void main() {
 
 		// 3. Post-rotation pixel-art contour ink, farZ crease, interior crease, and roof ridge (Play voxels only)
 		if ((pf & 3u) != 0u && !is_stage && !is_char && !is_emi && !is_floor && mat != MAT_WATER) {
-			float dl = texelFetch(sampler2D(scene_geo, smp), SCENE_P(max(sfrag - ivec2(1, 0), ivec2(0))), 0).r;
-			float dr = texelFetch(sampler2D(scene_geo, smp), SCENE_P(min(sfrag + ivec2(1, 0), hi)), 0).r;
-			vec4 gu = texelFetch(sampler2D(scene_geo, smp), SCENE_P(max(sfrag - ivec2(0, 1), ivec2(0))), 0);
-			float dd = texelFetch(sampler2D(scene_geo, smp), SCENE_P(min(sfrag + ivec2(0, 1), hi)), 0).r;
+			float dl = texelFetch(sampler2D(scene_geo, smp), max(sp - ax, ivec2(0)), 0).r;
+			float dr = texelFetch(sampler2D(scene_geo, smp), min(sp + ax, shi), 0).r;
+			vec4 gu = texelFetch(sampler2D(scene_geo, smp), max(sp - ay, ivec2(0)), 0);
+			float dd = texelFetch(sampler2D(scene_geo, smp), min(sp + ay, shi), 0).r;
 			float dz = (g0.r - min(min(dl, dr), min(gu.r, dd))) * 255.0;
 			float farZ = (max(max(dl, dr), max(gu.r, dd)) - g0.r) * 255.0;
 			if (dz > (is_cust_lf ? 7.5 : 4.5)) {
@@ -1406,8 +1534,19 @@ void main() {
 		}
 	}
 
+	vec3 bl = vec3(0.0);
+	if (EV(7).x > 0.001) {
+		float bscale = max(1.0, qdpi);
+		vec2 b_phys = vec2(textureSize(sampler2D(bloom_tex, fog_smp), 0));
+		vec2 act_b_l = max(vec2(1.0), floor((is_rot ? src_sz.yx : src_sz) * 0.5));
+		vec2 b_hi = max(vec2(1.0), floor(act_b_l * (qdpi / bscale) + 0.5));
+		vec2 buv = clamp((vec2(sp) + 0.5) / (2.0 * bscale), vec2(0.5), b_hi - 0.5) / b_phys;
+		vec3 be = textureLod(sampler2D(bloom_tex, fog_smp), buv, 0.0).rgb;
+		DEC_BLOOM(bl, be)
+	}
+
 	vec3 toned;
-	GRADE_TONE(toned, col, vig_q)
+	GRADE_TONE(toned, col, bl, vig_q)
 	float dith_w = 1.0;
 	if (has_fog) {
 		APPLY_SCENIC_FOG(toned, fog_ve, src_lfrag)
@@ -1422,4 +1561,5 @@ void main() {
 @program gbuf vs gfs
 @program slices slice_vs slice_fs
 @program sky sky_vs sky_fs
+@program bloom bloom_vs bloom_fs
 @program post post_vs post_fs
