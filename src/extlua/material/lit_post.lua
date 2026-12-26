@@ -14,7 +14,7 @@ local size <const> = lit.post_instance_size
 local inst <const> = render.buffer {
 	type = "vertex",
 	label = "lit-post",
-	size = size * 4,
+	size = size * 2,
 }
 local bind <const> = render.bindings()
 bind:vbuffer(0, inst)
@@ -68,14 +68,7 @@ function m:draw(ptr, n, tv, pass)
 	end
 	geo_ready = false
 	cobj:draw(ptr, 1, tv, pass)
-	if n > 1 then
-		bind:voffset(0, (base + 1) * size)
-		bind:apply()
-		render.draw(0, 4, n - 1)
-		bind:voffset(0, 0)
-		bind:base(base + n)
-	end
-	base = base + n
+	base = base + 1
 end
 
 return { cobj = m }

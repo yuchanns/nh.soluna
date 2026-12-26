@@ -112,6 +112,11 @@ local function wrap_angle(a)
 	return ((a + math_pi) % TWO_PI) - math_pi
 end
 
+local function startup_target_size(win_w, win_h)
+	return math_min(MAX_W, math_max(MIN_PLAY_W, ((win_w + 3) // 4) * 4)),
+		math_min(MAX_H, math_max(MIN_PLAY_H, ((win_h + 3) // 4) * 4))
+end
+
 local Renderer <const> = {}
 Renderer.__index = Renderer
 
@@ -344,8 +349,7 @@ function Renderer:load_assets()
 	self:_clear_nrm_sent()
 
 	if not self._scene_pass then
-		local tw <const> = math_min(MAX_W, math_max(MIN_PLAY_W, ((self.win_w + 3) // 4) * 4))
-		local th <const> = math_min(MAX_H, math_max(MIN_PLAY_H, ((self.win_h + 3) // 4) * 4))
+		local tw <const>, th <const> = startup_target_size(self.win_w, self.win_h)
 		self._target_w = tw
 		self._target_h = th
 		local scene_pass <const>, scene_col <const>, scene_geo <const> = soluna.target {
@@ -986,8 +990,7 @@ function renderer_mod.new(win_w, win_h)
 	self.unsupported = false
 	self.win_w = win_w or 1280
 	self.win_h = win_h or 720
-	self._target_w = math_min(MAX_W, math_max(MIN_PLAY_W, ((self.win_w + 3) // 4) * 4))
-	self._target_h = math_min(MAX_H, math_max(MIN_PLAY_H, ((self.win_h + 3) // 4) * 4))
+	self._target_w, self._target_h = startup_target_size(self.win_w, self.win_h)
 	self._scene_pass = nil
 	self._scene_col = nil
 	self._scene_geo = nil

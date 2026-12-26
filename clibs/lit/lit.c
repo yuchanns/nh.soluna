@@ -95,10 +95,8 @@ struct post_inst {
 };
 
 struct post_data {
-	uint16_t mode;
 	uint16_t vw;
 	uint16_t vh;
-	uint16_t pad;
 	float bscale;
 };
 
@@ -612,15 +610,15 @@ submit_post(const struct material_item *item, void *out) {
 	const struct post_data *d = (const struct post_data *)item->data;
 	float vw = (float)d->vw;
 	float vh = (float)d->vh;
-	float bs = d->bscale > 0.001f ? d->bscale : 1.0f;
+	float bs = d->bscale > 0.0f ? d->bscale : 1.0f;
 	p->pos[0] = item->x;
 	p->pos[1] = item->y;
 	p->pos[2] = vw * bs;
 	p->pos[3] = vh * bs;
 	p->src[0] = vw;
 	p->src[1] = vh;
-	p->src[2] = bs;
-	p->src[3] = (float)d->mode;
+	p->src[2] = 1.0f / bs;
+	p->src[3] = 0.0f;
 	return NULL;
 }
 
@@ -846,7 +844,6 @@ static int
 lpost(lua_State *L) {
 	struct post_data d;
 	memset(&d, 0, sizeof(d));
-	d.mode = 1u;
 	d.vw = (uint16_t)luaL_checkinteger(L, 4);
 	d.vh = (uint16_t)luaL_checkinteger(L, 5);
 	d.bscale = (float)luaL_optnumber(L, 6, 1.0);

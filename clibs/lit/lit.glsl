@@ -34,7 +34,7 @@ struct env_block {
 	(out_c) = mix(_de * (16.0 / 11.0), vec3(1.0) + (0.3125 / max(vec3(1.0) - _de, vec3(0.002)) - 1.0) * (1.0 / 2.2), step(vec3(0.6875), _de)); \
 }
 
-// 2-byte octahedral unit-normal codec for RGBA8 color1.ba (max angular error < 0.35 deg, zero NaN).
+// 2-byte octahedral unit-normal codec for RGBA8 color1.ba (8-bit UNORM per axis, max error < 1.0 deg, zero NaN).
 #define PACK_OCT_NRM(out_v2, n_in) \
 { \
 	vec3 _on = (n_in); \
@@ -397,7 +397,7 @@ struct lights_block {
 	vec3 _hemi = vec3(0.92, 0.91, 0.90) + vec3(0.08, 0.09, 0.10) * clamp((n_in).z, -1.0, 1.0); \
 	vec3 _tint = mix(EV(2).rgb * _hemi, EV(1).rgb, _sun_w); \
 	float _em_sum = (em_rgb).r + (em_rgb).g + (em_rgb).b; \
-	(bevel_out) = (_step == 2) && (_mx >= 0.30) && (_em_sum <= 0.08) \
+	(bevel_out) = !(is_char_in) && (_step == 2) && (_mx >= 0.30) && (_em_sum <= 0.08) \
 		&& (((mat_id) == MAT_ROOF) || ((mat_id) == MAT_METAL) || (((mat_id) == MAT_STONE) && (((z_in) >= 0.05) || _is_rk))); \
 	vec3 _warm = vec3(0.0); \
 	bool _has_warm = false; \
@@ -791,7 +791,7 @@ void main() {
 	ENC_SCENE_COL(enc_c, shaded)
 	uint cls = is_char ? 2u : (is_floor ? 1u : 0u);
 	uint aux = (!is_char && !is_floor && ((em.r + em.g + em.b) > 0.06)) ? 64u : 0u;
-	uint hi7 = bevel_cand ? 128u : 0u;
+	uint hi7 = (!is_char && bevel_cand) ? 128u : 0u;
 	uint mpack = (mat_id & 15u) | (cls << 4) | aux | hi7;
 	vec2 oct_n;
 	PACK_OCT_NRM(oct_n, n)
@@ -1197,7 +1197,7 @@ in vec4 src;
 
 out vec2 vpos;
 flat out vec2 qorg;
-flat out vec4 qsrc;
+flat out vec3 qsrc;
 flat out float qdpi;
 
 void main() {
@@ -1206,8 +1206,8 @@ void main() {
 	gl_Position = vec4(xy * framesize.xy + framesize.zw, 0.0, 1.0);
 	vpos = xy;
 	qorg = pos.xy;
-	qsrc = src;
-	qdpi = dpi_scale > 0.0 ? dpi_scale : 1.0;
+	qsrc = src.xyz;
+	qdpi = dpi_scale;
 }
 @end
 
@@ -1225,7 +1225,7 @@ layout(binding=1) uniform sampler fog_smp;
 
 in vec2 vpos;
 flat in vec2 qorg;
-flat in vec4 qsrc;
+flat in vec3 qsrc;
 flat in float qdpi;
 
 layout(location=0) out vec4 frag_color;
@@ -1234,8 +1234,7 @@ const vec2 Z_DEC = vec2(256.0 * 6.5 / 257.0, 6.5 / 257.0);
 
 void main() {
 	vec2 src_sz = qsrc.xy;
-	float bscale = qsrc.z > 0.001 ? qsrc.z : 1.0;
-	vec2 src_lfrag = clamp((vpos - qorg) / bscale, vec2(0.0), src_sz - vec2(1e-3));
+	vec2 src_lfrag = clamp((vpos - qorg) * qsrc.z, vec2(0.0), src_sz - vec2(1e-3));
 	ivec2 lim = max(ivec2(1), ivec2(floor(src_sz * qdpi + 0.5)));
 	ivec2 hi = lim - 1;
 	ivec2 sfrag = clamp(ivec2(floor(src_lfrag * qdpi)), ivec2(0), hi);
@@ -1280,7 +1279,7 @@ void main() {
 		bool is_foliage = (cls == 3u);
 		bool is_cust_lf = is_foliage && aux;
 		bool is_emi = (cls == 0u) && aux;
-		bool can_bevel = !is_foliage && hi7;
+		bool can_bevel = !is_foliage && !is_char && hi7;
 		uint pf = (uint(EV(7).w + 0.5) >> 5) & 15u;
 		int st = max(1, int(floor(qdpi + 0.5)));
 
@@ -1373,22 +1372,22 @@ void main() {
 		}
 
 		// 3. Post-rotation pixel-art contour ink, farZ crease, interior crease, and roof ridge (Play voxels only)
-		if ((pf & 3u) != 0u && !is_stage && !is_char && !is_emi && mat != MAT_WATER) {
+		if ((pf & 3u) != 0u && !is_stage && !is_char && !is_emi && !is_floor && mat != MAT_WATER) {
 			float dl = texelFetch(sampler2D(scene_geo, smp), max(sfrag - ivec2(1, 0), ivec2(0)), 0).r;
 			float dr = texelFetch(sampler2D(scene_geo, smp), min(sfrag + ivec2(1, 0), hi), 0).r;
 			vec4 gu = texelFetch(sampler2D(scene_geo, smp), max(sfrag - ivec2(0, 1), ivec2(0)), 0);
 			float dd = texelFetch(sampler2D(scene_geo, smp), min(sfrag + ivec2(0, 1), hi), 0).r;
 			float dz = (g0.r - min(min(dl, dr), min(gu.r, dd))) * 255.0;
 			float farZ = (max(max(dl, dr), max(gu.r, dd)) - g0.r) * 255.0;
-			if (!is_floor && dz > (is_cust_lf ? 7.5 : 4.5)) {
+			if (dz > (is_cust_lf ? 7.5 : 4.5)) {
 				if ((pf & 1u) != 0u) {
 					col *= is_cust_lf ? vec3(0.42, 0.45, 0.52) : vec3(0.32, 0.34, 0.40);
 				}
-			} else if (!is_cust_lf && !is_floor && farZ > 2.5 && farZ < 10.0) {
+			} else if (!is_cust_lf && farZ > 2.5 && farZ < 10.0) {
 				if ((pf & 1u) != 0u) {
 					col *= vec3(0.58, 0.58, 0.68);
 				}
-			} else if (!is_cust_lf && !is_floor && z > 0.035 && (pf & 2u) != 0u && gu.r > 0.0) {
+			} else if (!is_cust_lf && z > 0.035 && (pf & 2u) != 0u && gu.r > 0.0) {
 				vec3 up;
 				UNPACK_OCT_NRM(up, gu.ba)
 				if (n.z < 0.55 && up.z > 0.90) col *= 0.62;
