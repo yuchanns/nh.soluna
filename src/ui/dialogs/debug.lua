@@ -162,7 +162,7 @@ function DebugDialog:handle_click(x, y, _prompt, session, on_cycle_tod)
 			return true
 		end
 	end
-	return false
+	return pt_in(x, y, r.modal)
 end
 
 function DebugDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
