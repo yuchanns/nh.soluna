@@ -577,7 +577,8 @@ void main() {
 		uv = c * wh;
 		xy = pos.xy + uv;
 	}
-	gl_Position = vec4(xy * framesize.xy + framesize.zw, 0.0, 1.0);
+	vec2 clip_xy = p0.w > 0.5 ? xy.yx : xy;
+	gl_Position = vec4(clip_xy * framesize.xy + framesize.zw, 0.0, 1.0);
 	vpos = xy;
 	qs = src;
 	qr = rc;
@@ -843,6 +844,7 @@ void main() {
 	int oy_raw = int(pack.z) >> 16;
 	uint sr_idx = pack.w & 65535u;
 	uint flags = (pack.w >> 16) & 32767u;
+	bool is_rot = (pack.w & 0x80000000u) != 0u;
 
 	bool is_ground_flora = (flags & (VS_F_LOW_PLANT | VS_F_STAIR_GVEG)) == (VS_F_LOW_PLANT | VS_F_STAIR_GVEG);
 	bool is_canopy = !is_ground_flora && ((flags & (VS_F_TREE | VS_F_LOW_PLANT)) != 0u);
@@ -881,12 +883,13 @@ void main() {
 	vec2 xy = pos.xy + vec2(35.5 * (p.x - p.y), 17.75 * (p.x + p.y) - pos.z * pscale * SLICE_RISE);
 	float d_base = max(256.0, floor(clamp((z_world + 2.0) / 6.5, 0.0, 1.0) * 65535.0));
 	// Flat per-prop base-Y tie-break quantized to exact 2^-24 steps (<1 depth tick, identical across all layers)
-	float inv_vh = abs(framesize.y) * 0.5;
+	float inv_vh = abs(is_rot ? framesize.x : framesize.y) * 0.5;
 	float base_sy = pos.y + base_z * SLICE_RISE * pscale;
 	float norm_y = clamp((base_sy * inv_vh + 0.08) / (1.16 + 160.0 * pscale * inv_vh), 0.0, 1.0);
 	float q_cam = floor(norm_y * 240.0) + 1.0;
 	float hw_d = (d_base * 256.0 + q_cam) / 16777216.0;
-	gl_Position = vec4(xy * framesize.xy + framesize.zw, hw_d, 1.0);
+	vec2 clip_xy = is_rot ? xy.yx : xy;
+	gl_Position = vec4(clip_xy * framesize.xy + framesize.zw, hw_d, 1.0);
 	vpos = xy;
 	qrect = ivec4(base_x, base_y, w_raw >> 1, h_raw);
 	qray = vec4(start_off, step_uv);
@@ -1070,8 +1073,10 @@ out vec2 uv;
 
 void main() {
 	vec2 c = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);
-	vec2 xy = pos.xy + c * pos.zw;
-	gl_Position = vec4(xy * framesize.xy + framesize.zw, 0.0, 1.0);
+	bool is_rot = pos.z < 0.0;
+	vec2 xy = pos.xy + c * vec2(abs(pos.z), pos.w);
+	vec2 clip_xy = is_rot ? xy.yx : xy;
+	gl_Position = vec4(clip_xy * framesize.xy + framesize.zw, 0.0, 1.0);
 	uv = xy;
 }
 @end
@@ -1231,6 +1236,7 @@ flat in float qdpi;
 layout(location=0) out vec4 frag_color;
 
 const vec2 Z_DEC = vec2(256.0 * 6.5 / 257.0, 6.5 / 257.0);
+#define SCENE_P(p) (is_rot ? (p).yx : (p))
 
 void main() {
 	vec2 src_sz = qsrc.xy;
@@ -1238,11 +1244,14 @@ void main() {
 	ivec2 lim = max(ivec2(1), ivec2(floor(src_sz * qdpi + 0.5)));
 	ivec2 hi = lim - 1;
 	ivec2 sfrag = clamp(ivec2(floor(src_lfrag * qdpi)), ivec2(0), hi);
+	uint ev7w = uint(EV(7).w + 0.5);
+	bool is_rot = (ev7w & 512u) != 0u;
 	bool is_stage = EV(2).w < 0.0;
 	bool has_fog = !is_stage && (EV(9).w > 0.5);
-	vec2 vig_q = src_lfrag * EV(6).zw - 0.5;
+	vec2 vig_q = src_lfrag / src_sz - 0.5;
+	ivec2 sp = SCENE_P(sfrag);
 
-	vec4 g0 = texelFetch(sampler2D(scene_geo, smp), sfrag, 0);
+	vec4 g0 = texelFetch(sampler2D(scene_geo, smp), sp, 0);
 	bool has_geo = g0.r > 0.0;
 	float z = has_geo ? (dot(g0.rg, Z_DEC) - 2.0) : 0.0;
 	vec2 fog_ve = vec2(1.0);
@@ -1262,11 +1271,11 @@ void main() {
 			float bg_lum = clamp((EV(11).w - 0.45) * (1.0 / 0.35), 0.0, 1.0);
 			col = vec3(17.0, 26.0, 39.0) * ((1.0 / 255.0) * bg_lum);
 		} else {
-			vec4 c_sky = texelFetch(sampler2D(scene_col, smp), sfrag, 0);
+			vec4 c_sky = texelFetch(sampler2D(scene_col, smp), sp, 0);
 			DEC_SCENE_COL(col, c_sky.rgb)
 		}
 	} else {
-		vec4 c0 = texelFetch(sampler2D(scene_col, smp), sfrag, 0);
+		vec4 c0 = texelFetch(sampler2D(scene_col, smp), sp, 0);
 		DEC_SCENE_COL(col, c0.rgb)
 		uint mpack = uint(c0.a * 255.0 + 0.5);
 		uint mat = mpack & 15u;
@@ -1280,7 +1289,7 @@ void main() {
 		bool is_cust_lf = is_foliage && aux;
 		bool is_emi = (cls == 0u) && aux;
 		bool can_bevel = !is_foliage && !is_char && hi7;
-		uint pf = (uint(EV(7).w + 0.5) >> 5) & 15u;
+		uint pf = (ev7w >> 5) & 15u;
 		int st = max(1, int(floor(qdpi + 0.5)));
 
 		vec3 n = vec3(0.0, 0.0, 1.0);
@@ -1292,10 +1301,10 @@ void main() {
 
 		// 1. Specular highlight bevels on sunlit MAT_ROOF / MAT_METAL / MAT_STONE edges (Play + CreateScreen)
 		if ((pf & 4u) != 0u && can_bevel) {
-			ivec2 nb = clamp(sfrag + ivec2(-st, -st), ivec2(0), hi);
-			vec4 g_nb = texelFetch(sampler2D(scene_geo, smp), nb, 0);
+			ivec2 nbp = SCENE_P(clamp(sfrag + ivec2(-st, -st), ivec2(0), hi));
+			vec4 g_nb = texelFetch(sampler2D(scene_geo, smp), nbp, 0);
 			float z_nb = g_nb.r > 0.0 ? (dot(g_nb.rg, Z_DEC) - 2.0) : -10.0;
-			uint m_nb = g_nb.r > 0.0 ? (uint(texelFetch(sampler2D(scene_col, smp), nb, 0).a * 255.0 + 0.5) & 15u) : 0u;
+			uint m_nb = g_nb.r > 0.0 ? (uint(texelFetch(sampler2D(scene_col, smp), nbp, 0).a * 255.0 + 0.5) & 15u) : 0u;
 			vec3 n_nb;
 			UNPACK_OCT_NRM(n_nb, g_nb.ba)
 			if (m_nb != mat || dot(n, n_nb) < 0.92 || z_nb < z - 0.08) {
@@ -1320,12 +1329,12 @@ void main() {
 				);
 				const float _wts[8] = float[8](0.56, 0.46, 0.30, 0.22, 0.42, 0.28, 0.28, 0.22);
 				for (int _k = 0; _k < 8; _k++) {
-					ivec2 _q = clamp(sfrag + _offs[_k] * st, ivec2(0), hi);
-					vec2 _gq = texelFetch(sampler2D(scene_geo, smp), _q, 0).rg;
+					ivec2 _qp = SCENE_P(clamp(sfrag + _offs[_k] * st, ivec2(0), hi));
+					vec2 _gq = texelFetch(sampler2D(scene_geo, smp), _qp, 0).rg;
 					if (_gq.r > 0.0) {
 						float _dzq = dot(_gq - g0.rg, Z_DEC);
 						if (_dzq > 0.015) {
-							uint _qm = uint(texelFetch(sampler2D(scene_col, smp), _q, 0).a * 255.0 + 0.5);
+							uint _qm = uint(texelFetch(sampler2D(scene_col, smp), _qp, 0).a * 255.0 + 0.5);
 							uint _qcls = (_qm >> 4) & 3u;
 							if (_qcls != 2u) {
 								if (_qcls == 3u) {
@@ -1344,9 +1353,10 @@ void main() {
 					float _ew = _dy <= 2 ? 0.78 : (_dy <= 4 ? 0.50 : 0.28);
 					int _qy = sfrag.y - _dy * st;
 					if (_qy >= 0) {
-						vec2 _gq = texelFetch(sampler2D(scene_geo, smp), ivec2(sfrag.x, _qy), 0).rg;
+						ivec2 _ep = SCENE_P(ivec2(sfrag.x, _qy));
+						vec2 _gq = texelFetch(sampler2D(scene_geo, smp), _ep, 0).rg;
 						if (_gq.r > 0.0 && dot(_gq - g0.rg, Z_DEC) > 0.05) {
-							uint _qmat = uint(texelFetch(sampler2D(scene_col, smp), ivec2(sfrag.x, _qy), 0).a * 255.0 + 0.5) & 15u;
+							uint _qmat = uint(texelFetch(sampler2D(scene_col, smp), _ep, 0).a * 255.0 + 0.5) & 15u;
 							if (_qmat == MAT_ROOF) {
 								_ssao = _ew;
 								break;
@@ -1373,10 +1383,10 @@ void main() {
 
 		// 3. Post-rotation pixel-art contour ink, farZ crease, interior crease, and roof ridge (Play voxels only)
 		if ((pf & 3u) != 0u && !is_stage && !is_char && !is_emi && !is_floor && mat != MAT_WATER) {
-			float dl = texelFetch(sampler2D(scene_geo, smp), max(sfrag - ivec2(1, 0), ivec2(0)), 0).r;
-			float dr = texelFetch(sampler2D(scene_geo, smp), min(sfrag + ivec2(1, 0), hi), 0).r;
-			vec4 gu = texelFetch(sampler2D(scene_geo, smp), max(sfrag - ivec2(0, 1), ivec2(0)), 0);
-			float dd = texelFetch(sampler2D(scene_geo, smp), min(sfrag + ivec2(0, 1), hi), 0).r;
+			float dl = texelFetch(sampler2D(scene_geo, smp), SCENE_P(max(sfrag - ivec2(1, 0), ivec2(0))), 0).r;
+			float dr = texelFetch(sampler2D(scene_geo, smp), SCENE_P(min(sfrag + ivec2(1, 0), hi)), 0).r;
+			vec4 gu = texelFetch(sampler2D(scene_geo, smp), SCENE_P(max(sfrag - ivec2(0, 1), ivec2(0))), 0);
+			float dd = texelFetch(sampler2D(scene_geo, smp), SCENE_P(min(sfrag + ivec2(0, 1), hi)), 0).r;
 			float dz = (g0.r - min(min(dl, dr), min(gu.r, dd))) * 255.0;
 			float farZ = (max(max(dl, dr), max(gu.r, dd)) - g0.r) * 255.0;
 			if (dz > (is_cust_lf ? 7.5 : 4.5)) {

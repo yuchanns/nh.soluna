@@ -191,8 +191,13 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	local push <const> = lit.push
 	local sun <const> = tt.sun
 
+	local stg_rot <const> = renderer._stage_rot == true
+	local rt_s <const> = renderer._stage_rt_s or 1.0
+	local rt_w <const> = renderer._stage_rt_w or vw
+	local rt_h <const> = renderer._stage_rt_h or vh
+
 	batch:pass(renderer._scene_pass)
-	batch:add(matclip.rect(vw, vh), 0, 0)
+	batch:add(matclip.rect(stg_rot and rt_h or rt_w, stg_rot and rt_w or rt_h), 0, 0)
 
 	local light_n = 0
 	local lights <const> = def.lights
@@ -260,9 +265,9 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 		batch:add(lit.shd_release(stage_spr))
 		renderer._shd_release_pending = false
 	end
-	renderer:_emit_env(batch, stage_spr, sun[1], sun[2], sun[3], tt, clock, horizon_y, center_u, vw, vh, 0, 0, 1.0, light_n, -1.0, s2u, s2v, s2z, inv_rx, s3u, s3v, inv_ry, 0.0, s0u, s0v, s0z, s1u, s1v, s1z, s3z)
+	renderer:_emit_env(batch, stage_spr, sun[1], sun[2], sun[3], tt, clock, horizon_y, center_u, vw, vh, 0, 0, rt_s, light_n, -1.0, s2u, s2v, s2z, inv_rx, s3u, s3v, inv_ry, 0.0, s0u, s0v, s0z, s1u, s1v, s1z, s3z, stg_rot)
 	local stage_flags <const> = F_STAGE | F_TILE
-	renderer:_add_param(batch, stage_spr, 0, 0, 1.0, 0)
+	renderer:_add_param(batch, stage_spr, 0, 0, rt_s, stg_rot and 1.0 or 0.0)
 	for si = 1, slot_n do
 		local hs <const> = out_slots[si]
 		renderer:_ensure_char_nrm(batch, hs.layers, hs.layer_n)
@@ -276,7 +281,7 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 			batch:add(push(G, cfl, clist[li][1], hs.u, hs.v, hs.z_occ, clist[li][2]))
 		end
 	end
-	batch:add(lit.sky(vw, vh))
+	batch:add(lit.sky(rt_w, rt_h, stg_rot))
 	batch:add(matclip.rect())
 
 	-- Pass 2 (Swapchain Pass 1): highlight bevels + TOD tone grade + Bayer dither + integer/dynamic scale fit
@@ -284,7 +289,7 @@ function stage_mod.draw(renderer, batch, params, clock, out_slots)
 	if cx1 > cx0 and cy1 > cy0 then
 		batch:add(matclip.rect(cx1 - cx0, cy1 - cy0), cx0, cy0)
 		batch:add(lit.post_geo(renderer._scene_geo))
-		batch:add(lit.post(renderer._scene_col, sx, sy, vw, vh, scale))
+		batch:add(lit.post(renderer._scene_col, sx, sy, rt_w, rt_h, scale / rt_s))
 		batch:add(matclip.rect())
 	end
 

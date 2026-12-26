@@ -95,8 +95,8 @@ struct post_inst {
 };
 
 struct post_data {
-	uint16_t vw;
-	uint16_t vh;
+	float vw;
+	float vh;
 	float bscale;
 };
 
@@ -175,20 +175,20 @@ struct lights_block {
 _Static_assert(sizeof(struct slice_inst) == 32, "slice_inst must be 32 bytes");
 _Static_assert(sizeof(struct sky_inst) == 16, "sky_inst must be 16 bytes");
 _Static_assert(sizeof(struct post_inst) == 32, "post_inst must be 32 bytes");
-_Static_assert(sizeof(struct post_data) <= MATERIAL_DATA_SIZE, "post_data must fit in MATERIAL_DATA_SIZE");
+_Static_assert(sizeof(struct post_data) == MATERIAL_DATA_SIZE, "post_data must match MATERIAL_DATA_SIZE");
 _Static_assert(sizeof(struct env_block) == (NENV_VEC4 + NRAMP_VEC4) * 16, "env_block size mismatch");
 _Static_assert(sizeof(struct light_item) == 48, "light_item must be 48 bytes");
 _Static_assert(offsetof(struct lights_block, lb) == LGRID_N * sizeof(uint32_t), "lights_block lb offset mismatch");
 _Static_assert(offsetof(struct lights_block, grid_hi) == LGRID_N * sizeof(uint32_t) + MAX_LIGHTS * sizeof(struct light_item), "lights_block grid_hi offset mismatch");
 _Static_assert(sizeof(struct lights_block) == LGRID_BANKS * LGRID_N * sizeof(uint32_t) + MAX_LIGHTS * sizeof(struct light_item), "lights_block size mismatch");
-_Static_assert(sizeof(struct data) <= MATERIAL_DATA_SIZE, "data must fit in MATERIAL_DATA_SIZE");
-_Static_assert(sizeof(struct pdata) <= MATERIAL_DATA_SIZE, "pdata must fit in MATERIAL_DATA_SIZE");
-_Static_assert(sizeof(struct light_a_data) <= MATERIAL_DATA_SIZE, "light_a_data must fit in MATERIAL_DATA_SIZE");
-_Static_assert(sizeof(struct light_b_data) <= MATERIAL_DATA_SIZE, "light_b_data must fit in MATERIAL_DATA_SIZE");
-_Static_assert(sizeof(struct fog_reset_data) <= MATERIAL_DATA_SIZE, "fog_reset_data must fit in MATERIAL_DATA_SIZE");
-_Static_assert(sizeof(struct fog_chunk_data) <= MATERIAL_DATA_SIZE, "fog_chunk_data must fit in MATERIAL_DATA_SIZE");
-_Static_assert(sizeof(struct shd_pkt_data) <= MATERIAL_DATA_SIZE, "shd_pkt_data must fit in MATERIAL_DATA_SIZE");
-_Static_assert(sizeof(struct shd_sun_data) <= MATERIAL_DATA_SIZE, "shd_sun_data must fit in MATERIAL_DATA_SIZE");
+_Static_assert(sizeof(struct data) == MATERIAL_DATA_SIZE, "data must match MATERIAL_DATA_SIZE");
+_Static_assert(sizeof(struct pdata) == MATERIAL_DATA_SIZE, "pdata must match MATERIAL_DATA_SIZE");
+_Static_assert(sizeof(struct light_a_data) == MATERIAL_DATA_SIZE, "light_a_data must match MATERIAL_DATA_SIZE");
+_Static_assert(sizeof(struct light_b_data) == MATERIAL_DATA_SIZE, "light_b_data must match MATERIAL_DATA_SIZE");
+_Static_assert(sizeof(struct fog_reset_data) == MATERIAL_DATA_SIZE, "fog_reset_data must match MATERIAL_DATA_SIZE");
+_Static_assert(sizeof(struct fog_chunk_data) == MATERIAL_DATA_SIZE, "fog_chunk_data must match MATERIAL_DATA_SIZE");
+_Static_assert(sizeof(struct shd_pkt_data) == MATERIAL_DATA_SIZE, "shd_pkt_data must match MATERIAL_DATA_SIZE");
+_Static_assert(sizeof(struct shd_sun_data) == MATERIAL_DATA_SIZE, "shd_sun_data must match MATERIAL_DATA_SIZE");
 
 struct model_info {
 	int base;
@@ -589,7 +589,8 @@ submit_slice(const struct material_item *item, void *out) {
 	p->pack[1] = w | (h << 12) | (m->aspect_q << 24);
 	p->pack[2] = ox | (oy << 16);
 	p->pack[3] = (uint32_t)item->transform_index
-		| ((m->flags & 0x7fffu) << 16);
+		| ((m->flags & 0x7fffu) << 16)
+		| (prm[3] > 0.5f ? 0x80000000u : 0u);
 	return NULL;
 }
 
@@ -599,7 +600,7 @@ submit_sky(const struct material_item *item, void *out) {
 	const struct data *d = (const struct data *)item->data;
 	p->pos[0] = item->x;
 	p->pos[1] = item->y;
-	p->pos[2] = (float)d->a;
+	p->pos[2] = d->flags ? -(float)d->a : (float)d->a;
 	p->pos[3] = (float)d->b;
 	return NULL;
 }
@@ -608,8 +609,8 @@ static material_error
 submit_post(const struct material_item *item, void *out) {
 	struct post_inst *p = (struct post_inst *)out;
 	const struct post_data *d = (const struct post_data *)item->data;
-	float vw = (float)d->vw;
-	float vh = (float)d->vh;
+	float vw = d->vw;
+	float vh = d->vh;
 	float bs = d->bscale > 0.0f ? d->bscale : 1.0f;
 	p->pos[0] = item->x;
 	p->pos[1] = item->y;
@@ -820,6 +821,7 @@ static int
 lsky(lua_State *L) {
 	struct data d;
 	memset(&d, 0, sizeof(d));
+	d.flags = lua_toboolean(L, 3) ? 1u : 0u;
 	d.a = (uint16_t)luaL_checkinteger(L, 1);
 	d.b = (uint16_t)luaL_checkinteger(L, 2);
 	struct material_push_item item;
@@ -831,12 +833,9 @@ lsky(lua_State *L) {
 
 static int
 lpost_geo(lua_State *L) {
-	struct post_data d;
-	memset(&d, 0, sizeof(d));
 	struct material_push_item item;
 	memset(&item, 0, sizeof(item));
 	item.sprite = (int)luaL_checkinteger(L, 1) - 1;
-	item.data = &d;
 	return material_push(L, post_id, &item);
 }
 
@@ -844,8 +843,8 @@ static int
 lpost(lua_State *L) {
 	struct post_data d;
 	memset(&d, 0, sizeof(d));
-	d.vw = (uint16_t)luaL_checkinteger(L, 4);
-	d.vh = (uint16_t)luaL_checkinteger(L, 5);
+	d.vw = (float)luaL_checknumber(L, 4);
+	d.vh = (float)luaL_checknumber(L, 5);
 	d.bscale = (float)luaL_optnumber(L, 6, 1.0);
 	struct material_push_item item;
 	memset(&item, 0, sizeof(item));
