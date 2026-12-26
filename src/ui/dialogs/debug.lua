@@ -74,6 +74,7 @@ function DebugDialog:_execute(act, session, on_cycle_tod)
 	if not session:is_command() then
 		return
 	end
+	self:close()
 	if act.ctrl_byte then
 		session:send_key(act.ctrl_byte)
 	elseif act.ext_name then
@@ -87,7 +88,7 @@ function DebugDialog:toggle(prompt, session, inp)
 	end
 	if self.open_sig() then
 		self:close()
-	elseif prompt.command then
+	elseif prompt.command or (session.paused and prompt.kind ~= "exited" and not prompt.targeting) then
 		S.begin_batch()
 		self._set_scroll(0)
 		self._set_open(true)
@@ -134,7 +135,6 @@ function DebugDialog:on_char(_codepoint, ch, _prompt, session, on_cycle_tod, is_
 	end
 	for i = 1, TOTAL do
 		if ACTIONS[i].ch == ch then
-			self:close()
 			self:_execute(ACTIONS[i], session, on_cycle_tod)
 			return true
 		end
@@ -158,13 +158,11 @@ function DebugDialog:handle_click(x, y, _prompt, session, on_cycle_tod)
 	for i = 1, p.count do
 		local rr <const> = r[ROW_IDS[i]]
 		if pt_in(x, y, rr) then
-			local act <const> = ACTIONS[p.scroll + i]
-			self:close()
-			self:_execute(act, session, on_cycle_tod)
+			self:_execute(ACTIONS[p.scroll + i], session, on_cycle_tod)
 			return true
 		end
 	end
-	return false
+	return pt_in(x, y, r.modal)
 end
 
 function DebugDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
@@ -180,8 +178,11 @@ function DebugDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 	local p <const> = self._page()
 	local r_body <const> = r.body
 	local fs <const> = m.fs()
+	local wiz_ok <const> = self._can_wiz()
 	local k_blk <const> = ctx:block(mono_font, fs, UI.debug_fg, ALIGN_LV)
 	local l_blk <const> = ctx:block(ui_font, fs, UI.text, ALIGN_LV)
+	local dim_k_blk <const> = not wiz_ok and ctx:block(mono_font, fs, UI.text_muted, ALIGN_LV) or nil
+	local dim_l_blk <const> = not wiz_ok and ctx:block(ui_font, fs, UI.text_muted, ALIGN_LV) or nil
 	local labels <const> = copy.labels
 
 	batch:add(matclip.rect(r_body.w, r_body.h), r_body.x, r_body.y)
@@ -192,11 +193,12 @@ function DebugDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 		local rr <const> = r[ROW_IDS[i]]
 		local rk <const> = r[KEY_IDS[i]]
 		local rl <const> = r[LBL_IDS[i]]
-		if pt_in(hover_x, hover_y, rr) then
+		local enabled <const> = act.cycle_tod == true or wiz_ok
+		if enabled and pt_in(hover_x, hover_y, rr) then
 			batch:add(matquad.quad(rr.w, rr.h - 1, UI.row_hover), rr.x, rr.y)
 		end
-		batch:add(k_blk(act.key_label, rk.w, rk.h), rk.x, rk.y)
-		batch:add(l_blk(ctx:esc(labels[idx]), rl.w, rl.h), rl.x, rl.y)
+		batch:add((enabled and k_blk or dim_k_blk)(act.key_label, rk.w, rk.h), rk.x, rk.y)
+		batch:add((enabled and l_blk or dim_l_blk)(ctx:esc(labels[idx]), rl.w, rl.h), rl.x, rl.y)
 	end
 	batch:add(matclip.rect())
 
@@ -207,8 +209,8 @@ end
 
 local mod <const> = {}
 
-function mod.new(layout, ctx, shared, open_sig, set_open, is_active_fn)
-	local self <const> = setmetatable(table_create(0, 9), DebugDialog)
+function mod.new(layout, ctx, prompt, shared, open_sig, set_open, is_active_fn)
+	local self <const> = setmetatable(table_create(0, 10), DebugDialog)
 	local scroll_sig <const>, set_scroll <const> = S.signal(0)
 	self.open_sig = open_sig
 	self._set_open = set_open
@@ -216,6 +218,10 @@ function mod.new(layout, ctx, shared, open_sig, set_open, is_active_fn)
 	self._shared = shared
 
 	local is_active <const> = is_active_fn or open_sig
+	local can_wiz <const> = S.memo(function()
+		local ps <const> = prompt.state_sig()
+		return ps ~= nil and ps.command == true
+	end)
 	local m <const> = shared.make_frame_metrics(layout, SPEC)
 	local page <const> = S.memo(function()
 		if not is_active() then
@@ -277,6 +283,7 @@ function mod.new(layout, ctx, shared, open_sig, set_open, is_active_fn)
 
 	self._m = m
 	self._page = page
+	self._can_wiz = can_wiz
 	self._copy = copy
 	self._cancel_btn = cancel_btn
 	self._scroll_ui = scroll_ui

@@ -41,6 +41,14 @@ local function draw_btn(batch, ctx, rect, label, hover_x, hover_y, ui_font, font
 	ctx:button(batch, rect, label, hover_x, hover_y, ui_font, font_sz)
 end
 
+local function hit_debug(vm, r, x, y)
+	if not vm.can_dbg then
+		return false
+	end
+	return (vm.dbg_s ~= nil and pt_in(x, y, r.btn_debug))
+		or (vm.show_dbg_badge and pt_in(x, y, r.debug_badge))
+end
+
 local TopBar <const> = {}
 TopBar.__index = TopBar
 
@@ -54,7 +62,7 @@ function TopBar:hit_test_overlay(x, y)
 		return "lang"
 	end
 	local vm <const> = self._vm()
-	if vm.dbg_s and vm.can_dbg and pt_in(x, y, r.btn_debug) then
+	if hit_debug(vm, r, x, y) then
 		return "debug"
 	end
 	if vm.in_tutorial and vm.can_save and pt_in(x, y, r.btn_save) then
@@ -69,7 +77,7 @@ function TopBar:hit_test(x, y)
 	if pt_in(x, y, r.btn_lang) then
 		return "lang"
 	end
-	if vm.dbg_s and vm.can_dbg and pt_in(x, y, r.btn_debug) then
+	if hit_debug(vm, r, x, y) then
 		return "debug"
 	end
 	if vm.can_help and pt_in(x, y, r.btn_help) then
@@ -111,9 +119,13 @@ function TopBar:draw(batch, ctx, hover_x, hover_y, ui_font)
 
 	if vm.show_dbg_badge then
 		local rd <const> = r.debug_badge
-		batch:add(matquad.quad(rd.w, rd.h, UI.debug_bg), rd.x, rd.y)
-		draw_border(batch, rd.x, rd.y, rd.w, rd.h, UI.debug_fg)
-		local d_blk <const> = ctx:block(ui_font, vm.badge_fs, UI.debug_fg, ALIGN_CV)
+		local dbg_en <const> = vm.can_dbg
+		local dbg_bg <const> = dbg_en and (pt_in(hover_x, hover_y, rd) and UI.btn_hover or UI.debug_bg) or UI.panel
+		local dbg_fg <const> = dbg_en and UI.debug_fg or UI.text_muted
+		local dbg_bd <const> = dbg_en and UI.debug_fg or UI.panel_border
+		batch:add(matquad.quad(rd.w, rd.h, dbg_bg), rd.x, rd.y)
+		draw_border(batch, rd.x, rd.y, rd.w, rd.h, dbg_bd)
+		local d_blk <const> = ctx:block(ui_font, vm.badge_fs, dbg_fg, ALIGN_CV)
 		batch:add(d_blk(ctx:esc(vm.debug_lbl), rd.w, rd.h), rd.x, rd.y)
 	end
 
@@ -214,7 +226,7 @@ function topbar_mod.new(layout, ctx, session, prompt, modal_kind_sig)
 		local can_cmd <const> = no_modal and ui_cmd
 		local can_save <const> = (in_tutorial and pkind ~= "exited") or (not in_tutorial and can_cmd)
 		local can_help <const> = no_modal and (ui_cmd or targeting)
-		local can_dbg <const> = mk == "debug" or can_cmd
+		local can_dbg <const> = mk == "debug" or (no_modal and (ui_cmd or (paused and not targeting)))
 		local can_pause <const> = no_modal and pkind ~= "exited"
 
 		return {

@@ -47,6 +47,9 @@ function PlayScreen:sync_snapshot(snap)
 end
 
 function PlayScreen:toggle_debug()
+	if self.prompt.kind == "none" then
+		self.session:refresh(false)
+	end
 	self.dialogs:toggle_debug(self.prompt, self.session, self.inp)
 end
 
@@ -245,9 +248,6 @@ function PlayScreen:_handle_hud_button(id)
 	if id == "lang" then
 		self.on_toggle_lang()
 	elseif id == "debug" then
-		if self.prompt.kind == "none" then
-			self.session:refresh(false)
-		end
 		self:toggle_debug()
 	elseif id == "pause" then
 		self.session:toggle_pause(self.inp)
