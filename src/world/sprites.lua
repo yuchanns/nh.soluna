@@ -87,6 +87,8 @@ local function register_slice_set(models_dl, bank, models, model_list, prev_map)
 			top = math_max(0, (z0 + layers) * rise) + 4,
 			bot = math_max(0, -z0 * rise) + 4,
 			sh_h = math_min(2.25, math_max(0.05, (z0 + layers) / z_scale)),
+			z_lo = z0 / z_scale,
+			z_hi = (z0 + layers) / z_scale,
 			footprint = { md.fp_x or 1.0, md.fp_y or 1.0 },
 			flags = flags,
 			placements = table_create(64, 0),

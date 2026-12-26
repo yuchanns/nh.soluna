@@ -3,6 +3,7 @@
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "materialapi.h"
@@ -17,6 +18,8 @@ void materialapi_init(lua_State *L);
 #define EXTLUA_EXPORT __attribute__((visibility("default")))
 #endif
 
+#define SHD_SUN 6
+#define SHD_GEOM_PKT 7
 #define FOG_RESET 9
 #define FOG_CHUNK 10
 #define LIGHT_A 11
@@ -25,7 +28,7 @@ void materialapi_init(lua_State *L);
 #define ENV 14
 #define PARAM 15
 #define NPARAM 1
-#define NENV_VEC4 10
+#define NENV_VEC4 13
 #define NRAMP_VEC4 48
 #define MAX_LIGHTS 128
 #define LGRID_W 32
@@ -40,6 +43,11 @@ void materialapi_init(lua_State *L);
 #define FOG_CELLS (FOG_CW * FOG_CH)
 #define FOG_X0 11
 #define FOG_Y0 11
+#define SHD_W 392
+#define SHD_H 152
+#define SHD_PIX (SHD_W * SHD_H)
+#define SHD_Z_MIN (-0.60f)
+#define SHD_Z_SPAN 3.60f
 #define CHAR_FLAG 4
 #define TILE 8
 #define SCALE2 1024
@@ -114,6 +122,33 @@ struct fog_chunk_data {
 	uint8_t nib[10];
 };
 
+struct shd_pkt_data {
+	uint16_t mode;
+	uint16_t pad;
+	uint32_t ptr_lo;
+	uint32_t ptr_hi;
+};
+
+struct shd_sun_data {
+	uint16_t mode;
+	uint16_t pad;
+	float sun_dx;
+	float sun_dy;
+};
+
+struct shd_geom_pkt {
+	int min_x;
+	int max_x;
+	int min_y;
+	int max_y;
+	uint8_t occ_h[SHD_PIX];
+	uint8_t sun_h[SHD_PIX];
+	uint8_t can_h[SHD_PIX];
+	uint8_t can_w[SHD_PIX];
+	uint8_t floor[SHD_PIX];
+	uint8_t ao[SHD_PIX];
+};
+
 struct light_item {
 	float pos_invr[4];
 	float emit_z[4];
@@ -139,6 +174,8 @@ _Static_assert(sizeof(struct light_a_data) <= MATERIAL_DATA_SIZE, "light_a_data 
 _Static_assert(sizeof(struct light_b_data) <= MATERIAL_DATA_SIZE, "light_b_data must fit in MATERIAL_DATA_SIZE");
 _Static_assert(sizeof(struct fog_reset_data) <= MATERIAL_DATA_SIZE, "fog_reset_data must fit in MATERIAL_DATA_SIZE");
 _Static_assert(sizeof(struct fog_chunk_data) <= MATERIAL_DATA_SIZE, "fog_chunk_data must fit in MATERIAL_DATA_SIZE");
+_Static_assert(sizeof(struct shd_pkt_data) <= MATERIAL_DATA_SIZE, "shd_pkt_data must fit in MATERIAL_DATA_SIZE");
+_Static_assert(sizeof(struct shd_sun_data) <= MATERIAL_DATA_SIZE, "shd_sun_data must fit in MATERIAL_DATA_SIZE");
 
 struct model_info {
 	int base;
@@ -194,7 +231,129 @@ static const uint8_t fog_zero_row[FOG_W];
 static uint8_t fog_rgba[FOG_W * FOG_H * 4];
 static int fog_dirty = 0;
 static int fog_snap = 1;
+static struct shd_geom_pkt *stage_shd_geom = NULL;
+static uint8_t stage_shd_ao_src[SHD_PIX];
+static struct shd_geom_pkt *render_shd_geom = NULL;
+static uint8_t shd_rgba[SHD_PIX * 4];
+static float shd_sun_dx = 0.0f;
+static float shd_sun_dy = 0.0f;
+static int shd_geom_dirty = 0;
+static int shd_sun_dirty = 0;
 static struct model_info models[MAX_MODELS];
+
+static inline uint8_t
+encode_shd_z(float z) {
+	if (z <= SHD_Z_MIN + 0.005f)
+		return 0u;
+	float t = (z - SHD_Z_MIN) * (255.0f / SHD_Z_SPAN);
+	if (t >= 255.0f) return 255u;
+	if (t < 1.0f) return 1u;
+	return (uint8_t)lrintf(t);
+}
+
+static inline float
+decode_shd_z(uint8_t q) {
+	return q == 0u ? SHD_Z_MIN : ((float)q * (SHD_Z_SPAN / 255.0f) + SHD_Z_MIN);
+}
+
+static void
+stamp_shd_caster(struct shd_geom_pkt *g, uint8_t *ao_src, float wx, float wy, int shape, uint8_t w, float hx, float hy, float zhi, uint8_t fl) {
+	float reach_x = (shape == 3) ? hy : hx;
+	float reach_y = (shape == 3 || (shape >= 7 && shape <= 15)) ? hx : hy;
+	int tx0 = (int)floorf((wx - reach_x + 9.0f) * 4.0f);
+	int tx1 = (int)ceilf((wx + reach_x + 9.0f) * 4.0f) - 1;
+	int ty0 = (int)floorf((wy - reach_y + 9.0f) * 4.0f);
+	int ty1 = (int)ceilf((wy + reach_y + 9.0f) * 4.0f) - 1;
+	if (tx1 < 0 || tx0 >= SHD_W || ty1 < 0 || ty0 >= SHD_H)
+		return;
+	if (tx0 < 0) tx0 = 0;
+	if (tx1 >= SHD_W) tx1 = SHD_W - 1;
+	if (ty0 < 0) ty0 = 0;
+	if (ty1 >= SHD_H) ty1 = SHD_H - 1;
+	if (tx0 < g->min_x) g->min_x = tx0;
+	if (tx1 > g->max_x) g->max_x = tx1;
+	if (ty0 < g->min_y) g->min_y = ty0;
+	if (ty1 > g->max_y) g->max_y = ty1;
+
+	uint8_t zhi_q = encode_shd_z(zhi);
+	float inv_hx = hx > 1e-4f ? (1.0f / hx) : 0.0f;
+	float inv_hy = hy > 1e-4f ? (1.0f / hy) : 0.0f;
+	uint8_t ao_tag = (fl & 4u) ? ((fl & 8u) ? 1u : 2u) : 0u;
+	float zhi_f = decode_shd_z(zhi_q);
+
+	for (int ty = ty0; ty <= ty1; ty++) {
+		float dy = ((float)ty + 0.5f) * 0.25f - 9.0f - wy;
+		float ady = fabsf(dy);
+		int row = ty * SHD_W;
+		for (int tx = tx0; tx <= tx1; tx++) {
+			float dx = ((float)tx + 0.5f) * 0.25f - 9.0f - wx;
+			float adx = fabsf(dx);
+			int idx = row + tx;
+			if (shape == 6) {
+				if (adx <= hx && ady <= hy)
+					g->floor[idx] = 1u;
+				continue;
+			}
+			if (shape == 2 || shape == 3) {
+				float along = (shape == 2) ? adx : ady;
+				float across = (shape == 2) ? ady : adx;
+				if (along <= hx && across <= hy) {
+					if (along >= 0.24f) {
+						if ((fl & 1u) && zhi_q > g->occ_h[idx]) g->occ_h[idx] = zhi_q;
+						if ((fl & 2u) && zhi_q > g->sun_h[idx]) g->sun_h[idx] = zhi_q;
+						if (ao_tag > ao_src[idx]) ao_src[idx] = ao_tag;
+					} else if ((fl & 2u) && zhi_f > 1.0f) {
+						// Tall open_door gatehouse roof casts overhead sun shadow while keeping doorway open to lights
+						if (zhi_q > g->can_h[idx]) {
+							g->can_h[idx] = zhi_q;
+							if (w > g->can_w[idx]) g->can_w[idx] = w;
+						}
+					}
+				}
+				continue;
+			}
+			int hit = 0;
+			if (shape == 0) {
+				hit = (adx <= hx && ady <= hy);
+			} else if (shape == 1 || shape == 4 || shape == 5) {
+				float nx = dx * inv_hx;
+				float ny = dy * inv_hy;
+				hit = (nx * nx + ny * ny <= 1.0f);
+			} else if (shape == 7) {
+				hit = ((dx >= -hy && dx <= hx && ady <= hy) || (dy >= -hy && dy <= hx && adx <= hy));
+			} else if (shape == 8) {
+				hit = ((dx <= hy && dx >= -hx && ady <= hy) || (dy >= -hy && dy <= hx && adx <= hy));
+			} else if (shape == 9) {
+				hit = ((dx <= hy && dx >= -hx && ady <= hy) || (dy <= hy && dy >= -hx && adx <= hy));
+			} else if (shape == 10) {
+				hit = ((dx >= -hy && dx <= hx && ady <= hy) || (dy <= hy && dy >= -hx && adx <= hy));
+			} else if (shape == 11) {
+				hit = ((adx <= hx && ady <= hy) || (dy >= -hy && dy <= hx && adx <= hy));
+			} else if (shape == 12) {
+				hit = ((ady <= hx && adx <= hy) || (dx <= hy && dx >= -hx && ady <= hy));
+			} else if (shape == 13) {
+				hit = ((adx <= hx && ady <= hy) || (dy <= hy && dy >= -hx && adx <= hy));
+			} else if (shape == 14) {
+				hit = ((ady <= hx && adx <= hy) || (dx >= -hy && dx <= hx && ady <= hy));
+			} else if (shape == 15) {
+				hit = ((adx <= hx && ady <= hy) || (ady <= hx && adx <= hy));
+			}
+			if (!hit)
+				continue;
+			if (shape == 4 || shape == 5) {
+				if ((fl & 2u) && zhi_q > g->can_h[idx]) {
+					g->can_h[idx] = zhi_q;
+					if (w > g->can_w[idx]) g->can_w[idx] = w;
+				}
+				if (ao_tag > ao_src[idx]) ao_src[idx] = ao_tag;
+			} else {
+				if ((fl & 1u) && zhi_q > g->occ_h[idx]) g->occ_h[idx] = zhi_q;
+				if ((fl & 2u) && zhi_q > g->sun_h[idx]) g->sun_h[idx] = zhi_q;
+				if (ao_tag > ao_src[idx]) ao_src[idx] = ao_tag;
+			}
+		}
+	}
+}
 static int model_n = 0;
 static uint8_t sprite_model[MAX_SPRITES];
 static uint32_t nrm_pack[MAX_SPRITES];
@@ -274,6 +433,25 @@ submit(const struct material_item *item, void *out) {
 				cd[3] = 0.0f;
 				lights_dirty = 1;
 			}
+		}
+		return NULL;
+	}
+	if (d->mode == SHD_GEOM_PKT) {
+		const struct shd_pkt_data *q = (const struct shd_pkt_data *)item->data;
+		uint64_t addr = ((uint64_t)q->ptr_hi << 32) | (uint64_t)q->ptr_lo;
+		struct shd_geom_pkt *pkt = (struct shd_geom_pkt *)(uintptr_t)addr;
+		if (render_shd_geom)
+			free(render_shd_geom);
+		render_shd_geom = pkt;
+		shd_geom_dirty = 1;
+		return NULL;
+	}
+	if (d->mode == SHD_SUN) {
+		const struct shd_sun_data *q = (const struct shd_sun_data *)item->data;
+		if (shd_sun_dx != q->sun_dx || shd_sun_dy != q->sun_dy) {
+			shd_sun_dx = q->sun_dx;
+			shd_sun_dy = q->sun_dy;
+			shd_sun_dirty = 1;
 		}
 		return NULL;
 	}
@@ -978,6 +1156,240 @@ lfog_commit(lua_State *L) {
 	return 1;
 }
 
+static void
+build_shadow_ao(struct shd_geom_pkt *g, const uint8_t *ao_src) {
+	memset(g->ao, 0, sizeof(g->ao));
+	if (g->max_x < g->min_x)
+		return;
+	int x0 = g->min_x - 3; if (x0 < 0) x0 = 0;
+	int x1 = g->max_x + 3; if (x1 >= SHD_W) x1 = SHD_W - 1;
+	int y0 = g->min_y - 3; if (y0 < 0) y0 = 0;
+	int y1 = g->max_y + 3; if (y1 >= SHD_H) y1 = SHD_H - 1;
+	static const int ox[12] = { 0, -1, 1, 0, -1, 1, -1, 1, 0, -2, 2, 0 };
+	static const int oy[12] = { -1, 0, 0, 1, -1, -1, 1, 1, -2, 0, 0, 2 };
+	static const uint8_t ws[12] = { 148u, 132u, 118u, 108u, 108u, 92u, 88u, 78u, 64u, 56u, 48u, 44u };
+	static const uint8_t wp[12] = { 96u, 88u, 80u, 74u, 66u, 58u, 56u, 50u, 0u, 0u, 0u, 0u };
+	static const uint8_t wc[12] = { 120u, 110u, 100u, 92u, 82u, 72u, 70u, 64u, 48u, 44u, 38u, 34u };
+	for (int y = y0; y <= y1; y++) {
+		int row = y * SHD_W;
+		for (int x = x0; x <= x1; x++) {
+			int idx = row + x;
+			uint8_t src = ao_src[idx];
+			if (src == 2u) {
+				g->ao[idx] = 158u;
+				continue;
+			}
+			uint8_t ao = (src == 1u) ? 112u : 0u;
+			uint8_t fl_self = g->floor[idx];
+			for (int k = 0; k < 12; k++) {
+				int nx = x + ox[k];
+				int ny = y + oy[k];
+				if (nx < 0 || nx >= SHD_W || ny < 0 || ny >= SHD_H)
+					continue;
+				int nidx = ny * SHD_W + nx;
+				uint8_t nsrc = ao_src[nidx];
+				if (nsrc == 2u) {
+					if (ws[k] > ao) ao = ws[k];
+				} else if (nsrc == 1u) {
+					if (wp[k] > ao) ao = wp[k];
+				} else if (!fl_self && g->floor[nidx]) {
+					if (wc[k] > ao) ao = wc[k];
+				}
+			}
+			g->ao[idx] = ao;
+		}
+	}
+}
+
+static int
+lshd_begin(lua_State *L) {
+	if (!stage_shd_geom) {
+		stage_shd_geom = (struct shd_geom_pkt *)calloc(1, sizeof(*stage_shd_geom));
+		if (!stage_shd_geom)
+			return luaL_error(L, "out of memory allocating shadow geometry");
+	} else {
+		memset(stage_shd_geom, 0, sizeof(*stage_shd_geom));
+	}
+	stage_shd_geom->min_x = SHD_W;
+	stage_shd_geom->max_x = -1;
+	stage_shd_geom->min_y = SHD_H;
+	stage_shd_geom->max_y = -1;
+	memset(stage_shd_ao_src, 0, sizeof(stage_shd_ao_src));
+	return 0;
+}
+
+static int
+lshd_caster(lua_State *L) {
+	if (!stage_shd_geom)
+		return 0;
+	float wx = (float)luaL_checknumber(L, 1);
+	float wy = (float)luaL_checknumber(L, 2);
+	int shape = (int)luaL_checkinteger(L, 3);
+	int weight = (int)luaL_checkinteger(L, 4);
+	float hx = (float)luaL_checknumber(L, 5);
+	float hy = (float)luaL_checknumber(L, 6);
+	float zhi = (float)luaL_checknumber(L, 7);
+	int flags = (int)luaL_checkinteger(L, 8);
+	if (weight < 0) weight = 0; else if (weight > 255) weight = 255;
+	stamp_shd_caster(stage_shd_geom, stage_shd_ao_src, wx, wy, shape, (uint8_t)weight, hx, hy, zhi, (uint8_t)flags);
+	return 0;
+}
+
+static int
+lshd_commit_geom(lua_State *L) {
+	int spr = (int)luaL_checkinteger(L, 1) - 1;
+	struct shd_geom_pkt *pkt = stage_shd_geom;
+	if (!pkt)
+		return luaL_error(L, "shd_commit_geom called without shd_begin");
+	stage_shd_geom = NULL;
+	build_shadow_ao(pkt, stage_shd_ao_src);
+	uint64_t addr = (uint64_t)(uintptr_t)pkt;
+	struct shd_pkt_data d;
+	memset(&d, 0, sizeof(d));
+	d.mode = SHD_GEOM_PKT;
+	d.ptr_lo = (uint32_t)(addr & 0xffffffffu);
+	d.ptr_hi = (uint32_t)(addr >> 32);
+	struct material_push_item item;
+	memset(&item, 0, sizeof(item));
+	item.sprite = spr;
+	item.data = &d;
+	return material_push(L, gbuf_id, &item);
+}
+
+static int
+lshd_sun(lua_State *L) {
+	int spr = (int)luaL_checkinteger(L, 1) - 1;
+	struct shd_sun_data d;
+	memset(&d, 0, sizeof(d));
+	d.mode = SHD_SUN;
+	d.sun_dx = (float)luaL_checknumber(L, 2);
+	d.sun_dy = (float)luaL_checknumber(L, 3);
+	struct material_push_item item;
+	memset(&item, 0, sizeof(item));
+	item.sprite = spr;
+	item.data = &d;
+	return material_push(L, gbuf_id, &item);
+}
+
+static void
+build_shadow_cast(const struct shd_geom_pkt *g, int geom_changed) {
+	if (geom_changed) {
+		for (int i = 0; i < SHD_PIX; i++) {
+			uint8_t *px = &shd_rgba[i * 4];
+			px[0] = 0u;
+			px[1] = g->ao[i];
+			px[2] = g->occ_h[i];
+			px[3] = 0u;
+		}
+	} else {
+		for (int i = 0; i < SHD_PIX; i++) {
+			uint8_t *px = &shd_rgba[i * 4];
+			px[0] = 0u;
+			px[3] = 0u;
+		}
+	}
+	if (g->max_x < g->min_x)
+		return;
+	float sdx = shd_sun_dx;
+	float sdy = shd_sun_dy;
+	float rlen = hypotf(sdx, sdy);
+	if (rlen < 1e-4f)
+		return;
+	float ux = sdx / rlen;
+	float uy = sdy / rlen;
+	// Shadow projects along (-sdx, -sdy) up to max height 3.0 tiles
+	float pmax_x = -sdx * 3.0f * 4.0f;
+	float pmax_y = -sdy * 3.0f * 4.0f;
+	int x0 = g->min_x + (pmax_x < 0.0f ? (int)floorf(pmax_x) : 0) - 2;
+	int x1 = g->max_x + (pmax_x > 0.0f ? (int)ceilf(pmax_x) : 0) + 2;
+	int y0 = g->min_y + (pmax_y < 0.0f ? (int)floorf(pmax_y) : 0) - 2;
+	int y1 = g->max_y + (pmax_y > 0.0f ? (int)ceilf(pmax_y) : 0) + 2;
+	if (x0 < 0) x0 = 0;
+	if (x1 >= SHD_W) x1 = SHD_W - 1;
+	if (y0 < 0) y0 = 0;
+	if (y1 >= SHD_H) y1 = SHD_H - 1;
+
+	float step_dz = 0.125f / rlen;
+	int max_steps = (int)ceilf(3.05f / step_dz);
+	if (max_steps > 36) max_steps = 36;
+	float step_ux = ux * 0.5f;
+	float step_uy = uy * 0.5f;
+
+	for (int y = y0; y <= y1; y++) {
+		int row = y * SHD_W;
+		for (int x = x0; x <= x1; x++) {
+			int idx = row + x;
+			uint8_t fl_self = g->floor[idx];
+			float z_self = fl_self ? 0.0f : -0.46f;
+			float self_h = decode_shd_z(g->sun_h[idx]);
+			int is_open = (self_h <= z_self + 0.05f);
+			float best_h = SHD_Z_MIN;
+			uint8_t best_w = 0u;
+			float fx = (float)x + 0.5f;
+			float fy = (float)y + 0.5f;
+			float dz = 0.0f;
+			for (int s = 1; s <= max_steps; s++) {
+				fx += step_ux;
+				fy += step_uy;
+				dz += step_dz;
+				if (z_self + dz > 3.00f)
+					break;
+				int qx = (int)floorf(fx);
+				int qy = (int)floorf(fy);
+				if (qx < 0 || qx >= SHD_W || qy < 0 || qy >= SHD_H)
+					break;
+				int qidx = qy * SHD_W + qx;
+				uint8_t sq = g->sun_h[qidx];
+				if (sq != 0u) {
+					float cast_top = decode_shd_z(sq) - dz;
+					if (cast_top > z_self + 0.02f && (is_open || (dz >= 0.20f && cast_top > self_h + 0.06f))) {
+						if (cast_top > best_h) {
+							best_h = cast_top;
+							best_w = 255u;
+						}
+					}
+				}
+				uint8_t cw = g->can_w[qidx];
+				if (cw != 0u) {
+					if (cw != 199u || (is_open && dz <= 0.65f)) {
+						float cast_top = decode_shd_z(g->can_h[qidx]) - dz;
+						if (cast_top > z_self + 0.02f && (is_open || (dz >= 0.20f && cast_top > self_h + 0.06f))) {
+							if (cast_top > best_h || (cast_top > z_self + 0.02f && best_w == 0u)) {
+								best_h = cast_top;
+								best_w = cw;
+							}
+						}
+					}
+				}
+				if (!fl_self && g->floor[qidx]) {
+					float cast_top = -dz;
+					if (cast_top > -0.44f && cast_top > best_h) {
+						best_h = cast_top;
+						best_w = 255u;
+					}
+				}
+			}
+			if (best_w != 0u) {
+				uint8_t *px = &shd_rgba[idx * 4];
+				px[0] = encode_shd_z(best_h);
+				px[3] = best_w;
+			}
+		}
+	}
+}
+
+static int
+lshd_commit(lua_State *L) {
+	if ((!shd_geom_dirty && !shd_sun_dirty) || !render_shd_geom)
+		return 0;
+	int geom_changed = shd_geom_dirty;
+	shd_geom_dirty = 0;
+	shd_sun_dirty = 0;
+	build_shadow_cast(render_shd_geom, geom_changed);
+	lua_pushlightuserdata(L, shd_rgba);
+	return 1;
+}
+
 static int
 llights_commit(lua_State *L) {
 	if (!lights_dirty || lights_count <= 0)
@@ -1010,11 +1422,16 @@ luaopen_ext_material_lit(lua_State *L) {
 		{ "light", llight },
 		{ "fog_reset", lfog_reset },
 		{ "fog_chunk", lfog_chunk },
+		{ "shd_begin", lshd_begin },
+		{ "shd_caster", lshd_caster },
+		{ "shd_commit_geom", lshd_commit_geom },
+		{ "shd_sun", lshd_sun },
 		{ "nrm", lnrm },
 		{ "sky", lsky },
 		{ "env_commit", lenv_commit },
 		{ "lights_commit", llights_commit },
 		{ "fog_commit", lfog_commit },
+		{ "shd_commit", lshd_commit },
 		{ NULL, NULL },
 	};
 	luaL_newlib(L, l);
@@ -1034,6 +1451,10 @@ luaopen_ext_material_lit(lua_State *L) {
 	lua_setfield(L, -2, "fog_width");
 	lua_pushinteger(L, FOG_H);
 	lua_setfield(L, -2, "fog_height");
+	lua_pushinteger(L, SHD_W);
+	lua_setfield(L, -2, "shd_width");
+	lua_pushinteger(L, SHD_H);
+	lua_setfield(L, -2, "shd_height");
 	material_push_hooks(L, hooks_gbuf);
 	lua_setfield(L, -2, "hooks_gbuf");
 	material_push_hooks(L, hooks_slices);
