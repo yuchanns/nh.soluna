@@ -9,6 +9,7 @@ local setmetatable <const> = setmetatable
 local string_find <const> = string.find
 local string_lower <const> = string.lower
 local string_match <const> = string.match
+local string_sub <const> = string.sub
 local table_create <const> = table.create
 
 local matquad <const> = require "soluna.material.quad"
@@ -62,6 +63,7 @@ local EMPTY_PAGE <const> = {
 	lines = nil,
 	total = 0,
 	center_x = 0,
+	art_w = 0,
 	is_tomb = false,
 }
 
@@ -158,8 +160,66 @@ local function line_height(ctx, mono_font, fs, min_row_h, entry, tw)
 	return math_max(min_row_h, h + 3)
 end
 
-local function fixed_line_height(_ctx, _mono_font, _fs, min_row_h, _entry, _tw)
-	return min_row_h
+local function tomb_line_height(ctx, mono_font, fs, min_row_h, entry, tw)
+	if entry and entry.is_art then
+		return min_row_h
+	end
+	return line_height(ctx, mono_font, fs, min_row_h, entry, tw)
+end
+
+-- Split NetHack outrip() + end.c summary lines into centered fixed-pitch monument art
+-- (trimming shared leading margin so it fits cleanly on 320px viewports) and wrapped prose.
+local function prepare_tombstone_lines(ctx, mono_font, fs, raw_lines, list_w)
+	local total <const> = #raw_lines
+	local scan <const> = math_min(total, 24)
+	local art_end = 0
+	for i = 1, scan do
+		local t <const> = raw_lines[i] and raw_lines[i].text or ""
+		if string_find(t, "_)/", 1, true) or string_find(t, "|_)", 1, true) then
+			art_end = i
+		end
+	end
+	if art_end == 0 then
+		for i = 1, scan do
+			local t <const> = raw_lines[i] and raw_lines[i].text or ""
+			if string_find(t, "----------", 1, true) or string_match(t, "^%s*[|/\\]") then
+				art_end = i
+			end
+		end
+	end
+	local min_indent = 1000
+	for i = 1, art_end do
+		local t <const> = raw_lines[i] and raw_lines[i].text or ""
+		if t ~= "" then
+			local lead <const> = string_match(t, "^( *)")
+			if lead and #lead < min_indent then
+				min_indent = #lead
+			end
+		end
+	end
+	if min_indent == 1000 then
+		min_indent = 0
+	end
+	local out <const> = table_create(total, 0)
+	local max_art_w = 0
+	for i = 1, total do
+		local raw <const> = raw_lines[i]
+		local text <const> = raw and raw.text or ""
+		if i <= art_end then
+			local trimmed <const> = (min_indent > 0 and #text >= min_indent) and string_sub(text, min_indent + 1) or text
+			if trimmed ~= "" then
+				local lw <const> = ctx:measure_width(mono_font, fs, trimmed)
+				if lw > max_art_w then
+					max_art_w = lw
+				end
+			end
+			out[i] = { text = trimmed, attr = raw and raw.attr or 0, is_art = true }
+		else
+			out[i] = { text = text, attr = raw and raw.attr or 0, is_art = false }
+		end
+	end
+	local center_x <const> = math_max(0, (list_w - max_art_w) // 2)
+	return out, center_x, max_art_w
 end
 
 local TextDialog <const> = {}
@@ -292,9 +352,10 @@ function TextDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 			local text <const> = entry.text or ""
 			if text ~= "" then
 				local rr <const> = r[ROW_IDS[i]]
+				local is_art <const> = p.is_tomb and entry.is_art == true
 				local col <const> = (not p.is_tomb and is_heading_line(entry)) and pui.GOLD_HI or base_col
-				local rx <const> = p.is_tomb and (rr.x + p.center_x) or rr.x
-				local rw <const> = p.is_tomb and math_max(rr.w, 600) or rr.w
+				local rx <const> = is_art and (rr.x + p.center_x) or rr.x
+				local rw <const> = is_art and math_max(rr.w, p.art_w + 4) or rr.w
 				batch:add(ctx:make_text(mono_font, fs, col, ALIGN_LT, text, rw, rr.h), rx, rr.y + 1)
 			end
 		end
@@ -387,17 +448,9 @@ function mod.new(layout, ctx, prompt, shared, is_active)
 		local fs <const> = is_tomb and math_min(m.fs(), 12) or m.fs()
 		local rh_min <const> = is_tomb and math_min(m.row_h(), 16) or m.row_h()
 		local list_w <const> = m.list_w()
-		local center_x = 0
+		local center_x, art_w = 0, 0
 		if is_tomb then
-			local max_lw = 0
-			for i = 1, total do
-				local t <const> = lines[i] and lines[i].text or ""
-				if t ~= "" then
-					local lw <const> = ctx:measure_width(mono_font, fs, t)
-					if lw > max_lw then max_lw = lw end
-				end
-			end
-			center_x = math_max(0, (list_w - max_lw) // 2)
+			lines, center_x, art_w = prepare_tombstone_lines(ctx, mono_font, fs, lines, list_w)
 		end
 
 		local req_sc <const> = scroll_sig()
@@ -405,7 +458,7 @@ function mod.new(layout, ctx, prompt, shared, is_active)
 		local row_hs <const> = table_create(MAX_ROWS, 0)
 		local sc <const>, cnt_raw <const>, max_sc <const> = draw_mod.measure_page(
 			eff_sc, total, m.body_h(), row_hs, lines,
-			is_tomb and fixed_line_height or line_height,
+			is_tomb and tomb_line_height or line_height,
 			ctx, mono_font, fs, rh_min, list_w)
 		local cnt <const> = math_min(MAX_ROWS, cnt_raw)
 		return {
@@ -416,6 +469,7 @@ function mod.new(layout, ctx, prompt, shared, is_active)
 			lines = lines,
 			total = total,
 			center_x = center_x,
+			art_w = art_w,
 			is_tomb = is_tomb,
 		}
 	end)

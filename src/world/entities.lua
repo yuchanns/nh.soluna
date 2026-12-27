@@ -99,6 +99,77 @@ end
 local Entities <const> = {}
 Entities.__index = Entities
 
+local function entity_hidden(kind, ex, ey, world_vis, vis)
+	local idx <const> = ey * MAP_W + ex + 1
+	local cell_vis <const> = vis[idx] or 0
+	local wvis <const> = world_vis[idx] or 0
+	local hide <const> = (wvis > 0 and cell_vis == 0)
+		or ((kind == 1 or kind == 2) and wvis == 2 and cell_vis < 2)
+	return hide, cell_vis
+end
+
+local function entity_screen_box(kind, ex, ey, sx, sy, scale, vw, vh, cwx, cwy, ca, sa, ps, ent_sz, item_sz)
+	local is_low <const> = (kind == 3 or kind == 4)
+	local su <const>, sv <const> = project_rot(ex, ey, is_low and 0.06 or 0.35, vw, vh, cwx, cwy, ca, sa, ps)
+	local px <const> = sx + math_floor(su * scale)
+	local py <const> = sy + math_floor(sv * scale)
+	local sz <const> = is_low and item_sz or ent_sz
+	return px, py, sz
+end
+
+-- Screen-space hit-test matching the exact visible badges drawn by Entities:draw().
+-- Prioritizes monsters/pets over items/traps, then closest center, then foreground py.
+function Entities:pick_at(mx, my, world, view, active_vis)
+	local entities <const> = world and world.entities or nil
+	if not entities or #entities == 0 then
+		return nil, nil
+	end
+	local sx <const>, sy <const>, scale <const> = view.sx, view.sy, view.scale
+	local ps <const> = view.proj_scale or 1.0
+	local eff_zoom <const> = scale * ps
+	local vw <const>, vh <const> = view.vw, view.vh
+	local cwx <const>, cwy <const> = view.cam_wx, view.cam_wy
+	local ca <const>, sa <const> = view.ca, view.sa
+	local world_vis <const> = world.vis
+	local vis <const> = active_vis or world_vis
+	local ent_sz <const> = eff_zoom >= 2 and 24 or 18
+	local item_sz <const> = eff_zoom >= 2 and 18 or 14
+
+	local best_x, best_y = nil, nil
+	local best_tier = 0
+	local best_d2 = 1e18
+	local best_py = -1e9
+
+	for i = 1, #entities do
+		local e <const> = entities[i]
+		local ex <const>, ey <const> = e.x, e.y
+		local kind <const> = e.kind
+		local hide <const> = entity_hidden(kind, ex, ey, world_vis, vis)
+		if not hide then
+			local px <const>, py <const>, sz <const> = entity_screen_box(
+				kind, ex, ey, sx, sy, scale, vw, vh, cwx, cwy, ca, sa, ps, ent_sz, item_sz)
+			local r <const> = sz // 2
+			local x0 <const> = px - r
+			local y0 <const> = py - r
+			if mx >= x0 and mx < x0 + sz and my >= y0 and my < y0 + sz then
+				local tier <const> = (kind == 1 or kind == 2) and 2 or 1
+				local dx <const> = mx - px
+				local dy <const> = my - py
+				local d2 <const> = dx * dx + dy * dy
+				if tier > best_tier
+					or (tier == best_tier and (d2 < best_d2 or (d2 == best_d2 and py >= best_py))) then
+					best_tier = tier
+					best_d2 = d2
+					best_py = py
+					best_x = ex
+					best_y = ey
+				end
+			end
+		end
+	end
+	return best_x, best_y
+end
+
 function Entities:_get_block(size, color)
 	local fid <const> = lang.mono_font_id()
 	if fid ~= self._font_id then
@@ -137,36 +208,29 @@ function Entities:draw(batch, world, view, curs_tx, curs_ty, active_vis, hero_x,
 			local e <const> = entities[i]
 			local ex <const>, ey <const> = e.x, e.y
 			local kind <const> = e.kind
-			local idx <const> = ey * MAP_W + ex + 1
-			local cell_vis <const> = vis[idx] or 0
-			local wvis <const> = world_vis[idx] or 0
-			local hide <const> = (wvis > 0 and cell_vis == 0)
-				or ((kind == 1 or kind == 2) and wvis == 2 and cell_vis < 2)
+			local hide <const>, cell_vis <const> = entity_hidden(kind, ex, ey, world_vis, vis)
 			if not hide then
-				local su <const>, sv <const> = project_rot(ex, ey, (kind == 3 or kind == 4) and 0.06 or 0.35, vw, vh, cwx, cwy, ca, sa, ps)
-				local px <const> = sx + math_floor(su * scale)
-				local py <const> = sy + math_floor(sv * scale)
+				local px <const>, py <const>, sz <const> = entity_screen_box(
+					kind, ex, ey, sx, sy, scale, vw, vh, cwx, cwy, ca, sa, ps, ent_sz, item_sz)
 				if px >= sx - 32 and px <= sx + vw_px + 32 and py >= sy - 32 and py <= sy + vh_px + 32 then
 					local ch <const> = e.ch
 					local glyph <const> = (ch and ch > 32 and ch < 127) and ASCII_GLYPHS[ch] or "?"
+					local r <const> = sz // 2
 					if kind == 2 then
-						local r <const> = ent_sz // 2
-						batch:add(matquad.quad(ent_sz, 3, 0x70000000), px - r, py + r - 1)
-						batch:add(matquad.quad(ent_sz, ent_sz, 0xd8102a22), px - r, py - r)
-						draw_outline(batch, px - r, py - r, ent_sz, ent_sz, 0xff7ae8b8)
+						batch:add(matquad.quad(sz, 3, 0x70000000), px - r, py + r - 1)
+						batch:add(matquad.quad(sz, sz, 0xd8102a22), px - r, py - r)
+						draw_outline(batch, px - r, py - r, sz, sz, 0xff7ae8b8)
 						local blk <const> = self:_get_block(ent_font, 0xff98f5c8)
-						batch:add(blk(glyph, ent_sz, ent_sz), px - r, py - r)
+						batch:add(blk(glyph, sz, sz), px - r, py - r)
 					elseif kind == 1 then
-						local r <const> = ent_sz // 2
 						local fg <const> = color_for(e.color)
-						batch:add(matquad.quad(ent_sz, 3, 0x70000000), px - r, py + r - 1)
-						batch:add(matquad.quad(ent_sz, ent_sz, 0xd82a1218), px - r, py - r)
-						draw_outline(batch, px - r, py - r, ent_sz, ent_sz, 0xffe06c75)
+						batch:add(matquad.quad(sz, 3, 0x70000000), px - r, py + r - 1)
+						batch:add(matquad.quad(sz, sz, 0xd82a1218), px - r, py - r)
+						draw_outline(batch, px - r, py - r, sz, sz, 0xffe06c75)
 						local blk <const> = self:_get_block(ent_font, fg)
-						batch:add(blk(glyph, ent_sz, ent_sz), px - r, py - r)
+						batch:add(blk(glyph, sz, sz), px - r, py - r)
 					else
 						local seen <const> = cell_vis == 2
-						local r <const> = item_sz // 2
 						local bg, bd, fg
 						if kind == 4 then
 							bg = seen and 0xd82c180a or 0xc422140c
@@ -177,10 +241,10 @@ function Entities:draw(batch, world, view, curs_tx, curs_ty, active_vis, hero_x,
 							bd = seen and 0xffe5c07b or 0x886b7488
 							fg = seen and color_for(e.color) or 0xff9aa5bc
 						end
-						batch:add(matquad.quad(item_sz, item_sz, bg), px - r, py - r)
-						draw_outline(batch, px - r, py - r, item_sz, item_sz, bd)
+						batch:add(matquad.quad(sz, sz, bg), px - r, py - r)
+						draw_outline(batch, px - r, py - r, sz, sz, bd)
 						local blk <const> = self:_get_block(item_font, fg)
-						batch:add(blk(glyph, item_sz, item_sz), px - r, py - r)
+						batch:add(blk(glyph, sz, sz), px - r, py - r)
 					end
 				end
 			end

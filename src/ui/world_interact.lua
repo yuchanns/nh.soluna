@@ -13,6 +13,7 @@ local table_create <const> = table.create
 
 local matquad <const> = require "soluna.material.quad"
 local lang <const> = require "core.language"
+local palette <const> = require "nh.palette"
 local coords <const> = require "world.coords"
 local draw_mod <const> = require "ui.draw"
 local pui <const> = require "ui.pixel_ui"
@@ -28,19 +29,21 @@ local Row <const> = V.Row
 local MAP_W <const> = coords.MAP_W
 local ALIGN_LV <const> = draw_mod.ALIGN_LV
 local pt_in <const> = draw_mod.pt_in
+local T <const> = palette.TERRAIN
 
 local EFLAG_PEACEFUL <const> = 1
 local EFLAG_CONTAINER <const> = 2
 
--- Terrain enums matching clibs/nhbridge/nh_runtime.h
-local T_OPEN_DOOR <const> = 6
-local T_CLOSED_DOOR <const> = 7
-local T_STAIRS_UP <const> = 9
-local T_STAIRS_DOWN <const> = 10
-local T_FOUNTAIN <const> = 11
-local T_ALTAR <const> = 12
-local T_SINK <const> = 13
-local T_THRONE <const> = 14
+local T_STONE       <const> = T.STONE
+local T_WALL        <const> = T.WALL
+local T_OPEN_DOOR   <const> = T.OPEN_DOOR
+local T_CLOSED_DOOR <const> = T.CLOSED_DOOR
+local T_STAIRS_UP   <const> = T.STAIRS_UP
+local T_STAIRS_DOWN <const> = T.STAIRS_DOWN
+local T_FOUNTAIN    <const> = T.FOUNTAIN
+local T_ALTAR       <const> = T.ALTAR
+local T_SINK        <const> = T.SINK
+local T_THRONE      <const> = T.THRONE
 
 local MAX_BTNS <const> = 6
 local BTN_IDS <const> = table_create(MAX_BTNS, 0)
@@ -131,6 +134,47 @@ local function is_container_entity(item)
 	return ((item.flags or 0) & EFLAG_CONTAINER) ~= 0
 end
 
+-- Shared single source of truth for adjacent/self interactive classification (used by both
+-- build_tile_actions() and desktop PixelCursor so hover badges always match click behavior).
+local function classify_tile_interaction(dist, terr, mon, item, trap, underfoot_kind)
+	if dist == 1 then
+		if mon then
+			return is_peaceful_entity(mon) and "bubble" or "attack"
+		end
+		if terr == T_CLOSED_DOOR or terr == T_OPEN_DOOR
+			or trap
+			or terr == T_STAIRS_UP or terr == T_STAIRS_DOWN
+			or terr == T_FOUNTAIN or terr == T_ALTAR
+			or terr == T_SINK or terr == T_THRONE
+			or is_container_entity(item) then
+			return "bubble"
+		end
+		return nil
+	elseif dist == 0 then
+		if terr == T_STAIRS_UP or underfoot_kind == "stairs_up"
+			or terr == T_STAIRS_DOWN or underfoot_kind == "stairs_down"
+			or underfoot_kind == "container" or is_container_entity(item)
+			or underfoot_kind == "item" or item
+			or terr == T_FOUNTAIN or underfoot_kind == "fountain"
+			or terr == T_ALTAR or underfoot_kind == "altar"
+			or terr == T_SINK or underfoot_kind == "sink"
+			or terr == T_THRONE or underfoot_kind == "throne"
+			or underfoot_kind == "trap" or trap then
+			return "bubble"
+		end
+	end
+	return nil
+end
+
+local function push_act(acts, n, id, key, primary, step_act)
+	if n >= MAX_BTNS then
+		return n
+	end
+	n = n + 1
+	acts[n] = { id = id, key = key, primary = primary == true, step_act = step_act }
+	return n
+end
+
 local function build_tile_actions(world, tx, ty)
 	local hero <const> = world and world.ready and world.hero or nil
 	if not hero then
@@ -146,132 +190,121 @@ local function build_tile_actions(world, tx, ty)
 	if vis == 0 then
 		return nil, nil
 	end
-
-	-- Hostile adjacent monster -> immediate 1-tap melee attack (never delay with popup).
-	if dist == 1 and mon and not is_peaceful_entity(mon) then
-		return nil, "attack"
+	local uf <const> = world.underfoot_kind
+	local mode <const> = classify_tile_interaction(dist, terr, mon, item, trap, uf)
+	if mode ~= "bubble" then
+		return nil, mode
 	end
 
 	local acts <const> = table_create(MAX_BTNS, 0)
 	local n = 0
-	local function add(id, key, primary, step_act)
-		if n >= MAX_BTNS then return end
-		n = n + 1
-		acts[n] = { id = id, key = key, primary = primary == true, step_act = step_act }
-	end
-
 	local title_key = nil
 	if dist == 1 then
 		if mon and is_peaceful_entity(mon) then
 			title_key = (mon.kind == 2) and "hud.ctx.pet" or "hud.ctx.npc"
-			add("chat", "hud.ctx.talk", true)
-			add("move", "hud.ctx.swap", false)
-			add("look", "hud.ctx.look", false)
+			n = push_act(acts, n, "chat", "hud.ctx.talk", true)
+			n = push_act(acts, n, "move", "hud.ctx.swap", false)
+			n = push_act(acts, n, "look", "hud.ctx.look", false)
 		elseif terr == T_CLOSED_DOOR then
 			title_key = "hud.ctx.closed_door"
-			add("open", "hud.ctx.open", true)
+			n = push_act(acts, n, "open", "hud.ctx.open", true)
 			if hero.has_lock_tool then
-				add("unlock", "hud.ctx.unlock", false)
+				n = push_act(acts, n, "unlock", "hud.ctx.unlock", false)
 			end
-			add("kick", "hud.ctx.kick", false)
-			add("untrap", "hud.ctx.untrap", false)
-			add("look", "hud.ctx.look", false)
+			n = push_act(acts, n, "kick", "hud.ctx.kick", false)
+			n = push_act(acts, n, "untrap", "hud.ctx.untrap", false)
+			n = push_act(acts, n, "look", "hud.ctx.look", false)
 		elseif terr == T_OPEN_DOOR then
 			title_key = "hud.ctx.open_door"
-			add("move", "hud.ctx.move", true)
-			add("close", "hud.ctx.close", false)
-			add("look", "hud.ctx.look", false)
+			n = push_act(acts, n, "move", "hud.ctx.move", true)
+			n = push_act(acts, n, "close", "hud.ctx.close", false)
+			n = push_act(acts, n, "look", "hud.ctx.look", false)
 		elseif trap then
 			title_key = "hud.ctx.trap"
-			add("untrap", "hud.ctx.disarm", true)
-			add("idtrap", "hud.ctx.examine", false)
-			add("move", "hud.ctx.step_on", false)
+			n = push_act(acts, n, "untrap", "hud.ctx.disarm", true)
+			n = push_act(acts, n, "idtrap", "hud.ctx.examine", false)
+			n = push_act(acts, n, "move", "hud.ctx.step_on", false)
 		elseif terr == T_STAIRS_UP then
 			title_key = "hud.ctx.stairs_up"
-			add("step_act", "hud.act.stairs_up", true, "up")
-			add("move", "hud.ctx.step_on", false)
-			add("look", "hud.ctx.look", false)
+			n = push_act(acts, n, "step_act", "hud.act.stairs_up", true, "up")
+			n = push_act(acts, n, "move", "hud.ctx.step_on", false)
+			n = push_act(acts, n, "look", "hud.ctx.look", false)
 		elseif terr == T_STAIRS_DOWN then
 			title_key = "hud.ctx.stairs_down"
-			add("step_act", "hud.act.stairs_down", true, "down")
-			add("move", "hud.ctx.step_on", false)
-			add("look", "hud.ctx.look", false)
+			n = push_act(acts, n, "step_act", "hud.act.stairs_down", true, "down")
+			n = push_act(acts, n, "move", "hud.ctx.step_on", false)
+			n = push_act(acts, n, "look", "hud.ctx.look", false)
 		elseif terr == T_FOUNTAIN then
 			title_key = "hud.ctx.fountain"
-			add("step_act", "hud.act.drink", true, "drink")
-			add("step_act", "hud.ctx.dip", false, "dip")
-			add("move", "hud.ctx.step_on", false)
-			add("look", "hud.ctx.look", false)
+			n = push_act(acts, n, "step_act", "hud.act.drink", true, "drink")
+			n = push_act(acts, n, "step_act", "hud.ctx.dip", false, "dip")
+			n = push_act(acts, n, "move", "hud.ctx.step_on", false)
+			n = push_act(acts, n, "look", "hud.ctx.look", false)
 		elseif terr == T_ALTAR then
 			title_key = "hud.ctx.altar"
-			add("step_act", "hud.act.offer", true, "offer")
-			add("step_act", "hud.ctx.pray", false, "pray")
-			add("move", "hud.ctx.step_on", false)
-			add("look", "hud.ctx.look", false)
+			n = push_act(acts, n, "step_act", "hud.act.offer", true, "offer")
+			n = push_act(acts, n, "step_act", "hud.ctx.pray", false, "pray")
+			n = push_act(acts, n, "move", "hud.ctx.step_on", false)
+			n = push_act(acts, n, "look", "hud.ctx.look", false)
 		elseif terr == T_SINK then
 			title_key = "hud.ctx.sink"
-			add("step_act", "hud.act.drink", true, "drink")
-			add("move", "hud.ctx.step_on", false)
-			add("look", "hud.ctx.look", false)
+			n = push_act(acts, n, "step_act", "hud.act.drink", true, "drink")
+			n = push_act(acts, n, "move", "hud.ctx.step_on", false)
+			n = push_act(acts, n, "look", "hud.ctx.look", false)
 		elseif terr == T_THRONE then
 			title_key = "hud.ctx.throne"
-			add("step_act", "hud.act.sit", true, "sit")
-			add("move", "hud.ctx.step_on", false)
-			add("look", "hud.ctx.look", false)
+			n = push_act(acts, n, "step_act", "hud.act.sit", true, "sit")
+			n = push_act(acts, n, "move", "hud.ctx.step_on", false)
+			n = push_act(acts, n, "look", "hud.ctx.look", false)
 		elseif is_container_entity(item) then
 			title_key = "hud.ctx.container"
-			add("step_act", "hud.act.loot", true, "loot")
-			add("step_act", "hud.ctx.tip", false, "tip")
-			add("move", "hud.ctx.step_on", false)
-			add("look", "hud.ctx.look", false)
-		else
-			return nil, nil
+			n = push_act(acts, n, "step_act", "hud.act.loot", true, "loot")
+			n = push_act(acts, n, "step_act", "hud.ctx.tip", false, "tip")
+			n = push_act(acts, n, "move", "hud.ctx.step_on", false)
+			n = push_act(acts, n, "look", "hud.ctx.look", false)
 		end
 	else
 		-- Self tile (dist == 0): inspect world.underfoot_kind (hero glyph covers underfoot entities).
-		local uf <const> = world.underfoot_kind
 		if terr == T_STAIRS_UP or uf == "stairs_up" then
 			title_key = "hud.ctx.stairs_up"
-			add("up", "hud.act.stairs_up", true)
-			add("look", "hud.ctx.look", false)
+			n = push_act(acts, n, "up", "hud.act.stairs_up", true)
+			n = push_act(acts, n, "look", "hud.ctx.look", false)
 		elseif terr == T_STAIRS_DOWN or uf == "stairs_down" then
 			title_key = "hud.ctx.stairs_down"
-			add("down", "hud.act.stairs_down", true)
-			add("look", "hud.ctx.look", false)
+			n = push_act(acts, n, "down", "hud.act.stairs_down", true)
+			n = push_act(acts, n, "look", "hud.ctx.look", false)
 		elseif uf == "container" or is_container_entity(item) then
 			title_key = "hud.ctx.container"
-			add("loot", "hud.act.loot", true)
-			add("tip", "hud.ctx.tip", false)
-			add("pickup", "hud.act.pickup", false)
-			add("look", "hud.ctx.look", false)
+			n = push_act(acts, n, "loot", "hud.act.loot", true)
+			n = push_act(acts, n, "tip", "hud.ctx.tip", false)
+			n = push_act(acts, n, "pickup", "hud.act.pickup", false)
+			n = push_act(acts, n, "look", "hud.ctx.look", false)
 		elseif uf == "item" or item then
 			title_key = "hud.ctx.item"
-			add("pickup", "hud.act.pickup", true)
-			add("look", "hud.ctx.look", false)
+			n = push_act(acts, n, "pickup", "hud.act.pickup", true)
+			n = push_act(acts, n, "look", "hud.ctx.look", false)
 		elseif terr == T_FOUNTAIN or uf == "fountain" then
 			title_key = "hud.ctx.fountain"
-			add("drink", "hud.act.drink", true)
-			add("dip", "hud.ctx.dip", false)
-			add("look", "hud.ctx.look", false)
+			n = push_act(acts, n, "drink", "hud.act.drink", true)
+			n = push_act(acts, n, "dip", "hud.ctx.dip", false)
+			n = push_act(acts, n, "look", "hud.ctx.look", false)
 		elseif terr == T_ALTAR or uf == "altar" then
 			title_key = "hud.ctx.altar"
-			add("offer", "hud.act.offer", true)
-			add("pray", "hud.ctx.pray", false)
-			add("look", "hud.ctx.look", false)
+			n = push_act(acts, n, "offer", "hud.act.offer", true)
+			n = push_act(acts, n, "pray", "hud.ctx.pray", false)
+			n = push_act(acts, n, "look", "hud.ctx.look", false)
 		elseif terr == T_SINK or uf == "sink" then
 			title_key = "hud.ctx.sink"
-			add("drink", "hud.act.drink", true)
-			add("look", "hud.ctx.look", false)
+			n = push_act(acts, n, "drink", "hud.act.drink", true)
+			n = push_act(acts, n, "look", "hud.ctx.look", false)
 		elseif terr == T_THRONE or uf == "throne" then
 			title_key = "hud.ctx.throne"
-			add("sit", "hud.act.sit", true)
-			add("look", "hud.ctx.look", false)
+			n = push_act(acts, n, "sit", "hud.act.sit", true)
+			n = push_act(acts, n, "look", "hud.ctx.look", false)
 		elseif uf == "trap" or trap then
 			title_key = "hud.ctx.trap"
-			add("untrap", "hud.ctx.disarm", true)
-			add("look", "hud.ctx.look", false)
-		else
-			return nil, nil
+			n = push_act(acts, n, "untrap", "hud.ctx.disarm", true)
+			n = push_act(acts, n, "look", "hud.ctx.look", false)
 		end
 	end
 
@@ -452,6 +485,27 @@ function WorldInteract:_update_compass_nodes()
 		return false
 	end
 	local hx <const>, hy <const> = hero.x, hero.y
+	local pv <const> = self._world:play_view()
+	local touch <const> = self._touch_ui()
+	local ch <const> = self._compact_h()
+	local nw <const> = self._narrow_w()
+	local vh <const> = self._vh()
+	local tc <const> = self._top_center_layout and self._top_center_layout() or nil
+	local card_y <const> = self._prompt_overlay and self._prompt_overlay:card_top_y() or nil
+
+	-- Reuse cached compass nodes when hero tile, projection view, and HUD bounds are unchanged.
+	if self._compass_ready and pv
+		and hx == self._compass_hx and hy == self._compass_hy
+		and pv.sx == self._cc_sx and pv.sy == self._cc_sy
+		and pv.scale == self._cc_scale and pv.proj_scale == self._cc_ps
+		and pv.vw == self._cc_vw and pv.vh == self._cc_vh
+		and pv.cam_wx == self._cc_cwx and pv.cam_wy == self._cc_cwy
+		and pv.ca == self._cc_ca and pv.sa == self._cc_sa
+		and touch == self._cc_touch and ch == self._cc_ch and nw == self._cc_nw
+		and vh == self._cc_vh_win and tc == self._cc_tc and card_y == self._cc_card_y then
+		return true
+	end
+
 	local hpx <const>, hpy <const> = self._world:tile_to_screen(hx, hy, 0.08)
 	if not hpx or not hpy then
 		self._compass_ready = false
@@ -461,10 +515,7 @@ function WorldInteract:_update_compass_nodes()
 	self._compass_hy = hy
 	self._compass_hpx = hpx
 	self._compass_hpy = hpy
-	local touch <const> = self._touch_ui()
-	local ch <const> = self._compact_h()
-	local nw <const> = self._narrow_w()
-	local sz <const> = (ch and nw) and 20 or (touch and 26 or 24)
+	local sz = (ch and nw) and 20 or (touch and 26 or 24)
 	local gap <const> = (ch and nw) and 3 or 4
 	local nodes <const> = self._compass_nodes
 	-- Pass 1: project all 8 true isometric neighbor vectors (preserving 2:1 iso diamond geometry).
@@ -495,11 +546,12 @@ function WorldInteract:_update_compass_nodes()
 	-- Pass 2: compute one uniform scale factor k guaranteeing ZERO pairwise node overlap
 	-- at any zoom level and any 0..360 camera rotation angle.
 	local min_sep = 1e9
-	local max_vy = 0
+	local max_vx, max_vy = 0, 0
 	for i = 1, 8 do
 		local a <const> = nodes[i]
 		if a.valid then
-			local avy <const> = math_abs(a.vy)
+			local avx <const>, avy <const> = math_abs(a.vx), math_abs(a.vy)
+			if avx > max_vx then max_vx = avx end
 			if avy > max_vy then max_vy = avy end
 			for j = i + 1, 8 do
 				local b <const> = nodes[j]
@@ -512,14 +564,55 @@ function WorldInteract:_update_compass_nodes()
 	end
 	local req_sep <const> = sz + gap
 	local k = (min_sep > 0.01 and min_sep < req_sep) and (req_sep / min_sep) or 1.0
-	-- Clamp center slightly on ultra-short viewports (e.g. 320x240) so compass never touches HUD cards.
-	local vh <const> = self._vh()
+
+	-- Enforce real top HUD obstacle bottom and real bottom prompt card top so compass
+	-- never overlaps either card even on 320x240 or after zooming in.
+	local top_limit = 8
+	if tc then
+		if tc.banner_bottom_y and tc.banner_bottom_y > 0 then
+			top_limit = math_max(top_limit, tc.banner_bottom_y + 4)
+		end
+		local obs <const> = tc.obstacles
+		if obs then
+			local est_hw <const> = max_vx * k + (sz // 2) + 4
+			local cx0 <const>, cx1 <const> = hpx - est_hw, hpx + est_hw
+			for i = 1, #obs do
+				local ro <const> = obs[i]
+				if ro and ro.w > 0 and ro.h > 0 and cx1 > ro.x and cx0 < (ro.x + ro.w) then
+					local bot <const> = ro.y + ro.h + 4
+					if bot > top_limit then
+						top_limit = bot
+					end
+				end
+			end
+		end
+	end
+	local bot_limit <const> = card_y and (card_y - 4) or (vh - 8)
+	local band_h <const> = bot_limit - top_limit
+	if band_h > 0 and max_vy > 0.01 and (2 * max_vy * k + sz + 4) > band_h then
+		local max_k <const> = (band_h - sz - 4) / (2 * max_vy)
+		if max_k > 0 and min_sep * max_k >= req_sep then
+			k = max_k
+		else
+			local gap_min <const> = 2
+			local ratio <const> = max_vy / math_max(min_sep, 0.01)
+			local fit_sz <const> = math_floor((band_h - 4 - 2 * gap_min * ratio) / (1 + 2 * ratio))
+			sz = math_max(14, math_min(sz, fit_sz))
+			local k_fit <const> = math_max(0.01, (band_h - sz - 4) / (2 * max_vy))
+			if k > k_fit then
+				k = k_fit
+			end
+		end
+	end
+
 	local half_h <const> = max_vy * k + (sz // 2) + 2
-	local min_cy <const> = (ch and nw) and (76 + half_h) or (half_h + 8)
-	local max_cy <const> = vh - ((ch and nw) and 76 or 92) - half_h
-	local cy_base = hpy
+	local min_cy <const> = top_limit + half_h
+	local max_cy <const> = bot_limit - half_h
+	local cy_base
 	if max_cy >= min_cy then
 		cy_base = math_max(min_cy, math_min(max_cy, hpy))
+	else
+		cy_base = math_floor((top_limit + bot_limit) * 0.5)
 	end
 	local half_sz <const> = sz // 2
 	for i = 1, 8 do
@@ -533,6 +626,15 @@ function WorldInteract:_update_compass_nodes()
 			nd.w, nd.h = sz, sz
 		end
 	end
+	if pv then
+		self._cc_sx, self._cc_sy = pv.sx, pv.sy
+		self._cc_scale, self._cc_ps = pv.scale, pv.proj_scale
+		self._cc_vw, self._cc_vh = pv.vw, pv.vh
+		self._cc_cwx, self._cc_cwy = pv.cam_wx, pv.cam_wy
+		self._cc_ca, self._cc_sa = pv.ca, pv.sa
+	end
+	self._cc_touch, self._cc_ch, self._cc_nw = touch, ch, nw
+	self._cc_vh_win, self._cc_tc, self._cc_card_y = vh, tc, card_y
 	self._compass_ready = true
 	return true
 end
@@ -591,7 +693,7 @@ function WorldInteract:hit_test(x, y)
 	return nil, nil, nil, nil, nil
 end
 
--- Map click during getdir(): aim directly at any monster/tile on the world canvas!
+-- Map click during getdir(): aim directly at any visible entity or tile on the world canvas!
 function WorldInteract:aim_world_click(mx, my)
 	if not self:is_compass_active() then
 		return nil
@@ -602,7 +704,7 @@ function WorldInteract:aim_world_click(mx, my)
 	if not hero then
 		return nil
 	end
-	local tx <const>, ty <const> = self._world:screen_to_tile(mx, my)
+	local tx <const>, ty <const> = self._world:pick_world_tile(mx, my, w)
 	if not tx or not ty then
 		return nil
 	end
@@ -614,6 +716,8 @@ function WorldInteract:draw(batch, ctx, hover_x, hover_y, ui_font)
 	if self:is_compass_active() and self:_update_compass_nodes() then
 		local nodes <const> = self._compass_nodes
 		local touch <const> = self._touch_ui()
+		local snap <const> = self._session.snap
+		local w <const> = snap and snap.world or nil
 		local hov_slot = nil
 		if not touch and hover_x >= 0 and hover_y >= 0 then
 			for i = 1, 8 do
@@ -624,7 +728,7 @@ function WorldInteract:draw(batch, ctx, hover_x, hover_y, ui_font)
 				end
 			end
 			if not hov_slot then
-				local tx <const>, ty <const> = self._world:screen_to_tile(hover_x, hover_y)
+				local tx <const>, ty <const> = self._world:pick_world_tile(hover_x, hover_y, w)
 				if tx and ty then
 					local s <const> = delta_to_dir_slot(tx - self._compass_hx, ty - self._compass_hy)
 					if s >= 1 and s <= 8 then
@@ -635,28 +739,67 @@ function WorldInteract:draw(batch, ctx, hover_x, hover_y, ui_font)
 		end
 
 		-- Draw subtle aim ray along hovered direction (stops at wall or first visible monster).
-		if hov_slot then
+		if hov_slot and w and w.ready then
 			local d <const> = COMPASS_DIRS[hov_slot]
-			local snap <const> = self._session.snap
-			local w <const> = snap and snap.world or nil
 			local hx <const>, hy <const> = self._compass_hx, self._compass_hy
+			local wvis <const> = w.vis
+			local wterr <const> = w.terrain
+			local max_step = 0
 			for step = 1, 7 do
 				local rx <const>, ry <const> = hx + d.dx * step, hy + d.dy * step
 				if rx < 1 or rx >= MAP_W or ry < 0 or ry >= 21 then break end
-				local vis <const>, terr <const>, mon <const> = inspect_tile(w, rx, ry)
-				if vis > 0 and (terr == 0 or terr == 1) then break end
-				local px <const>, py <const> = self._world:tile_to_screen(rx, ry, 0.14)
-				if px and py then
-					local ix <const>, iy <const> = math_floor(px + 0.5), math_floor(py + 0.5)
-					if mon then
-						-- Highlight monster in line of fire
-						batch:add(quad(12, 12, 0x48ff4455), ix - 6, iy - 6)
-						batch:add(quad(12, 1, pui.CRIMSON), ix - 6, iy - 6)
-						batch:add(quad(12, 1, pui.CRIMSON), ix - 6, iy + 5)
-						batch:add(quad(1, 12, pui.CRIMSON), ix - 6, iy - 6)
-						batch:add(quad(1, 12, pui.CRIMSON), ix + 5, iy - 6)
-						break
-					elseif step >= 2 then
+				local idx <const> = ry * MAP_W + rx + 1
+				local vis <const> = wvis and wvis[idx] or 0
+				local terr <const> = wterr and (wterr[idx] & 0xff) or 0
+				if vis > 0 and (terr == T_STONE or terr == T_WALL) then break end
+				max_step = step
+			end
+			-- Single pass over visible entities to find the closest monster on the ray.
+			local hit_step = 0
+			local ents <const> = max_step > 0 and w.entities or nil
+			if ents then
+				local best_step = max_step + 1
+				for i = 1, #ents do
+					local e <const> = ents[i]
+					local k <const> = e.kind
+					if k == 1 or k == 2 then
+						local ex <const>, ey <const> = e.x, e.y
+						local edx <const>, edy <const> = ex - hx, ey - hy
+						local st = 0
+						if d.dx ~= 0 then
+							local q <const> = edx // d.dx
+							if q >= 1 and q < best_step and q * d.dx == edx and q * d.dy == edy then
+								st = q
+							end
+						elseif edx == 0 and d.dy ~= 0 then
+							local q <const> = edy // d.dy
+							if q >= 1 and q < best_step and q * d.dy == edy then
+								st = q
+							end
+						end
+						if st > 0 and wvis and (wvis[ey * MAP_W + ex + 1] or 0) == 2 then
+							best_step = st
+						end
+					end
+				end
+				if best_step <= max_step then
+					hit_step = best_step
+					max_step = best_step
+				end
+			end
+			for step = 1, max_step do
+				local rx <const>, ry <const> = hx + d.dx * step, hy + d.dy * step
+				if step == hit_step then
+					local px <const>, py <const> = self._world:tile_to_screen(rx, ry, 0.35)
+					if px and py then
+						local ix <const>, iy <const> = math_floor(px + 0.5), math_floor(py + 0.5)
+						batch:add(quad(14, 14, 0x48ff4455), ix - 7, iy - 7)
+						pui.outline_rect(batch, ix - 7, iy - 7, 14, 14, pui.CRIMSON)
+					end
+				elseif step >= 2 then
+					local px <const>, py <const> = self._world:tile_to_screen(rx, ry, 0.14)
+					if px and py then
+						local ix <const>, iy <const> = math_floor(px + 0.5), math_floor(py + 0.5)
 						batch:add(quad(4, 4, 0xd0080a14), ix - 1, iy - 1)
 						batch:add(quad(3, 3, pui.GOLD_HI), ix - 1, iy - 2)
 					end
@@ -740,15 +883,18 @@ local mod <const> = {}
 mod.inspect_tile = inspect_tile
 mod.is_peaceful_entity = is_peaceful_entity
 mod.is_container_entity = is_container_entity
+mod.classify_tile_interaction = classify_tile_interaction
 mod.delta_to_dir_slot = delta_to_dir_slot
 
-function mod.new(layout, ctx, session, prompt, world, modal_kind_sig, map_open_sig)
-	local self <const> = setmetatable(table_create(0, 18), WorldInteract)
+function mod.new(layout, ctx, session, prompt, world, modal_kind_sig, map_open_sig, top_center_layout_sig, prompt_overlay)
+	local self <const> = setmetatable(table_create(0, 32), WorldInteract)
 	self._session = session
 	self._prompt = prompt
 	self._world = world
 	self._modal_kind = modal_kind_sig
 	self._map_open = map_open_sig
+	self._top_center_layout = top_center_layout_sig
+	self._prompt_overlay = prompt_overlay
 	self._touch_ui = layout.touch_ui
 	self._compact_h = layout.compact_h
 	self._narrow_w = layout.narrow_w

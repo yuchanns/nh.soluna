@@ -10,6 +10,7 @@ local math_min <const> = math.min
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_find <const> = string.find
+local string_format <const> = string.format
 local string_lower <const> = string.lower
 local string_match <const> = string.match
 local string_sub <const> = string.sub
@@ -20,11 +21,15 @@ local lang <const> = require "core.language"
 local draw_mod <const> = require "ui.draw"
 local pui <const> = require "ui.pixel_ui"
 local S <const> = require "ui.signal"
+local V <const> = require "ui.view"
 
 global <const> none
 
 local quad <const> = matquad.quad
+local Box <const> = V.Box
+local Column <const> = V.Column
 local ALIGN_CV <const> = draw_mod.ALIGN_CV
+local pt_in <const> = draw_mod.pt_in
 
 local MFLAG_URGENT <const> = 1
 local MFLAG_VERBALIZE <const> = 2
@@ -264,6 +269,16 @@ local function classify_message(text, mflags, has_slot)
 	return "subtitle", COL_SUB_TXT
 end
 
+local HIDDEN_NPC_BOX <const> = {
+	visible = false,
+	box_w = 240,
+	text_h = 20,
+	fs = 12,
+	outer_pad = "0 8 74 8",
+	text = nil,
+	speaker = nil,
+}
+
 local WorldFeedback <const> = {}
 WorldFeedback.__index = WorldFeedback
 
@@ -280,11 +295,9 @@ function WorldFeedback:reset()
 		self._bubbles[i].active = false
 	end
 	self._bubble_count = 0
-	self._npc_box_text = nil
-	self._npc_box_speaker = nil
 	self._npc_box_age = 0
-	self._npc_box_rect.w = 0
-	self._npc_box_rect.h = 0
+	self._set_npc_box(nil)
+	self._pending_speech = nil
 	self._set_npc_speech(nil)
 	self._sub_l1 = nil
 	self._sub_l1_touch = nil
@@ -306,21 +319,21 @@ function WorldFeedback:dismiss_urgent()
 end
 
 function WorldFeedback:dismiss_npc_box()
-	if self._npc_box_text ~= nil then
-		self._npc_box_text = nil
-		self._npc_box_speaker = nil
+	if self._npc_box_sig() ~= nil then
 		self._npc_box_age = 0
-		self._npc_box_rect.w = 0
-		self._npc_box_rect.h = 0
+		self._set_npc_box(nil)
 		return true
 	end
 	return false
 end
 
 function WorldFeedback:hit_test_npc_box(x, y)
-	local r <const> = self._npc_box_rect
-	return self._npc_box_text ~= nil and r.w > 0 and r.h > 0
-		and x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h
+	local vm <const> = self._npc_box_vm and self._npc_box_vm() or nil
+	if not vm or not vm.visible then
+		return false
+	end
+	local r <const> = self._npc_box_rects and self._npc_box_rects.npc_box or nil
+	return r ~= nil and pt_in(x, y, r)
 end
 
 function WorldFeedback:_push_bubble(text, sx, sy, speaker)
@@ -362,9 +375,25 @@ function WorldFeedback:_push_bubble(text, sx, sy, speaker)
 end
 
 function WorldFeedback:_push_npc_box(text, speaker)
-	self._npc_box_text = text
-	self._npc_box_speaker = (speaker and speaker ~= "") and speaker or nil
 	self._npc_box_age = 0
+	self._set_npc_box({
+		text = text,
+		speaker = (speaker and speaker ~= "") and speaker or nil,
+	})
+end
+
+function WorldFeedback:_route_non_prompt_speech(text, sx, sy, spk)
+	local has_spk <const> = (spk ~= nil and spk ~= "")
+	if has_spk and #text <= 68 and sx >= 0 and sy >= 0 then
+		-- Short verified NPC shout/greeting -> world-anchored overhead pixel speech bubble.
+		self:_push_bubble(text, sx, sy, spk)
+	elseif has_spk and #text > 68 then
+		-- Longer verified NPC monologue -> portrait-less Style C bottom RPG dialogue box.
+		self:_push_npc_box(text, spk)
+	else
+		-- Unknown/divine/unseen speaker -> nameless golden subtitle (never blames nearby NPCs).
+		self:_push_subtitle(text, COL_SPEECH, text)
+	end
 end
 
 function WorldFeedback:_push_float(text, col, touch_text, touch_key)
@@ -428,6 +457,31 @@ function WorldFeedback:sync_snapshot(snap)
 	if not snap then
 		return
 	end
+	local p <const> = snap.prompt
+	local pkind <const> = p and p.kind or "none"
+	local prompt_inline <const> = ((pkind == "yn" and not p.is_dir) or pkind == "line")
+
+	-- Strictly scope npc_speech_sig to active inline Q&A: clear immediately upon returning
+	-- to command mode / modals / directional prompts even when msg_seq did not change.
+	if not prompt_inline then
+		if pkind ~= "none" then
+			if self.npc_speech_sig() ~= nil then
+				self._set_npc_speech(nil)
+			end
+			local pend <const> = self._pending_speech
+			if pend then
+				self._pending_speech = nil
+				self:_route_non_prompt_speech(pend.text, pend.sx, pend.sy, pend.speaker)
+			end
+		end
+	else
+		local pend <const> = self._pending_speech
+		if pend then
+			self._pending_speech = nil
+			self._set_npc_speech(pend)
+		end
+	end
+
 	local latest_seq <const> = snap.msg_seq or 0
 	if latest_seq == self._last_seq then
 		return
@@ -449,7 +503,6 @@ function WorldFeedback:sync_snapshot(snap)
 	end
 
 	local in_tut <const> = (snap.world and snap.world.tutorial) == true
-	local prompt_inline <const> = snap.prompt and (snap.prompt.kind == "yn" or snap.prompt.kind == "line") or false
 
 	-- Compute exact unread window in O(new) using monotonic latest_seq.
 	local last_seq = self._last_seq
@@ -465,7 +518,6 @@ function WorldFeedback:sync_snapshot(snap)
 		end
 	end
 
-	local saw_verbalize = false
 	for i = start_i, n do
 		local seq <const> = seqs[i] or 0
 		if seq > last_seq then
@@ -481,22 +533,19 @@ function WorldFeedback:sync_snapshot(snap)
 					self._set_urgent(text)
 					self:_push_float(text, COL_DANGER, text)
 				elseif (mf & MFLAG_VERBALIZE) ~= 0 then
-					saw_verbalize = true
 					local sx <const> = (sxs and sxs[i]) or -1
 					local sy <const> = (sys and sys[i]) or -1
 					local spk <const> = (spks and spks[i]) or ""
-					self._set_npc_speech({ text = text, speaker = spk, sx = sx, sy = sy, seq = seq })
-					if not prompt_inline then
-						if #text <= 68 and sx >= 0 and sy >= 0 then
-							-- Short NPC shout/greeting -> world-anchored overhead pixel speech bubble.
-							self:_push_bubble(text, sx, sy, spk)
-						elseif #text > 68 then
-							-- Longer NPC monologue -> portrait-less Style C bottom RPG dialogue box.
-							self:_push_npc_box(text, spk)
-						else
-							-- Unseen/offscreen speaker -> borderless subtitle (never leaks hidden coords).
-							self:_push_subtitle(text, COL_SPEECH, text)
-						end
+					if prompt_inline then
+						self._pending_speech = nil
+						self._set_npc_speech({ text = text, speaker = spk, sx = sx, sy = sy, seq = seq })
+					elseif pkind == "none" then
+						-- Engine worker is mid-turn; defer until it lands on either an inline prompt
+						-- or command mode so we neither lose Q&A speech nor leak it into later turns.
+						self._pending_speech = { text = text, speaker = spk, sx = sx, sy = sy, seq = seq }
+					else
+						self._pending_speech = nil
+						self:_route_non_prompt_speech(text, sx, sy, spk)
 					end
 				elseif tkey then
 					-- Route matched tutorial hints (floor engravings & direct tutorial_turn prompts)
@@ -512,11 +561,6 @@ function WorldFeedback:sync_snapshot(snap)
 					end
 				end
 			end
-		end
-	end
-	if not saw_verbalize and not prompt_inline then
-		if self.npc_speech_sig() ~= nil then
-			self._set_npc_speech(nil)
 		end
 	end
 	self._last_seq = math_max(last_seq, latest_seq)
@@ -558,7 +602,7 @@ function WorldFeedback:update(dt)
 		end
 		self._bubble_count = alive
 	end
-	if self._npc_box_text ~= nil then
+	if self._npc_box_sig() ~= nil then
 		self._npc_box_age = self._npc_box_age + dt
 		if self._npc_box_age >= NPC_BOX_DUR then
 			self:dismiss_npc_box()
@@ -588,7 +632,7 @@ function WorldFeedback:update(dt)
 end
 
 function WorldFeedback:is_animating()
-	return self._float_count > 0 or self._bubble_count > 0 or self._npc_box_text ~= nil
+	return self._float_count > 0 or self._bubble_count > 0 or self._npc_box_sig() ~= nil
 		or self._sub_l2 ~= nil or self._urgent_ttl > 0
 end
 
@@ -678,40 +722,23 @@ function WorldFeedback:draw(batch, ctx, world, vw, vh, dock_top_y, hide_subtitle
 		end
 	end
 
-	-- 2. Portrait-less Style C Bottom RPG Dialogue Box (for longer non-blocking NPC monologues)
-	if not hide_subtitle and self._npc_box_text ~= nil then
+	-- 2. Portrait-less Style C Bottom RPG Dialogue Box (ui.signal + ui.view Yoga layout & hit rect)
+	local npc_vm <const> = self._npc_box_vm and self._npc_box_vm() or nil
+	if not hide_subtitle and npc_vm and npc_vm.visible then
+		local nr <const> = self._npc_box_rects and self._npc_box_rects.npc_box or nil
+		local nt <const> = self._npc_box_rects and self._npc_box_rects.npc_text or nil
 		local rem <const> = NPC_BOX_DUR - self._npc_box_age
 		local alpha <const> = rem < NPC_BOX_FADE and math_max(0, rem / NPC_BOX_FADE) or 1.0
-		if alpha > 0.02 then
-			local fs <const> = vw < 540 and 12 or 13
-			local box_w <const> = math_max(220, math_min(520, vw - (vw < 540 and 16 or 40)))
-			local inner_w <const> = box_w - 24
-			local th <const> = math_min(96, ctx:measure_height(ui_font, fs, self._npc_box_text, inner_w, 100) + 4)
-			local box_h <const> = th + 20
-			local bx <const> = math_floor((vw - box_w) * 0.5)
-			local anchor_y <const> = (dock_top_y and dock_top_y > 60) and (dock_top_y - box_h - 10) or (vh - box_h - 74)
-			local by <const> = math_max(68, math_floor(anchor_y))
-			local nr <const> = self._npc_box_rect
-			nr.x, nr.y, nr.w, nr.h = bx, by, box_w, box_h
+		if nr and nt and nr.w > 0 and nr.h > 0 and alpha > 0.02 then
 			-- Ornate Style C dialogue frame (STRICTLY NO SPEAKER PORTRAIT)
-			pui.indigo_panel(batch, bx, by, box_w, box_h, true, false)
-			local spk_lbl <const> = self._npc_box_speaker or lang.t("hud.npc.dialogue")
-			local tab_w <const> = math_min(box_w - 28, math_max(52, ctx:measure_width(ui_font, 11, spk_lbl) + 16))
-			local tab_x <const> = bx + 12
-			local tab_y <const> = by - 12
-			batch:add(quad(tab_w + 2, 18, pui.INK), tab_x - 1, tab_y - 1)
-			batch:add(quad(tab_w, 16, pui.BODY), tab_x, tab_y)
-			batch:add(quad(tab_w, 1, pui.GOLD_HI), tab_x, tab_y)
-			batch:add(quad(tab_w, 1, pui.GOLD_DK), tab_x, tab_y + 15)
-			batch:add(quad(1, 16, pui.GOLD), tab_x, tab_y)
-			batch:add(quad(1, 16, pui.GOLD), tab_x + tab_w - 1, tab_y)
-			pui.shadow_text(batch, ctx, ui_font, 11, spk_lbl, tab_x + 6, tab_y, tab_w - 12, 16, pui.GOLD_HI, pui.INK, ALIGN_CV)
-			pui.shadow_text(batch, ctx, ui_font, fs, self._npc_box_text, bx + 12, by + 11, inner_w, th,
+			pui.indigo_panel(batch, nr.x, nr.y, nr.w, nr.h, true, false)
+			if npc_vm.speaker then
+				pui.speaker_nameplate(batch, ctx, ui_font, nr.x, nr.y, nr.w, npc_vm.speaker)
+			end
+			pui.shadow_text(batch, ctx, ui_font, npc_vm.fs, npc_vm.text, nt.x, nt.y, nt.w, nt.h,
 				with_alpha(COL_SPEECH, alpha), with_alpha(pui.INK, alpha * 0.94), draw_mod.ALIGN_LT)
 		end
 	elseif not hide_subtitle and self._sub_l2 ~= nil then
-		self._npc_box_rect.w = 0
-		self._npc_box_rect.h = 0
 		local rem <const> = SUB_DUR - self._sub_age
 		local alpha <const> = rem < SUB_FADE and math_max(0, rem / SUB_FADE) or 1.0
 		if alpha > 0.02 then
@@ -744,10 +771,74 @@ function WorldFeedback:draw(batch, ctx, world, vw, vh, dock_top_y, hide_subtitle
 	end
 end
 
+function WorldFeedback:mount_npc_box(layout, ctx, dock_top_y_sig, hide_sub_sig)
+	local vw <const> = layout.vw_sig
+	local vh <const> = layout.vh_sig
+	local npc_box_sig <const> = self._npc_box_sig
+
+	local npc_box_vm <const> = S.memo(function()
+		local box <const> = npc_box_sig()
+		if not box or (hide_sub_sig and hide_sub_sig()) then
+			return HIDDEN_NPC_BOX
+		end
+		local w <const>, h <const> = vw(), vh()
+		local ufid <const> = ctx.ui_font()
+		if w <= 0 or h <= 0 or ufid <= 0 then
+			return HIDDEN_NPC_BOX
+		end
+		local fs <const> = w < 540 and 12 or 13
+		local box_w <const> = math_max(220, math_min(520, w - (w < 540 and 16 or 40)))
+		local inner_w <const> = box_w - 24
+		local text_h <const> = math_min(96, ctx:measure_height(ufid, fs, box.text, inner_w, 100) + 4)
+		local box_h <const> = text_h + 20
+		local dock_top <const> = dock_top_y_sig and dock_top_y_sig() or nil
+		local pad_bot = (dock_top and dock_top > 60) and math_max(8, h - dock_top + 10) or 74
+		local max_pad_bot <const> = math_max(8, h - box_h - 68)
+		if pad_bot > max_pad_bot then
+			pad_bot = max_pad_bot
+		end
+		return {
+			visible = true,
+			box_w = box_w,
+			text_h = text_h,
+			fs = fs,
+			outer_pad = string_format("0 8 %d 8", pad_bot),
+			text = box.text,
+			speaker = box.speaker,
+		}
+	end)
+
+	local view <const> = Column {
+		width = vw,
+		height = vh,
+		justify = "flex-end",
+		alignItems = "center",
+		padding = S.memo(function() return npc_box_vm().outer_pad end),
+		Box {
+			id = "npc_box",
+			width = S.memo(function() return npc_box_vm().box_w end),
+			padding = "10 12 10 12",
+			display = S.memo(function() return npc_box_vm().visible and "flex" or "none" end),
+			Box {
+				id = "npc_text",
+				width = "100%",
+				height = S.memo(function() return npc_box_vm().text_h end),
+			},
+		},
+	}
+
+	local ready <const> = S.memo(function()
+		return npc_box_vm().visible and vw() > 0 and vh() > 0 and ctx.ui_font() > 0
+	end)
+	local tree <const> = V.mount(view, { ready = ready })
+	self._npc_box_vm = npc_box_vm
+	self._npc_box_rects = tree.rects
+end
+
 local mod <const> = {}
 
 function mod.new(layout)
-	local self <const> = setmetatable(table_create(0, 20), WorldFeedback)
+	local self <const> = setmetatable(table_create(0, 24), WorldFeedback)
 	self._touch_ui = layout and layout.touch_ui or nil
 	local floats <const> = table_create(MAX_FLOATS, 0)
 	for i = 1, MAX_FLOATS do
@@ -764,10 +855,13 @@ function mod.new(layout)
 	end
 	self._bubbles = bubbles
 	self._bubble_count = 0
-	self._npc_box_text = nil
-	self._npc_box_speaker = nil
 	self._npc_box_age = 0
-	self._npc_box_rect = { x = 0, y = 0, w = 0, h = 0 }
+	local npc_box_sig <const>, set_npc_box <const> = S.signal(nil)
+	self._npc_box_sig = npc_box_sig
+	self._set_npc_box = set_npc_box
+	self._npc_box_vm = nil
+	self._npc_box_rects = nil
+	self._pending_speech = nil
 	local npc_speech_sig <const>, set_npc_speech <const> = S.signal(nil)
 	self.npc_speech_sig = npc_speech_sig
 	self._set_npc_speech = set_npc_speech

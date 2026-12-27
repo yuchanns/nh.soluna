@@ -67,6 +67,23 @@ static void nh_sleep_ms(unsigned ms) {
 
 extern int nhmain(int argc, char **argv);
 
+#ifdef SND_LIB_VISSOUND
+/* Silent sound_procs stub enabling NetHack's native SetVoice() speaker metadata (gv.voice)
+ * without activating audio playback (nosound_procs stays default; sound_triggers = 0). */
+struct sound_procs vissound_procs = {
+	SOUNDID(vissound),
+	0L,
+	(void (*)(void)) 0,
+	(void (*)(const char *)) 0,
+	(void (*)(schar, schar, int32_t)) 0,
+	(void (*)(char *, int32_t, int32_t)) 0,
+	(void (*)(int32_t, const char *, int32_t)) 0,
+	(void (*)(char *, int32_t, int32_t)) 0,
+	(void (*)(int32_t, int32_t, int32_t)) 0,
+	(void (*)(char *, int32_t, int32_t, int32_t, int32_t)) 0,
+};
+#endif
+
 #define MAX_WINDOWS 64
 #define MAX_SELECTED 512
 
@@ -1084,9 +1101,11 @@ static void capture_world_locked(void) {
 					}
 				} else if (glyph_is_object(mc->glyph)) {
 					uint8_t eflags = 0;
-					if (!Blind && !Hallucination) {
-						struct obj *ot = svl.level.objects[x][y];
-						if (ot && ot->dknown && Is_container(ot)) {
+					if (!Hallucination && glyph_is_normal_object(mc->glyph)) {
+						/* Strictly display-only container check from the visible object glyph
+						 * (never peeks live svl.level.objects or triggers identification). */
+						int otyp = glyph_to_obj(mc->glyph);
+						if (otyp >= LARGE_BOX && otyp <= BAG_OF_TRICKS) {
 							eflags |= NHRT_EFLAG_CONTAINER;
 						}
 					}
@@ -1273,47 +1292,52 @@ static void resolve_visible_speaker_readonly(int16_t *out_x, int16_t *out_y, cha
 	*out_x = -1;
 	*out_y = -1;
 	out_name[0] = '\0';
+#ifdef SND_SPEECH
 	if (!G.in_game || u.uz.dlevel <= 0 || !isok(u.ux, u.uy) || Blind) return;
+	/* Only bind speaker coordinates/name when NetHack explicitly declared the voice
+	 * via SetVoice() on this message (never guess from nearby bystanders or blame
+	 * NPCs for deity/artifact/throne/narrator voices). */
+	if ((gp.pline_flags & PLINE_SPEECH) == 0) return;
 
 	struct monst *best = NULL;
-	if (u.dx != 0 || u.dy != 0) {
-		int tx = (int)u.ux + (int)u.dx;
-		int ty = (int)u.uy + (int)u.dy;
-		if (isok(tx, ty)) {
-			struct monst *m = m_at(tx, ty);
-			if (m && !DEADMONSTER(m) && canspotmon(m) && (!is_silent(m->data) || m->isshk)) {
-				best = m;
+	int32_t mi = gv.voice.moreinfo;
+	if (mi != 0) {
+		if ((mi & voice_oracle) != 0) {
+			if (u.dx != 0 || u.dy != 0) {
+				int tx = (int)u.ux + (int)u.dx;
+				int ty = (int)u.uy + (int)u.dy;
+				if (isok(tx, ty)) {
+					struct monst *m = m_at(tx, ty);
+					if (m && !DEADMONSTER(m) && m->mnum == PM_ORACLE && canspotmon(m)) {
+						best = m;
+					}
+				}
+			}
+			if (!best) {
+				for (int dy = -1; dy <= 1 && !best; dy++) {
+					for (int dx = -1; dx <= 1; dx++) {
+						if (dx == 0 && dy == 0) continue;
+						int tx = (int)u.ux + dx;
+						int ty = (int)u.uy + dy;
+						if (!isok(tx, ty)) continue;
+						struct monst *m = m_at(tx, ty);
+						if (m && !DEADMONSTER(m) && m->mnum == PM_ORACLE && canspotmon(m)) {
+							best = m;
+							break;
+						}
+					}
+				}
 			}
 		}
-	}
-	if (!best && u.ushops[0] >= ROOMOFFSET) {
-		int ridx = (int)(unsigned char)u.ushops[0] - ROOMOFFSET;
-		if (ridx >= 0 && ridx < (int)SIZE(svr.rooms)) {
-			struct monst *shkp = svr.rooms[ridx].resident;
-			if (shkp && !DEADMONSTER(shkp) && canspotmon(shkp)
-				&& abs((int)shkp->mx - (int)u.ux) <= 10 && abs((int)shkp->my - (int)u.uy) <= 10) {
-				best = shkp;
-			}
-		}
-	}
-	if (!best) {
-		int best_score = 0x7fffffff;
+		/* voice_deity / voice_talking_artifact / voice_throne / voice_death -> nameless */
+	} else if (gv.voice.serialno > 2) {
+		unsigned target_id = (unsigned)gv.voice.serialno;
 		for (struct monst *m = fmon; m; m = m->nmon) {
-			if (DEADMONSTER(m) || !canspotmon(m)) continue;
-			if (is_silent(m->data) && !m->isshk) continue;
-			int dx = abs((int)m->mx - (int)u.ux);
-			int dy = abs((int)m->my - (int)u.uy);
-			int dist = (dx > dy) ? dx : dy;
-			if (dist > 10) continue;
-			int score = dist * 8;
-			if (m->isshk || m->ispriest || m->isgd || m->mnum == PM_ORACLE) {
-				score -= 40;
-			} else if (m->mpeaceful || humanoid(m->data)) {
-				score -= 16;
-			}
-			if (score < best_score) {
-				best_score = score;
-				best = m;
+			if (m->m_id == target_id) {
+				if (!DEADMONSTER(m) && canspotmon(m)) {
+					best = m;
+				}
+				break;
 			}
 		}
 	}
@@ -1322,6 +1346,9 @@ static void resolve_visible_speaker_readonly(int16_t *out_x, int16_t *out_y, cha
 		*out_y = (int16_t)best->my;
 		format_speaker_readonly(best, out_name, cap);
 	}
+#else
+	(void)cap;
+#endif
 }
 
 static void push_message_locked(int32_t attr, const char *str) {
@@ -1330,7 +1357,8 @@ static void push_message_locked(int32_t attr, const char *str) {
 	if ((attr & ATR_URGENT) || (gp.pline_flags & URGENT_MESSAGE)) {
 		mflags |= NHRT_MFLAG_URGENT;
 	}
-	if (gp.pline_flags & (PLINE_VERBALIZE | PLINE_SPEECH)) {
+	if ((gp.pline_flags & PLINE_VERBALIZE) != 0
+		|| ((gp.pline_flags & PLINE_SPEECH) != 0 && str[0] == '"')) {
 		mflags |= NHRT_MFLAG_VERBALIZE;
 	}
 	if (attr & ATR_NOHISTORY) {
@@ -1986,6 +2014,20 @@ static int dispatch_tile_action(int32_t act, coordxy tx, coordxy ty) {
 		if (!adj) return 0;
 		int d = xytodir((schar)dx, (schar)dy);
 		if (d < 0 || d >= 8) return 0;
+		/* Prefer NetHack's native bound movement key (respects vi keys, number_pad, and
+		 * custom bindings) before falling back to #move* extended commands. */
+		unsigned char mk = (unsigned char)cmd_from_dir(d, MV_WALK);
+		if (mk != 0
+			&& mk != 0377
+			&& mk != (unsigned char)'\b'
+			&& mk != (unsigned char)'\177'
+			&& mk != (unsigned char)'\033'
+			&& mk != (unsigned char)gc.Cmd.spkeys[NHKF_ESC]
+			&& (!gc.Cmd.num_pad || mk != (unsigned char)gc.Cmd.spkeys[NHKF_COUNT])) {
+			cmdq_clear(CQ_CANNED);
+			G.auto_ext_plus1 = 0;
+			return (int)mk;
+		}
 		ext_idx = find_ext_cmd_by_name(DIR_MOVE_CMD[d]);
 		break;
 	}

@@ -12,6 +12,7 @@ local table_create <const> = table.create
 
 local soluna <const> = require "soluna"
 local matquad <const> = require "soluna.material.quad"
+local palette <const> = require "nh.palette"
 local pui <const> = require "ui.pixel_ui"
 local interact_mod <const> = require "ui.world_interact"
 
@@ -22,20 +23,34 @@ local set_mouse_cursor <const> = soluna and soluna.set_mouse_cursor or nil
 local inspect_tile <const> = interact_mod.inspect_tile
 local is_peaceful_entity <const> = interact_mod.is_peaceful_entity
 local is_container_entity <const> = interact_mod.is_container_entity
+local classify_tile_interaction <const> = interact_mod.classify_tile_interaction
+local T <const> = palette.TERRAIN
 
--- Terrain enums matching clibs/nhbridge/nh_runtime.h
-local T_FLOOR       <const> = 2
-local T_CORRIDOR    <const> = 3
-local T_OPEN_DOOR   <const> = 6
-local T_CLOSED_DOOR <const> = 7
-local T_STAIRS_UP   <const> = 9
-local T_STAIRS_DOWN <const> = 10
-local T_FOUNTAIN    <const> = 11
-local T_ALTAR       <const> = 12
-local T_SINK        <const> = 13
-local T_THRONE      <const> = 14
-local T_BRIDGE      <const> = 16
-local T_ICE         <const> = 17
+local WALKABLE_TERRAIN <const> = {
+	[T.ROOM_LIT]    = true,
+	[T.ROOM_DARK]   = true,
+	[T.CORRIDOR]    = true,
+	[T.DOORWAY]     = true,
+	[T.OPEN_DOOR]   = true,
+	[T.BROKEN_DOOR] = true,
+	[T.STAIRS_UP]   = true,
+	[T.STAIRS_DOWN] = true,
+	[T.FOUNTAIN]    = true,
+	[T.ALTAR]       = true,
+	[T.SINK]        = true,
+	[T.THRONE]      = true,
+	[T.ICE]         = true,
+	[T.GRAVE]       = true,
+	[T.DRAWBRIDGE]  = true,
+}
+
+local NOTABLE_TERRAIN <const> = {
+	[T.CLOSED_DOOR] = true,
+	[T.FOUNTAIN]    = true,
+	[T.ALTAR]       = true,
+	[T.SINK]        = true,
+	[T.THRONE]      = true,
+}
 
 local HOVER_ATTACK   <const> = 0xd0ff5a6a
 local HOVER_INTERACT <const> = 0xd0f4ca5c
@@ -88,29 +103,6 @@ local BADGE_SPEC <const> = {
 	walk     = { pts = ICON_WALK,     fg = pui.JADE,    rim = pui.JADE_RIM,    fill = pui.JADE_BG },
 	target   = { pts = ICON_TARGET,   fg = pui.GOLD_HI, rim = pui.CYAN,        fill = 0xf012243c },
 }
-
-local function is_interactive_feature(terr, mon, item, trap)
-	if mon and is_peaceful_entity(mon) then
-		return true
-	end
-	if terr == T_CLOSED_DOOR or terr == T_OPEN_DOOR
-		or terr == T_STAIRS_UP or terr == T_STAIRS_DOWN
-		or terr == T_FOUNTAIN or terr == T_ALTAR
-		or terr == T_SINK or terr == T_THRONE then
-		return true
-	end
-	if trap or is_container_entity(item) or item then
-		return true
-	end
-	return false
-end
-
-local function is_walkable_terrain(terr)
-	return terr == T_FLOOR or terr == T_CORRIDOR or terr == T_OPEN_DOOR
-		or terr == T_STAIRS_UP or terr == T_STAIRS_DOWN
-		or terr == T_FOUNTAIN or terr == T_ALTAR or terr == T_SINK or terr == T_THRONE
-		or terr == T_BRIDGE or terr == T_ICE
-end
 
 local PixelCursor <const> = {}
 PixelCursor.__index = PixelCursor
@@ -181,7 +173,7 @@ function PixelCursor:update(layout, world, session, prompt, hud, dialogs, hx, hy
 		return
 	end
 
-	local tx <const>, ty <const> = world:screen_to_tile(hx, hy)
+	local tx <const>, ty <const> = world:pick_world_tile(hx, hy, w)
 	if not tx or not ty then
 		world:set_hover_tile(nil, nil, nil)
 		self.state = "default"
@@ -227,9 +219,8 @@ function PixelCursor:update(layout, world, session, prompt, hud, dialogs, hx, hy
 		return
 	end
 
-	-- Adjacent or underfoot interactive feature -> Interact (gold key)
-	local self_interact <const> = (dist == 0) and (w.underfoot_kind ~= nil and w.underfoot_kind ~= "none")
-	if self_interact or (dist == 1 and is_interactive_feature(terr, mon, item, trap)) then
+	-- Adjacent or underfoot interactive feature -> Interact (gold key), strictly matching click actions
+	if classify_tile_interaction(dist, terr, mon, item, trap, w.underfoot_kind) == "bubble" then
 		self.state = "interact"
 		self._badge = "interact"
 		self:_apply_os("pointing_hand")
@@ -238,8 +229,7 @@ function PixelCursor:update(layout, world, session, prompt, hud, dialogs, hx, hy
 	end
 
 	-- Distant visible peaceful NPC/pet or notable feature -> Inspect (cyan magnifier)
-	if mon or terr == T_ALTAR or terr == T_FOUNTAIN or terr == T_THRONE
-		or terr == T_SINK or terr == T_CLOSED_DOOR or trap or is_container_entity(item) then
+	if mon or NOTABLE_TERRAIN[terr] or trap or is_container_entity(item) then
 		self.state = "inspect"
 		self._badge = "inspect"
 		self:_apply_os("pointing_hand")
@@ -247,8 +237,8 @@ function PixelCursor:update(layout, world, session, prompt, hud, dialogs, hx, hy
 		return
 	end
 
-	-- Walkable explored floor -> Walk (jade chevron)
-	if dist > 0 and is_walkable_terrain(terr) then
+	-- Walkable explored floor -> Walk (jade chevron; excludes POOL/LAVA/WALL/TREE/IRONBARS)
+	if dist > 0 and WALKABLE_TERRAIN[terr] then
 		self.state = "walk"
 		self._badge = "walk"
 		self:_apply_os("default")

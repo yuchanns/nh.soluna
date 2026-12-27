@@ -583,6 +583,32 @@ function Renderer:screen_to_tile(mx, my)
 	return nil, nil
 end
 
+-- Shared world picking: matches visible drawn entity badges (z=0.35 / 0.06) first,
+-- then falls back to ground-plane tile unprojection (preserving hero self-clicks).
+function Renderer:pick_world_tile(mx, my, snap_world)
+	if not self.ready or self.unsupported or not self._scene then
+		return nil, nil
+	end
+	local pv <const> = self._play_view
+	local sx <const>, sy <const>, scale <const> = pv.sx, pv.sy, pv.scale
+	local pw <const>, ph <const> = pv.vw * scale, pv.vh * scale
+	if mx < sx or mx >= sx + pw or my < sy or my >= sy + ph then
+		return nil, nil
+	end
+	if snap_world and snap_world.ready and self._entities then
+		local active_vis <const> = self._fog and self._fog.vis or nil
+		local ex <const>, ey <const> = self._entities:pick_at(mx, my, snap_world, pv, active_vis)
+		if ex and ey then
+			return ex, ey
+		end
+	end
+	return self:screen_to_tile(mx, my)
+end
+
+function Renderer:play_view()
+	return self._play_view
+end
+
 function Renderer:tile_to_screen(tx, ty, z)
 	if not self.ready or self.unsupported or not self._scene then
 		return nil, nil

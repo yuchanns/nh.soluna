@@ -93,6 +93,18 @@ function PromptOverlay:is_over(x, y)
 	return false
 end
 
+function PromptOverlay:card_top_y()
+	local vm <const> = self._vm()
+	if not vm.visible then
+		return nil
+	end
+	local rc <const> = self._rects and self._rects.card or nil
+	if rc and rc.h > 0 then
+		return rc.y
+	end
+	return nil
+end
+
 function PromptOverlay:hit_test_button(x, y)
 	local tvm <const> = self._target_vm()
 	if tvm.visible then
@@ -153,17 +165,7 @@ function PromptOverlay:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 
 	-- Portrait-less Style C NPC Dialogue Speaker Nameplate Tab (STRICTLY NO PORTRAIT)
 	if vm.is_npc_dlg and vm.npc_speaker then
-		local spk <const> = vm.npc_speaker
-		local tab_w <const> = math_min(rc.w - 28, math_max(54, ctx:measure_width(ui_font, 11, spk) + 16))
-		local tab_x <const> = rc.x + 12
-		local tab_y <const> = rc.y - 12
-		batch:add(matquad.quad(tab_w + 2, 18, pui.INK), tab_x - 1, tab_y - 1)
-		batch:add(matquad.quad(tab_w, 16, pui.BODY), tab_x, tab_y)
-		batch:add(matquad.quad(tab_w, 1, pui.GOLD_HI), tab_x, tab_y)
-		batch:add(matquad.quad(tab_w, 1, pui.GOLD_DK), tab_x, tab_y + 15)
-		batch:add(matquad.quad(1, 16, pui.GOLD), tab_x, tab_y)
-		batch:add(matquad.quad(1, 16, pui.GOLD), tab_x + tab_w - 1, tab_y)
-		pui.shadow_text(batch, ctx, ui_font, 11, spk, tab_x + 6, tab_y, tab_w - 12, 16, pui.GOLD_HI, pui.INK, ALIGN_CV)
+		pui.speaker_nameplate(batch, ctx, ui_font, rc.x, rc.y, rc.w, vm.npc_speaker)
 	end
 
 	local fs <const> = vm.fs
@@ -270,10 +272,11 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 			and raw_query_chk ~= nil and string_sub(raw_query_chk, 1, 1) == '"')
 		local npc_sp <const> = (npc_speech_sig and not is_dir_bar and not is_dir_grid and (pkind == "yn" or pkind == "line"))
 			and npc_speech_sig() or nil
-		local is_npc_dlg <const> = (npc_sp ~= nil) or quoted_npc_q
-		local npc_speaker <const> = is_npc_dlg
-			and ((npc_sp and npc_sp.speaker and npc_sp.speaker ~= "") and npc_sp.speaker or lang.t("hud.npc.dialogue"))
-			or nil
+		local known_spk <const> = (npc_sp and npc_sp.speaker and npc_sp.speaker ~= "") and npc_sp.speaker or nil
+		-- Only attach a speaker nameplate when an actual speaker was resolved or the prompt itself is quoted speech;
+		-- unknown/divine voices (known_spk == nil, not quoted_npc_q) show cleanly as nameless quotes.
+		local is_npc_dlg <const> = (known_spk ~= nil) or quoted_npc_q
+		local npc_speaker <const> = known_spk or (quoted_npc_q and lang.t("hud.npc.dialogue") or nil)
 		local npc_speech <const> = (npc_sp ~= nil) and npc_sp.text or nil
 
 		local card_w <const> = is_dir_grid and math_min(w - 16, compact and 216 or 236)
@@ -293,8 +296,12 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 		local prompt_text
 		if is_dir_bar then
 			local base_q <const> = raw_query and clean_touch_prompt(raw_query, pkind) or ""
-			local hint <const> = lang.t(touch and "hud.compass.hint_touch" or "hud.compass.hint_desktop")
-			prompt_text = (base_q ~= "") and (base_q .. " · " .. hint) or hint
+			if ch and nw and base_q ~= "" then
+				prompt_text = base_q
+			else
+				local hint <const> = lang.t((touch or nw) and "hud.compass.hint_touch" or "hud.compass.hint_desktop")
+				prompt_text = (base_q ~= "") and (base_q .. " · " .. hint) or hint
+			end
 		else
 			prompt_text = (touch and raw_query) and clean_touch_prompt(raw_query, pkind) or raw_query
 		end
@@ -645,6 +652,7 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 	local target_tree <const> = V.mount(target_view, { ready = S.memo(function() return ready() and target_vm().visible end) })
 
 	self._vm = vm
+	self.visible_sig = S.memo(function() return vm().visible end)
 	self._target_vm = target_vm
 	self._target_rects = target_tree.rects
 	self._line_text = line_text

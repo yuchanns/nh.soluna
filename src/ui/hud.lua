@@ -199,8 +199,12 @@ function hud_mod.new(ui_layout, draw_ctx, session, prompt, world, modal_kind_sig
 		local tr <const> = top_right_mod.new(ui_layout, draw_ctx, session, prompt, world, modal_kind_sig)
 		local hc <const> = hero_card_mod.new(ui_layout, draw_ctx, session, world, fb, tr.obstacles_sig, prompt)
 		local dk <const> = action_dock_mod.new(ui_layout, draw_ctx, session, prompt, modal_kind_sig, tr.map_open_sig)
-		local wi <const> = interact_mod.new(ui_layout, draw_ctx, session, prompt, world, modal_kind_sig, tr.map_open_sig)
 		local po <const> = prompt_overlay_mod.new(ui_layout, draw_ctx, prompt, blink_sig, modal_kind_sig, hc.top_center_layout_sig, fb.npc_speech_sig)
+		local wi <const> = interact_mod.new(ui_layout, draw_ctx, session, prompt, world, modal_kind_sig, tr.map_open_sig, hc.top_center_layout_sig, po)
+		local hide_sub_sig <const> = S.memo(function()
+			return modal_kind_sig() ~= nil or tr.map_open_sig() or po.visible_sig()
+		end)
+		fb:mount_npc_box(ui_layout, draw_ctx, dk.top_y_sig, hide_sub_sig)
 		self.feedback = fb
 		self.hero_card = hc
 		self.top_right = tr

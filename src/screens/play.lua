@@ -393,7 +393,9 @@ function PlayScreen:_click_map_tile(mx, my)
 		return
 	end
 	if self.prompt.kind == "poskey" then
-		local tx <const>, ty <const> = self.world:screen_to_tile(mx, my)
+		local snap <const> = self.session.snap
+		local w <const> = snap and snap.world or nil
+		local tx <const>, ty <const> = self.world:pick_world_tile(mx, my, w)
 		if tx and ty then
 			self._pending_step_act = nil
 			if self.prompt.command and not self.prompt.targeting then

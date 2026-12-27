@@ -2,6 +2,7 @@
 -- Designed to draw strictly on an integer-scaled pixel layer (batch:layer(s, ox, oy))
 -- with zero steady-frame table allocations.
 local math_floor <const> = math.floor
+local math_max <const> = math.max
 local math_min <const> = math.min
 local require <const> = require
 
@@ -162,6 +163,23 @@ function pui.indigo_panel(batch, x, y, w, h, ornate, hovered)
 		draw_corner(batch, x, y + h - 1, 1, -1)
 		draw_corner(batch, x + w - 1, y + h - 1, -1, -1)
 	end
+end
+
+-- Style C portrait-less speaker nameplate tab perched on the top-left border of a dialogue panel.
+function pui.speaker_nameplate(batch, ctx, ui_font, card_x, card_y, card_w, label)
+	if not label or label == "" or card_w < 60 then
+		return
+	end
+	local tab_w <const> = math_min(card_w - 28, math_max(54, ctx:measure_width(ui_font, 11, label) + 16))
+	local tab_x <const> = card_x + 12
+	local tab_y <const> = card_y - 12
+	rect_fill(batch, tab_x - 1, tab_y - 1, tab_w + 2, 18, C_INK)
+	rect_fill(batch, tab_x, tab_y, tab_w, 16, C_BODY)
+	batch:add(quad(tab_w, 1, C_GOLD_HI), tab_x, tab_y)
+	batch:add(quad(tab_w, 1, C_GOLD_DK), tab_x, tab_y + 15)
+	batch:add(quad(1, 16, C_GOLD), tab_x, tab_y)
+	batch:add(quad(1, 16, C_GOLD), tab_x + tab_w - 1, tab_y)
+	pui.shadow_text(batch, ctx, ui_font, 11, label, tab_x + 6, tab_y, tab_w - 12, 16, C_GOLD_HI, C_INK, ALIGN_CV)
 end
 
 function pui.trough(batch, x, y, w, h, active, hovered)
