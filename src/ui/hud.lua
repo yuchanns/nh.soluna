@@ -163,10 +163,10 @@ function hud_mod.new(ui_layout, draw_ctx, session, prompt, world, modal_kind_sig
 
 	S.root(function()
 		local fb <const> = feedback_mod.new(ui_layout)
-		local hc <const> = hero_card_mod.new(ui_layout, draw_ctx, session, world, fb)
 		local tr <const> = top_right_mod.new(ui_layout, draw_ctx, session, prompt, world, modal_kind_sig)
+		local hc <const> = hero_card_mod.new(ui_layout, draw_ctx, session, world, fb, tr.obstacles_sig)
 		local dk <const> = action_dock_mod.new(ui_layout, draw_ctx, session, prompt, modal_kind_sig, tr.map_open_sig)
-		local po <const> = prompt_overlay_mod.new(ui_layout, draw_ctx, prompt, blink_sig, modal_kind_sig, hc.top_center_bottom_sig)
+		local po <const> = prompt_overlay_mod.new(ui_layout, draw_ctx, prompt, blink_sig, modal_kind_sig, hc.top_center_layout_sig)
 		self.feedback = fb
 		self.hero_card = hc
 		self.top_right = tr

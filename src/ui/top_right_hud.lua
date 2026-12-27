@@ -375,13 +375,9 @@ function TopRightHud:draw(batch, ctx, hover_x, hover_y, ui_font)
 		local tw <const> = rt.w - 25
 		if tw > 10 then
 			batch:add(matclip.rect(tw, rt.h), tx, rt.y)
-			if vm.sub_str then
-				local y1 <const> = rt.y + math_max(2, (rt.h - 26) // 2)
-				pui.shadow_text(batch, ctx, ui_font, vm.fs, vm.time_str, tx, y1, 400, 13, pui.GOLD_HI, pui.INK, ALIGN_LV)
-				pui.shadow_text(batch, ctx, ui_font, 10, vm.sub_str, tx, y1 + 13, 400, 13, pui.SUB, pui.INK, ALIGN_LV)
-			else
-				pui.shadow_text(batch, ctx, ui_font, vm.fs, vm.time_str, tx, rt.y, 400, rt.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
-			end
+			local y1 <const> = rt.y + math_max(2, (rt.h - 26) // 2)
+			pui.shadow_text(batch, ctx, ui_font, vm.fs, vm.time_str, tx, y1, 400, 13, pui.GOLD_HI, pui.INK, ALIGN_LV)
+			pui.shadow_text(batch, ctx, ui_font, 10, vm.sub_str, tx, y1 + 13, 400, 13, pui.SUB, pui.INK, ALIGN_LV)
 			batch:add(matclip.rect())
 		end
 	end
@@ -636,10 +632,9 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 
 		local show_minimap <const> = show_minimap_sig()
 		local outer_pad <const> = nw and "8 8 0 0" or (ch and "8 10 0 0" or "10 12 0 0")
-		local pop_pad <const> = string_format("%d %d 0 0", top_h + (nw and 12 or 15), nw and 8 or 12)
 
 		return {
-			nw = nw, ch = ch, fs = fs, top_h = top_h, outer_pad = outer_pad, pop_pad = pop_pad,
+			nw = nw, ch = ch, fs = fs, top_h = top_h, outer_pad = outer_pad,
 			hour = hour, time_str = time_str, sub_str = sub_str, plaque_w = plaque_w,
 			paused = paused, can_pause = can_pause, can_menu = can_menu, can_map = can_map, can_travel = can_travel,
 			pause_lbl = pause_lbl, pause_w = pause_w,
@@ -694,9 +689,50 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 		end
 
 		local nw <const> = narrow_w()
-		local fs <const> = nw and 11 or 12
-		local row_h <const> = nw and 28 or 26
-		local cap_w <const> = nw and 158 or 240
+		local ch <const> = compact_h()
+		local cur_vw <const> = vw()
+		local cur_vh <const> = vh()
+		local outer_top <const> = (nw or ch) and 8 or 10
+		local right_pad <const> = nw and 8 or (ch and 10 or 12)
+		local top_h <const> = nw and 30 or 32
+
+		-- Keep comfortable defaults whenever viewport height allows; compact vertical
+		-- padding, row gap, row height, and font size reactively on short viewports
+		-- down to the 320x240 floor (covering tutorial, normal 8-row, and debug 9-row).
+		local base_top <const> = outer_top + top_h + (nw and 4 or 5)
+		local base_row_h <const> = nw and 28 or 26
+		local base_pad_v <const> = 6
+		local base_gap <const> = 2
+		local base_fs <const> = nw and 11 or 12
+		local base_h <const> = base_pad_v * 2 + n * base_row_h + math_max(0, n - 1) * base_gap
+
+		local pop_top = base_top
+		local pad_v = base_pad_v
+		local gap = base_gap
+		local row_h = base_row_h
+		local fs = base_fs
+
+		if cur_vh > 0 and (base_top + base_h + 4) > cur_vh then
+			pop_top = outer_top + top_h + 3
+			local avail_h <const> = math_max(1, cur_vh - pop_top - 3)
+			pad_v = 4
+			gap = 1
+			local chrome <const> = pad_v * 2 + math_max(0, n - 1) * gap
+			row_h = (n > 0) and ((avail_h - chrome) // n) or base_row_h
+			if row_h < 20 then
+				pad_v = 3
+				gap = 0
+				row_h = (n > 0) and ((avail_h - pad_v * 2) // n) or base_row_h
+			end
+			row_h = math_max(16, math_min(base_row_h, row_h))
+			if row_h <= 20 then
+				fs = 10
+			elseif row_h <= 23 then
+				fs = 11
+			end
+		end
+
+		local cap_w <const> = nw and math_min(200, math_max(148, cur_vw - right_pad * 2)) or 240
 		local max_w = nw and 148 or 196
 		for i = 1, n do
 			local tw <const> = ctx:ui_text_width(items[i].label, fs) + (touch and 24 or 56)
@@ -704,7 +740,16 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 				max_w = math_min(cap_w, tw)
 			end
 		end
-		return { items = items, count = n, w = max_w, row_h = row_h, fs = fs }
+		return {
+			items = items,
+			count = n,
+			w = max_w,
+			row_h = row_h,
+			fs = fs,
+			gap = gap,
+			pop_pad = string_format("%d %d 0 0", pop_top, right_pad),
+			box_pad = string_format("%d 6 %d 6", pad_v, pad_v),
+		}
 	end)
 
 	local map_modal_w <const> = S.memo(function() return math_max(280, math_min(520, vw() - 24)) end)
@@ -799,8 +844,8 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 	local pop_children <const> = {
 		id = "popover",
 		width = S.memo(function() return menu_vm().w end),
-		padding = "6 6 6 6",
-		gap = 2,
+		padding = S.memo(function() return menu_vm().box_pad end),
+		gap = S.memo(function() return menu_vm().gap end),
 	}
 	for i = 1, MAX_MENU_ITEMS do
 		local idx <const> = i
@@ -816,7 +861,7 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 		width = vw,
 		height = vh,
 		alignItems = "flex-end",
-		padding = S.memo(function() return vm().pop_pad end),
+		padding = S.memo(function() return menu_vm().pop_pad end),
 		Column(pop_children),
 	}
 
@@ -856,8 +901,45 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 	local menu_tree <const> = V.mount(menu_view, { ready = S.memo(function() return ready() and menu_open_sig() end) })
 	local map_tree <const> = V.mount(map_view, { ready = S.memo(function() return ready() and map_open_sig() end) })
 
+	-- Actual Yoga rects of persistent top-right controls so top-center banners and
+	-- targeting ribbons clear top_row, minimap / mobile map row, and rotated N↑.
+	local obstacles_sig <const> = S.memo(function()
+		local _ <const> = tree.layout_ver()
+		local v <const> = vm()
+		local r <const> = tree.rects
+		local obs <const> = table_create(4, 0)
+		local n = 0
+		local r_top <const> = r.top_row
+		if r_top and r_top.w > 0 and r_top.h > 0 then
+			n = n + 1
+			obs[n] = { x = r_top.x, y = r_top.y, w = r_top.w, h = r_top.h }
+		end
+		if v.show_minimap then
+			local r_mm <const> = r.minimap_card
+			if r_mm and r_mm.w > 0 and r_mm.h > 0 then
+				n = n + 1
+				obs[n] = { x = r_mm.x, y = r_mm.y, w = r_mm.w, h = r_mm.h }
+			end
+		else
+			local r_mr <const> = r.map_row
+			if r_mr and r_mr.w > 0 and r_mr.h > 0 then
+				n = n + 1
+				obs[n] = { x = r_mr.x, y = r_mr.y, w = r_mr.w, h = r_mr.h }
+			end
+			if v.cam_rotated then
+				local r_nm <const> = r.btn_north_m
+				if r_nm and r_nm.w > 0 and r_nm.h > 0 then
+					n = n + 1
+					obs[n] = { x = r_nm.x, y = r_nm.y, w = r_nm.w, h = r_nm.h }
+				end
+			end
+		end
+		return obs
+	end)
+
 	self._vm = vm
 	self._menu_vm = menu_vm
+	self.obstacles_sig = obstacles_sig
 	self._rects = tree.rects
 	self._menu_rects = menu_tree.rects
 	self._map_rects = map_tree.rects

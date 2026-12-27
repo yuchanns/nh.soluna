@@ -26,6 +26,7 @@ local Row <const> = V.Row
 local ALIGN_LV <const> = draw_mod.ALIGN_LV
 local ALIGN_CV <const> = draw_mod.ALIGN_CV
 local pt_in <const> = draw_mod.pt_in
+local resolve_top_center_y <const> = draw_mod.resolve_top_center_y
 
 local MAX_BADGES <const> = 10
 local BADGE_IDS <const> = table_create(MAX_BADGES, 0)
@@ -100,24 +101,6 @@ local function push_badge(badges, bn, overflow, ctx, label, tier, action)
 		return bn, overflow
 	end
 	return bn, overflow + 1
-end
-
-local function compute_badges_bottom_y(top_y, badges, bn, max_w)
-	if bn <= 0 then
-		return top_y
-	end
-	local rows = 1
-	local cur_w = 0
-	for i = 1, bn do
-		local bw <const> = badges[i].w
-		if cur_w > 0 and cur_w + 4 + bw > max_w then
-			rows = rows + 1
-			cur_w = bw
-		else
-			cur_w = cur_w > 0 and (cur_w + 4 + bw) or bw
-		end
-	end
-	return top_y + rows * 20 + (rows - 1) * 4
 end
 
 local function draw_bust_portrait(batch, r, portrait, hovered)
@@ -271,7 +254,7 @@ end
 
 local mod <const> = {}
 
-function mod.new(layout, ctx, session, world, feedback)
+function mod.new(layout, ctx, session, world, feedback, top_right_obstacles_sig)
 	local self <const> = setmetatable(table_create(0, 8), HeroCard)
 	local vw <const> = layout.vw_sig
 	local vh <const> = layout.vh_sig
@@ -314,7 +297,6 @@ function mod.new(layout, ctx, session, world, feedback)
 		local name_fs <const> = compact and 11 or 12
 		local bar_fs <const> = compact and 10 or 11
 		local sub_fs <const> = compact and 10 or 11
-		local outer_top <const> = (nw or ch) and 8 or 10
 		local outer_pad <const> = nw and "8 8 0 8" or (ch and "8 10 0 10" or "10 12 0 12")
 		local badge_wrap_w <const> = nw and math_max(180, cur_vw - 16) or (card_w + 48)
 
@@ -324,7 +306,7 @@ function mod.new(layout, ctx, session, world, feedback)
 				card_w = card_w, card_h = card_h, port_sz = port_sz, bar_h = bar_h,
 				name_h = name_h, sub_h = sub_h, card_pad = card_pad, info_gap = info_gap,
 				name_fs = name_fs, bar_fs = bar_fs, sub_fs = sub_fs, outer_pad = outer_pad,
-				badge_wrap_w = badge_wrap_w, badges_bottom_y = outer_top + card_h,
+				badge_wrap_w = badge_wrap_w,
 				stats_w = 72, badge_count = 0, badges = {}, fatal_key = nil, low_hp = false,
 			}
 		end
@@ -420,9 +402,6 @@ function mod.new(layout, ctx, session, world, feedback)
 			local bw <const> = math_max(32, ctx:ui_text_width(ov_lbl, 11) + 12)
 			badges[MAX_BADGES] = { label = ov_lbl, bg = bg, rim = rim, fg = fg, w = bw, action = "char_sheet" }
 		end
-		local badges_bottom_y <const> = (bn > 0)
-			and compute_badges_bottom_y(outer_top + card_h + 5, badges, bn, badge_wrap_w)
-			or (outer_top + card_h)
 
 		return {
 			ready = true,
@@ -439,7 +418,6 @@ function mod.new(layout, ctx, session, world, feedback)
 			sub_fs = sub_fs,
 			outer_pad = outer_pad,
 			badge_wrap_w = badge_wrap_w,
-			badges_bottom_y = badges_bottom_y,
 			hp = hp, hpmax = hpmax,
 			pw = pw, pwmax = pwmax,
 			low_hp = low_hp,
@@ -455,52 +433,6 @@ function mod.new(layout, ctx, session, world, feedback)
 			badges = badges,
 			fatal_key = fatal_key,
 		}
-	end)
-
-	local banner_vm <const> = S.memo(function()
-		local v <const> = vm()
-		local urg <const> = feedback and feedback.urgent_sig() or nil
-		local text, dismissable = nil, false
-		if v.fatal_key then
-			text = lang.t(v.fatal_key)
-		elseif urg and urg ~= "" then
-			text = urg
-			dismissable = true
-		elseif v.low_hp then
-			text = lang.t("hud.fatal.low_hp")
-		end
-		if not text then
-			return { visible = false, text = "", w = 0, h = 0, fs = 12, pad = "10 12 0 12", bottom_y = 0, dismissable = false }
-		end
-		local nw <const> = narrow_w()
-		local ch <const> = compact_h()
-		local fs <const> = nw and 11 or 12
-		local max_w <const> = nw and math_max(180, vw() - 20) or math_min(460, math_max(200, vw() - 560))
-		local tw <const> = math_min(max_w, math_max(150, ctx:ui_text_width(text, fs) + 22))
-		local h <const> = nw and 24 or 28
-		local top_y <const> = nw and math_max(82, v.badges_bottom_y + 6) or (ch and 8 or 10)
-		local side <const> = nw and 10 or 12
-		local pad <const> = string_format("%d %d 0 %d", top_y, side, side)
-		return {
-			visible = true,
-			text = text,
-			w = tw,
-			h = h,
-			fs = fs,
-			pad = pad,
-			bottom_y = top_y + h,
-			dismissable = dismissable,
-		}
-	end)
-
-	-- Shared vertical-stack bottom Y so PromptOverlay's targeting ribbon never overlaps
-	-- the fatal/urgent banner or mobile portrait condition badges.
-	local top_center_bottom_sig <const> = S.memo(function()
-		local b <const> = banner_vm()
-		local nw <const> = narrow_w()
-		local v <const> = vm()
-		local base <const> = nw and math_max(80, v.badges_bottom_y) or 0
-		return b.visible and math_max(base, b.bottom_y) or base
 	end)
 
 	local ready <const> = S.memo(function()
@@ -567,6 +499,87 @@ function mod.new(layout, ctx, session, world, feedback)
 		Row(badge_nodes),
 	}
 
+	local tree <const> = V.mount(view, { ready = ready })
+
+	-- Actual Yoga rects of top-left HeroCard + visible badges combined with top-right
+	-- controls so top-center banners and targeting ribbons never overlap side chrome.
+	local side_obstacles_sig <const> = S.memo(function()
+		local _ <const> = tree.layout_ver()
+		local v <const> = vm()
+		local r <const> = tree.rects
+		local right_obs <const> = top_right_obstacles_sig and top_right_obstacles_sig() or nil
+		local rn <const> = right_obs and #right_obs or 0
+		local obs <const> = table_create(1 + v.badge_count + rn, 0)
+		local n = 0
+		if v.ready then
+			local rc <const> = r.card
+			if rc and rc.w > 0 and rc.h > 0 then
+				n = n + 1
+				obs[n] = { x = rc.x, y = rc.y, w = rc.w, h = rc.h }
+			end
+			for i = 1, v.badge_count do
+				local rb <const> = r[BADGE_IDS[i]]
+				if rb and rb.w > 0 and rb.h > 0 then
+					n = n + 1
+					obs[n] = { x = rb.x, y = rb.y, w = rb.w, h = rb.h }
+				end
+			end
+		end
+		for i = 1, rn do
+			n = n + 1
+			obs[n] = right_obs[i]
+		end
+		return obs
+	end)
+
+	local banner_vm <const> = S.memo(function()
+		local v <const> = vm()
+		local urg <const> = feedback and feedback.urgent_sig() or nil
+		local text, dismissable = nil, false
+		if v.fatal_key then
+			text = lang.t(v.fatal_key)
+		elseif urg and urg ~= "" then
+			text = urg
+			dismissable = true
+		elseif v.low_hp then
+			text = lang.t("hud.fatal.low_hp")
+		end
+		if not text then
+			return { visible = false, text = "", w = 0, h = 0, fs = 12, pad = "10 12 0 12", bottom_y = 0, dismissable = false }
+		end
+		local cur_vw <const> = vw()
+		local nw <const> = narrow_w()
+		local ch <const> = compact_h()
+		local fs <const> = nw and 11 or 12
+		local side <const> = nw and 8 or (ch and 10 or 12)
+		local outer_top <const> = (nw or ch) and 8 or 10
+		local max_w <const> = math_min(460, math_max(180, cur_vw - side * 2))
+		local tw <const> = math_min(max_w, math_max(150, ctx:ui_text_width(text, fs) + 22))
+		local h <const> = nw and 24 or 28
+		local top_y <const> = resolve_top_center_y(cur_vw, tw, h, outer_top, 6, side_obstacles_sig())
+		local pad <const> = string_format("%d %d 0 %d", top_y, side, side)
+		return {
+			visible = true,
+			text = text,
+			w = tw,
+			h = h,
+			fs = fs,
+			pad = pad,
+			bottom_y = top_y + h,
+			dismissable = dismissable,
+		}
+	end)
+
+	-- Shared top-center clearance descriptor so PromptOverlay's targeting ribbon clears
+	-- HeroCard, condition badges, TopRightHud (including rotated N↑), and active banners.
+	local top_center_layout_sig <const> = S.memo(function()
+		local b <const> = banner_vm()
+		return {
+			obstacles = side_obstacles_sig(),
+			banner_bottom_y = b.visible and b.bottom_y or 0,
+		}
+	end)
+
 	local banner_view <const> = Column {
 		width = vw,
 		height = vh,
@@ -580,11 +593,10 @@ function mod.new(layout, ctx, session, world, feedback)
 		},
 	}
 
-	local tree <const> = V.mount(view, { ready = ready })
 	local banner_tree <const> = V.mount(banner_view, { ready = ready })
 	self._vm = vm
 	self._banner_vm = banner_vm
-	self.top_center_bottom_sig = top_center_bottom_sig
+	self.top_center_layout_sig = top_center_layout_sig
 	self._portrait_sig = portrait_sig
 	self._rects = tree.rects
 	self._banner_rects = banner_tree.rects

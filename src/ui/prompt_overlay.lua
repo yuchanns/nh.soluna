@@ -30,6 +30,7 @@ local ALIGN_LT <const> = draw_mod.ALIGN_LT
 local ALIGN_LV <const> = draw_mod.ALIGN_LV
 local ALIGN_CV <const> = draw_mod.ALIGN_CV
 local pt_in <const> = draw_mod.pt_in
+local resolve_top_center_y <const> = draw_mod.resolve_top_center_y
 
 local INIT_BTN_CAP <const> = 16
 local BTN_IDS <const> = table_create(32, 0)
@@ -197,7 +198,7 @@ end
 
 local mod <const> = {}
 
-function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_bottom_sig)
+function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layout_sig)
 	local self <const> = setmetatable(table_create(0, 8), PromptOverlay)
 	local vw <const> = layout.vw_sig
 	local vh <const> = layout.vh_sig
@@ -363,6 +364,7 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_bott
 		if modal_kind_sig() ~= nil or not ps or not ps.targeting then
 			return { visible = false, text = "", w = 0, h = 0, fs = 12, pad = "10 12 0 12", ok_lbl = "", cancel_lbl = "", ok_w = 0, cancel_w = 0 }
 		end
+		local cur_vw <const> = vw()
 		local nw <const> = narrow_w()
 		local ch <const> = compact_h()
 		local touch <const> = touch_ui()
@@ -372,20 +374,21 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_bott
 		local cancel_lbl <const> = lang.t("prompt.cancel_t")
 		local ok_w <const> = math_max(44, ctx:ui_text_width(ok_lbl, 11) + 14)
 		local cancel_w <const> = math_max(44, ctx:ui_text_width(cancel_lbl, 11) + 14)
-		local below_top <const> = nw or (vw() < 760)
-		local max_w <const> = below_top and (vw() - 16) or math_min(520, math_max(200, vw() - 520))
+		local side <const> = nw and 8 or (ch and 10 or 12)
+		local outer_top <const> = (nw or ch) and 8 or 10
+		local max_w <const> = math_min(520, math_max(180, cur_vw - side * 2))
 		local want_w <const> = ctx:ui_text_width(text, fs) + ok_w + cancel_w + 34
 		local rib_w <const> = math_max(180, math_min(max_w, want_w))
-		local base_top <const> = nw and 82 or (below_top and 48 or (ch and 8 or 10))
-		local prev_bot <const> = top_center_bottom_sig and top_center_bottom_sig() or 0
-		local top_y <const> = (prev_bot > 0) and math_max(base_top, prev_bot + 6) or base_top
-		local side <const> = nw and 8 or (ch and 10 or 12)
+		local rib_h <const> = nw and 30 or 32
+		local tc <const> = top_center_layout_sig and top_center_layout_sig() or nil
+		local start_y <const> = (tc and tc.banner_bottom_y > 0) and (tc.banner_bottom_y + 6) or outer_top
+		local top_y <const> = resolve_top_center_y(cur_vw, rib_w, rib_h, start_y, 6, tc and tc.obstacles or nil)
 		local pad <const> = string_format("%d %d 0 %d", top_y, side, side)
 		return {
 			visible = true,
 			text = text,
 			w = rib_w,
-			h = nw and 30 or 32,
+			h = rib_h,
 			fs = fs,
 			pad = pad,
 			ok_lbl = ok_lbl,
