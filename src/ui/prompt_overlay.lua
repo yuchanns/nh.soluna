@@ -1,0 +1,436 @@
+-- Style C Blocking Inline Prompt Card (yn / msgmenu / key / line, bottom-center)
+-- and Slim Top-Center getpos Targeting Ribbon.
+-- Replaces the old top promptbar.lua scrolling ticker completely; hides keyboard
+-- shortcut tags on touch_ui and renders a clean 3x3 compass pad for directional prompts.
+local math_max <const> = math.max
+local math_min <const> = math.min
+local require <const> = require
+local setmetatable <const> = setmetatable
+local string_format <const> = string.format
+local table_create <const> = table.create
+
+local matclip <const> = require "soluna.material.clip"
+local lang <const> = require "core.language"
+local draw_mod <const> = require "ui.draw"
+local pui <const> = require "ui.pixel_ui"
+local S <const> = require "ui.signal"
+local V <const> = require "ui.view"
+
+global <const> none
+
+local Box <const> = V.Box
+local Column <const> = V.Column
+local Row <const> = V.Row
+
+local ALIGN_LT <const> = draw_mod.ALIGN_LT
+local ALIGN_LV <const> = draw_mod.ALIGN_LV
+local ALIGN_CV <const> = draw_mod.ALIGN_CV
+local pt_in <const> = draw_mod.pt_in
+
+local INIT_BTN_CAP <const> = 16
+local BTN_IDS <const> = table_create(32, 0)
+local function btn_id(i)
+	local id = BTN_IDS[i]
+	if not id then
+		id = "pbtn_" .. i
+		BTN_IDS[i] = id
+	end
+	return id
+end
+
+local DIR_ARROWS <const> = {
+	NW = "↖", N = "↑", NE = "↗",
+	W  = "←", ["."] = "·", E = "→",
+	SW = "↙", S = "↓", SE = "↘",
+}
+
+local FRIENDLY_YN <const> = {
+	y = "prompt.yes",
+	n = "prompt.no",
+	q = "prompt.quit",
+	a = "prompt.all",
+}
+
+local HIDDEN_VM <const> = {
+	visible = false,
+	is_line = false,
+	is_dir_grid = false,
+	card_w = 320,
+	fs = 13,
+	bfs = 12,
+	btn_h = 30,
+	btn_gap = 6,
+	outer_pad = "0 12 14 12",
+	prompt_text = nil,
+	prompt_h = 0,
+	btn_count = 0,
+	btns = {},
+}
+
+local PromptOverlay <const> = {}
+PromptOverlay.__index = PromptOverlay
+
+function PromptOverlay:is_over(x, y)
+	if self._vm().visible and pt_in(x, y, self._rects.card) then
+		return true
+	end
+	if self._target_vm().visible and pt_in(x, y, self._target_rects.ribbon) then
+		return true
+	end
+	return false
+end
+
+function PromptOverlay:hit_test_button(x, y)
+	local tvm <const> = self._target_vm()
+	if tvm.visible then
+		local tr <const> = self._target_rects
+		if pt_in(x, y, tr.t_ok) then
+			return "key", 32
+		end
+		if pt_in(x, y, tr.t_cancel) then
+			return "key", 27
+		end
+	end
+	local vm <const> = self._vm()
+	if not vm.visible or vm.btn_count == 0 then
+		return nil, nil
+	end
+	local r <const> = self._rects
+	local btns <const> = vm.btns
+	for i = 1, vm.btn_count do
+		if pt_in(x, y, r[btn_id(i)]) then
+			local b <const> = btns[i]
+			return b.action, b.byte
+		end
+	end
+	return nil, nil
+end
+
+function PromptOverlay:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
+	-- 1. Slim Top-Center getpos Targeting Ribbon
+	local tvm <const> = self._target_vm()
+	if tvm.visible then
+		local tr <const> = self._target_rects
+		local rr <const> = tr.ribbon
+		if rr and rr.w > 0 then
+			pui.indigo_panel(batch, rr.x, rr.y, rr.w, rr.h, false, false)
+			local rt <const> = tr.t_text
+			batch:add(matclip.rect(rt.w, rt.h), rt.x, rt.y)
+			pui.shadow_text(batch, ctx, ui_font, tvm.fs, tvm.text, rt.x, rt.y, 600, rt.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
+			batch:add(matclip.rect())
+			pui.btn(batch, ctx, tr.t_ok, tvm.ok_lbl, hover_x, hover_y, ui_font, 11, "primary", true, nil)
+			pui.btn(batch, ctx, tr.t_cancel, tvm.cancel_lbl, hover_x, hover_y, ui_font, 11, "indigo", true, nil)
+		end
+	end
+
+	-- 2. Bottom-Center Style C Blocking Inline Prompt Card
+	local vm <const> = self._vm()
+	if not vm.visible then
+		return false
+	end
+	local r <const> = self._rects
+	local rc <const> = r.card
+	if not rc or rc.w <= 0 or rc.h <= 0 then
+		return false
+	end
+
+	pui.indigo_panel(batch, rc.x, rc.y, rc.w, rc.h, true, false)
+
+	local fs <const> = vm.fs
+	if vm.prompt_h > 0 then
+		local rp <const> = r.prompt_box
+		if vm.is_line then
+			if vm.prompt_text and vm.prompt_text ~= "" then
+				pui.shadow_text(batch, ctx, ui_font, fs, vm.prompt_text, rp.x, rp.y, rp.w, vm.query_h, pui.GOLD_HI, pui.INK, ALIGN_LT)
+			end
+			local ri <const> = r.line_input
+			if ri and ri.w > 0 then
+				pui.trough(batch, ri.x, ri.y, ri.w, ri.h, true, false)
+				batch:add(matclip.rect(ri.w - 10, ri.h), ri.x + 5, ri.y)
+				pui.shadow_text(batch, ctx, mono_font, fs, self._line_text(), ri.x + 6, ri.y, ri.w - 12, ri.h, pui.TXT, pui.INK, ALIGN_LV)
+				batch:add(matclip.rect())
+			end
+		else
+			batch:add(matclip.rect(rp.w, rp.h + 2), rp.x, rp.y)
+			pui.shadow_text(batch, ctx, ui_font, fs, vm.prompt_text or "", rp.x, rp.y, rp.w, rp.h + 2, pui.GOLD_HI, pui.INK, ALIGN_LT)
+			batch:add(matclip.rect())
+		end
+	end
+
+	if vm.btn_count > 0 then
+		local bfs <const> = vm.bfs
+		local btns <const> = vm.btns
+		for i = 1, vm.btn_count do
+			local b <const> = btns[i]
+			local rb <const> = r[btn_id(i)]
+			if rb and rb.w > 0 then
+				local style <const> = b.primary and "primary" or (b.is_cancel and "subtle" or "indigo")
+				pui.btn(batch, ctx, rb, b.label, hover_x, hover_y, ui_font, bfs, style, true, b.hotkey)
+			end
+		end
+	end
+	return true
+end
+
+local mod <const> = {}
+
+function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig)
+	local self <const> = setmetatable(table_create(0, 8), PromptOverlay)
+	local vw <const> = layout.vw_sig
+	local vh <const> = layout.vh_sig
+	local narrow_w <const> = layout.narrow_w
+	local compact_h <const> = layout.compact_h
+	local touch_ui <const> = layout.touch_ui
+
+	local cap_sig <const>, set_cap <const> = S.signal(INIT_BTN_CAP)
+
+	local line_text <const> = S.memo(function()
+		local ps <const> = prompt.state_sig()
+		if not ps or ps.kind ~= "line" then
+			return ""
+		end
+		return prompt.line_buf_sig() .. (blink_sig() and "_" or " ")
+	end)
+
+	local vm <const> = S.memo(function()
+		local ps <const> = prompt.state_sig()
+		if modal_kind_sig() ~= nil or not ps or not ps.is_inline then
+			return HIDDEN_VM
+		end
+
+		local w <const> = vw()
+		local nw <const> = narrow_w()
+		local ch <const> = compact_h()
+		local touch <const> = touch_ui()
+		local compact <const> = nw or ch
+		local pkind <const> = ps.kind
+		local is_line <const> = pkind == "line"
+		local is_dir_grid <const> = (ps.option_count >= 10 and ps.options[1] and ps.options[1].kind == "dir")
+
+		local card_w <const> = is_dir_grid and math_min(w - 16, compact and 216 or 236)
+			or math_max(220, math_min(520, w - (nw and 16 or 32)))
+		local text_w <const> = math_max(120, card_w - 20)
+		local fs <const> = compact and 12 or 13
+		local bfs <const> = compact and 12 or 12
+		local btn_h <const> = nw and 34 or (ch and 26 or 30)
+		local btn_gap <const> = compact and 5 or 6
+
+		local prompt_text <const> = (ps.query and ps.query ~= "") and ps.query or nil
+		local query_h = 0
+		if prompt_text then
+			local ufid <const> = ctx.ui_font()
+			if ufid > 0 then
+				query_h = ctx:measure_height(ufid, fs, prompt_text, text_w, 120) + 2
+			else
+				query_h = fs + 6
+			end
+		end
+		local prompt_h <const> = is_line and (query_h + (query_h > 0 and 4 or 0) + 28) or query_h
+
+		local btn_count = 0
+		local btns <const> = ps.option_count > 0 and table_create(ps.option_count, 0) or {}
+		if ps.option_count > 0 then
+			local opts <const> = ps.options
+			local n <const> = ps.option_count
+			local dir_cell_w <const> = is_dir_grid and ((text_w - btn_gap * 2) // 3) or 36
+			local extra_n <const> = is_dir_grid and math_max(1, n - 9) or 0
+			local extra_w <const> = (is_dir_grid and extra_n > 0) and ((text_w - btn_gap * (extra_n - 1)) // extra_n) or text_w
+			for i = 1, n do
+				local opt <const> = opts[i]
+				local lbl, hk = "", nil
+				if opt.kind == "dir" then
+					lbl = DIR_ARROWS[opt.label] or opt.label or ""
+				elseif opt.label_key then
+					local lk = opt.label_key
+					if touch then
+						if lk == "prompt.cancel" then lk = "prompt.cancel_t"
+						elseif lk == "prompt.continue" then lk = "prompt.continue_t"
+						end
+					end
+					lbl = lang.t(lk)
+				elseif opt.label and FRIENDLY_YN[opt.label] then
+					lbl = lang.t(FRIENDLY_YN[opt.label])
+					if not touch then
+						hk = opt.label
+					end
+				else
+					lbl = opt.label or ""
+				end
+
+				local bw
+				if is_dir_grid and opt.kind == "dir" then
+					bw = dir_cell_w
+				elseif is_dir_grid then
+					bw = extra_w
+				else
+					local min_w <const> = (opt.kind == "dir") and (compact and 32 or 36)
+						or (opt.kind == "char") and (compact and 44 or 52)
+						or (opt.kind == "wide") and (compact and 68 or 84)
+						or (compact and 56 or 68)
+					bw = math_min(text_w, math_max(min_w, ctx:ui_text_width(lbl, bfs) + (hk and 26 or 18)))
+				end
+				btn_count = btn_count + 1
+				btns[btn_count] = {
+					label = lbl,
+					hotkey = hk,
+					w = bw,
+					action = opt.action,
+					byte = opt.byte,
+					primary = opt.primary,
+					is_cancel = opt.kind == "cancel",
+				}
+			end
+		end
+
+		return {
+			visible = true,
+			is_line = is_line,
+			is_dir_grid = is_dir_grid,
+			card_w = card_w,
+			fs = fs,
+			bfs = bfs,
+			btn_h = btn_h,
+			btn_gap = btn_gap,
+			outer_pad = ch and "0 8 8 8" or (nw and "0 8 12 8" or "0 12 14 12"),
+			prompt_text = prompt_text,
+			query_h = query_h,
+			prompt_h = prompt_h,
+			btn_count = btn_count,
+			btns = btns,
+		}
+	end)
+
+	local target_vm <const> = S.memo(function()
+		local ps <const> = prompt.state_sig()
+		if modal_kind_sig() ~= nil or not ps or not ps.targeting then
+			return { visible = false, text = "", w = 0, h = 0, fs = 12, pad = "10 12 0 12", ok_lbl = "", cancel_lbl = "", ok_w = 0, cancel_w = 0 }
+		end
+		local nw <const> = narrow_w()
+		local ch <const> = compact_h()
+		local touch <const> = touch_ui()
+		local fs <const> = nw and 11 or 12
+		local text <const> = lang.t((touch or nw) and "hud.target.touch" or "hud.target.desktop")
+		local ok_lbl <const> = lang.t("hud.target.confirm")
+		local cancel_lbl <const> = lang.t("prompt.cancel_t")
+		local ok_w <const> = math_max(44, ctx:ui_text_width(ok_lbl, 11) + 14)
+		local cancel_w <const> = math_max(44, ctx:ui_text_width(cancel_lbl, 11) + 14)
+		local below_top <const> = nw or (vw() < 760)
+		local max_w <const> = below_top and (vw() - 16) or math_min(480, math_max(200, vw() - 520))
+		local want_w <const> = ctx:ui_text_width(text, fs) + ok_w + cancel_w + 34
+		local rib_w <const> = math_max(180, math_min(max_w, want_w))
+		local pad <const> = nw and "82 8 0 8" or (below_top and "48 8 0 8" or (ch and "8 10 0 10" or "10 12 0 12"))
+		return {
+			visible = true,
+			text = text,
+			w = rib_w,
+			h = nw and 30 or 32,
+			fs = fs,
+			pad = pad,
+			ok_lbl = ok_lbl,
+			cancel_lbl = cancel_lbl,
+			ok_w = ok_w,
+			cancel_w = cancel_w,
+		}
+	end)
+
+	S.effect(function()
+		local v <const> = vm()
+		local cur_cap <const> = S.untrack(cap_sig)
+		if v.btn_count > cur_cap then
+			local next_cap = cur_cap
+			while next_cap < v.btn_count do
+				next_cap = next_cap * 2
+			end
+			set_cap(next_cap)
+		end
+	end)
+
+	local ready <const> = S.memo(function()
+		return vw() > 0 and vh() > 0 and ctx.mono_font() > 0 and ctx.ui_font() > 0
+	end)
+
+	local function build_view(cap)
+		local btn_row_props <const> = {
+			id = "btns",
+			width = "100%",
+			wrap = "wrap",
+			justify = "center",
+			gap = S.memo(function() return vm().btn_gap end),
+			display = S.memo(function() return vm().btn_count > 0 and "flex" or "none" end),
+		}
+		for i = 1, cap do
+			local idx <const> = i
+			btn_row_props[i] = Box {
+				id = btn_id(i),
+				width = S.memo(function()
+					local v <const> = vm()
+					return idx <= v.btn_count and v.btns[idx].w or 0
+				end),
+				height = S.memo(function() return vm().btn_h end),
+				display = S.memo(function() return idx <= vm().btn_count and "flex" or "none" end),
+			}
+		end
+
+		return Column {
+			width = vw,
+			height = vh,
+			justify = "flex-end",
+			alignItems = "center",
+			padding = S.memo(function() return vm().outer_pad end),
+			Column {
+				id = "card",
+				width = S.memo(function() return vm().card_w end),
+				padding = "8 10 8 10",
+				gap = 7,
+				display = S.memo(function() return vm().visible and "flex" or "none" end),
+				Column {
+					id = "prompt_box",
+					width = "100%",
+					height = S.memo(function() return vm().prompt_h end),
+					justify = "flex-end",
+					display = S.memo(function() return vm().prompt_h > 0 and "flex" or "none" end),
+					Box {
+						id = "line_input",
+						width = "100%",
+						height = 26,
+						display = S.memo(function() return vm().is_line and "flex" or "none" end),
+					},
+				},
+				Row(btn_row_props),
+			},
+		}
+	end
+
+	local target_view <const> = Column {
+		width = vw,
+		height = vh,
+		alignItems = "center",
+		padding = S.memo(function() return target_vm().pad end),
+		Row {
+			id = "ribbon",
+			width = S.memo(function() return target_vm().w end),
+			height = S.memo(function() return target_vm().h end),
+			padding = "0 8 0 10",
+			alignItems = "center",
+			gap = 6,
+			display = S.memo(function() return target_vm().visible and "flex" or "none" end),
+			Box { id = "t_text", flex = 1, height = "100%" },
+			Box { id = "t_ok", width = S.memo(function() return target_vm().ok_w end), height = 22 },
+			Box { id = "t_cancel", width = S.memo(function() return target_vm().cancel_w end), height = 22 },
+		},
+	}
+
+	S.effect(function()
+		local tree <const> = V.mount(build_view(cap_sig()), { ready = S.memo(function() return ready() and vm().visible end) })
+		self._rects = tree.rects
+	end)
+	local target_tree <const> = V.mount(target_view, { ready = S.memo(function() return ready() and target_vm().visible end) })
+
+	self._vm = vm
+	self._target_vm = target_vm
+	self._target_rects = target_tree.rects
+	self._line_text = line_text
+	return self
+end
+
+return mod

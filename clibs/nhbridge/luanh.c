@@ -186,6 +186,22 @@ static const char *prompt_kind_name(int32_t kind) {
 	}
 }
 
+static const char *underfoot_kind_name(uint8_t kind) {
+	switch (kind) {
+	case NHRT_UNDERFOOT_ITEM:        return "item";
+	case NHRT_UNDERFOOT_CONTAINER:   return "container";
+	case NHRT_UNDERFOOT_STAIRS_UP:   return "stairs_up";
+	case NHRT_UNDERFOOT_STAIRS_DOWN: return "stairs_down";
+	case NHRT_UNDERFOOT_SHOP_PAY:    return "shop_pay";
+	case NHRT_UNDERFOOT_FOUNTAIN:    return "fountain";
+	case NHRT_UNDERFOOT_ALTAR:       return "altar";
+	case NHRT_UNDERFOOT_SINK:        return "sink";
+	case NHRT_UNDERFOOT_THRONE:      return "throne";
+	case NHRT_UNDERFOOT_TRAP:        return "trap";
+	default:                         return "none";
+	}
+}
+
 struct lsnap_ud {
 	struct nhrt_snapshot snap;
 	uint32_t last_step_seq;
@@ -421,17 +437,31 @@ static int lsnapshot(lua_State *L) {
 	lua_setfield(L, -2, "status");
 
 	/* Messages */
+	lua_pushinteger(L, (lua_Integer)snap->msg_seq);
+	lua_setfield(L, -2, "msg_seq");
 	lua_createtable(L, snap->message_count, 0);
 	for (int i = 0; i < snap->message_count; i++) {
 		lua_pushstring(L, snap->messages[i]);
 		lua_rawseti(L, -2, i + 1);
 	}
 	lua_setfield(L, -2, "messages");
+	lua_createtable(L, snap->message_count, 0);
+	for (int i = 0; i < snap->message_count; i++) {
+		lua_pushinteger(L, (lua_Integer)snap->message_flags[i]);
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "message_flags");
+	lua_createtable(L, snap->message_count, 0);
+	for (int i = 0; i < snap->message_count; i++) {
+		lua_pushinteger(L, (lua_Integer)snap->message_seqs[i]);
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "message_seqs");
 
 	/* Structured read-only world snapshot (when level is active) */
 	if (snap->world.ready) {
 		const struct nhrt_world *w = &snap->world;
-		lua_createtable(L, 0, 11);
+		lua_createtable(L, 0, 16);
 		int world_idx = lua_gettop(L);
 		lua_pushboolean(L, 1);
 		lua_setfield(L, world_idx, "ready");
@@ -447,9 +477,17 @@ static int lsnapshot(lua_State *L) {
 		lua_setfield(L, world_idx, "dnum");
 		lua_pushinteger(L, (lua_Integer)w->dlevel);
 		lua_setfield(L, world_idx, "dlevel");
+		lua_pushstring(L, w->level_desc);
+		lua_setfield(L, world_idx, "level_desc");
+		lua_pushstring(L, underfoot_kind_name(w->underfoot_kind));
+		lua_setfield(L, world_idx, "underfoot_kind");
+		lua_pushinteger(L, (lua_Integer)w->underfoot_count);
+		lua_setfield(L, world_idx, "underfoot_count");
+		lua_pushstring(L, w->underfoot_label);
+		lua_setfield(L, world_idx, "underfoot_label");
 
 		/* Hero state */
-		lua_createtable(L, 0, 16);
+		lua_createtable(L, 0, 26);
 		int hero_idx = lua_gettop(L);
 		int step_vis_idx = 0;
 		int last_str_idx = 0;
@@ -466,7 +504,17 @@ static int lsnapshot(lua_State *L) {
 		lua_pushinteger(L, w->gold); lua_setfield(L, hero_idx, "gold");
 		lua_pushinteger(L, w->moves); lua_setfield(L, hero_idx, "moves");
 		lua_pushinteger(L, w->hungry); lua_setfield(L, hero_idx, "hungry");
+		lua_pushinteger(L, w->encumbrance); lua_setfield(L, hero_idx, "encumbrance");
 		lua_pushinteger(L, (lua_Integer)w->hero_flags); lua_setfield(L, hero_idx, "flags");
+		lua_pushinteger(L, (lua_Integer)w->cond_mask); lua_setfield(L, hero_idx, "cond_mask");
+		lua_pushboolean(L, w->twoweap != 0); lua_setfield(L, hero_idx, "twoweap");
+		lua_pushboolean(L, w->has_swap != 0); lua_setfield(L, hero_idx, "has_swap");
+		lua_pushboolean(L, w->has_spells != 0); lua_setfield(L, hero_idx, "has_spells");
+		lua_pushboolean(L, w->autopickup != 0); lua_setfield(L, hero_idx, "autopickup");
+		lua_pushstring(L, w->hero_name); lua_setfield(L, hero_idx, "name");
+		lua_pushstring(L, w->role_code); lua_setfield(L, hero_idx, "role");
+		lua_pushstring(L, w->wep_name); lua_setfield(L, hero_idx, "wep_name");
+		lua_pushstring(L, w->swap_name); lua_setfield(L, hero_idx, "swap_name");
 		if (w->hero_snap_seq != ud->last_snap_seq || w->hero_step_seq < ud->last_step_seq) {
 			ud->last_snap_seq = w->hero_snap_seq;
 			ud->last_step_seq = w->hero_step_seq;

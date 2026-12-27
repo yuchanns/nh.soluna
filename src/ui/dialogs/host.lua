@@ -67,6 +67,7 @@ function shared.make_frame_metrics(layout, spec)
 		vw = vw,
 		vh = vh,
 		compact = compact,
+		touch_ui = layout.touch_ui,
 		modal_w = modal_w,
 		modal_h = modal_h,
 		hdr_h = hdr_h,
@@ -87,7 +88,7 @@ function shared.make_single_close_btn(m, ctx, full_key, short_key, has_scroll)
 		local bfs <const> = m.bfs()
 		local full <const> = lang.t(full_key)
 		local full_w <const> = math_max(72, ctx:ui_text_width(full, bfs) + 14)
-		local use_short <const> = has_scroll() and (full_w > m.modal_w() - (m.compact() and 130 or 190))
+		local use_short <const> = m.touch_ui() or (has_scroll() and (full_w > m.modal_w() - (m.compact() and 130 or 190)))
 		local lbl <const> = use_short and lang.t(short_key) or full
 		local w <const> = math_max(use_short and 56 or 72, ctx:ui_text_width(lbl, bfs) + 14)
 		return { label = lbl, w = w }

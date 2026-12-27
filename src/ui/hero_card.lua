@@ -1,0 +1,520 @@
+-- Top-Left Style C Hero Status Card (Plan A), reactive abnormal condition badges,
+-- and Top-Center Crimson-Gold Fatal / Urgent Alert Banner.
+-- Declarative Yoga layout (ui.signal + ui.view) with zero steady-frame allocations.
+local math_max <const> = math.max
+local math_min <const> = math.min
+local require <const> = require
+local setmetatable <const> = setmetatable
+local string_format <const> = string.format
+local table_create <const> = table.create
+
+local matclip <const> = require "soluna.material.clip"
+local lang <const> = require "core.language"
+local stage_mod <const> = require "world.stage"
+local draw_mod <const> = require "ui.draw"
+local pui <const> = require "ui.pixel_ui"
+local S <const> = require "ui.signal"
+local V <const> = require "ui.view"
+
+global <const> none
+
+local Box <const> = V.Box
+local Column <const> = V.Column
+local Row <const> = V.Row
+
+local ALIGN_LV <const> = draw_mod.ALIGN_LV
+local ALIGN_CV <const> = draw_mod.ALIGN_CV
+local pt_in <const> = draw_mod.pt_in
+
+local MAX_BADGES <const> = 10
+local BADGE_IDS <const> = table_create(MAX_BADGES, 0)
+for i = 1, MAX_BADGES do
+	BADGE_IDS[i] = "badge_" .. i
+end
+
+local EMPTY_PORTRAIT <const> = { sprites = {}, n = 0 }
+
+-- NetHack BL_MASK_* bit constants (3rd/nh/include/botl.h)
+local COND_DEFS <const> = {
+	-- Fatal / critical (Crimson)
+	{ mask = 0x00100000, key = "hud.cond.stone",     fatal = "hud.fatal.stone",    tier = "fatal" },
+	{ mask = 0x00040000, key = "hud.cond.slime",     fatal = "hud.fatal.slime",    tier = "fatal" },
+	{ mask = 0x00200000, key = "hud.cond.strngl",    fatal = "hud.fatal.strngl",   tier = "fatal" },
+	{ mask = 0x00000080, key = "hud.cond.foodpois",  fatal = "hud.fatal.foodpois", tier = "fatal" },
+	{ mask = 0x01000000, key = "hud.cond.termill",   fatal = "hud.fatal.termill",  tier = "fatal" },
+	{ mask = 0x00002000, key = "hud.cond.inlava",    fatal = "hud.fatal.inlava",   tier = "fatal" },
+	{ mask = 0x00000200, key = "hud.cond.grab",      fatal = "hud.fatal.grab",     tier = "fatal" },
+	-- Severe / debilitating (Amber / Violet)
+	{ mask = 0x00000002, key = "hud.cond.blind",     tier = "violet" },
+	{ mask = 0x00000008, key = "hud.cond.conf",      tier = "violet" },
+	{ mask = 0x00400000, key = "hud.cond.stun",      tier = "amber" },
+	{ mask = 0x00000400, key = "hud.cond.hallu",     tier = "violet" },
+	{ mask = 0x00000010, key = "hud.cond.deaf",      tier = "amber" },
+	{ mask = 0x00008000, key = "hud.cond.parlyz",    tier = "crimson" },
+	{ mask = 0x08000000, key = "hud.cond.unconsc",   tier = "crimson" },
+	{ mask = 0x00020000, key = "hud.cond.sleeping",  tier = "amber" },
+	{ mask = 0x04000000, key = "hud.cond.trapped",   tier = "crimson" },
+	{ mask = 0x00000800, key = "hud.cond.held",      tier = "amber" },
+	{ mask = 0x10000000, key = "hud.cond.woundedl",  tier = "amber" },
+	{ mask = 0x00080000, key = "hud.cond.slippery",  tier = "amber" },
+	{ mask = 0x00800000, key = "hud.cond.submerged", tier = "cyan" },
+	{ mask = 0x02000000, key = "hud.cond.tethered",  tier = "amber" },
+	{ mask = 0x00000004, key = "hud.cond.busy",      tier = "amber" },
+	-- Positive / situational buffs (Jade / Cyan)
+	{ mask = 0x00004000, key = "hud.cond.lev",       tier = "cyan" },
+	{ mask = 0x00000040, key = "hud.cond.fly",       tier = "cyan" },
+	{ mask = 0x00010000, key = "hud.cond.ride",      tier = "jade" },
+	{ mask = 0x00000100, key = "hud.cond.glowhands", tier = "jade" },
+}
+
+local ROLE_KEY <const> = {
+	Arc = "cc.role.Arc", Bar = "cc.role.Bar", Cav = "cc.role.Cav",
+	Hea = "cc.role.Hea", Kni = "cc.role.Kni", Mon = "cc.role.Mon",
+	Pri = "cc.role.Pri", Rog = "cc.role.Rog", Ran = "cc.role.Ran",
+	Sam = "cc.role.Sam", Tou = "cc.role.Tou", Val = "cc.role.Val",
+	Wiz = "cc.role.Wiz",
+}
+
+local function tier_colors(tier)
+	if tier == "fatal" or tier == "crimson" then
+		return pui.CRIMSON_BG, pui.CRIMSON_RIM, pui.CRIMSON
+	elseif tier == "violet" then
+		return pui.VIOLET_BG, pui.VIOLET_RIM, pui.VIOLET
+	elseif tier == "cyan" then
+		return pui.CYAN_BG, pui.CYAN_RIM, pui.CYAN
+	elseif tier == "jade" then
+		return pui.JADE_BG, pui.JADE_RIM, pui.JADE
+	end
+	return pui.AMBER_BG, pui.AMBER_RIM, pui.AMBER
+end
+
+local function draw_bust_portrait(batch, r, portrait, hovered)
+	local x <const>, y <const>, sz <const> = r.x, r.y, r.w
+	pui.fill_rect(batch, x - 1, y - 1, sz + 2, sz + 2, pui.INK)
+	pui.fill_rect(batch, x + 1, y + 1, sz - 2, sz - 2, 0xff192344)
+	local ln <const> = portrait.n
+	if ln > 0 then
+		local sprs <const> = portrait.sprites
+		local cx <const> = x + (sz // 2)
+		local foot_y <const> = y + sz + (sz >= 48 and 10 or 12)
+		batch:add(matclip.rect(sz - 2, sz - 2), x + 1, y + 1)
+		batch:depth(1.0)
+		for i = 1, ln do
+			batch:add(sprs[i], cx, foot_y)
+		end
+		batch:depth()
+		batch:add(matclip.rect())
+	end
+	pui.outline_rect(batch, x, y, sz, sz, hovered and pui.GOLD_HI or pui.GOLD)
+	pui.outline_rect(batch, x + 1, y + 1, sz - 2, sz - 2, pui.GOLD_DK)
+end
+
+local HeroCard <const> = {}
+HeroCard.__index = HeroCard
+
+function HeroCard:is_over(x, y)
+	local r <const> = self._rects
+	if pt_in(x, y, r.card) then
+		return true
+	end
+	local vm <const> = self._vm()
+	if vm.badge_count > 0 then
+		for i = 1, vm.badge_count do
+			if pt_in(x, y, r[BADGE_IDS[i]]) then
+				return true
+			end
+		end
+	end
+	if self._banner_vm().visible and pt_in(x, y, self._banner_rects.banner) then
+		return true
+	end
+	return false
+end
+
+function HeroCard:hit_test(x, y)
+	local bvm <const> = self._banner_vm()
+	if bvm.visible and pt_in(x, y, self._banner_rects.banner) then
+		return bvm.dismissable and "dismiss_urgent" or "char_sheet"
+	end
+	local r <const> = self._rects
+	local vm <const> = self._vm()
+	if pt_in(x, y, r.portrait) then
+		return "char_sheet"
+	end
+	if pt_in(x, y, r.weapon) then
+		return "swap_wep"
+	end
+	if pt_in(x, y, r.card) then
+		return "char_sheet"
+	end
+	for i = 1, vm.badge_count do
+		if pt_in(x, y, r[BADGE_IDS[i]]) then
+			return vm.badges[i].action
+		end
+	end
+	return nil
+end
+
+function HeroCard:draw(batch, ctx, hover_x, hover_y, ui_font)
+	local r <const> = self._rects
+	local rc <const> = r.card
+	if not rc or rc.w <= 0 then
+		return
+	end
+	local vm <const> = self._vm()
+	if not vm.ready then
+		return
+	end
+
+	-- 1. Top-Left Ornate Style C Hero Status Card
+	pui.indigo_panel(batch, rc.x, rc.y, rc.w, rc.h, true, false)
+
+	local rp <const> = r.portrait
+	draw_bust_portrait(batch, rp, self._portrait_sig(), pt_in(hover_x, hover_y, rp))
+
+	local rn <const> = r.name_row
+	batch:add(matclip.rect(rn.w, rn.h), rn.x, rn.y)
+	pui.shadow_text(batch, ctx, ui_font, vm.name_fs, vm.title_str, rn.x, rn.y, 600, rn.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
+	batch:add(matclip.rect())
+
+	local rhp <const> = r.hp_bar
+	pui.bar(
+		batch, ctx, rhp.x, rhp.y, rhp.w, rhp.h,
+		vm.hp, vm.hpmax,
+		vm.low_hp and pui.HP_LOW or pui.HP_TOP, pui.HP_BOT,
+		vm.hp_str, ui_font, vm.bar_fs,
+		vm.low_hp and pui.CRIMSON_RIM or nil
+	)
+
+	local rmp <const> = r.mp_bar
+	pui.bar(
+		batch, ctx, rmp.x, rmp.y, rmp.w, rmp.h,
+		vm.pw, vm.pwmax,
+		pui.MP_TOP, pui.MP_BOT,
+		vm.mp_str, ui_font, vm.bar_fs, nil
+	)
+
+	local rs <const> = r.stats
+	batch:add(matclip.rect(rs.w, rs.h), rs.x, rs.y)
+	pui.shadow_text(batch, ctx, ui_font, vm.sub_fs, vm.stats_str, rs.x, rs.y, 600, rs.h, pui.FLANK, pui.INK, ALIGN_LV)
+	batch:add(matclip.rect())
+
+	local rw <const> = r.weapon
+	if rw and rw.w > 10 then
+		local whov <const> = pt_in(hover_x, hover_y, rw)
+		pui.fill_rect(batch, rw.x, rw.y, rw.w, rw.h, whov and 0xe8243260 or pui.TROUGH)
+		pui.outline_rect(batch, rw.x, rw.y, rw.w, rw.h, whov and pui.GOLD_HI or pui.TRIM)
+		batch:add(matclip.rect(rw.w - 4, rw.h), rw.x + 2, rw.y)
+		local wstr <const> = (vm.wep_str_hk and vm.wep_hk_w <= rw.w - 6) and vm.wep_str_hk or vm.wep_str
+		pui.shadow_text(batch, ctx, ui_font, vm.sub_fs, wstr, rw.x + 3, rw.y, 600, rw.h, whov and pui.GOLD_HI or pui.SUB, pui.INK, ALIGN_LV)
+		batch:add(matclip.rect())
+	end
+
+	-- 2. Reactive Abnormal Condition / Hunger / Encumbrance Badges
+	if vm.badge_count > 0 then
+		local badges <const> = vm.badges
+		for i = 1, vm.badge_count do
+			local rb <const> = r[BADGE_IDS[i]]
+			if rb and rb.w > 0 then
+				local b <const> = badges[i]
+				pui.badge(batch, ctx, rb.x, rb.y, rb.w, rb.h, b.label, b.bg, b.rim, b.fg, ui_font, 11, pt_in(hover_x, hover_y, rb))
+			end
+		end
+	end
+
+	-- 3. Top-Center Crimson-Gold Urgent / Fatal Alert Banner
+	local bvm <const> = self._banner_vm()
+	if bvm.visible then
+		local rban <const> = self._banner_rects.banner
+		if rban and rban.w > 0 then
+			local hov <const> = pt_in(hover_x, hover_y, rban)
+			pui.fill_rect(batch, rban.x - 1, rban.y - 1, rban.w + 2, rban.h + 2, pui.INK)
+			pui.fill_rect(batch, rban.x + 1, rban.y + 1, rban.w - 2, rban.h - 2, pui.CRIMSON_BG)
+			pui.outline_rect(batch, rban.x, rban.y, rban.w, rban.h, hov and pui.GOLD_HI or pui.GOLD)
+			pui.outline_rect(batch, rban.x + 1, rban.y + 1, rban.w - 2, rban.h - 2, pui.CRIMSON_RIM)
+			pui.shadow_text(batch, ctx, ui_font, bvm.fs, bvm.text, rban.x + 8, rban.y, rban.w - 16, rban.h, pui.PRI_TXT, pui.INK, ALIGN_CV)
+		end
+	end
+end
+
+local mod <const> = {}
+
+function mod.new(layout, ctx, session, world, feedback)
+	local self <const> = setmetatable(table_create(0, 8), HeroCard)
+	local vw <const> = layout.vw_sig
+	local vh <const> = layout.vh_sig
+	local narrow_w <const> = layout.narrow_w
+	local compact_h <const> = layout.compact_h
+	local touch_ui <const> = layout.touch_ui
+
+	local portrait_sig <const> = S.memo(function()
+		if not world.ready_sig() or not world._sheets then
+			return EMPTY_PORTRAIT
+		end
+		local pairs_buf <const> = table_create(12, 0)
+		local ln <const> = stage_mod.collect_char_layers(world._sheets, 1, 1, pairs_buf)
+		local sprs <const> = table_create(ln, 0)
+		for i = 1, ln do
+			sprs[i] = pairs_buf[i][1]
+		end
+		return { sprites = sprs, n = ln }
+	end)
+
+	local vm <const> = S.memo(function()
+		local snap <const> = session.snap_sig()
+		local w <const> = snap and snap.world or nil
+		local hero <const> = w and w.ready and w.hero or nil
+		local nw <const> = narrow_w()
+		local ch <const> = compact_h()
+		local touch <const> = touch_ui()
+		local cur_vw <const> = vw()
+
+		local compact <const> = nw or ch
+		local card_w <const> = nw and math_max(166, math_min(212, cur_vw - 166))
+			or (ch and 228 or 264)
+		local card_h <const> = nw and 72 or (ch and 70 or 80)
+		local port_sz <const> = nw and 44 or (ch and 42 or 54)
+		local name_h <const> = compact and 13 or 15
+		local sub_h <const> = compact and 14 or 15
+		local bar_h <const> = compact and 13 or 15
+		local card_pad <const> = compact and "5 7 5 5" or "6 8 6 6"
+		local info_gap <const> = compact and 1 or 2
+		local name_fs <const> = compact and 11 or 12
+		local bar_fs <const> = compact and 10 or 11
+		local sub_fs <const> = compact and 10 or 11
+		local outer_pad <const> = nw and "8 8 0 8" or (ch and "8 10 0 10" or "10 12 0 12")
+
+		if not hero then
+			return {
+				ready = false,
+				card_w = card_w, card_h = card_h, port_sz = port_sz, bar_h = bar_h,
+				name_h = name_h, sub_h = sub_h, card_pad = card_pad, info_gap = info_gap,
+				name_fs = name_fs, bar_fs = bar_fs, sub_fs = sub_fs, outer_pad = outer_pad,
+				stats_w = 72, badge_count = 0, badges = {}, fatal_key = nil, low_hp = false,
+			}
+		end
+
+		local hp <const> = hero.hp or 0
+		local hpmax <const> = hero.hpmax or 1
+		local pw <const> = hero.pw or 0
+		local pwmax <const> = hero.pwmax or 0
+		local ac <const> = hero.ac or 10
+		local xl <const> = hero.xl or 1
+		local gold <const> = hero.gold or 0
+		local hungry <const> = hero.hungry or 1
+		local enc <const> = hero.encumbrance or 0
+		local cmask <const> = hero.cond_mask or 0
+		local hflags <const> = hero.flags or 0
+		local low_hp <const> = hpmax > 0 and hp > 0 and (hp * 4 <= hpmax)
+
+		local hname <const> = (hero.name and hero.name ~= "") and hero.name or (session.player_name or "")
+		local rcode <const> = (hero.role and hero.role ~= "") and hero.role
+			or (session.active_run and session.active_run.role) or "Sam"
+		local role_s <const> = lang.t(ROLE_KEY[rcode] or "cc.role.Sam")
+		local lv_s <const> = lang.t("hud.lv", { n = xl })
+		local title_str <const> = nw
+			and string_format("%s %s", hname, lv_s)
+			or string_format("%s · %s %s", hname, role_s, lv_s)
+
+		local hp_str <const> = string_format("HP %d/%d", hp, hpmax)
+		local mp_str <const> = string_format("MP %d/%d", pw, pwmax)
+		local stats_str <const> = string_format("%s · $%d", lang.t("hud.ac", { n = ac }), gold)
+		local stats_w <const> = math_max(64, math_min(card_w - port_sz - 72, ctx:ui_text_width(stats_str, sub_fs) + 4))
+
+		local raw_wep <const> = (hero.wep_name and hero.wep_name ~= "") and hero.wep_name or lang.t("hud.bare_hand")
+		local wep_label <const> = hero.twoweap and (lang.t("hud.dual_wield") .. " " .. raw_wep) or raw_wep
+		local wep_str_hk <const> = (not touch and not nw) and (wep_label .. " (x)") or nil
+		local wep_hk_w <const> = wep_str_hk and ctx:ui_text_width(wep_str_hk, sub_fs) or 0
+
+		-- Build abnormal condition / hunger / encumbrance badges
+		local badges <const> = table_create(MAX_BADGES, 0)
+		local bn = 0
+		local fatal_key = nil
+
+		local function add_badge(label, tier, action)
+			if bn >= MAX_BADGES then
+				return
+			end
+			bn = bn + 1
+			local bg <const>, rim <const>, fg <const> = tier_colors(tier)
+			local bw <const> = math_max(36, ctx:ui_text_width(label, 11) + 12)
+			badges[bn] = { label = label, bg = bg, rim = rim, fg = fg, w = bw, action = action }
+		end
+
+		-- Merge fallback hero_flags if BL_CONDITION hasn't fired yet on turn 0
+		local eff_mask = cmask
+		if (hflags & 1) ~= 0 then eff_mask = eff_mask | 0x00000002 end
+		if (hflags & 2) ~= 0 then eff_mask = eff_mask | 0x00000008 end
+		if (hflags & 4) ~= 0 then eff_mask = eff_mask | 0x00400000 end
+		if (hflags & 8) ~= 0 then eff_mask = eff_mask | 0x00000400 end
+
+		for i = 1, #COND_DEFS do
+			local d <const> = COND_DEFS[i]
+			if (eff_mask & d.mask) ~= 0 then
+				if d.fatal and not fatal_key then
+					fatal_key = d.fatal
+				end
+				add_badge(lang.t(d.key), d.tier, "char_sheet")
+			end
+		end
+
+		if hungry ~= 1 then
+			local hk <const> = "hud.hunger." .. hungry
+			local htier <const> = (hungry == 0) and "jade" or ((hungry >= 4) and "crimson" or "amber")
+			add_badge(lang.t(hk), htier, hungry >= 2 and "eat" or "char_sheet")
+		end
+		if enc >= 1 and enc <= 5 then
+			local etier <const> = (enc >= 3) and "crimson" or "amber"
+			add_badge(lang.t("hud.enc." .. enc), etier, "drop")
+		end
+
+		return {
+			ready = true,
+			card_w = card_w,
+			card_h = card_h,
+			port_sz = port_sz,
+			bar_h = bar_h,
+			name_h = name_h,
+			sub_h = sub_h,
+			card_pad = card_pad,
+			info_gap = info_gap,
+			name_fs = name_fs,
+			bar_fs = bar_fs,
+			sub_fs = sub_fs,
+			outer_pad = outer_pad,
+			hp = hp, hpmax = hpmax,
+			pw = pw, pwmax = pwmax,
+			low_hp = low_hp,
+			title_str = title_str,
+			hp_str = hp_str,
+			mp_str = mp_str,
+			stats_str = stats_str,
+			stats_w = stats_w,
+			wep_str = wep_label,
+			wep_str_hk = wep_str_hk,
+			wep_hk_w = wep_hk_w,
+			badge_count = bn,
+			badges = badges,
+			fatal_key = fatal_key,
+		}
+	end)
+
+	local banner_vm <const> = S.memo(function()
+		local v <const> = vm()
+		local urg <const> = feedback and feedback.urgent_sig() or nil
+		local text, dismissable = nil, false
+		if v.fatal_key then
+			text = lang.t(v.fatal_key)
+		elseif urg and urg ~= "" then
+			text = urg
+			dismissable = true
+		elseif v.low_hp then
+			text = lang.t("hud.fatal.low_hp")
+		end
+		if not text then
+			return { visible = false, text = "", w = 0, h = 0, fs = 12, pad = "10 12 0 12", dismissable = false }
+		end
+		local nw <const> = narrow_w()
+		local fs <const> = nw and 11 or 12
+		local max_w <const> = nw and math_max(180, vw() - 20) or math_min(460, math_max(200, vw() - 560))
+		local tw <const> = math_min(max_w, math_max(150, ctx:ui_text_width(text, fs) + 22))
+		local pad <const> = nw and "82 10 0 10" or "10 12 0 12"
+		return {
+			visible = true,
+			text = text,
+			w = tw,
+			h = nw and 24 or 28,
+			fs = fs,
+			pad = pad,
+			dismissable = dismissable,
+		}
+	end)
+
+	local ready <const> = S.memo(function()
+		return vw() > 0 and vh() > 0 and ctx.ui_font() > 0
+	end)
+
+	local badge_nodes <const> = {
+		id = "badges",
+		width = S.memo(function() return vm().card_w + 48 end),
+		wrap = "wrap",
+		gap = 4,
+		display = S.memo(function() return vm().badge_count > 0 and "flex" or "none" end),
+	}
+	for i = 1, MAX_BADGES do
+		local idx <const> = i
+		badge_nodes[i] = Box {
+			id = BADGE_IDS[i],
+			width = S.memo(function()
+				local v <const> = vm()
+				return idx <= v.badge_count and v.badges[idx].w or 0
+			end),
+			height = 20,
+			display = S.memo(function() return idx <= vm().badge_count and "flex" or "none" end),
+		}
+	end
+
+	local view <const> = Column {
+		width = vw,
+		height = vh,
+		padding = S.memo(function() return vm().outer_pad end),
+		gap = 5,
+		Row {
+			id = "card",
+			width = S.memo(function() return vm().card_w end),
+			height = S.memo(function() return vm().card_h end),
+			padding = S.memo(function() return vm().card_pad end),
+			gap = 7,
+			alignItems = "center",
+			Box {
+				id = "portrait",
+				width = S.memo(function() return vm().port_sz end),
+				height = S.memo(function() return vm().port_sz end),
+			},
+			Column {
+				id = "info",
+				flex = 1,
+				height = "100%",
+				justify = "space-between",
+				gap = S.memo(function() return vm().info_gap end),
+				Box { id = "name_row", width = "100%", height = S.memo(function() return vm().name_h end) },
+				Box { id = "hp_bar", width = "100%", height = S.memo(function() return vm().bar_h end) },
+				Box { id = "mp_bar", width = "100%", height = S.memo(function() return vm().bar_h end) },
+				Row {
+					id = "sub_row",
+					width = "100%",
+					height = S.memo(function() return vm().sub_h end),
+					alignItems = "center",
+					gap = 5,
+					Box { id = "stats", width = S.memo(function() return vm().stats_w end), height = "100%" },
+					Box { id = "weapon", flex = 1, height = "100%" },
+				},
+			},
+		},
+		Row(badge_nodes),
+	}
+
+	local banner_view <const> = Column {
+		width = vw,
+		height = vh,
+		alignItems = "center",
+		padding = S.memo(function() return banner_vm().pad end),
+		Box {
+			id = "banner",
+			width = S.memo(function() return banner_vm().w end),
+			height = S.memo(function() return banner_vm().h end),
+			display = S.memo(function() return banner_vm().visible and "flex" or "none" end),
+		},
+	}
+
+	local tree <const> = V.mount(view, { ready = ready })
+	local banner_tree <const> = V.mount(banner_view, { ready = ready })
+	self._vm = vm
+	self._banner_vm = banner_vm
+	self._portrait_sig = portrait_sig
+	self._rects = tree.rects
+	self._banner_rects = banner_tree.rects
+	return self
+end
+
+return mod

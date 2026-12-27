@@ -1,0 +1,368 @@
+-- Zero-ticker native message feedback router.
+-- Consumes each emitted NetHack message strictly once via monotonic snap.message_seqs[]
+-- and routes it into 3 native channels (NO top/corner scrolling announcement ticker):
+--   1. Urgent alerts -> top-center crimson-gold banner (via urgent_sig)
+--   2. Short combat/pickup/door/blocked/action lines -> rising colored floating text above hero
+--   3. Longer ambient/hearing/tutorial/lore lines -> soft borderless fading bottom subtitle
+local math_floor <const> = math.floor
+local math_max <const> = math.max
+local math_min <const> = math.min
+local require <const> = require
+local setmetatable <const> = setmetatable
+local string_find <const> = string.find
+local string_lower <const> = string.lower
+local string_sub <const> = string.sub
+local table_create <const> = table.create
+
+local matquad <const> = require "soluna.material.quad"
+local draw_mod <const> = require "ui.draw"
+local pui <const> = require "ui.pixel_ui"
+local S <const> = require "ui.signal"
+
+global <const> none
+
+local quad <const> = matquad.quad
+local ALIGN_CV <const> = draw_mod.ALIGN_CV
+
+local MFLAG_URGENT <const> = 1
+local MFLAG_VERBALIZE <const> = 2
+
+local MAX_FLOATS <const> = 5
+local FLOAT_DUR <const> = 1.95
+local FLOAT_FADE <const> = 0.50
+local SUB_DUR <const> = 3.40
+local SUB_FADE <const> = 0.65
+local URGENT_DUR <const> = 4.20
+
+local COL_DANGER  <const> = 0xffff6c7a
+local COL_COMBAT  <const> = 0xffffe678
+local COL_GAIN    <const> = 0xff7cf2ac
+local COL_BLOCKED <const> = 0xfff4be72
+local COL_INFO    <const> = 0xfff4f8ff
+local COL_SUB_TXT <const> = 0xfff2f0e4
+local COL_SPEECH  <const> = 0xffffe8a4
+
+local function with_alpha(argb, alpha_frac)
+	local a <const> = math_floor(math_max(0, math_min(1, alpha_frac)) * 255 + 0.5)
+	return (a << 24) | (argb & 0x00ffffff)
+end
+
+local function is_urgent_text(low)
+	return string_find(low, "turning to stone", 1, true) ~= nil
+		or string_find(low, "turning into slime", 1, true) ~= nil
+		or string_find(low, "being strangled", 1, true) ~= nil
+		or string_find(low, "constricts your throat", 1, true) ~= nil
+		or string_find(low, "choking", 1, true) ~= nil
+		or string_find(low, "deadly poison", 1, true) ~= nil
+		or string_find(low, "starving", 1, true) ~= nil
+		or string_find(low, "fainting", 1, true) ~= nil
+		or string_find(low, "faint from lack", 1, true) ~= nil
+		or string_find(low, "low hitpoints", 1, true) ~= nil
+		or string_find(low, "dying", 1, true) ~= nil
+		or string_find(low, "fatal", 1, true) ~= nil
+end
+
+local function classify_message(text, mflags)
+	local low <const> = string_lower(text)
+	if ((mflags & MFLAG_URGENT) ~= 0) or is_urgent_text(low) then
+		return "urgent", COL_DANGER
+	end
+	if (mflags & MFLAG_VERBALIZE) ~= 0 then
+		return "subtitle", COL_SPEECH
+	end
+	-- Short combat, pickup, door, bump, and immediate tactile feedback float above hero.
+	local is_short <const> = #text <= 62
+	if is_short then
+		if string_find(low, " hits you", 1, true)
+			or string_find(low, " bites you", 1, true)
+			or string_find(low, " claws you", 1, true)
+			or string_find(low, " kicks you", 1, true)
+			or string_find(low, " stings you", 1, true)
+			or string_find(low, " burns you", 1, true)
+			or string_find(low, " zaps you", 1, true)
+			or string_find(low, "ouch", 1, true)
+			or string_find(low, "trapped", 1, true)
+			or string_find(low, "fall into", 1, true) then
+			return "float", COL_DANGER
+		end
+		if string_find(low, "you kill", 1, true)
+			or string_find(low, "you hit", 1, true)
+			or string_find(low, "you miss", 1, true)
+			or string_find(low, "you strike", 1, true)
+			or string_find(low, "welcome to experience level", 1, true)
+			or string_find(low, "barely miss", 1, true) then
+			return "float", COL_COMBAT
+		end
+		if string_find(low, "gold piece", 1, true)
+			or string_find(low, "you pick up", 1, true)
+			or string_find(low, " - ", 1, true)
+			or string_find(low, "you feel better", 1, true)
+			or string_find(low, "you open", 1, true)
+			or string_find(low, "you close", 1, true)
+			or string_find(low, "you drop", 1, true) then
+			return "float", COL_GAIN
+		end
+		if string_find(low, "you can't", 1, true)
+			or string_find(low, "cannot", 1, true)
+			or string_find(low, "locked", 1, true)
+			or string_find(low, "resists", 1, true)
+			or string_find(low, "nothing happens", 1, true)
+			or string_find(low, "you bump", 1, true)
+			or string_find(low, "door is closed", 1, true)
+			or string_find(low, "nothing here", 1, true)
+			or string_find(low, "don't know any spells", 1, true)
+			or string_find(low, "not carrying", 1, true) then
+			return "float", COL_BLOCKED
+		end
+		if string_find(low, "you see here", 1, true)
+			or string_find(low, "things that are here", 1, true)
+			or string_find(low, "there is a ", 1, true)
+			or string_find(low, "there are ", 1, true) then
+			return "subtitle", COL_SUB_TXT
+		end
+		if #text <= 40 then
+			return "float", COL_INFO
+		end
+	end
+	return "subtitle", COL_SUB_TXT
+end
+
+local WorldFeedback <const> = {}
+WorldFeedback.__index = WorldFeedback
+
+function WorldFeedback:reset()
+	self._last_seq = 0
+	self._seeded = false
+	for i = 1, MAX_FLOATS do
+		self._floats[i].active = false
+	end
+	self._float_count = 0
+	self._sub_l1 = nil
+	self._sub_l2 = nil
+	self._sub_col = COL_SUB_TXT
+	self._sub_age = 0
+	self._urgent_ttl = 0
+	self._set_urgent(nil)
+end
+
+function WorldFeedback:dismiss_urgent()
+	self._urgent_ttl = 0
+	self._set_urgent(nil)
+end
+
+function WorldFeedback:_push_float(text, col)
+	local floats <const> = self._floats
+	-- Shift existing floats slightly upward so simultaneous events stay legible.
+	local slot = nil
+	local oldest_i = 1
+	local oldest_age = -1
+	for i = 1, MAX_FLOATS do
+		local f <const> = floats[i]
+		if f.active then
+			f.stack_y = f.stack_y + 18
+			if f.age > oldest_age then
+				oldest_age = f.age
+				oldest_i = i
+			end
+		elseif not slot then
+			slot = i
+		end
+	end
+	local idx <const> = slot or oldest_i
+	local f <const> = floats[idx]
+	f.active = true
+	f.text = text
+	f.col = col
+	f.age = 0
+	f.dur = FLOAT_DUR
+	f.stack_y = 0
+	if not slot then
+		-- Replaced oldest active slot
+	else
+		self._float_count = self._float_count + 1
+	end
+end
+
+function WorldFeedback:_push_subtitle(text, col)
+	if self._sub_l2 and self._sub_age < 1.6 and self._sub_l2 ~= text then
+		self._sub_l1 = self._sub_l2
+	elseif not self._sub_l2 or self._sub_age >= 1.6 then
+		self._sub_l1 = nil
+	end
+	self._sub_l2 = text
+	self._sub_col = col or COL_SUB_TXT
+	self._sub_age = 0
+end
+
+function WorldFeedback:sync_snapshot(snap)
+	if not snap then
+		return
+	end
+	local msgs <const> = snap.messages
+	local seqs <const> = snap.message_seqs
+	local flags <const> = snap.message_flags
+	local n <const> = msgs and #msgs or 0
+	if n == 0 or not seqs then
+		return
+	end
+
+	-- On very first snapshot of a session, emit only the latest 1–2 welcome lines cleanly.
+	local start_i = 1
+	if not self._seeded then
+		self._seeded = true
+		start_i = math_max(1, n - 1)
+	end
+
+	local last_seq = self._last_seq
+	for i = start_i, n do
+		local seq <const> = seqs[i] or 0
+		if seq > last_seq then
+			last_seq = seq
+			local text <const> = msgs[i]
+			if text and text ~= "" then
+				local mf <const> = (flags and flags[i]) or 0
+				local kind <const>, col <const> = classify_message(text, mf)
+				if kind == "urgent" then
+					self._urgent_ttl = URGENT_DUR
+					self._set_urgent(text)
+					self:_push_float(text, COL_DANGER)
+				elseif kind == "float" then
+					self:_push_float(text, col)
+				else
+					self:_push_subtitle(text, col)
+				end
+			end
+		end
+	end
+	self._last_seq = last_seq
+end
+
+function WorldFeedback:update(dt)
+	if dt <= 0 then
+		return
+	end
+	if self._float_count > 0 then
+		local floats <const> = self._floats
+		local alive = 0
+		for i = 1, MAX_FLOATS do
+			local f <const> = floats[i]
+			if f.active then
+				f.age = f.age + dt
+				if f.age >= f.dur then
+					f.active = false
+				else
+					alive = alive + 1
+				end
+			end
+		end
+		self._float_count = alive
+	end
+	if self._sub_l2 ~= nil then
+		self._sub_age = self._sub_age + dt
+		if self._sub_age >= SUB_DUR then
+			self._sub_l1 = nil
+			self._sub_l2 = nil
+			self._sub_age = 0
+		end
+	end
+	if self._urgent_ttl > 0 then
+		self._urgent_ttl = self._urgent_ttl - dt
+		if self._urgent_ttl <= 0 then
+			self._urgent_ttl = 0
+			self._set_urgent(nil)
+		end
+	end
+end
+
+function WorldFeedback:is_animating()
+	return self._float_count > 0 or self._sub_l2 ~= nil or self._urgent_ttl > 0
+end
+
+function WorldFeedback:draw(batch, ctx, world, vw, vh, dock_top_y, hide_subtitle, ui_font)
+	if not ui_font or ui_font <= 0 then
+		return
+	end
+	-- 1. In-world rising floating text anchored above hero
+	if self._float_count > 0 then
+		local hx, hy = nil, nil
+		if world and world.hero_screen_pos then
+			hx, hy = world:hero_screen_pos()
+		end
+		local base_x <const> = hx or (vw * 0.5)
+		local base_y <const> = (hy and (hy - 52)) or (vh * 0.44)
+		local floats <const> = self._floats
+		local fw <const> = math_min(360, vw - 24)
+		local ffs <const> = vw < 540 and 12 or 13
+		local fx <const> = math_floor(math_max(12, math_min(vw - fw - 12, base_x - fw * 0.5)))
+		for i = 1, MAX_FLOATS do
+			local f <const> = floats[i]
+			if f.active then
+				local prog <const> = f.age / f.dur
+				local rem <const> = f.dur - f.age
+				local alpha <const> = rem < FLOAT_FADE and (rem / FLOAT_FADE) or 1.0
+				local rise <const> = math_floor(prog * 30 + f.stack_y)
+				local fy <const> = math_floor(math_max(54, base_y - rise))
+				local fg <const> = with_alpha(f.col, alpha)
+				local sh <const> = with_alpha(pui.INK, alpha * 0.94)
+				pui.outlined_text(batch, ctx, ui_font, ffs, f.text, fx, fy, fw, 18, fg, sh, ALIGN_CV)
+			end
+		end
+	end
+
+	-- 2. Soft borderless fading bottom ambient subtitle (ZERO frame/border/ticker chrome)
+	if not hide_subtitle and self._sub_l2 ~= nil then
+		local rem <const> = SUB_DUR - self._sub_age
+		local alpha <const> = rem < SUB_FADE and math_max(0, rem / SUB_FADE) or 1.0
+		if alpha > 0.02 then
+			local fs <const> = vw < 540 and 12 or 13
+			local max_w <const> = math_min(620, vw - 28)
+			local has_two <const> = self._sub_l1 ~= nil
+			local l2 <const> = self._sub_l2
+			local h2 <const> = math_min(38, ctx:measure_height(ui_font, fs, l2, max_w - 16, 40))
+			local h1 <const> = has_two and math_min(24, ctx:measure_height(ui_font, fs - 1, self._sub_l1, max_w - 16, 26)) or 0
+			local total_h <const> = h2 + (has_two and (h1 + 2) or 0) + 8
+			local w2 <const> = math_min(max_w, ctx:measure_width(ui_font, fs, l2) + 24)
+			local w1 <const> = has_two and math_min(max_w, ctx:measure_width(ui_font, fs - 1, self._sub_l1) + 24) or 0
+			local box_w <const> = math_max(120, math_max(w1, w2))
+			local bx <const> = math_floor((vw - box_w) * 0.5)
+			local anchor_y <const> = (dock_top_y and dock_top_y > 60) and (dock_top_y - total_h - 8) or (vh - total_h - 70)
+			local by <const> = math_max(68, math_floor(anchor_y))
+			-- Soft borderless translucent vignette strip for instant readability over bright ground
+			batch:add(quad(box_w, total_h, with_alpha(0x00080c18, alpha * 0.56)), bx, by)
+			local sh <const> = with_alpha(pui.INK, alpha * 0.90)
+			local cy = by + 4
+			if has_two then
+				local fg1 <const> = with_alpha(pui.SUB, alpha * 0.85)
+				pui.shadow_text(batch, ctx, ui_font, fs - 1, self._sub_l1, bx + 8, cy, box_w - 16, h1, fg1, sh, ALIGN_CV)
+				cy = cy + h1 + 2
+			end
+			local fg2 <const> = with_alpha(self._sub_col, alpha)
+			pui.shadow_text(batch, ctx, ui_font, fs, l2, bx + 8, cy, box_w - 16, h2, fg2, sh, ALIGN_CV)
+		end
+	end
+end
+
+local mod <const> = {}
+
+function mod.new()
+	local self <const> = setmetatable(table_create(0, 12), WorldFeedback)
+	local floats <const> = table_create(MAX_FLOATS, 0)
+	for i = 1, MAX_FLOATS do
+		floats[i] = { active = false, text = "", col = COL_INFO, age = 0, dur = FLOAT_DUR, stack_y = 0 }
+	end
+	self._floats = floats
+	self._float_count = 0
+	self._last_seq = 0
+	self._seeded = false
+	self._sub_l1 = nil
+	self._sub_l2 = nil
+	self._sub_col = COL_SUB_TXT
+	self._sub_age = 0
+	self._urgent_ttl = 0
+	local urgent_sig <const>, set_urgent <const> = S.signal(nil)
+	self.urgent_sig = urgent_sig
+	self._set_urgent = set_urgent
+	return self
+end
+
+return mod

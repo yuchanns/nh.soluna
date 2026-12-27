@@ -100,6 +100,26 @@ enum nhrt_hero_flag {
 	NHRT_HFLAG_TUTORIAL = 1u << 5,
 };
 
+enum nhrt_msg_flag {
+	NHRT_MFLAG_URGENT = 1u << 0,
+	NHRT_MFLAG_VERBALIZE = 1u << 1,
+	NHRT_MFLAG_NOHISTORY = 1u << 2,
+};
+
+enum nhrt_underfoot {
+	NHRT_UNDERFOOT_NONE = 0,
+	NHRT_UNDERFOOT_ITEM = 1,
+	NHRT_UNDERFOOT_CONTAINER = 2,
+	NHRT_UNDERFOOT_STAIRS_UP = 3,
+	NHRT_UNDERFOOT_STAIRS_DOWN = 4,
+	NHRT_UNDERFOOT_SHOP_PAY = 5,
+	NHRT_UNDERFOOT_FOUNTAIN = 6,
+	NHRT_UNDERFOOT_ALTAR = 7,
+	NHRT_UNDERFOOT_SINK = 8,
+	NHRT_UNDERFOOT_THRONE = 9,
+	NHRT_UNDERFOOT_TRAP = 10,
+};
+
 enum nhrt_prompt_kind {
 	NHRT_PROMPT_NONE = 0,
 	NHRT_PROMPT_KEY = 1,
@@ -156,7 +176,21 @@ struct nhrt_world {
 	int32_t gold;
 	int32_t moves;
 	int32_t hungry;
+	int32_t encumbrance;
 	uint32_t hero_flags;
+	uint32_t cond_mask;
+	uint8_t twoweap;
+	uint8_t has_swap;
+	uint8_t has_spells;
+	uint8_t autopickup;
+	uint8_t underfoot_kind;
+	uint16_t underfoot_count;
+	char hero_name[48];
+	char role_code[8];
+	char level_desc[64];
+	char wep_name[64];
+	char swap_name[64];
+	char underfoot_label[64];
 	uint32_t hero_step_seq;
 	uint32_t hero_snap_seq;
 	int16_t hero_step_x[NHRT_HERO_STEP_RING];
@@ -219,6 +253,9 @@ struct nhrt_snapshot {
 	int32_t status_rows;
 
 	char messages[NHRT_MAX_MSG_LINES][NHRT_LINE_BUF];
+	uint8_t message_flags[NHRT_MAX_MSG_LINES];
+	uint32_t message_seqs[NHRT_MAX_MSG_LINES];
+	uint32_t msg_seq;
 	int32_t message_count;
 
 	/* Modal window text or menu views (valid while locked or copied out) */

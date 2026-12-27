@@ -636,6 +636,7 @@ function app_mod.new(args)
 	end
 
 	function callback.touch_begin(x, y)
+		ui_layout:set_touch_ui(true)
 		local fn <const> = flow:current().touch_begin
 		if fn then fn(x, y) end
 	end
@@ -666,6 +667,7 @@ function app_mod.new(args)
 			play:on_key_up(keycode)
 			return
 		end
+		ui_layout:set_touch_ui(false)
 		local was_down <const>, is_mod <const> = play:track_key_down(keycode)
 		if is_mod then
 			return

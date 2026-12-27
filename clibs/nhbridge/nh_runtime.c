@@ -191,9 +191,13 @@ struct nhrt_state {
 	int32_t status_buf_rows;
 	int32_t status_buf_dirty;
 	int32_t status_curs_y;
+	uint32_t cond_mask;
 
 	/* Current turn messages + persistent history ring */
 	char messages[NHRT_MAX_MSG_LINES][NHRT_LINE_BUF];
+	uint8_t message_flags[NHRT_MAX_MSG_LINES];
+	uint32_t message_seqs[NHRT_MAX_MSG_LINES];
+	uint32_t msg_seq;
 	int32_t message_count;
 	int32_t clear_msgs_on_next;
 
@@ -688,6 +692,79 @@ static void capture_world_locked(void) {
 	w->gold = (int32_t)money_cnt(gi.invent);
 	w->moves = (int32_t)svm.moves;
 	w->hungry = (int32_t)u.uhs;
+	w->encumbrance = (int32_t)near_capacity();
+	w->cond_mask = G.cond_mask;
+	w->twoweap = u.twoweap ? 1 : 0;
+	w->has_swap = (uswapwep != NULL) ? 1 : 0;
+	w->has_spells = (svs.spl_book[0].sp_id != NO_SPELL) ? 1 : 0;
+	w->autopickup = flags.pickup ? 1 : 0;
+
+	copy_utf8_clean(w->hero_name, sizeof(w->hero_name), svp.plname);
+	copy_str(w->role_code, sizeof(w->role_code), gu.urole.filecode ? gu.urole.filecode : "");
+	{
+		char lbuf[BUFSZ];
+		lbuf[0] = '\0';
+		(void)describe_level(lbuf, 0);
+		size_t llen = strlen(lbuf);
+		while (llen > 0 && lbuf[llen - 1] == ' ') {
+			lbuf[--llen] = '\0';
+		}
+		copy_utf8_clean(w->level_desc, sizeof(w->level_desc), lbuf);
+	}
+
+	w->wep_name[0] = '\0';
+	if (uwep) {
+		char *wn = cxname(uwep);
+		copy_utf8_clean(w->wep_name, sizeof(w->wep_name), wn);
+		maybereleaseobuf(wn);
+	}
+	w->swap_name[0] = '\0';
+	if (uswapwep) {
+		char *sn = cxname(uswapwep);
+		copy_utf8_clean(w->swap_name, sizeof(w->swap_name), sn);
+		maybereleaseobuf(sn);
+	}
+
+	w->underfoot_kind = NHRT_UNDERFOOT_NONE;
+	w->underfoot_count = 0;
+	w->underfoot_label[0] = '\0';
+	{
+		stairway *st = stairway_at(u.ux, u.uy);
+		struct obj *otmp = svl.level.objects[u.ux][u.uy];
+		if (st) {
+			w->underfoot_kind = st->up ? NHRT_UNDERFOOT_STAIRS_UP : NHRT_UNDERFOOT_STAIRS_DOWN;
+		} else if (otmp) {
+			uint16_t cnt = 0;
+			for (struct obj *o = otmp; o && cnt < 999; o = o->nexthere) {
+				cnt++;
+			}
+			int heavy_box = (cnt == 1
+				&& (otmp->otyp == CHEST || otmp->otyp == LARGE_BOX || otmp->otyp == ICE_BOX));
+			w->underfoot_kind = heavy_box ? NHRT_UNDERFOOT_CONTAINER : NHRT_UNDERFOOT_ITEM;
+			w->underfoot_count = cnt;
+			char *on = cxname(otmp);
+			copy_utf8_clean(w->underfoot_label, sizeof(w->underfoot_label), on);
+			maybereleaseobuf(on);
+		} else if (u.ushops[0] && (count_unpaid(gi.invent) > 0 || doinvbill(0) > 0)) {
+			w->underfoot_kind = NHRT_UNDERFOOT_SHOP_PAY;
+		} else {
+			int utyp = levl[u.ux][u.uy].typ;
+			if (IS_FOUNTAIN(utyp) && can_reach_floor(FALSE)) {
+				w->underfoot_kind = NHRT_UNDERFOOT_FOUNTAIN;
+			} else if (IS_ALTAR(utyp)) {
+				w->underfoot_kind = NHRT_UNDERFOOT_ALTAR;
+			} else if (IS_SINK(utyp) && can_reach_floor(FALSE)) {
+				w->underfoot_kind = NHRT_UNDERFOOT_SINK;
+			} else if (IS_THRONE(utyp)) {
+				w->underfoot_kind = NHRT_UNDERFOOT_THRONE;
+			} else {
+				struct trap *tr = t_at(u.ux, u.uy);
+				if (tr && tr->tseen && tr->ttyp != VIBRATING_SQUARE) {
+					w->underfoot_kind = NHRT_UNDERFOOT_TRAP;
+				}
+			}
+		}
+	}
 
 	uint32_t hflags = 0;
 	if (Blind) hflags |= NHRT_HFLAG_BLIND;
@@ -948,14 +1025,32 @@ static void push_history_locked(const char *msg) {
 
 static void push_message_locked(int32_t attr, const char *str) {
 	if (!str || !*str) return;
-	if (!(attr & ATR_NOHISTORY)) {
+	uint8_t mflags = 0;
+	if ((attr & ATR_URGENT) || (gp.pline_flags & URGENT_MESSAGE)) {
+		mflags |= NHRT_MFLAG_URGENT;
+	}
+	if (gp.pline_flags & (PLINE_VERBALIZE | PLINE_SPEECH)) {
+		mflags |= NHRT_MFLAG_VERBALIZE;
+	}
+	if (attr & ATR_NOHISTORY) {
+		mflags |= NHRT_MFLAG_NOHISTORY;
+	} else {
 		push_history_locked(str);
 	}
+	uint32_t seq = ++G.msg_seq;
 	if (G.message_count < NHRT_MAX_MSG_LINES) {
-		copy_utf8_clean(G.messages[G.message_count++], NHRT_LINE_BUF, str);
+		int32_t slot = G.message_count++;
+		copy_utf8_clean(G.messages[slot], NHRT_LINE_BUF, str);
+		G.message_flags[slot] = mflags;
+		G.message_seqs[slot] = seq;
 	} else {
 		memmove(G.messages[0], G.messages[1], (size_t)(NHRT_MAX_MSG_LINES - 1) * NHRT_LINE_BUF);
-		copy_utf8_clean(G.messages[NHRT_MAX_MSG_LINES - 1], NHRT_LINE_BUF, str);
+		memmove(&G.message_flags[0], &G.message_flags[1], (size_t)(NHRT_MAX_MSG_LINES - 1) * sizeof(G.message_flags[0]));
+		memmove(&G.message_seqs[0], &G.message_seqs[1], (size_t)(NHRT_MAX_MSG_LINES - 1) * sizeof(G.message_seqs[0]));
+		int32_t last = NHRT_MAX_MSG_LINES - 1;
+		copy_utf8_clean(G.messages[last], NHRT_LINE_BUF, str);
+		G.message_flags[last] = mflags;
+		G.message_seqs[last] = seq;
 	}
 	G.generation++;
 }
@@ -1675,6 +1770,18 @@ static void nhw_putmsghistory(const char *msg, boolean restoring) {
 	nh_mutex_unlock(&G.mu);
 }
 
+static void nhw_status_update(int idx, genericptr_t ptr, int chg, int percent,
+                              int color, unsigned long *colormasks) {
+	if (idx == BL_CONDITION) {
+		unsigned long *condptr = (unsigned long *)ptr;
+		uint32_t cond = condptr ? (uint32_t)(*condptr) : 0u;
+		nh_mutex_lock(&G.mu);
+		G.cond_mask = cond;
+		nh_mutex_unlock(&G.mu);
+	}
+	genl_status_update(idx, ptr, chg, percent, color, colormasks);
+}
+
 static void nhw_update_inventory(int unused) {
 	(void)unused;
 	nh_mutex_lock(&G.mu);
@@ -1697,7 +1804,7 @@ struct window_procs shim_procs = {
 #if defined(STATUS_HILITES)
 	 | WC2_HILITE_STATUS | WC2_HITPOINTBAR | WC2_FLUSH_STATUS | WC2_RESET_STATUS
 #endif
-	 | WC2_DARKGRAY | WC2_SUPPRESS_HIST | WC2_STATUSLINES),
+	 | WC2_DARKGRAY | WC2_SUPPRESS_HIST | WC2_STATUSLINES | WC2_URGENT_MESG),
 	{ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 },
 	nhw_init_nhwindows,
 	nhw_player_selection,
@@ -1754,7 +1861,7 @@ struct window_procs shim_procs = {
 	genl_status_init,
 	genl_status_finish,
 	genl_status_enablefield,
-	genl_status_update,
+	nhw_status_update,
 	genl_can_suspend_yes,
 	nhw_update_inventory,
 	nhw_ctrl_nhwindow,
@@ -2106,10 +2213,14 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 	G.status_buf_rows = 0;
 	G.status_buf_dirty = 0;
 	G.status_curs_y = 0;
+	G.cond_mask = 0;
 	G.last_terrain_hash = 0;
 	G.last_vis_hash = 0;
 	G.last_dnum = -1;
 	G.last_dlevel = -1;
+	memset(G.message_flags, 0, sizeof(G.message_flags));
+	memset(G.message_seqs, 0, sizeof(G.message_seqs));
+	G.msg_seq = 0;
 	G.message_count = 0;
 	G.clear_msgs_on_next = 0;
 	G.turn_cmd_read = 0;
@@ -2228,6 +2339,9 @@ NHRT_API void nhrt_get_snapshot(struct nhrt_snapshot *out) {
 	memcpy(out->status, G.status, sizeof(G.status));
 	out->status_rows = G.status_rows;
 	memcpy(out->messages, G.messages, sizeof(G.messages));
+	memcpy(out->message_flags, G.message_flags, sizeof(G.message_flags));
+	memcpy(out->message_seqs, G.message_seqs, sizeof(G.message_seqs));
+	out->msg_seq = G.msg_seq;
 	out->message_count = G.message_count;
 	struct nh_window *w = get_win_locked(G.prompt_win);
 	if (w) {

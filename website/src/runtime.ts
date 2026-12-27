@@ -100,6 +100,9 @@ function parseQueryArgs(): {
   }
   const isCoarsePointer = typeof window.matchMedia === 'function'
     && window.matchMedia('(pointer: coarse)').matches
+  if (isCoarsePointer) {
+    extra.push('touch_ui=true')
+  }
   let activeFps = isCoarsePointer ? MOBILE_ACTIVE_FPS : DESKTOP_ACTIVE_FPS
   const fpsParam = params.get('fps')
   if (fpsParam !== null) {

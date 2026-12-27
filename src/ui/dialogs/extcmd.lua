@@ -358,7 +358,7 @@ function mod.new(layout, ctx, session, prompt, blink_sig, shared, is_active)
 
 	local copy <const> = S.memo(function()
 		return {
-			title = lang.t("modal.ext_title"),
+			title = m.touch_ui() and lang.t("hud.menu.extcmd") or lang.t("modal.ext_title"),
 			empty = lang.t("modal.ext_empty"),
 		}
 	end)

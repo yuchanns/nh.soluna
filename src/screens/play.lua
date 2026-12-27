@@ -44,6 +44,7 @@ function PlayScreen:sync_snapshot(snap)
 	end
 	self.prompt:sync(snap, self.inp)
 	self.world:sync_world(snap)
+	self.hud:sync_snapshot(snap)
 end
 
 function PlayScreen:toggle_debug()
@@ -85,7 +86,7 @@ function PlayScreen:_move_map_pointer(source, x, y)
 	if self._map_ptr ~= source then
 		return
 	end
-	if self.dialogs:is_open() then
+	if self.dialogs:is_open() or self.hud:is_overlay_open() then
 		self._map_ptr = nil
 		self._map_dragging = false
 		return
@@ -139,7 +140,7 @@ function PlayScreen:_end_map_pointer(source, x, y)
 end
 
 function PlayScreen:on_mouse_move(x, y)
-	if self._orbit_drag and self._orbit_x ~= nil and not self.dialogs:is_open() then
+	if self._orbit_drag and self._orbit_x ~= nil and not self.dialogs:is_open() and not self.hud:is_overlay_open() then
 		local dx <const> = x - self._orbit_x
 		self._orbit_x = x
 		if dx ~= 0 then
@@ -164,14 +165,14 @@ function PlayScreen:on_mouse_button(btn, pressed)
 			self:_end_map_pointer("mouse", mx, my)
 		end
 	elseif btn == 1 then
-		if pressed == 1 and not self.dialogs:is_open() then
+		if pressed == 1 and not self.dialogs:is_open() and not self.hud:is_overlay_open() then
 			self._orbit_drag = true
 			self._orbit_x = self.hud.hover_x
 		else
 			self._orbit_drag = false
 			self._orbit_x = nil
 		end
-	elseif btn == 2 and pressed == 1 and not self.dialogs:is_open() then
+	elseif btn == 2 and pressed == 1 and not self.dialogs:is_open() and not self.hud:is_overlay_open() then
 		self.world:reset_camera_angle()
 	end
 end
@@ -182,6 +183,9 @@ function PlayScreen:on_mouse_scroll(dy)
 		if step ~= 0 then
 			self.dialogs:on_scroll(step)
 		end
+		return
+	end
+	if self.hud:is_overlay_open() then
 		return
 	end
 	if dy and dy ~= 0 then
@@ -244,20 +248,79 @@ function PlayScreen:on_touch_cancelled()
 	self._touch_moved = false
 end
 
-function PlayScreen:_handle_hud_button(id)
+local CMD_KEY_MAP <const> = {
+	save = string_byte("S"),
+	autopickup = string_byte("@"),
+	history = 16, -- ^P
+	extcmd = 35,  -- #
+	act_actions = 35,
+	options = string_byte("O"),
+	char_sheet = 24, -- ^X
+	swap_wep = string_byte("x"),
+	eat = string_byte("e"),
+	drop = string_byte("d"),
+	act_wait = 46, -- .
+	act_search = string_byte("s"),
+	act_bag = string_byte("i"),
+	act_spell = string_byte("Z"),
+	act_examine = string_byte(";"),
+	act_pickup = string_byte(","),
+	act_stairs_up = string_byte("<"),
+	act_stairs_down = string_byte(">"),
+	act_pay = string_byte("p"),
+	act_drink = string_byte("q"),
+}
+
+local EXT_CMD_MAP <const> = {
+	quit = "quit",
+	act_loot = "loot",
+	act_offer = "offer",
+	act_sit = "sit",
+	act_untrap = "untrap",
+}
+
+function PlayScreen:_handle_hud_button(id, tx, ty)
+	if id == "toggle_menu" then
+		self.hud.top_right:toggle_menu()
+		return
+	elseif id == "toggle_map" then
+		self.hud.top_right:toggle_map()
+		return
+	elseif id == "close_overlays" then
+		self.hud:close_overlays()
+		return
+	elseif id == "dismiss_urgent" then
+		self.hud.feedback:dismiss_urgent()
+		return
+	elseif id == "reset_north" then
+		self.world:reset_camera_angle()
+		return
+	elseif id == "recenter_cam" then
+		self.world:recenter_camera()
+		return
+	elseif id == "cycle_tod" then
+		self:cycle_tod()
+		return
+	elseif id == "map_travel" then
+		self.hud:close_overlays()
+		if self.prompt.kind == "none" then
+			self.session:refresh(false)
+		end
+		if tx and ty and self.prompt.kind == "poskey" then
+			self.inp:clear_hold()
+			self.session:send_pos(tx, ty, 1)
+		end
+		return
+	end
+
+	self.hud:close_overlays()
+
 	if id == "lang" then
 		self.on_toggle_lang()
 	elseif id == "debug" then
 		self:toggle_debug()
 	elseif id == "pause" then
 		self.session:toggle_pause(self.inp)
-	elseif id == "save" then
-		if self.prompt.kind == "none" then
-			self.session:refresh(false)
-		end
-		if self.prompt.command then
-			self.session:send_key(string_byte("S"))
-		end
 	elseif id == "exit_tutorial" then
 		if self.on_return_to_create then
 			self.on_return_to_create()
@@ -268,6 +331,26 @@ function PlayScreen:_handle_hud_button(id)
 		end
 		if self.prompt.command or self.prompt.targeting then
 			self.session:send_key(string_byte("?"))
+		end
+	else
+		local ext_name <const> = EXT_CMD_MAP[id]
+		if ext_name then
+			if self.prompt.kind == "none" then
+				self.session:refresh(false)
+			end
+			if self.prompt.command then
+				self.session:request_ext_cmd(ext_name)
+			end
+			return
+		end
+		local key_b <const> = CMD_KEY_MAP[id]
+		if key_b then
+			if self.prompt.kind == "none" then
+				self.session:refresh(false)
+			end
+			if self.prompt.command then
+				self.session:send_key(key_b)
+			end
 		end
 	end
 end
@@ -301,7 +384,7 @@ function PlayScreen:on_pointer_down(x, y)
 		end
 		local bhit <const> = self.hud:hit_test_overlay_buttons(mx, my)
 		if bhit and bhit.kind == "button" then
-			self:_handle_hud_button(bhit.id)
+			self:_handle_hud_button(bhit.id, bhit.tx, bhit.ty)
 		end
 		return
 	end
@@ -310,7 +393,7 @@ function PlayScreen:on_pointer_down(x, y)
 	local hit <const> = self.hud:hit_test(mx, my)
 	if hit then
 		if hit.kind == "button" then
-			self:_handle_hud_button(hit.id)
+			self:_handle_hud_button(hit.id, hit.tx, hit.ty)
 		elseif hit.kind == "prompt_btn" then
 			self.prompt:on_button(hit.action, hit.byte, self.session)
 		end
@@ -354,6 +437,14 @@ function PlayScreen:on_key_down(keycode, was_down)
 	local m_handled <const>, m_sup <const> = self.dialogs:on_key(keycode, self.prompt, self.session, self.on_return_to_create, was_down)
 	if m_handled then
 		self._suppress_char = m_sup
+		return
+	end
+
+	-- Close HUD System Menu / Expanded Floor Map on Esc before forwarding keys to NetHack
+	if self.hud:is_overlay_open() then
+		if not was_down and keycode == input_mod.K_ESCAPE then
+			self.hud:close_overlays()
+		end
 		return
 	end
 
@@ -466,6 +557,9 @@ function PlayScreen:on_char(codepoint)
 	if self.dialogs:on_char(codepoint, ch, self.prompt, self.session, self._cycle_tod, is_repeat) then
 		return
 	end
+	if self.hud:is_overlay_open() then
+		return
+	end
 	-- Layer 2: Inline prompt (preserves native OS repeat for line editing only)
 	if self.prompt:on_char(codepoint, ch, self.session, is_repeat) then
 		return
@@ -497,15 +591,16 @@ function PlayScreen:reset()
 	self.inp:reset_session()
 	self.prompt:reset()
 	self.dialogs:reset()
+	self.hud:reset()
 	self._suppress_char = nil
 	self:_clear_pointer_state()
 end
 
 function PlayScreen:is_animating()
-	if self._orbit_drag or self._map_dragging then
+	if self._orbit_drag or self._map_dragging or self.hud:is_animating() then
 		return true
 	end
-	if not self.dialogs:is_open() then
+	if not self.dialogs:is_open() and not self.hud:is_overlay_open() then
 		if self.inp.held_byte ~= nil then
 			return true
 		end
@@ -527,7 +622,8 @@ function PlayScreen:draw(batch, draw_ctx, dt, clock, mono_font, ui_font)
 	end
 
 	local modal_open <const> = self.dialogs:is_open()
-	if not modal_open and self.inp.alt and not self.inp.ctrl and not self.inp.super then
+	local overlay_open <const> = self.hud:is_overlay_open()
+	if not modal_open and not overlay_open and self.inp.alt and not self.inp.ctrl and not self.inp.super then
 		local rot_dir = 0
 		if self.inp:is_key_down(input_mod.K_Q) or self.inp:is_key_down(input_mod.K_LEFT) then
 			rot_dir = rot_dir + 1
@@ -540,10 +636,11 @@ function PlayScreen:draw(batch, draw_ctx, dt, clock, mono_font, ui_font)
 		end
 	end
 	local hero_rem <const>, hero_tx <const>, hero_ty <const> = self.world:hero_nav_state()
-	self.session:step_realtime(dt, self.inp, modal_open, hero_rem, hero_tx, hero_ty)
+	self.session:step_realtime(dt, self.inp, modal_open or overlay_open, hero_rem, hero_tx, hero_ty)
 	self.prompt:step_busy(dt)
+	self.hud:update(dt)
 
-	local key_held <const> = (not modal_open) and (self.inp.held_byte ~= nil)
+	local key_held <const> = (not modal_open) and (not overlay_open) and (self.inp.held_byte ~= nil)
 	local want_run <const> = key_held and (self.inp.held_steps >= 3 or self.inp.shift)
 	local world_drawn <const> = self.world:draw(batch, self.session.snap, dt, clock, key_held, want_run)
 	self.hud:draw(batch, draw_ctx, world_drawn, mono_font, ui_font)
@@ -570,26 +667,9 @@ function play_mod.new(opts)
 	local dialogs <const> = dialogs_mod.new(opts.ui_layout, opts.draw_ctx, opts.session, self.prompt, blink_sig)
 	self.dialogs = dialogs
 
-	local hint_key_sig
-	S.root(function()
-		hint_key_sig = S.memo(function()
-			local dh <const> = dialogs.active_hint_key_sig()
-			if dh then
-				return dh
-			end
-			local ps <const> = self.prompt.state_sig()
-			local k <const> = ps and ps.kind or "none"
-			if k == "yn" or k == "msgmenu" then return "hud.hint.yn" end
-			if k == "line" then return "hud.hint.line" end
-			if k == "key" or (ps and ps.targeting) then return "hud.hint.key" end
-			if opts.session.paused_sig() then return "hud.hint.paused" end
-			return opts.session:is_tutorial() and "hud.hint.live_tutorial" or "hud.hint.live"
-		end)
-	end)
-
 	self.hud = hud_mod.new(
-		opts.ui_layout, opts.draw_ctx, opts.session, self.prompt,
-		dialogs.active_kind_sig, hint_key_sig, blink_sig
+		opts.ui_layout, opts.draw_ctx, opts.session, self.prompt, opts.world,
+		dialogs.active_kind_sig, blink_sig
 	)
 	self._suppress_char = nil
 	self:_clear_pointer_state()

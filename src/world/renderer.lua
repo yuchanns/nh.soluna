@@ -19,6 +19,7 @@ local math_min <const> = math.min
 local math_pi <const> = math.pi
 local math_sin <const> = math.sin
 local math_sqrt <const> = math.sqrt
+local os_date <const> = os.date
 local pairs <const> = pairs
 local require <const> = require
 local setmetatable <const> = setmetatable
@@ -212,10 +213,27 @@ function Renderer:rotate_camera(delta_rad)
 	end
 	self.cam_angle = wrap_angle(self.cam_angle + delta_rad)
 	self._target_angle = self.cam_angle
+	self._set_cam_rotated(math_abs(self.cam_angle) > 0.02)
 end
 
 function Renderer:reset_camera_angle()
 	self._target_angle = 0.0
+end
+
+function Renderer:recenter_camera()
+	self._target_angle = 0.0
+	self._user_zoomed = false
+	if not self.unsupported then
+		self._target_zoom = default_play_zoom(self.win_w, self.win_h, self._zoom_min, self._zoom_max)
+	end
+end
+
+function Renderer:is_camera_rotated()
+	return math_abs(self.cam_angle) > 0.02
+end
+
+function Renderer:hero_screen_pos()
+	return self._hero_screen_x, self._hero_screen_y
 end
 
 function Renderer:camera_octant()
@@ -495,11 +513,44 @@ function Renderer:resize(win_w, win_h)
 	self:_update_play_viewport()
 end
 
+function Renderer:sync_local_hour(clock)
+	if self._tod_override ~= nil then
+		return
+	end
+	local now <const> = clock or 0
+	if self._last_tod_poll ~= nil and (now - self._last_tod_poll) < 1.0 then
+		return
+	end
+	self._last_tod_poll = now
+	local dt <const> = os_date("*t")
+	local h <const> = (dt and dt.hour) or 15
+	if self.hour ~= h then
+		self.hour = h
+	end
+	if self._last_sig_hour ~= h or self._last_sig_ovr ~= false then
+		self._last_sig_hour = h
+		self._last_sig_ovr = false
+		S.begin_batch()
+		self._set_tod_hour(h)
+		self._set_tod_override(false)
+		S.end_batch()
+	end
+end
+
 function Renderer:cycle_tod()
 	if not self._tod_data then
 		return self.hour
 	end
-	self.hour = tod_mod.cycle(self._tod_data, self.hour)
+	local next_h <const> = tod_mod.cycle(self._tod_data, self.hour)
+	self._tod_override = next_h
+	self.hour = next_h
+	local ih <const> = math_floor(next_h)
+	self._last_sig_hour = ih
+	self._last_sig_ovr = true
+	S.begin_batch()
+	self._set_tod_hour(ih)
+	self._set_tod_override(true)
+	S.end_batch()
 	return self.hour
 end
 
@@ -1469,6 +1520,8 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 		return false
 	end
 
+	self:sync_local_hour(clock)
+
 	local hero <const> = self._hero
 	hero:update(dt, key_held, want_run)
 
@@ -1552,6 +1605,9 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 	local ps <const> = pv.proj_scale or 1.0
 	local char_n <const>, char_fu <const>, char_fv <const>, char_gz <const>, char_fi <const> =
 		hero:collect_layers(self._sheets, sc.cells, vw, vh, cam_wx, cam_wy, ca, sa, ps)
+	self._hero_screen_x = pv.sx + char_fu * pv.scale
+	self._hero_screen_y = pv.sy + char_fv * pv.scale
+	self._set_cam_rotated(math_abs(angle) > 0.02)
 
 	-- Pass 1 (_scene_pass) -> Pass 2 (Swapchain lit_post), then entities & HUD on Swapchain Pass 1
 	self:_draw_world(batch, cam_wx, cam_wy, angle, ca, sa, char_n, char_fu, char_fv, char_gz, char_fi, clock)
@@ -1598,6 +1654,10 @@ local function init_play_state(self)
 	self._cam_moving = false
 	self._scene_cache_valid = false
 	self._sc_scene = nil
+	self._tod_override = nil
+	self._last_tod_poll = nil
+	self._hero_screen_x = nil
+	self._hero_screen_y = nil
 end
 
 function Renderer:reset_play_state()
@@ -1605,6 +1665,14 @@ function Renderer:reset_play_state()
 	lit.fog_release()
 	self:_clear_scene_scratch()
 	init_play_state(self)
+	self.hour = 15.0
+	self._last_sig_hour = 15
+	self._last_sig_ovr = false
+	S.begin_batch()
+	self._set_tod_hour(15)
+	self._set_tod_override(false)
+	self._set_cam_rotated(false)
+	S.end_batch()
 	self._shd_release_pending = had_shd
 	self._user_zoomed = false
 	if not self.unsupported then
@@ -1643,18 +1711,29 @@ function renderer_mod.new(win_w, win_h)
 	local sx_sig <const>, set_sx <const> = S.signal(0)
 	local sy_sig <const>, set_sy <const> = S.signal(0)
 	local ready_sig <const>, set_ready <const> = S.signal(false)
+	local tod_hour_sig <const>, set_tod_hour <const> = S.signal(15)
+	local tod_ovr_sig <const>, set_tod_ovr <const> = S.signal(false)
+	local cam_rot_sig <const>, set_cam_rot <const> = S.signal(false)
 	self.vw_sig = vw_sig
 	self.vh_sig = vh_sig
 	self.scale_sig = scale_sig
 	self.sx_sig = sx_sig
 	self.sy_sig = sy_sig
 	self.ready_sig = ready_sig
+	self.tod_hour_sig = tod_hour_sig
+	self.tod_override_sig = tod_ovr_sig
+	self.cam_rotated_sig = cam_rot_sig
 	self._set_vw = set_vw
 	self._set_vh = set_vh
 	self._set_scale = set_scale
 	self._set_sx = set_sx
 	self._set_sy = set_sy
 	self._set_ready = set_ready
+	self._set_tod_hour = set_tod_hour
+	self._set_tod_override = set_tod_ovr
+	self._set_cam_rotated = set_cam_rot
+	self._last_sig_hour = 15
+	self._last_sig_ovr = false
 	self.hour = 15.0
 	self.shadow_mask = 31
 	self.post_mask = 15
