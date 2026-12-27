@@ -61,6 +61,8 @@ local nh_defines = {
 	"DLB",
 	"NOMAIL",
 	"NONHUUID",
+	"SND_LIB_VISSOUND",
+	"SND_SPEECH",
 	'DEFAULT_WINDOW_SYS=\\"shim\\"',
 	'HACKDIR=\\".\\"',
 	"exit=nhrt_nh_exit",

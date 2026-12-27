@@ -112,9 +112,20 @@ function CreateScreen:clear_notice()
 	self._set_notice(nil)
 end
 
+function CreateScreen:on_mouse_leave()
+	self.hover_x = -1
+	self.hover_y = -1
+	self.savelist.hover_x = -1
+	self.savelist.hover_y = -1
+end
+
 function CreateScreen:on_focus_lost()
 	self._dragging = false
 	self._drag_x0 = nil
+	self.hover_x = -1
+	self.hover_y = -1
+	self.savelist.hover_x = -1
+	self.savelist.hover_y = -1
 	self:set_editing(false)
 	self.savelist:on_pointer_up(true)
 end

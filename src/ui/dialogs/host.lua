@@ -262,6 +262,33 @@ function Host:on_scroll(delta)
 	end
 end
 
+function Host:reset_touch_drag()
+	self._drag_accum = 0
+	local dlg <const> = self:active()
+	if dlg and dlg.reset_touch_drag then
+		dlg:reset_touch_drag()
+	end
+end
+
+function Host:on_touch_drag(dy_px)
+	local dlg <const> = self:active()
+	if dlg and dlg.on_touch_drag then
+		dlg:on_touch_drag(dy_px)
+	elseif dlg and dlg.on_scroll and dy_px then
+		-- Fallback vertical drag scroll for Menu/ExtCmd dialogs
+		local acc = (self._drag_accum or 0) + dy_px
+		while acc <= -22 do
+			acc = acc + 22
+			dlg:on_scroll(1)
+		end
+		while acc >= 22 do
+			acc = acc - 22
+			dlg:on_scroll(-1)
+		end
+		self._drag_accum = acc
+	end
+end
+
 function Host:on_key(keycode, prompt, session, on_return_to_create, is_repeat)
 	local dlg <const> = self:active()
 	if not dlg then
@@ -351,6 +378,12 @@ function host_mod.new(ui_layout, draw_ctx, session, prompt, blink_sig)
 		registry.text = text
 		registry.extcmd = extcmd
 		registry.exited = exited
+
+		-- Reset fallback drag accumulator whenever the active modal dialog switches or closes.
+		S.effect(function()
+			local _ <const> = active_kind_sig()
+			self._drag_accum = 0
+		end)
 
 		-- Ensure debug overlay closes cleanly when session exits or enters a NetHack modal/targeting prompt.
 		S.effect(function()

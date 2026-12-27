@@ -583,6 +583,47 @@ function Renderer:screen_to_tile(mx, my)
 	return nil, nil
 end
 
+-- Shared world picking: matches visible drawn entity badges (z=0.35 / 0.06) first,
+-- then falls back to ground-plane tile unprojection (preserving hero self-clicks).
+function Renderer:pick_world_tile(mx, my, snap_world)
+	if not self.ready or self.unsupported or not self._scene then
+		return nil, nil
+	end
+	local pv <const> = self._play_view
+	local sx <const>, sy <const>, scale <const> = pv.sx, pv.sy, pv.scale
+	local pw <const>, ph <const> = pv.vw * scale, pv.vh * scale
+	if mx < sx or mx >= sx + pw or my < sy or my >= sy + ph then
+		return nil, nil
+	end
+	if snap_world and snap_world.ready and self._entities then
+		local active_vis <const> = self._fog and self._fog.vis or nil
+		local ex <const>, ey <const> = self._entities:pick_at(mx, my, snap_world, pv, active_vis)
+		if ex and ey then
+			return ex, ey
+		end
+	end
+	return self:screen_to_tile(mx, my)
+end
+
+function Renderer:play_view()
+	return self._play_view
+end
+
+function Renderer:tile_to_screen(tx, ty, z)
+	if not self.ready or self.unsupported or not self._scene then
+		return nil, nil
+	end
+	local pv <const> = self._play_view
+	local u <const>, v <const> = project_rot(tx, ty, z or 0, pv.vw, pv.vh, pv.cam_wx, pv.cam_wy, pv.ca, pv.sa, pv.proj_scale)
+	return pv.sx + u * pv.scale, pv.sy + v * pv.scale
+end
+
+function Renderer:set_hover_tile(tx, ty, col)
+	self._hover_tx = tx
+	self._hover_ty = ty
+	self._hover_col = col
+end
+
 local function has_many_struct_diffs(prev, cur, limit)
 	local diff = 0
 	for i = 1, MAP_W * MAP_H do
@@ -1606,7 +1647,8 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 	local cy1 <const> = math_min(self.win_h, pv.sy + math_ceil(vh * pv.scale - 1e-6))
 	if cx1 > cx0 and cy1 > cy0 then
 		batch:add(matclip.rect(cx1 - cx0, cy1 - cy0), cx0, cy0)
-		self._entities:draw(batch, snap.world, pv, curs_tx, curs_ty, self._fog.vis)
+		self._entities:draw(batch, snap.world, pv, curs_tx, curs_ty, self._fog.vis,
+			hero.x, hero.y, self._hover_tx, self._hover_ty, self._hover_col)
 		batch:add(matclip.rect())
 	end
 	return true
@@ -1646,6 +1688,9 @@ local function init_play_state(self)
 	self._last_tod_poll = nil
 	self._hero_screen_x = nil
 	self._hero_screen_y = nil
+	self._hover_tx = nil
+	self._hover_ty = nil
+	self._hover_col = nil
 end
 
 function Renderer:reset_play_state()

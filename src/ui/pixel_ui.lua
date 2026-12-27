@@ -2,6 +2,7 @@
 -- Designed to draw strictly on an integer-scaled pixel layer (batch:layer(s, ox, oy))
 -- with zero steady-frame table allocations.
 local math_floor <const> = math.floor
+local math_max <const> = math.max
 local math_min <const> = math.min
 local require <const> = require
 
@@ -162,6 +163,32 @@ function pui.indigo_panel(batch, x, y, w, h, ornate, hovered)
 		draw_corner(batch, x, y + h - 1, 1, -1)
 		draw_corner(batch, x + w - 1, y + h - 1, -1, -1)
 	end
+end
+
+-- Shared portrait-less Style C speaker nameplate width helper (for declarative Yoga layout).
+function pui.speaker_nameplate_width(ctx, ui_font, card_w, label)
+	if not label or label == "" or not card_w or card_w < 60 or not ui_font or ui_font <= 0 then
+		return 0
+	end
+	return math_min(card_w - 28, math_max(54, ctx:measure_width(ui_font, 11, label) + 16))
+end
+
+-- Style C portrait-less speaker nameplate tab drawn directly from its declarative Yoga rect
+-- (plate_rect spans the 13px protruding top cap incl. 1px ink border; bottom 5px overlaps card border).
+function pui.speaker_nameplate(batch, ctx, ui_font, plate_rect, label)
+	if not label or label == "" or not plate_rect or plate_rect.w < 4 or plate_rect.h <= 0 then
+		return
+	end
+	local tab_w <const> = plate_rect.w - 2
+	local tab_x <const> = plate_rect.x + 1
+	local tab_y <const> = plate_rect.y + 1
+	rect_fill(batch, plate_rect.x, plate_rect.y, plate_rect.w, 18, C_INK)
+	rect_fill(batch, tab_x, tab_y, tab_w, 16, C_BODY)
+	batch:add(quad(tab_w, 1, C_GOLD_HI), tab_x, tab_y)
+	batch:add(quad(tab_w, 1, C_GOLD_DK), tab_x, tab_y + 15)
+	batch:add(quad(1, 16, C_GOLD), tab_x, tab_y)
+	batch:add(quad(1, 16, C_GOLD), tab_x + tab_w - 1, tab_y)
+	pui.shadow_text(batch, ctx, ui_font, 11, label, tab_x + 6, tab_y, tab_w - 12, 16, C_GOLD_HI, C_INK, ALIGN_CV)
 end
 
 function pui.trough(batch, x, y, w, h, active, hovered)

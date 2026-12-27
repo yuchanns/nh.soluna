@@ -55,6 +55,7 @@ struct nh_core_api {
 	int (*send_line)(const char *, int32_t);
 	int (*send_menu)(int32_t, int32_t, const int32_t *, const int64_t *);
 	int (*send_ext_cmd)(int32_t);
+	int (*send_tile_action)(int32_t, int32_t, int32_t);
 };
 
 #ifdef _WIN32
@@ -152,6 +153,7 @@ static int ensure_core(lua_State *L) {
 	LOAD_SYM(send_line, "nhrt_send_line");
 	LOAD_SYM(send_menu, "nhrt_send_menu");
 	LOAD_SYM(send_ext_cmd, "nhrt_send_ext_cmd");
+	LOAD_SYM(send_tile_action, "nhrt_send_tile_action");
 #undef LOAD_SYM
 	g_core_handle = h;
 	return 1;
@@ -184,6 +186,41 @@ static const char *prompt_kind_name(int32_t kind) {
 	case NHRT_PROMPT_EXITED:  return "exited";
 	default:                  return "none";
 	}
+}
+
+static const char *text_kind_name(int32_t kind) {
+	switch (kind) {
+	case NHRT_TEXT_HISTORY:   return "history";
+	case NHRT_TEXT_HELP:      return "help";
+	case NHRT_TEXT_SCROLL:       return "scroll";
+	case NHRT_TEXT_TOMBSTONE:    return "tombstone";
+	case NHRT_TEXT_ENCYCLOPEDIA: return "encyclopedia";
+	default:                     return "default";
+	}
+}
+
+static int32_t parse_tile_action(const char *name) {
+	if (!name) return NHRT_TACT_NONE;
+	if (strcmp(name, "open") == 0) return NHRT_TACT_OPEN;
+	if (strcmp(name, "close") == 0) return NHRT_TACT_CLOSE;
+	if (strcmp(name, "kick") == 0) return NHRT_TACT_KICK;
+	if (strcmp(name, "unlock") == 0) return NHRT_TACT_UNLOCK;
+	if (strcmp(name, "untrap") == 0) return NHRT_TACT_UNTRAP;
+	if (strcmp(name, "chat") == 0) return NHRT_TACT_CHAT;
+	if (strcmp(name, "idtrap") == 0) return NHRT_TACT_IDTRAP;
+	if (strcmp(name, "look") == 0) return NHRT_TACT_LOOK;
+	if (strcmp(name, "move") == 0) return NHRT_TACT_MOVE;
+	if (strcmp(name, "loot") == 0) return NHRT_TACT_LOOT;
+	if (strcmp(name, "tip") == 0) return NHRT_TACT_TIP;
+	if (strcmp(name, "drink") == 0) return NHRT_TACT_DRINK;
+	if (strcmp(name, "dip") == 0) return NHRT_TACT_DIP;
+	if (strcmp(name, "offer") == 0) return NHRT_TACT_OFFER;
+	if (strcmp(name, "pray") == 0) return NHRT_TACT_PRAY;
+	if (strcmp(name, "sit") == 0) return NHRT_TACT_SIT;
+	if (strcmp(name, "up") == 0) return NHRT_TACT_UP;
+	if (strcmp(name, "down") == 0) return NHRT_TACT_DOWN;
+	if (strcmp(name, "pickup") == 0) return NHRT_TACT_PICKUP;
+	return NHRT_TACT_NONE;
 }
 
 static const char *underfoot_kind_name(uint8_t kind) {
@@ -379,7 +416,7 @@ static int lsnapshot(lua_State *L) {
 	}
 
 	/* Prompt descriptor */
-	lua_createtable(L, 0, 13);
+	lua_createtable(L, 0, 16);
 	lua_pushstring(L, prompt_kind_name(snap->prompt_kind));
 	lua_setfield(L, -2, "kind");
 	lua_pushinteger(L, snap->prompt_win);
@@ -395,6 +432,8 @@ static int lsnapshot(lua_State *L) {
 	lua_pushboolean(L, snap->prompt_kind == NHRT_PROMPT_POSKEY
 		&& snap->prompt_input_state == NHRT_INPUT_GETPOS);
 	lua_setfield(L, -2, "targeting");
+	lua_pushboolean(L, snap->prompt_inspect != 0);
+	lua_setfield(L, -2, "inspecting");
 	lua_pushboolean(L, snap->prompt_kind == NHRT_PROMPT_YN
 		&& snap->prompt_input_state == NHRT_INPUT_GETDIR);
 	lua_setfield(L, -2, "dir");
@@ -414,6 +453,10 @@ static int lsnapshot(lua_State *L) {
 	lua_setfield(L, -2, "def");
 	lua_pushstring(L, snap->modal_prompt);
 	lua_setfield(L, -2, "modal_prompt");
+	lua_pushstring(L, text_kind_name(snap->modal_text_kind));
+	lua_setfield(L, -2, "text_kind");
+	lua_pushstring(L, snap->modal_text_tag);
+	lua_setfield(L, -2, "text_tag");
 
 	if (snap->prompt_kind == NHRT_PROMPT_TEXT && snap->prompt_win > 0) {
 		lua_newtable(L);
@@ -457,6 +500,24 @@ static int lsnapshot(lua_State *L) {
 		lua_rawseti(L, -2, i + 1);
 	}
 	lua_setfield(L, -2, "message_seqs");
+	lua_createtable(L, snap->message_count, 0);
+	for (int i = 0; i < snap->message_count; i++) {
+		lua_pushinteger(L, (lua_Integer)snap->message_sx[i]);
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "message_sx");
+	lua_createtable(L, snap->message_count, 0);
+	for (int i = 0; i < snap->message_count; i++) {
+		lua_pushinteger(L, (lua_Integer)snap->message_sy[i]);
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "message_sy");
+	lua_createtable(L, snap->message_count, 0);
+	for (int i = 0; i < snap->message_count; i++) {
+		lua_pushstring(L, snap->message_speaker[i]);
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "message_speakers");
 
 	/* Structured read-only world snapshot (when level is active) */
 	if (snap->world.ready) {
@@ -487,7 +548,7 @@ static int lsnapshot(lua_State *L) {
 		lua_setfield(L, world_idx, "underfoot_label");
 
 		/* Hero state */
-		lua_createtable(L, 0, 26);
+		lua_createtable(L, 0, 27);
 		int hero_idx = lua_gettop(L);
 		int step_vis_idx = 0;
 		int last_str_idx = 0;
@@ -510,6 +571,7 @@ static int lsnapshot(lua_State *L) {
 		lua_pushboolean(L, w->twoweap != 0); lua_setfield(L, hero_idx, "twoweap");
 		lua_pushboolean(L, w->has_spells != 0); lua_setfield(L, hero_idx, "has_spells");
 		lua_pushboolean(L, w->autopickup != 0); lua_setfield(L, hero_idx, "autopickup");
+		lua_pushboolean(L, w->has_lock_tool != 0); lua_setfield(L, hero_idx, "has_lock_tool");
 		lua_pushstring(L, w->hero_name); lua_setfield(L, hero_idx, "name");
 		lua_pushstring(L, w->role_code); lua_setfield(L, hero_idx, "role");
 		lua_pushstring(L, w->wep_name); lua_setfield(L, hero_idx, "wep_name");
@@ -605,12 +667,13 @@ static int lsnapshot(lua_State *L) {
 		lua_createtable(L, w->entity_count, 0);
 		for (int i = 0; i < w->entity_count; i++) {
 			const struct nhrt_entity *e = &w->entities[i];
-			lua_createtable(L, 0, 5);
+			lua_createtable(L, 0, 6);
 			lua_pushinteger(L, e->x); lua_setfield(L, -2, "x");
 			lua_pushinteger(L, e->y); lua_setfield(L, -2, "y");
 			lua_pushinteger(L, e->kind); lua_setfield(L, -2, "kind");
 			lua_pushinteger(L, e->ch); lua_setfield(L, -2, "ch");
 			lua_pushinteger(L, e->color); lua_setfield(L, -2, "color");
+			lua_pushinteger(L, e->flags); lua_setfield(L, -2, "flags");
 			lua_rawseti(L, -2, i + 1);
 		}
 		lua_setfield(L, -2, "entities");
@@ -895,6 +958,22 @@ static int lsend_ext_cmd(lua_State *L) {
 	return 1;
 }
 
+static int lsend_tile_action(lua_State *L) {
+#ifdef NH_DYNAMIC_CORE
+	if (!g_core_handle) { lua_pushboolean(L, 0); return 1; }
+#endif
+	const char *act_name = luaL_checkstring(L, 1);
+	int32_t x = (int32_t)luaL_checkinteger(L, 2);
+	int32_t y = (int32_t)luaL_checkinteger(L, 3);
+	int32_t act = parse_tile_action(act_name);
+	if (act == NHRT_TACT_NONE) {
+		lua_pushboolean(L, 0);
+		return 1;
+	}
+	lua_pushboolean(L, CORE_CALL(send_tile_action)(act, x, y) > 0);
+	return 1;
+}
+
 static int luaopen_ext_nh(lua_State *L) {
 	luaL_checkversion(L);
 	luaL_Reg l[] = {
@@ -912,6 +991,7 @@ static int luaopen_ext_nh(lua_State *L) {
 		{ "send_line", lsend_line },
 		{ "send_menu", lsend_menu },
 		{ "send_ext_cmd", lsend_ext_cmd },
+		{ "send_tile_action", lsend_tile_action },
 		{ NULL, NULL },
 	};
 	luaL_newlib(L, l);

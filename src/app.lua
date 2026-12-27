@@ -618,6 +618,14 @@ function app_mod.new(args)
 		end
 	end
 
+	local SAPP_EVENTTYPE_MOUSE_LEAVE <const> = 9
+	function callback.mouse(ev_type)
+		if ev_type == SAPP_EVENTTYPE_MOUSE_LEAVE then
+			create:on_mouse_leave()
+			play:on_mouse_leave()
+		end
+	end
+
 	function callback.window_focus(focused)
 		if not focused then
 			create:on_focus_lost()

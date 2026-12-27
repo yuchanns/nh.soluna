@@ -279,8 +279,21 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, map_open_sig)
 	}
 
 	local tree <const> = V.mount(view, { ready = ready })
+	local top_y_sig <const> = S.memo(function()
+		local _ <const> = tree.layout_ver()
+		local v <const> = vm()
+		if not v.visible then
+			return nil
+		end
+		local r <const> = tree.rects
+		if v.pill_text and r.underfoot_pill and r.underfoot_pill.h > 0 then
+			return r.underfoot_pill.y
+		end
+		return r.dock and r.dock.y or nil
+	end)
 	self._vm = vm
 	self._rects = tree.rects
+	self.top_y_sig = top_y_sig
 	return self
 end
 
