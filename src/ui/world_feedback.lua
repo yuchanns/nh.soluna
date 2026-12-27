@@ -48,11 +48,12 @@ local COL_SPEECH  <const> = 0xffffe8a4
 -- Every rule matches the entire upstream sentence shape (^...$) strictly once on arrival inside
 -- sync_snapshot() when snap.world.tutorial == true and the message is an actual engraving read/feel
 -- line ("You read: \"...\"" / "You feel the words: \"...\""). Never touches player-written dust
--- engravings (e.g. "Move around with me"), item names, non-tutorial engravings, or ^P history.
+-- or burned engravings (e.g. "Move around with me if you can"), item names, non-tutorial lines,
+-- or ^P history.
 local TUT_ENGR_RULES <const> = {
 	{ pat = "^Note: Outside the tutorial, Ctrl%-key combinations are shown prefixed with a caret, like '%^[A-Z]'$", key = "hud.tut.ctrl_note" },
-	{ pat = "^Move around with %S+ %S+ %S+ %S+$",                                        key = "hud.tut.move" },
-	{ pat = "^Move diagonally with %S+ %S+ %S+ %S+$",                                    key = "hud.tut.diag" },
+	{ pat = "^Move around with [hjkl4286] [hjkl4286] [hjkl4286] [hjkl4286]$",             key = "hud.tut.move" },
+	{ pat = "^Move diagonally with [yubnz1379] [yubnz1379] [yubnz1379] [yubnz1379]$",    key = "hud.tut.diag" },
 	{ pat = "^Knights can jump with '[^']+'$",                                           key = "hud.tut.jump" },
 	{ pat = "^Close the door with '[^']+'$",                                             key = "hud.tut.close" },
 	{ pat = "^This door is locked%. Kick it with '[^']+'$",                              key = "hud.tut.kick" },
@@ -94,6 +95,9 @@ local TUT_RULE_COUNT <const> = #TUT_ENGR_RULES
 local TUT_FMT_ARGS <const> = { text = "" }
 
 local function format_tutorial_touch(touch_key, touch_mode)
+	if touch_mode == "direct" then
+		return lang.t(touch_key)
+	end
 	local fmt_key <const> = (touch_mode == "feel") and "hud.tut.feel_fmt" or "hud.tut.read_fmt"
 	TUT_FMT_ARGS.text = lang.t(touch_key)
 	local out <const> = lang.t(fmt_key, TUT_FMT_ARGS)
@@ -101,9 +105,13 @@ local function format_tutorial_touch(touch_key, touch_mode)
 	return out
 end
 
-local function match_tutorial_engraving(text, in_tut)
+local function match_tutorial_hint(text, in_tut)
 	if not in_tut or not text then
 		return nil, nil
+	end
+	-- Direct hunger tutorial prompt from upstream dat/nhlib.lua tutorial_turn()
+	if string_match(text, "^Comestibles are eaten with '[^']+'$") then
+		return "hud.tut.eat", "direct"
 	end
 	local mode = nil
 	local inner = string_match(text, '^You read: "(.*)"%.?$')
@@ -361,14 +369,14 @@ function WorldFeedback:sync_snapshot(snap)
 				local mf <const> = (flags and flags[i]) or 0
 				local has_slot <const> = is_slot_prefixed(text)
 				local kind <const>, col <const> = classify_message(text, mf, has_slot)
-				local tkey <const>, tmode <const> = match_tutorial_engraving(text, in_tut)
+				local tkey <const>, tmode <const> = match_tutorial_hint(text, in_tut)
 				if kind == "urgent" then
 					self._urgent_ttl = URGENT_DUR
 					self._set_urgent(text)
 					self:_push_float(text, COL_DANGER, text)
 				elseif tkey then
-					-- Route matched tutorial floor engravings to the wrapping bottom subtitle
-					-- so localized touch guidance never clips on narrow portrait screens.
+					-- Route matched tutorial hints (floor engravings & direct tutorial_turn prompts)
+					-- to the wrapping bottom subtitle so localized touch guidance never clips.
 					self:_push_subtitle(text, COL_SUB_TXT, nil, tkey, tmode)
 				else
 					local touch_text <const> = has_slot and string_sub(text, 5) or text

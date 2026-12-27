@@ -199,14 +199,14 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, map_open_sig)
 			end
 			local max_dock <const> = math_max(280, cur_vw - 20)
 			if total_w > max_dock then
-				local scale <const> = (max_dock - 16 - dock_gap * 5) / math_max(1, total_w - 16 - dock_gap * 5)
+				local scale <const> = (max_dock - 16 - dock_gap * 5) / (total_w - 16 - dock_gap * 5)
 				total_w = 16 + dock_gap * 5
 				local tight = false
 				for i = 1, 6 do
 					local bw <const> = math_max(42, (btn_ws[i] * scale) // 1)
 					btn_ws[i] = bw
 					total_w = total_w + bw
-					if ctx:ui_text_width(slots[i].label, fs) > bw - 4 then
+					if (not tight) and ctx:ui_text_width(slots[i].label, fs) > bw - 4 then
 						tight = true
 					end
 				end
