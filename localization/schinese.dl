@@ -182,6 +182,8 @@ schinese :
 	prompt.cancel_t : "取消"
 	prompt.continue_t : "继续"
 	hud.touch.farlook_tip : "选格模式：点击任意地图格即可查看详情或选定目标；游戏时间不会流逝。点击上方「$(hud.target.confirm)」选定当前格，点击「$(prompt.cancel_t)」返回。"
+	hud.touch.getpos_help : "提示：点击右上菜单「$(hud.menu.help)」可查看说明。"
+	hud.touch.swim_tip : "提示：前方水体或熔岩危险，请先浮空或水行后再进入。"
 	hud.tut.read_fmt : "碑文：「${text}」"
 	hud.tut.feel_fmt : "摸到刻字：「${text}」"
 	hud.tut.ctrl_note : "触屏模式下无需组合键，所有指令均可从底栏「$(hud.dock.actions)」与菜单打开。"

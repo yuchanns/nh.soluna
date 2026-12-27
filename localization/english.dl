@@ -182,6 +182,8 @@ english :
 	prompt.cancel_t : "Cancel"
 	prompt.continue_t : "Continue"
 	hud.touch.farlook_tip : "Targeting mode: tap any map tile to inspect or pick a location while game time stays paused. Tap $(hud.target.confirm) above to confirm, or $(prompt.cancel_t) to return."
+	hud.touch.getpos_help : "Tip: open menu -> $(hud.menu.help) for instructions."
+	hud.touch.swim_tip : "Tip: water or lava ahead is hazardous without levitation."
 	hud.tut.read_fmt : "You read: \"${text}\""
 	hud.tut.feel_fmt : "You feel the words: \"${text}\""
 	hud.tut.ctrl_note : "On touch, all commands are available from the bottom bar and $(hud.dock.actions) menu."

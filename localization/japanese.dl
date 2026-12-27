@@ -182,6 +182,8 @@ japanese :
 	prompt.cancel_t : "取消"
 	prompt.continue_t : "続行"
 	hud.touch.farlook_tip : "標的選択モード：地図上のマスをタップして確認・選択できます（時間は進みません）。上部の「$(hud.target.confirm)」で現在地を確定、「$(prompt.cancel_t)」で戻ります。"
+	hud.touch.getpos_help : "ヒント：右上メニュー「$(hud.menu.help)」で説明を確認。"
+	hud.touch.swim_tip : "ヒント：前方の水や溶岩は危険です。浮遊などで渡りましょう。"
 	hud.tut.read_fmt : "刻字：「${text}」"
 	hud.tut.feel_fmt : "触れた文字：「${text}」"
 	hud.tut.ctrl_note : "タッチ操作ではキー入力不要です。下部バーと「$(hud.dock.actions)」から操作できます。"

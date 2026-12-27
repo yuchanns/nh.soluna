@@ -285,8 +285,8 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 			local opts <const> = ps.options
 			local n <const> = ps.option_count
 			local dir_cell_w <const> = is_dir_grid and ((text_w - btn_gap * 2) // 3) or 36
-			local extra_n <const> = is_dir_grid and math_max(1, n - 9) or 0
-			local extra_w <const> = (is_dir_grid and extra_n > 0) and ((text_w - btn_gap * (extra_n - 1)) // extra_n) or text_w
+			local extra_n <const> = is_dir_grid and (n - 9) or 0
+			local extra_w <const> = is_dir_grid and ((text_w - btn_gap * (extra_n - 1)) // extra_n) or text_w
 			for i = 1, n do
 				local opt <const> = opts[i]
 				local lbl, hk = "", nil

@@ -44,12 +44,12 @@ local COL_INFO    <const> = 0xfff4f8ff
 local COL_SUB_TXT <const> = 0xfff2f0e4
 local COL_SPEECH  <const> = 0xffffe8a4
 
--- Complete table of upstream NetHack tut-1.lua & tut-2.lua key-prompting floor engravings.
--- Every rule matches the entire upstream sentence shape (^...$) strictly once on arrival inside
--- sync_snapshot() when snap.world.tutorial == true and the message is an actual engraving read/feel
--- line ("You read: \"...\"" / "You feel the words: \"...\""). Never touches player-written dust
--- or burned engravings (e.g. "Move around with me if you can"), item names, non-tutorial lines,
--- or ^P history.
+-- Upstream NetHack tut-1.lua & tut-2.lua key-prompting floor engraving patterns.
+-- Each rule matches the full sentence shape (^...$) plus NetHack's direction-key single-char
+-- sets strictly once on arrival inside sync_snapshot() when snap.world.tutorial == true and the
+-- line is an engraving read/feel message ("You read: \"...\"" / "You feel the words: \"...\"").
+-- Leaves ordinary player phrases (e.g. "Move around with me if you can"), item names,
+-- non-tutorial lines, desktop display, and ^P history untouched.
 local TUT_ENGR_RULES <const> = {
 	{ pat = "^Note: Outside the tutorial, Ctrl%-key combinations are shown prefixed with a caret, like '%^[A-Z]'$", key = "hud.tut.ctrl_note" },
 	{ pat = "^Move around with [hjkl4286] [hjkl4286] [hjkl4286] [hjkl4286]$",             key = "hud.tut.move" },
@@ -106,7 +106,7 @@ local function format_tutorial_touch(touch_key, touch_mode)
 end
 
 local function match_tutorial_hint(text, in_tut)
-	if not in_tut or not text then
+	if not in_tut then
 		return nil, nil
 	end
 	-- Direct hunger tutorial prompt from upstream dat/nhlib.lua tutorial_turn()
@@ -131,6 +131,27 @@ local function match_tutorial_hint(text, in_tut)
 		if string_match(inner, rule.pat) then
 			return rule.key, mode
 		end
+	end
+	return nil, nil
+end
+
+-- General (non-tutorial-only) upstream engine hints that reference keyboard keys on touch:
+-- getpos.c:844, do.c:2353/2373, detect.c:2099, and hack.c:1867 (TIP_SWIM).
+-- Matches exact upstream sentence shapes; preserves original text for desktop and ^P history.
+local function match_general_touch_hint(text)
+	if string_match(text, "^%(For instructions type a '[^']+'%)$") then
+		return nil, "hud.touch.getpos_help"
+	end
+	if string_match(text, "^%(Tip: use '[^']+' prefix to step in if you really want to%.%)$") then
+		return nil, "hud.touch.swim_tip"
+	end
+	local safe_wait <const> = string_match(text, "^(Are you waiting to get hit%?)  Use '[^']+' prefix to force a no%-op %(to rest%)%.$")
+	if safe_wait then
+		return safe_wait, nil
+	end
+	local safe_search <const> = string_match(text, "^(You already found a monster%.)  Use '[^']+' prefix to force another search%.$")
+	if safe_search then
+		return safe_search, nil
 	end
 	return nil, nil
 end
@@ -245,7 +266,9 @@ function WorldFeedback:reset()
 	self._last_seq = 0
 	self._seeded = false
 	for i = 1, MAX_FLOATS do
-		self._floats[i].active = false
+		local f <const> = self._floats[i]
+		f.active = false
+		f.touch_key = nil
 	end
 	self._float_count = 0
 	self._sub_l1 = nil
@@ -267,7 +290,7 @@ function WorldFeedback:dismiss_urgent()
 	self._set_urgent(nil)
 end
 
-function WorldFeedback:_push_float(text, col, touch_text)
+function WorldFeedback:_push_float(text, col, touch_text, touch_key)
 	local floats <const> = self._floats
 	-- Shift existing floats slightly upward so simultaneous events stay legible.
 	local slot = nil
@@ -289,7 +312,8 @@ function WorldFeedback:_push_float(text, col, touch_text)
 	local f <const> = floats[idx]
 	f.active = true
 	f.text = text
-	f.touch_text = touch_text or text
+	f.touch_key = touch_key
+	f.touch_text = touch_key and lang.t(touch_key) or (touch_text or text)
 	f.col = col
 	f.age = 0
 	f.dur = FLOAT_DUR
@@ -379,11 +403,12 @@ function WorldFeedback:sync_snapshot(snap)
 					-- to the wrapping bottom subtitle so localized touch guidance never clips.
 					self:_push_subtitle(text, COL_SUB_TXT, nil, tkey, tmode)
 				else
-					local touch_text <const> = has_slot and string_sub(text, 5) or text
+					local gen_touch <const>, gen_key <const> = match_general_touch_hint(text)
+					local touch_text <const> = gen_touch or (has_slot and string_sub(text, 5) or text)
 					if kind == "float" then
-						self:_push_float(text, col, touch_text)
+						self:_push_float(text, col, touch_text, gen_key)
 					else
-						self:_push_subtitle(text, col, touch_text, nil, nil)
+						self:_push_subtitle(text, col, touch_text, gen_key, gen_key and "direct" or nil)
 					end
 				end
 			end
@@ -514,7 +539,7 @@ function mod.new(layout)
 	local floats <const> = table_create(MAX_FLOATS, 0)
 	for i = 1, MAX_FLOATS do
 		floats[i] = {
-			active = false, text = "", touch_text = "",
+			active = false, text = "", touch_text = "", touch_key = nil,
 			col = COL_INFO, age = 0, dur = FLOAT_DUR, stack_y = 0,
 		}
 	end
@@ -536,9 +561,15 @@ function mod.new(layout)
 	local urgent_sig <const>, set_urgent <const> = S.signal(nil)
 	self.urgent_sig = urgent_sig
 	self._set_urgent = set_urgent
-	-- Re-localize cached touch subtitles reactively when language switches (0 alloc in draw()).
+	-- Re-localize cached touch feedback reactively when language switches (0 alloc in draw()).
 	S.effect(function()
 		local _ <const> = lang.current()
+		for i = 1, MAX_FLOATS do
+			local f <const> = floats[i]
+			if f.active and f.touch_key then
+				f.touch_text = lang.t(f.touch_key)
+			end
+		end
 		if self._sub_l1_tkey then
 			self._sub_l1_touch = format_tutorial_touch(self._sub_l1_tkey, self._sub_l1_tmode)
 		end
