@@ -180,7 +180,6 @@ struct nhrt_world {
 	uint32_t hero_flags;
 	uint32_t cond_mask;
 	uint8_t twoweap;
-	uint8_t has_swap;
 	uint8_t has_spells;
 	uint8_t autopickup;
 	uint8_t underfoot_kind;
@@ -189,7 +188,6 @@ struct nhrt_world {
 	char role_code[8];
 	char level_desc[64];
 	char wep_name[64];
-	char swap_name[64];
 	char underfoot_label[64];
 	uint32_t hero_step_seq;
 	uint32_t hero_snap_seq;

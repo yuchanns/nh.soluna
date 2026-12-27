@@ -63,9 +63,7 @@ local function row_height(ctx, mono_font, fs, min_row_h, cmd, dims)
 	return math_max(min_row_h, math_max(dh, nh) + 4)
 end
 
-local ExtCmdDialog <const> = {
-	HINT_KEY = "hud.hint.modal_ext",
-}
+local ExtCmdDialog <const> = {}
 ExtCmdDialog.__index = ExtCmdDialog
 
 function ExtCmdDialog:_ensure_indexed(session)

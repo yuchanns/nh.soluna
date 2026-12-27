@@ -508,13 +508,11 @@ static int lsnapshot(lua_State *L) {
 		lua_pushinteger(L, (lua_Integer)w->hero_flags); lua_setfield(L, hero_idx, "flags");
 		lua_pushinteger(L, (lua_Integer)w->cond_mask); lua_setfield(L, hero_idx, "cond_mask");
 		lua_pushboolean(L, w->twoweap != 0); lua_setfield(L, hero_idx, "twoweap");
-		lua_pushboolean(L, w->has_swap != 0); lua_setfield(L, hero_idx, "has_swap");
 		lua_pushboolean(L, w->has_spells != 0); lua_setfield(L, hero_idx, "has_spells");
 		lua_pushboolean(L, w->autopickup != 0); lua_setfield(L, hero_idx, "autopickup");
 		lua_pushstring(L, w->hero_name); lua_setfield(L, hero_idx, "name");
 		lua_pushstring(L, w->role_code); lua_setfield(L, hero_idx, "role");
 		lua_pushstring(L, w->wep_name); lua_setfield(L, hero_idx, "wep_name");
-		lua_pushstring(L, w->swap_name); lua_setfield(L, hero_idx, "swap_name");
 		if (w->hero_snap_seq != ud->last_snap_seq || w->hero_step_seq < ud->last_step_seq) {
 			ud->last_snap_seq = w->hero_snap_seq;
 			ud->last_step_seq = w->hero_step_seq;

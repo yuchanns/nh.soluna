@@ -7,6 +7,9 @@ local math_min <const> = math.min
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_format <const> = string.format
+local string_gsub <const> = string.gsub
+local string_match <const> = string.match
+local string_sub <const> = string.sub
 local table_create <const> = table.create
 
 local matclip <const> = require "soluna.material.clip"
@@ -85,7 +88,9 @@ function PromptOverlay:hit_test_button(x, y)
 	if tvm.visible then
 		local tr <const> = self._target_rects
 		if pt_in(x, y, tr.t_ok) then
-			return "key", 32
+			-- NetHack getpos() confirms the current cursor tile with NHKF_GETPOS_PICK ('.' = 46),
+			-- whereas Space (32) belongs to quitchars.
+			return "key", 46
 		end
 		if pt_in(x, y, tr.t_cancel) then
 			return "key", 27
@@ -172,9 +177,26 @@ function PromptOverlay:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 	return true
 end
 
+local function clean_touch_prompt(text, pkind)
+	if not text or text == "" then
+		return text
+	end
+	if pkind == "msgmenu" and string_match(text, "^[a-zA-Z] %- ") then
+		return string_sub(text, 5)
+	end
+	if pkind == "yn" then
+		-- Strip trailing NetHack key-choice brackets such as " [yn] (n)" or " [a or ?*]"
+		local stripped <const> = string_gsub(text, "%s+%[[^%]]*%][%s%(A-Za-z0-9%)]*$", "")
+		if stripped ~= "" then
+			return stripped
+		end
+	end
+	return text
+end
+
 local mod <const> = {}
 
-function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig)
+function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_bottom_sig)
 	local self <const> = setmetatable(table_create(0, 8), PromptOverlay)
 	local vw <const> = layout.vw_sig
 	local vh <const> = layout.vh_sig
@@ -215,7 +237,8 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig)
 		local btn_h <const> = nw and 34 or (ch and 26 or 30)
 		local btn_gap <const> = compact and 5 or 6
 
-		local prompt_text <const> = (ps.query and ps.query ~= "") and ps.query or nil
+		local raw_query <const> = (ps.query and ps.query ~= "") and ps.query or nil
+		local prompt_text <const> = (touch and raw_query) and clean_touch_prompt(raw_query, pkind) or raw_query
 		local query_h = 0
 		if prompt_text then
 			local ufid <const> = ctx.ui_font()
@@ -226,6 +249,20 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig)
 			end
 		end
 		local prompt_h <const> = is_line and (query_h + (query_h > 0 and 4 or 0) + 28) or query_h
+
+		-- Only translate y/n/q/a into Yes/No/Quit/All for genuine yes/no confirmation prompts
+		-- (pkind == "yn" containing both 'y' and 'n'), NEVER for msgmenu or inventory-slot letters.
+		local is_yn_confirm = false
+		if pkind == "yn" and not is_dir_grid and ps.option_count >= 2 then
+			local has_y, has_n = false, false
+			for i = 1, ps.option_count do
+				local b <const> = ps.options[i].byte
+				if b == 121 then has_y = true
+				elseif b == 110 then has_n = true
+				end
+			end
+			is_yn_confirm = has_y and has_n
+		end
 
 		local btn_count = 0
 		local btns <const> = ps.option_count > 0 and table_create(ps.option_count, 0) or {}
@@ -248,11 +285,21 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig)
 						end
 					end
 					lbl = lang.t(lk)
-				elseif opt.label and FRIENDLY_YN[opt.label] then
+				elseif pkind == "msgmenu" and opt.kind == "char" then
+					-- Single-candidate selection prompt (e.g. 'a' slot): show "Select" (with optional desktop hotkey).
+					lbl = lang.t("prompt.select")
+					if not touch and opt.label and opt.label ~= "" then
+						hk = opt.label
+					end
+				elseif is_yn_confirm and opt.label and FRIENDLY_YN[opt.label] then
 					lbl = lang.t(FRIENDLY_YN[opt.label])
 					if not touch then
 						hk = opt.label
 					end
+				elseif touch and opt.byte == 63 then
+					lbl = lang.t("prompt.pick_list")
+				elseif touch and opt.byte == 42 then
+					lbl = lang.t("prompt.pick_all")
 				else
 					lbl = opt.label or ""
 				end
@@ -315,10 +362,14 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig)
 		local ok_w <const> = math_max(44, ctx:ui_text_width(ok_lbl, 11) + 14)
 		local cancel_w <const> = math_max(44, ctx:ui_text_width(cancel_lbl, 11) + 14)
 		local below_top <const> = nw or (vw() < 760)
-		local max_w <const> = below_top and (vw() - 16) or math_min(480, math_max(200, vw() - 520))
+		local max_w <const> = below_top and (vw() - 16) or math_min(520, math_max(200, vw() - 520))
 		local want_w <const> = ctx:ui_text_width(text, fs) + ok_w + cancel_w + 34
 		local rib_w <const> = math_max(180, math_min(max_w, want_w))
-		local pad <const> = nw and "82 8 0 8" or (below_top and "48 8 0 8" or (ch and "8 10 0 10" or "10 12 0 12"))
+		local base_top <const> = nw and 82 or (below_top and 48 or (ch and 8 or 10))
+		local prev_bot <const> = top_center_bottom_sig and top_center_bottom_sig() or 0
+		local top_y <const> = (prev_bot > 0) and math_max(base_top, prev_bot + 6) or base_top
+		local side <const> = nw and 8 or (ch and 10 or 12)
+		local pad <const> = string_format("%d %d 0 %d", top_y, side, side)
 		return {
 			visible = true,
 			text = text,

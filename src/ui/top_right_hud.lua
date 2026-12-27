@@ -27,7 +27,6 @@ local Row <const> = V.Row
 local quad <const> = matquad.quad
 local ALIGN_LV <const> = draw_mod.ALIGN_LV
 local ALIGN_RV <const> = draw_mod.ALIGN_RV
-local ALIGN_CV <const> = draw_mod.ALIGN_CV
 local pt_in <const> = draw_mod.pt_in
 
 local MAP_W <const> = 80
@@ -86,34 +85,58 @@ local function terrain_color(t, vis)
 	return nil
 end
 
-local function draw_minimap_grid(batch, x0, y0, w, h, snap, cs)
+local function rebuild_minimap_cache(cache, world)
+	local dnum <const> = world.dnum or -1
+	local dlevel <const> = world.dlevel or -1
+	local tver <const> = world.terrain_ver or -1
+	local vver <const> = world.vis_ver or -1
+	if cache.dnum == dnum and cache.dlevel == dlevel and cache.tver == tver and cache.vver == vver then
+		return
+	end
+	cache.dnum, cache.dlevel, cache.tver, cache.vver = dnum, dlevel, tver, vver
+	local xs <const>, ys <const>, cols <const> = cache.xs, cache.ys, cache.cols
+	local terr <const> = world.terrain
+	local vis <const> = world.vis
+	local n = 0
+	if terr and vis then
+		local idx = 1
+		for y = 0, MAP_H - 1 do
+			for x = 0, MAP_W - 1 do
+				local v <const> = vis[idx]
+				if v and v > 0 then
+					local t <const> = terr[idx] & 0xff
+					if t ~= 0 then
+						local col <const> = terrain_color(t, v)
+						if col then
+							n = n + 1
+							xs[n] = x
+							ys[n] = y
+							cols[n] = col
+						end
+					end
+				end
+				idx = idx + 1
+			end
+		end
+	end
+	cache.count = n
+end
+
+local function draw_minimap_grid(batch, x0, y0, w, h, snap, cs, cache)
 	pui.fill_rect(batch, x0, y0, w, h, MM_BG)
 	local world <const> = snap and snap.world or nil
 	if not world or not world.ready or not world.terrain or not world.vis then
 		return 0, 0, cs
 	end
+	rebuild_minimap_cache(cache, world)
 	local ox <const> = x0 + ((w - MAP_W * cs) // 2)
 	local oy <const> = y0 + ((h - MAP_H * cs) // 2)
-	local terr <const> = world.terrain
-	local vis <const> = world.vis
 
-	-- Render explored & visible terrain cells (skip unexplored stone for low quad count)
-	local idx = 1
-	for y = 0, MAP_H - 1 do
-		local py <const> = oy + y * cs
-		for x = 0, MAP_W - 1 do
-			local v <const> = vis[idx]
-			if v and v > 0 then
-				local t <const> = terr[idx] & 0xff
-				if t ~= 0 then
-					local col <const> = terrain_color(t, v)
-					if col then
-						batch:add(quad(cs, cs, col), ox + x * cs, py)
-					end
-				end
-			end
-			idx = idx + 1
-		end
+	-- Cached static explored terrain cells (zero 80x21 full-grid scan on unchanged frames)
+	local xs <const>, ys <const>, cols <const> = cache.xs, cache.ys, cache.cols
+	local cn <const> = cache.count
+	for i = 1, cn do
+		batch:add(quad(cs, cs, cols[i]), ox + xs[i] * cs, oy + ys[i] * cs)
 	end
 
 	-- Entities (items, monsters, pets)
@@ -165,6 +188,11 @@ function TopRightHud:close_overlays()
 		return true
 	end
 	return false
+end
+
+function TopRightHud:reset_cache()
+	local c <const> = self._mm_cache
+	c.dnum, c.dlevel, c.tver, c.vver, c.count = -1, -1, -1, -1, 0
 end
 
 function TopRightHud:toggle_menu()
@@ -233,6 +261,9 @@ function TopRightHud:hit_test(x, y)
 		end
 		local rc <const> = er.map_canvas
 		if pt_in(x, y, rc) then
+			if not self._vm().can_travel then
+				return "consume"
+			end
 			local cs <const> = self._map_cs or 4
 			local ox <const> = rc.x + ((rc.w - MAP_W * cs) // 2)
 			local oy <const> = rc.y + ((rc.h - MAP_H * cs) // 2)
@@ -294,7 +325,7 @@ function TopRightHud:hit_test(x, y)
 		if pt_in(x, y, r.btn_center) then
 			return "recenter_cam"
 		end
-		if pt_in(x, y, r.btn_expand) or pt_in(x, y, r.minimap_canvas) then
+		if vm.can_map and (pt_in(x, y, r.btn_expand) or pt_in(x, y, r.minimap_canvas)) then
 			return "toggle_map"
 		end
 		if pt_in(x, y, r.minimap_card) then
@@ -305,7 +336,7 @@ function TopRightHud:hit_test(x, y)
 			return "reset_north"
 		end
 		if pt_in(x, y, r.btn_map_m) then
-			return "toggle_map"
+			return vm.can_map and "toggle_map" or "consume"
 		end
 	end
 	return nil
@@ -366,25 +397,26 @@ function TopRightHud:draw(batch, ctx, hover_x, hover_y, ui_font)
 	pui.btn(batch, ctx, rmb, "", hover_x, hover_y, ui_font, vm.fs, mopen and "gold" or "indigo", vm.can_menu, nil)
 	pui.icon_menu(batch, rmb.x + (rmb.w // 2), rmb.y + (rmb.h // 2), vm.can_menu and (mopen and pui.GOLD_HI or pui.TXT) or pui.MUTED)
 
-	-- 5. Desktop Live Minimap OR Mobile Compact Map Pill
+	-- 5. Desktop Live Minimap OR Mobile Compact Map Pill (skip small minimap while expanded map covers it)
+	local map_open <const> = self.map_open_sig()
 	if vm.show_minimap then
 		local rmc <const> = r.minimap_card
-		if rmc and rmc.w > 0 then
+		if not map_open and rmc and rmc.w > 0 then
 			pui.indigo_panel(batch, rmc.x, rmc.y, rmc.w, rmc.h, false, false)
 			local rcv <const> = r.minimap_canvas
-			draw_minimap_grid(batch, rcv.x, rcv.y, rcv.w, rcv.h, snap, 2)
-			pui.outline_rect(batch, rcv.x, rcv.y, rcv.w, rcv.h, pt_in(hover_x, hover_y, rcv) and pui.GOLD_HI or pui.TRIM)
+			draw_minimap_grid(batch, rcv.x, rcv.y, rcv.w, rcv.h, snap, 2, self._mm_cache)
+			pui.outline_rect(batch, rcv.x, rcv.y, rcv.w, rcv.h, (vm.can_map and pt_in(hover_x, hover_y, rcv)) and pui.GOLD_HI or pui.TRIM)
 			if vm.cam_rotated then
 				pui.btn(batch, ctx, r.btn_north, vm.north_lbl, hover_x, hover_y, ui_font, 10, "amber", true, nil)
 			end
 			pui.btn(batch, ctx, r.btn_center, vm.center_lbl, hover_x, hover_y, ui_font, 10, "subtle", true, nil)
-			pui.btn(batch, ctx, r.btn_expand, "+", hover_x, hover_y, ui_font, 11, "subtle", true, nil)
+			pui.btn(batch, ctx, r.btn_expand, "+", hover_x, hover_y, ui_font, 11, "subtle", vm.can_map, nil)
 		end
 	else
 		if vm.cam_rotated then
 			pui.btn(batch, ctx, r.btn_north_m, vm.north_lbl, hover_x, hover_y, ui_font, 11, "amber", true, nil)
 		end
-		pui.btn(batch, ctx, r.btn_map_m, vm.map_m_lbl, hover_x, hover_y, ui_font, 11, "indigo", true, nil)
+		pui.btn(batch, ctx, r.btn_map_m, vm.map_m_lbl, hover_x, hover_y, ui_font, 11, "indigo", vm.can_map, nil)
 	end
 
 	-- 6. Anchored System Menu Popover
@@ -416,7 +448,7 @@ function TopRightHud:draw(batch, ctx, hover_x, hover_y, ui_font)
 	end
 
 	-- 7. Centered Expanded Floor Map Overlay
-	if self.map_open_sig() then
+	if map_open then
 		local er <const> = self._map_rects
 		local rm <const> = er.map_modal
 		if rm and rm.w > 0 then
@@ -430,11 +462,11 @@ function TopRightHud:draw(batch, ctx, hover_x, hover_y, ui_font)
 			local rcv <const> = er.map_canvas
 			local cs <const> = math_max(2, math_min(6, rcv.w // MAP_W, rcv.h // MAP_H))
 			self._map_cs = cs
-			draw_minimap_grid(batch, rcv.x, rcv.y, rcv.w, rcv.h, snap, cs)
+			draw_minimap_grid(batch, rcv.x, rcv.y, rcv.w, rcv.h, snap, cs, self._mm_cache)
 			pui.outline_rect(batch, rcv.x, rcv.y, rcv.w, rcv.h, pui.GOLD_DK)
 
 			local rht <const> = er.map_hint
-			if rht and rht.w > 20 then
+			if vm.can_travel and rht and rht.w > 20 then
 				pui.shadow_text(batch, ctx, ui_font, 11, vm.map_hint, rht.x, rht.y, rht.w, rht.h, pui.SUB, pui.INK, ALIGN_LV)
 			end
 			if vm.cam_rotated then
@@ -446,10 +478,26 @@ function TopRightHud:draw(batch, ctx, hover_x, hover_y, ui_font)
 	end
 end
 
+local function push_menu_item(items, n, touch, id, label, key_hint, enabled, danger)
+	n = n + 1
+	items[n] = {
+		id = id,
+		label = label,
+		key_hint = (not touch) and key_hint or nil,
+		enabled = enabled,
+		danger = danger == true,
+	}
+	return n
+end
+
 local mod <const> = {}
 
 function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
-	local self <const> = setmetatable(table_create(0, 14), TopRightHud)
+	local self <const> = setmetatable(table_create(0, 16), TopRightHud)
+	self._mm_cache = {
+		dnum = -1, dlevel = -1, tver = -1, vver = -1, count = 0,
+		xs = table_create(256, 0), ys = table_create(256, 0), cols = table_create(256, 0),
+	}
 	local vw <const> = layout.vw_sig
 	local vh <const> = layout.vh_sig
 	local narrow_w <const> = layout.narrow_w
@@ -507,37 +555,45 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 				and w.level_desc or lang.t("hud.dlvl_short", { n = dlvl }))
 		local turns_s <const> = lang.t("hud.turns_short", { n = turns })
 
+		local cur_vw <const> = vw()
 		local fs <const> = (nw or ch) and 11 or 12
 		local top_h <const> = nw and 30 or 32
-		local time_str, sub_str
-		if nw then
-			time_str = string_format("%s %s", shichen, floor_s)
-			sub_str = turns_s
-		else
-			time_str = string_format("%s %02d:00", shichen, hour % 24)
-			sub_str = string_format("%s · %s", floor_s, turns_s)
-		end
-		local tw1 <const> = ctx:ui_text_width(time_str, fs)
-		local tw2 <const> = sub_str and ctx:ui_text_width(sub_str, 10) or 0
-		local plaque_w <const> = math_max(nw and 82 or 116, math_min(nw and 100 or 184, math_max(tw1, tw2) + 28))
-
-		local no_modal <const> = mk == nil
-		local can_pause <const> = no_modal and pkind ~= "exited"
-		local can_menu <const> = no_modal
-		local can_dbg <const> = mk == "debug" or (no_modal and (ui_cmd or (paused and not targeting)))
-
-		local wide_pause <const> = (not nw) and (vw() >= 760)
-		local pause_lbl <const> = wide_pause and lang.t(paused and "hud.btn.resume_s" or "hud.btn.pause_s") or ""
-		local pause_w <const> = wide_pause and math_max(48, ctx:ui_text_width(pause_lbl, fs) + 16) or top_h
-		local dbg_lbl <const> = is_debug and lang.t(nw and "hud.btn.debug_s" or "hud.debug") or ""
-		local dbg_w <const> = is_debug and math_max(nw and 28 or 44, ctx:ui_text_width(dbg_lbl, fs) + 12) or 0
-
 		local north_lbl <const> = lang.t("hud.map.north")
 		local center_lbl <const> = lang.t("hud.map.center")
 		local map_m_lbl <const> = lang.t("hud.map.btn")
 		local north_w <const> = math_max(32, ctx:ui_text_width(north_lbl, 10) + 10)
 		local center_w <const> = math_max(34, ctx:ui_text_width(center_lbl, 10) + 10)
 		local map_m_w <const> = math_max(40, ctx:ui_text_width(map_m_lbl, 11) + 14)
+
+		-- On narrow portrait, put time-of-day on line 1 and "floor · turns" on line 2 so English
+		-- never truncates the dungeon floor number behind long period names (e.g. "Afternoon").
+		local time_str, sub_str
+		if nw then
+			time_str = shichen
+			sub_str = string_format("%s · %s", floor_s, turns_s)
+		else
+			time_str = string_format("%s %02d:00", shichen, hour % 24)
+			sub_str = string_format("%s · %s", floor_s, turns_s)
+		end
+		local tw1 <const> = ctx:ui_text_width(time_str, fs)
+		local tw2 <const> = sub_str and ctx:ui_text_width(sub_str, 10) or 0
+		local hero_card_w <const> = math_max(162, math_min(204, cur_vw - 178))
+		local nw_plaque_cap <const> = math_max(94, cur_vw - hero_card_w - map_m_w - 28)
+		local plaque_w <const> = math_max(nw and 86 or 116, math_min(nw and nw_plaque_cap or 184, math_max(tw1, tw2) + 28))
+
+		local no_modal <const> = mk == nil
+		local is_inline <const> = ps and ps.is_inline == true or false
+		local can_pause <const> = no_modal and pkind ~= "exited"
+		local can_menu <const> = no_modal
+		local can_map <const> = no_modal and (not targeting) and (not is_inline) and pkind ~= "exited"
+		local can_travel <const> = can_map and ui_cmd
+		local can_dbg <const> = mk == "debug" or (no_modal and (ui_cmd or (paused and not targeting)))
+
+		local wide_pause <const> = (not nw) and (cur_vw >= 760)
+		local pause_lbl <const> = wide_pause and lang.t(paused and "hud.btn.resume_s" or "hud.btn.pause_s") or ""
+		local pause_w <const> = wide_pause and math_max(48, ctx:ui_text_width(pause_lbl, fs) + 16) or top_h
+		local dbg_lbl <const> = is_debug and lang.t(nw and "hud.btn.debug_s" or "hud.debug") or ""
+		local dbg_w <const> = is_debug and math_max(nw and 28 or 44, ctx:ui_text_width(dbg_lbl, fs) + 12) or 0
 
 		local show_minimap <const> = (not nw) and (not ch)
 		local outer_pad <const> = nw and "8 8 0 0" or (ch and "8 10 0 0" or "10 12 0 0")
@@ -546,7 +602,8 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 		return {
 			nw = nw, ch = ch, fs = fs, top_h = top_h, outer_pad = outer_pad, pop_pad = pop_pad,
 			hour = hour, time_str = time_str, sub_str = sub_str, plaque_w = plaque_w,
-			paused = paused, can_pause = can_pause, can_menu = can_menu, pause_lbl = pause_lbl, pause_w = pause_w,
+			paused = paused, can_pause = can_pause, can_menu = can_menu, can_map = can_map, can_travel = can_travel,
+			pause_lbl = pause_lbl, pause_w = pause_w,
 			is_debug = is_debug, can_dbg = can_dbg, dbg_lbl = dbg_lbl, dbg_w = dbg_w,
 			cam_rotated = cam_rot, show_minimap = show_minimap,
 			north_lbl = north_lbl, north_w = north_w,
@@ -578,35 +635,23 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 
 		local items <const> = table_create(MAX_MENU_ITEMS, 0)
 		local n = 0
-		local function add(id, label, key_hint, enabled, danger, overlay_ok)
-			n = n + 1
-			items[n] = {
-				id = id,
-				label = label,
-				key_hint = (not touch) and key_hint or nil,
-				enabled = enabled,
-				danger = danger == true,
-				overlay_ok = overlay_ok == true,
-			}
-		end
-
 		if in_tut then
-			add("exit_tutorial", lang.t("hud.menu.exit_tutorial"), nil, pkind ~= "exited", false, true)
+			n = push_menu_item(items, n, touch, "exit_tutorial", lang.t("hud.menu.exit_tutorial"), nil, pkind ~= "exited", false)
 		else
-			add("save", lang.t("hud.menu.save"), "S", can_cmd, false, false)
+			n = push_menu_item(items, n, touch, "save", lang.t("hud.menu.save"), "S", can_cmd, false)
 		end
-		add("autopickup", lang.t(autopickup and "hud.menu.autopickup_on" or "hud.menu.autopickup_off"), "@", can_cmd, false, false)
-		add("history", lang.t("hud.menu.history"), "^P", can_cmd, false, false)
-		add("extcmd", lang.t("hud.menu.extcmd"), "#", can_cmd, false, false)
-		add("options", lang.t("hud.menu.options"), "O", can_cmd, false, false)
-		add("help", lang.t("hud.menu.help"), "?", no_modal and (ui_cmd or targeting), false, false)
-		add("lang", lang.t("hud.menu.lang"), "F2", true, false, true)
+		n = push_menu_item(items, n, touch, "autopickup", lang.t(autopickup and "hud.menu.autopickup_on" or "hud.menu.autopickup_off"), "@", can_cmd, false)
+		n = push_menu_item(items, n, touch, "history", lang.t("hud.menu.history"), "^P", can_cmd, false)
+		n = push_menu_item(items, n, touch, "extcmd", lang.t("hud.menu.extcmd"), "#", can_cmd, false)
+		n = push_menu_item(items, n, touch, "options", lang.t("hud.menu.options"), "O", can_cmd, false)
+		n = push_menu_item(items, n, touch, "help", lang.t("hud.menu.help"), "?", no_modal and (ui_cmd or targeting), false)
+		n = push_menu_item(items, n, touch, "lang", lang.t("hud.menu.lang"), "F2", true, false)
 		if is_debug then
 			local can_dbg <const> = mk == "debug" or (no_modal and (ui_cmd or (paused and not targeting)))
-			add("debug", lang.t("hud.menu.debug"), "F3", can_dbg, false, true)
+			n = push_menu_item(items, n, touch, "debug", lang.t("hud.menu.debug"), "F3", can_dbg, false)
 		end
 		if not in_tut then
-			add("quit", lang.t("hud.menu.quit"), nil, can_cmd, true, false)
+			n = push_menu_item(items, n, touch, "quit", lang.t("hud.menu.quit"), nil, can_cmd, true)
 		end
 
 		local nw <const> = narrow_w()

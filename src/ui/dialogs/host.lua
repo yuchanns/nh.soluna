@@ -360,17 +360,10 @@ function host_mod.new(ui_layout, draw_ctx, session, prompt, blink_sig)
 			end
 		end)
 
-		local active_hint_key_sig <const> = S.memo(function()
-			local k <const> = active_kind_sig()
-			local dlg <const> = k and registry[k] or nil
-			return dlg and dlg.HINT_KEY or nil
-		end)
-
 		self._debug = dbg
 		self._extcmd = extcmd
 		self._registry = registry
 		self.active_kind_sig = active_kind_sig
-		self.active_hint_key_sig = active_hint_key_sig
 	end)
 	return self
 end

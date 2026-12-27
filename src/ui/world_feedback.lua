@@ -11,10 +11,12 @@ local require <const> = require
 local setmetatable <const> = setmetatable
 local string_find <const> = string.find
 local string_lower <const> = string.lower
+local string_match <const> = string.match
 local string_sub <const> = string.sub
 local table_create <const> = table.create
 
 local matquad <const> = require "soluna.material.quad"
+local lang <const> = require "core.language"
 local draw_mod <const> = require "ui.draw"
 local pui <const> = require "ui.pixel_ui"
 local S <const> = require "ui.signal"
@@ -47,28 +49,42 @@ local function with_alpha(argb, alpha_frac)
 	return (a << 24) | (argb & 0x00ffffff)
 end
 
+-- Narrow core NetHack crisis sentences only (never bare words like "fatal" or "dying"
+-- that can appear in item names or dialogue).
 local function is_urgent_text(low)
 	return string_find(low, "turning to stone", 1, true) ~= nil
+		or string_find(low, "limbs are stiffening", 1, true) ~= nil
+		or string_find(low, "you are slowing down", 1, true) ~= nil
 		or string_find(low, "turning into slime", 1, true) ~= nil
+		or string_find(low, "becoming a green slime", 1, true) ~= nil
 		or string_find(low, "being strangled", 1, true) ~= nil
 		or string_find(low, "constricts your throat", 1, true) ~= nil
-		or string_find(low, "choking", 1, true) ~= nil
+		or string_find(low, "you feel deathly sick", 1, true) ~= nil
+		or string_find(low, "you feel much worse", 1, true) ~= nil
 		or string_find(low, "deadly poison", 1, true) ~= nil
-		or string_find(low, "starving", 1, true) ~= nil
-		or string_find(low, "fainting", 1, true) ~= nil
-		or string_find(low, "faint from lack", 1, true) ~= nil
-		or string_find(low, "low hitpoints", 1, true) ~= nil
-		or string_find(low, "dying", 1, true) ~= nil
-		or string_find(low, "fatal", 1, true) ~= nil
+		or string_find(low, "you are beginning to starve", 1, true) ~= nil
+		or string_find(low, "you are fainting", 1, true) ~= nil
+		or string_find(low, "faint from lack of food", 1, true) ~= nil
+end
+
+local function is_inv_or_named_line(text, low)
+	return string_match(text, "^[a-zA-Z] %- ") ~= nil
+		or string_find(low, "you pick up", 1, true) ~= nil
+		or string_find(low, "you drop", 1, true) ~= nil
+		or string_find(low, " named ", 1, true) ~= nil
+		or string_find(low, " called ", 1, true) ~= nil
 end
 
 local function classify_message(text, mflags)
-	local low <const> = string_lower(text)
-	if ((mflags & MFLAG_URGENT) ~= 0) or is_urgent_text(low) then
+	if (mflags & MFLAG_URGENT) ~= 0 then
 		return "urgent", COL_DANGER
 	end
 	if (mflags & MFLAG_VERBALIZE) ~= 0 then
 		return "subtitle", COL_SPEECH
+	end
+	local low <const> = string_lower(text)
+	if (not is_inv_or_named_line(text, low)) and is_urgent_text(low) then
+		return "urgent", COL_DANGER
 	end
 	-- Short combat, pickup, door, bump, and immediate tactile feedback float above hero.
 	local is_short <const> = #text <= 62
@@ -194,26 +210,57 @@ function WorldFeedback:_push_subtitle(text, col)
 	self._sub_age = 0
 end
 
+-- Touch-only presentation adjustment for high-frequency keyboard engravings & slot prefixes.
+-- Original NetHack history (^P) and classification remain completely untouched.
+local function format_display_text(text, touch)
+	if not touch or not text then
+		return text
+	end
+	if string_find(text, "Move around with ", 1, true) then
+		return lang.t("hud.touch.move_tip")
+	elseif string_find(text, "Move diagonally with ", 1, true) then
+		return lang.t("hud.touch.diag_tip")
+	elseif string_match(text, "^[a-zA-Z] %- ") then
+		return string_sub(text, 5)
+	end
+	return text
+end
+
 function WorldFeedback:sync_snapshot(snap)
 	if not snap then
 		return
+	end
+	local latest_seq <const> = snap.msg_seq or 0
+	if latest_seq == self._last_seq then
+		return
+	end
+	if latest_seq < self._last_seq then
+		self._last_seq = 0
+		self._seeded = false
 	end
 	local msgs <const> = snap.messages
 	local seqs <const> = snap.message_seqs
 	local flags <const> = snap.message_flags
 	local n <const> = msgs and #msgs or 0
 	if n == 0 or not seqs then
+		self._last_seq = latest_seq
 		return
 	end
 
-	-- On very first snapshot of a session, emit only the latest 1–2 welcome lines cleanly.
-	local start_i = 1
+	-- Compute exact unread window in O(new) using monotonic latest_seq.
+	local last_seq = self._last_seq
+	local start_i
 	if not self._seeded then
 		self._seeded = true
 		start_i = math_max(1, n - 1)
+	else
+		local delta <const> = latest_seq - last_seq
+		start_i = (delta > 0 and delta < n) and (n - delta + 1) or 1
+		if start_i > 1 and (seqs[start_i - 1] or 0) > last_seq then
+			start_i = 1
+		end
 	end
 
-	local last_seq = self._last_seq
 	for i = start_i, n do
 		local seq <const> = seqs[i] or 0
 		if seq > last_seq then
@@ -234,7 +281,7 @@ function WorldFeedback:sync_snapshot(snap)
 			end
 		end
 	end
-	self._last_seq = last_seq
+	self._last_seq = math_max(last_seq, latest_seq)
 end
 
 function WorldFeedback:update(dt)
@@ -282,6 +329,7 @@ function WorldFeedback:draw(batch, ctx, world, vw, vh, dock_top_y, hide_subtitle
 	if not ui_font or ui_font <= 0 then
 		return
 	end
+	local touch <const> = self._touch_ui and self._touch_ui() or false
 	-- 1. In-world rising floating text anchored above hero
 	if self._float_count > 0 then
 		local hx, hy = nil, nil
@@ -297,6 +345,7 @@ function WorldFeedback:draw(batch, ctx, world, vw, vh, dock_top_y, hide_subtitle
 		for i = 1, MAX_FLOATS do
 			local f <const> = floats[i]
 			if f.active then
+				local disp <const> = format_display_text(f.text, touch)
 				local prog <const> = f.age / f.dur
 				local rem <const> = f.dur - f.age
 				local alpha <const> = rem < FLOAT_FADE and (rem / FLOAT_FADE) or 1.0
@@ -304,7 +353,7 @@ function WorldFeedback:draw(batch, ctx, world, vw, vh, dock_top_y, hide_subtitle
 				local fy <const> = math_floor(math_max(54, base_y - rise))
 				local fg <const> = with_alpha(f.col, alpha)
 				local sh <const> = with_alpha(pui.INK, alpha * 0.94)
-				pui.outlined_text(batch, ctx, ui_font, ffs, f.text, fx, fy, fw, 18, fg, sh, ALIGN_CV)
+				pui.outlined_text(batch, ctx, ui_font, ffs, disp, fx, fy, fw, 18, fg, sh, ALIGN_CV)
 			end
 		end
 	end
@@ -316,13 +365,14 @@ function WorldFeedback:draw(batch, ctx, world, vw, vh, dock_top_y, hide_subtitle
 		if alpha > 0.02 then
 			local fs <const> = vw < 540 and 12 or 13
 			local max_w <const> = math_min(620, vw - 28)
-			local has_two <const> = self._sub_l1 ~= nil
-			local l2 <const> = self._sub_l2
+			local l1 <const> = self._sub_l1 and format_display_text(self._sub_l1, touch) or nil
+			local l2 <const> = format_display_text(self._sub_l2, touch)
+			local has_two <const> = l1 ~= nil and l1 ~= l2
 			local h2 <const> = math_min(38, ctx:measure_height(ui_font, fs, l2, max_w - 16, 40))
-			local h1 <const> = has_two and math_min(24, ctx:measure_height(ui_font, fs - 1, self._sub_l1, max_w - 16, 26)) or 0
+			local h1 <const> = has_two and math_min(24, ctx:measure_height(ui_font, fs - 1, l1, max_w - 16, 26)) or 0
 			local total_h <const> = h2 + (has_two and (h1 + 2) or 0) + 8
 			local w2 <const> = math_min(max_w, ctx:measure_width(ui_font, fs, l2) + 24)
-			local w1 <const> = has_two and math_min(max_w, ctx:measure_width(ui_font, fs - 1, self._sub_l1) + 24) or 0
+			local w1 <const> = has_two and math_min(max_w, ctx:measure_width(ui_font, fs - 1, l1) + 24) or 0
 			local box_w <const> = math_max(120, math_max(w1, w2))
 			local bx <const> = math_floor((vw - box_w) * 0.5)
 			local anchor_y <const> = (dock_top_y and dock_top_y > 60) and (dock_top_y - total_h - 8) or (vh - total_h - 70)
@@ -333,7 +383,7 @@ function WorldFeedback:draw(batch, ctx, world, vw, vh, dock_top_y, hide_subtitle
 			local cy = by + 4
 			if has_two then
 				local fg1 <const> = with_alpha(pui.SUB, alpha * 0.85)
-				pui.shadow_text(batch, ctx, ui_font, fs - 1, self._sub_l1, bx + 8, cy, box_w - 16, h1, fg1, sh, ALIGN_CV)
+				pui.shadow_text(batch, ctx, ui_font, fs - 1, l1, bx + 8, cy, box_w - 16, h1, fg1, sh, ALIGN_CV)
 				cy = cy + h1 + 2
 			end
 			local fg2 <const> = with_alpha(self._sub_col, alpha)
@@ -344,8 +394,9 @@ end
 
 local mod <const> = {}
 
-function mod.new()
-	local self <const> = setmetatable(table_create(0, 12), WorldFeedback)
+function mod.new(layout)
+	local self <const> = setmetatable(table_create(0, 14), WorldFeedback)
+	self._touch_ui = layout and layout.touch_ui or nil
 	local floats <const> = table_create(MAX_FLOATS, 0)
 	for i = 1, MAX_FLOATS do
 		floats[i] = { active = false, text = "", col = COL_INFO, age = 0, dur = FLOAT_DUR, stack_y = 0 }

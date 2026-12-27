@@ -527,13 +527,9 @@ function Renderer:sync_local_hour(clock)
 	if self.hour ~= h then
 		self.hour = h
 	end
-	if self._last_sig_hour ~= h or self._last_sig_ovr ~= false then
+	if self._last_sig_hour ~= h then
 		self._last_sig_hour = h
-		self._last_sig_ovr = false
-		S.begin_batch()
 		self._set_tod_hour(h)
-		self._set_tod_override(false)
-		S.end_batch()
 	end
 end
 
@@ -546,11 +542,7 @@ function Renderer:cycle_tod()
 	self.hour = next_h
 	local ih <const> = math_floor(next_h)
 	self._last_sig_hour = ih
-	self._last_sig_ovr = true
-	S.begin_batch()
 	self._set_tod_hour(ih)
-	self._set_tod_override(true)
-	S.end_batch()
 	return self.hour
 end
 
@@ -1667,10 +1659,8 @@ function Renderer:reset_play_state()
 	init_play_state(self)
 	self.hour = 15.0
 	self._last_sig_hour = 15
-	self._last_sig_ovr = false
 	S.begin_batch()
 	self._set_tod_hour(15)
-	self._set_tod_override(false)
 	self._set_cam_rotated(false)
 	S.end_batch()
 	self._shd_release_pending = had_shd
@@ -1712,7 +1702,6 @@ function renderer_mod.new(win_w, win_h)
 	local sy_sig <const>, set_sy <const> = S.signal(0)
 	local ready_sig <const>, set_ready <const> = S.signal(false)
 	local tod_hour_sig <const>, set_tod_hour <const> = S.signal(15)
-	local tod_ovr_sig <const>, set_tod_ovr <const> = S.signal(false)
 	local cam_rot_sig <const>, set_cam_rot <const> = S.signal(false)
 	self.vw_sig = vw_sig
 	self.vh_sig = vh_sig
@@ -1721,7 +1710,6 @@ function renderer_mod.new(win_w, win_h)
 	self.sy_sig = sy_sig
 	self.ready_sig = ready_sig
 	self.tod_hour_sig = tod_hour_sig
-	self.tod_override_sig = tod_ovr_sig
 	self.cam_rotated_sig = cam_rot_sig
 	self._set_vw = set_vw
 	self._set_vh = set_vh
@@ -1730,10 +1718,8 @@ function renderer_mod.new(win_w, win_h)
 	self._set_sy = set_sy
 	self._set_ready = set_ready
 	self._set_tod_hour = set_tod_hour
-	self._set_tod_override = set_tod_ovr
 	self._set_cam_rotated = set_cam_rot
 	self._last_sig_hour = 15
-	self._last_sig_ovr = false
 	self.hour = 15.0
 	self.shadow_mask = 31
 	self.post_mask = 15

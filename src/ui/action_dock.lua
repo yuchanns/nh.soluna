@@ -134,6 +134,10 @@ function ActionDock:draw(batch, ctx, hover_x, hover_y, ui_font)
 	end
 end
 
+local function opt_hk(touch, k)
+	return (not touch) and k or nil
+end
+
 local mod <const> = {}
 
 function mod.new(layout, ctx, session, prompt, modal_kind_sig, map_open_sig)
@@ -167,17 +171,13 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, map_open_sig)
 		local dock_gap <const> = mp and 5 or (ch and 4 or 6)
 		local outer_pad <const> = ch and "0 8 8 8" or (mp and "0 8 10 8" or "0 12 12 12")
 
-		local function hk(k)
-			return (not touch) and k or nil
-		end
-
 		local slots <const> = {
-			{ label = lang.t("hud.dock.wait"),    hotkey = hk("."),        action = "act_wait",    style = "indigo" },
-			{ label = lang.t("hud.dock.search"),  hotkey = hk("s"),        action = "act_search",  style = "indigo" },
-			{ label = prim_lbl,                   hotkey = hk(prim_key),   action = prim_act,      style = "primary" },
-			{ label = lang.t("hud.dock.bag"),     hotkey = hk("i"),        action = "act_bag",     style = "indigo" },
-			{ label = lang.t("hud.dock.spell"),   hotkey = hk("Z"),        action = "act_spell",   style = has_spells and "gold" or "indigo" },
-			{ label = lang.t("hud.dock.actions"), hotkey = hk("#"),        action = "act_actions", style = "indigo" },
+			{ label = lang.t("hud.dock.wait"),    hotkey = opt_hk(touch, "."),      action = "act_wait",    style = "indigo" },
+			{ label = lang.t("hud.dock.search"),  hotkey = opt_hk(touch, "s"),      action = "act_search",  style = "indigo" },
+			{ label = prim_lbl,                   hotkey = opt_hk(touch, prim_key), action = prim_act,      style = "primary" },
+			{ label = lang.t("hud.dock.bag"),     hotkey = opt_hk(touch, "i"),      action = "act_bag",     style = "indigo" },
+			{ label = lang.t("hud.dock.spell"),   hotkey = opt_hk(touch, "Z"),      action = "act_spell",   style = has_spells and "gold" or "indigo" },
+			{ label = lang.t("hud.dock.actions"), hotkey = opt_hk(touch, "#"),      action = "act_actions", style = "indigo" },
 		}
 
 		local cur_vw <const> = vw()

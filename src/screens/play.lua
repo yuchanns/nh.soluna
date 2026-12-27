@@ -306,7 +306,7 @@ function PlayScreen:_handle_hud_button(id, tx, ty)
 		if self.prompt.kind == "none" then
 			self.session:refresh(false)
 		end
-		if tx and ty and self.prompt.kind == "poskey" then
+		if tx and ty and self.prompt.command then
 			self.inp:clear_hold()
 			self.session:send_pos(tx, ty, 1)
 		end
@@ -522,7 +522,8 @@ function PlayScreen:on_key_down(keycode, was_down)
 		if keycode == input_mod.K_ESCAPE then
 			self.session:send_key(27)
 		elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
-			self.session:send_key(13)
+			-- In NetHack getpos() targeting, Enter confirms current cursor tile via NHKF_GETPOS_PICK ('.' = 46).
+			self.session:send_key(self.prompt.targeting and 46 or 13)
 		elseif keycode == input_mod.K_TAB then
 			self.session:send_key(9)
 		elseif keycode == input_mod.K_BACKSPACE and self.prompt.erase_key then

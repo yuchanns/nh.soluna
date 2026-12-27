@@ -651,6 +651,125 @@ static void commit_status_locked(void) {
 	G.status_buf_dirty = 0;
 }
 
+/* Strictly read-only object display label for HUD status / underfoot caption.
+ * NEVER calls xname/cxname/doname/observe_object/find_artifact/nextobuf so
+ * snapshots cannot mutate obj->dknown, obj->known, obj->bknown, oc_encountered,
+ * or artifact/item discovery tables. */
+static void format_obj_readonly(const struct obj *obj, char *out, size_t out_sz) {
+	if (!out || out_sz == 0) return;
+	out[0] = '\0';
+	if (!obj || Hallucination) return;
+	int typ = obj->otyp;
+	if (typ <= STRANGE_OBJECT || typ >= NUM_OBJECTS) return;
+
+	const struct objclass *ocl = &objects[typ];
+	const char *actualn = OBJ_NAME(*ocl);
+	const char *dn = OBJ_DESCR(*ocl);
+	const char *un = ocl->oc_uname;
+	if (Role_if(PM_SAMURAI)) {
+		actualn = Japanese_item_name(typ, actualn);
+		if (typ == WOODEN_HARP || typ == MAGIC_HARP) dn = "koto";
+	}
+	if (!actualn || !*actualn) actualn = "item";
+
+	if (obj->oartifact && has_oname(obj) && obj->known && obj->dknown) {
+		copy_utf8_clean(out, out_sz, ONAME(obj));
+		return;
+	}
+
+	int dknown = obj->dknown ? 1 : 0;
+	int nn = ocl->oc_name_known ? 1 : 0;
+	char tmp[128];
+	tmp[0] = '\0';
+
+	switch (obj->oclass) {
+	case COIN_CLASS:
+		snprintf(tmp, sizeof(tmp), "%s", actualn);
+		break;
+	case AMULET_CLASS:
+		if (!dknown) {
+			snprintf(tmp, sizeof(tmp), "amulet");
+		} else if (typ == AMULET_OF_YENDOR || typ == FAKE_AMULET_OF_YENDOR) {
+			snprintf(tmp, sizeof(tmp), "%s", obj->known ? actualn : ((dn && *dn) ? dn : "amulet"));
+		} else if (nn) {
+			snprintf(tmp, sizeof(tmp), "%s", actualn);
+		} else if (un && *un) {
+			snprintf(tmp, sizeof(tmp), "amulet called %s", un);
+		} else if (dn && *dn) {
+			snprintf(tmp, sizeof(tmp), "%s amulet", dn);
+		} else {
+			snprintf(tmp, sizeof(tmp), "amulet");
+		}
+		break;
+	case POTION_CLASS:
+	case SCROLL_CLASS:
+	case WAND_CLASS:
+	case RING_CLASS:
+	case SPBOOK_CLASS: {
+		const char *noun =
+			(obj->oclass == POTION_CLASS) ? "potion" :
+			(obj->oclass == SCROLL_CLASS) ? "scroll" :
+			(obj->oclass == WAND_CLASS)   ? "wand" :
+			(obj->oclass == RING_CLASS)   ? "ring" :
+			(typ == SPE_NOVEL ? (nn ? "novel" : "book") : "spellbook");
+		if (!dknown) {
+			snprintf(tmp, sizeof(tmp), "%s", noun);
+		} else if (nn && typ != SPE_NOVEL) {
+			if (ocl->oc_unique) {
+				snprintf(tmp, sizeof(tmp), "%s", actualn);
+			} else {
+				snprintf(tmp, sizeof(tmp), "%s of %s", noun, actualn);
+			}
+		} else if (un && *un) {
+			snprintf(tmp, sizeof(tmp), "%s called %s", noun, un);
+		} else if (dn && *dn) {
+			if (obj->oclass == SCROLL_CLASS) {
+				snprintf(tmp, sizeof(tmp), "scroll labeled %s", dn);
+			} else {
+				snprintf(tmp, sizeof(tmp), "%s %s", dn, noun);
+			}
+		} else {
+			snprintf(tmp, sizeof(tmp), "%s", noun);
+		}
+		break;
+	}
+	case GEM_CLASS:
+		if (!dknown) {
+			snprintf(tmp, sizeof(tmp), "%s", (ocl->oc_material == MINERAL) ? "stone" : "gem");
+		} else if (nn) {
+			snprintf(tmp, sizeof(tmp), "%s", actualn);
+		} else if (un && *un) {
+			snprintf(tmp, sizeof(tmp), "%s", un);
+		} else if (dn && *dn) {
+			snprintf(tmp, sizeof(tmp), "%s %s", dn, (ocl->oc_material == MINERAL) ? "stone" : "gem");
+		} else {
+			snprintf(tmp, sizeof(tmp), "%s", actualn);
+		}
+		break;
+	default:
+		if (typ == CORPSE) {
+			const char *mn = (dknown && obj->corpsenm >= LOW_PM && obj->corpsenm < NUMMONS)
+				? mons[obj->corpsenm].pmnames[0]
+				: NULL;
+			if (mn && *mn) {
+				snprintf(tmp, sizeof(tmp), "%s corpse", mn);
+			} else {
+				snprintf(tmp, sizeof(tmp), "corpse");
+			}
+		} else if (!dknown) {
+			snprintf(tmp, sizeof(tmp), "%s", (dn && *dn) ? dn : actualn);
+		} else if (nn) {
+			snprintf(tmp, sizeof(tmp), "%s", actualn);
+		} else if (un && *un) {
+			snprintf(tmp, sizeof(tmp), "%s", un);
+		} else {
+			snprintf(tmp, sizeof(tmp), "%s", (dn && *dn) ? dn : actualn);
+		}
+		break;
+	}
+	copy_utf8_clean(out, out_sz, tmp);
+}
+
 static void capture_world_locked(void) {
 	struct nhrt_world *w = &G.world;
 	if (!G.map_drawn || u.uz.dlevel <= 0 || !isok(u.ux, u.uy)) {
@@ -695,7 +814,6 @@ static void capture_world_locked(void) {
 	w->encumbrance = (int32_t)near_capacity();
 	w->cond_mask = G.cond_mask;
 	w->twoweap = u.twoweap ? 1 : 0;
-	w->has_swap = (uswapwep != NULL) ? 1 : 0;
 	w->has_spells = (svs.spl_book[0].sp_id != NO_SPELL) ? 1 : 0;
 	w->autopickup = flags.pickup ? 1 : 0;
 
@@ -714,54 +832,67 @@ static void capture_world_locked(void) {
 
 	w->wep_name[0] = '\0';
 	if (uwep) {
-		char *wn = cxname(uwep);
-		copy_utf8_clean(w->wep_name, sizeof(w->wep_name), wn);
-		maybereleaseobuf(wn);
-	}
-	w->swap_name[0] = '\0';
-	if (uswapwep) {
-		char *sn = cxname(uswapwep);
-		copy_utf8_clean(w->swap_name, sizeof(w->swap_name), sn);
-		maybereleaseobuf(sn);
+		if (Hallucination) {
+			copy_str(w->wep_name, sizeof(w->wep_name), "???");
+		} else {
+			format_obj_readonly(uwep, w->wep_name, sizeof(w->wep_name));
+		}
 	}
 
 	w->underfoot_kind = NHRT_UNDERFOOT_NONE;
 	w->underfoot_count = 0;
 	w->underfoot_label[0] = '\0';
-	{
+	if (!u.uswallow) {
+		struct trap *tr = t_at(u.ux, u.uy);
+		int can_reach = can_reach_floor(tr && is_pit(tr->ttyp)) ? 1 : 0;
+		int can_reach_std = can_reach_floor(FALSE) ? 1 : 0;
+		int cmap = glyph_to_cmap(levl[u.ux][u.uy].glyph);
 		stairway *st = stairway_at(u.ux, u.uy);
 		struct obj *otmp = svl.level.objects[u.ux][u.uy];
-		if (st) {
-			w->underfoot_kind = st->up ? NHRT_UNDERFOOT_STAIRS_UP : NHRT_UNDERFOOT_STAIRS_DOWN;
-		} else if (otmp) {
-			uint16_t cnt = 0;
-			for (struct obj *o = otmp; o && cnt < 999; o = o->nexthere) {
-				cnt++;
+
+		int up_ok = (st && st->up)
+			&& (!Blind || can_reach_std || cmap == S_upstair || cmap == S_upladder);
+		int dn_ok = (st && !st->up) && can_reach_std && !Levitation;
+		int pickup_ok = (otmp != NULL) && can_reach
+			&& !(is_pool(u.ux, u.uy) && !Underwater)
+			&& !is_lava(u.ux, u.uy)
+			&& !notake(gy.youmonst.data);
+
+		if (up_ok) {
+			w->underfoot_kind = NHRT_UNDERFOOT_STAIRS_UP;
+		} else if (dn_ok) {
+			w->underfoot_kind = NHRT_UNDERFOOT_STAIRS_DOWN;
+		} else if (pickup_ok) {
+			if (Blind || Hallucination) {
+				w->underfoot_kind = NHRT_UNDERFOOT_ITEM;
+				w->underfoot_count = 1;
+			} else {
+				uint16_t cnt = 0;
+				for (struct obj *o = otmp; o && cnt < 999; o = o->nexthere) {
+					cnt++;
+				}
+				int heavy_box = (cnt == 1 && otmp->dknown
+					&& (otmp->otyp == CHEST || otmp->otyp == LARGE_BOX || otmp->otyp == ICE_BOX));
+				w->underfoot_kind = heavy_box ? NHRT_UNDERFOOT_CONTAINER : NHRT_UNDERFOOT_ITEM;
+				w->underfoot_count = cnt;
+				if (otmp->dknown) {
+					format_obj_readonly(otmp, w->underfoot_label, sizeof(w->underfoot_label));
+				}
 			}
-			int heavy_box = (cnt == 1
-				&& (otmp->otyp == CHEST || otmp->otyp == LARGE_BOX || otmp->otyp == ICE_BOX));
-			w->underfoot_kind = heavy_box ? NHRT_UNDERFOOT_CONTAINER : NHRT_UNDERFOOT_ITEM;
-			w->underfoot_count = cnt;
-			char *on = cxname(otmp);
-			copy_utf8_clean(w->underfoot_label, sizeof(w->underfoot_label), on);
-			maybereleaseobuf(on);
 		} else if (u.ushops[0] && (count_unpaid(gi.invent) > 0 || doinvbill(0) > 0)) {
 			w->underfoot_kind = NHRT_UNDERFOOT_SHOP_PAY;
-		} else {
+		} else if (can_reach_std) {
 			int utyp = levl[u.ux][u.uy].typ;
-			if (IS_FOUNTAIN(utyp) && can_reach_floor(FALSE)) {
+			if (IS_FOUNTAIN(utyp)) {
 				w->underfoot_kind = NHRT_UNDERFOOT_FOUNTAIN;
 			} else if (IS_ALTAR(utyp)) {
 				w->underfoot_kind = NHRT_UNDERFOOT_ALTAR;
-			} else if (IS_SINK(utyp) && can_reach_floor(FALSE)) {
+			} else if (IS_SINK(utyp)) {
 				w->underfoot_kind = NHRT_UNDERFOOT_SINK;
 			} else if (IS_THRONE(utyp)) {
 				w->underfoot_kind = NHRT_UNDERFOOT_THRONE;
-			} else {
-				struct trap *tr = t_at(u.ux, u.uy);
-				if (tr && tr->tseen && tr->ttyp != VIBRATING_SQUARE) {
-					w->underfoot_kind = NHRT_UNDERFOOT_TRAP;
-				}
+			} else if (tr && tr->tseen && tr->ttyp != VIBRATING_SQUARE) {
+				w->underfoot_kind = NHRT_UNDERFOOT_TRAP;
 			}
 		}
 	}

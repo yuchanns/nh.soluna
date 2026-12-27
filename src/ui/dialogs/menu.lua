@@ -61,9 +61,7 @@ local function item_height(ctx, mono_font, fs, min_row_h, item, dims)
 	return math_max(min_row_h, h + 4)
 end
 
-local MenuDialog <const> = {
-	HINT_KEY = "hud.hint.modal_menu",
-}
+local MenuDialog <const> = {}
 MenuDialog.__index = MenuDialog
 
 function MenuDialog:_prefix(ch, selected)
@@ -391,11 +389,19 @@ function mod.new(layout, ctx, prompt, shared, is_active)
 			return EMPTY_PAGE
 		end
 		local ps <const> = prompt.state_sig()
-		local items <const> = ps and ps.items or nil
-		local total <const> = items and #items or 0
-		if total == 0 then
+		local raw_items <const> = ps and ps.items or nil
+		local raw_total <const> = raw_items and #raw_items or 0
+		if raw_total == 0 then
 			return EMPTY_PAGE
 		end
+		-- On touch UI, replace NetHack's one-time keyboard farlook tip (dat/nhcore.lua:110,
+		-- delivered via NHW_MENU PICK_NONE) with touch-oriented targeting guidance.
+		local items = raw_items
+		if m.touch_ui() and ps.how == PICK_NONE and raw_items[1]
+			and raw_items[1].text == "Tip: Farlooking or selecting a map location" then
+			items = { { index = 0, selectable = false, text = lang.t("hud.touch.farlook_tip") } }
+		end
+		local total <const> = #items
 		local mono_font <const> = ctx.mono_font()
 		if mono_font <= 0 then
 			return EMPTY_PAGE

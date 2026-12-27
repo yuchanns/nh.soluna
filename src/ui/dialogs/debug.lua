@@ -61,9 +61,7 @@ end
 
 local EMPTY_PAGE <const> = { scroll = 0, count = 0, max_scroll = 0, total = TOTAL }
 
-local DebugDialog <const> = {
-	HINT_KEY = "hud.hint.modal_debug",
-}
+local DebugDialog <const> = {}
 DebugDialog.__index = DebugDialog
 
 function DebugDialog:_execute(act, session, on_cycle_tod)

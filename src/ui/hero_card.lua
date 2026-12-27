@@ -10,6 +10,7 @@ local table_create <const> = table.create
 
 local matclip <const> = require "soluna.material.clip"
 local lang <const> = require "core.language"
+local roles_mod <const> = require "nh.roles"
 local stage_mod <const> = require "world.stage"
 local draw_mod <const> = require "ui.draw"
 local pui <const> = require "ui.pixel_ui"
@@ -34,9 +35,9 @@ end
 
 local EMPTY_PORTRAIT <const> = { sprites = {}, n = 0 }
 
--- NetHack BL_MASK_* bit constants (3rd/nh/include/botl.h)
-local COND_DEFS <const> = {
-	-- Fatal / critical (Crimson)
+-- All 30 NetHack BL_MASK_* bit constants (3rd/nh/include/botl.h), split by display priority
+-- so fatal conditions, hunger, and encumbrance can never be silently pushed off by buffs.
+local FATAL_CONDS <const> = {
 	{ mask = 0x00100000, key = "hud.cond.stone",     fatal = "hud.fatal.stone",    tier = "fatal" },
 	{ mask = 0x00040000, key = "hud.cond.slime",     fatal = "hud.fatal.slime",    tier = "fatal" },
 	{ mask = 0x00200000, key = "hud.cond.strngl",    fatal = "hud.fatal.strngl",   tier = "fatal" },
@@ -44,7 +45,9 @@ local COND_DEFS <const> = {
 	{ mask = 0x01000000, key = "hud.cond.termill",   fatal = "hud.fatal.termill",  tier = "fatal" },
 	{ mask = 0x00002000, key = "hud.cond.inlava",    fatal = "hud.fatal.inlava",   tier = "fatal" },
 	{ mask = 0x00000200, key = "hud.cond.grab",      fatal = "hud.fatal.grab",     tier = "fatal" },
-	-- Severe / debilitating (Amber / Violet)
+}
+
+local SEVERE_CONDS <const> = {
 	{ mask = 0x00000002, key = "hud.cond.blind",     tier = "violet" },
 	{ mask = 0x00000008, key = "hud.cond.conf",      tier = "violet" },
 	{ mask = 0x00400000, key = "hud.cond.stun",      tier = "amber" },
@@ -60,20 +63,20 @@ local COND_DEFS <const> = {
 	{ mask = 0x00800000, key = "hud.cond.submerged", tier = "cyan" },
 	{ mask = 0x02000000, key = "hud.cond.tethered",  tier = "amber" },
 	{ mask = 0x00000004, key = "hud.cond.busy",      tier = "amber" },
-	-- Positive / situational buffs (Jade / Cyan)
+	{ mask = 0x00000020, key = "hud.cond.elf_iron",  tier = "amber" },
+	{ mask = 0x00001000, key = "hud.cond.icy",       tier = "cyan" },
+	{ mask = 0x00000001, key = "hud.cond.bareh",     tier = "amber" },
+}
+
+local BUFF_CONDS <const> = {
 	{ mask = 0x00004000, key = "hud.cond.lev",       tier = "cyan" },
 	{ mask = 0x00000040, key = "hud.cond.fly",       tier = "cyan" },
 	{ mask = 0x00010000, key = "hud.cond.ride",      tier = "jade" },
 	{ mask = 0x00000100, key = "hud.cond.glowhands", tier = "jade" },
+	{ mask = 0x20000000, key = "hud.cond.holding",   tier = "jade" },
 }
 
-local ROLE_KEY <const> = {
-	Arc = "cc.role.Arc", Bar = "cc.role.Bar", Cav = "cc.role.Cav",
-	Hea = "cc.role.Hea", Kni = "cc.role.Kni", Mon = "cc.role.Mon",
-	Pri = "cc.role.Pri", Rog = "cc.role.Rog", Ran = "cc.role.Ran",
-	Sam = "cc.role.Sam", Tou = "cc.role.Tou", Val = "cc.role.Val",
-	Wiz = "cc.role.Wiz",
-}
+local ROLE_KEY <const> = roles_mod.ROLE_KEY
 
 local function tier_colors(tier)
 	if tier == "fatal" or tier == "crimson" then
@@ -86,6 +89,35 @@ local function tier_colors(tier)
 		return pui.JADE_BG, pui.JADE_RIM, pui.JADE
 	end
 	return pui.AMBER_BG, pui.AMBER_RIM, pui.AMBER
+end
+
+local function push_badge(badges, bn, overflow, ctx, label, tier, action)
+	if bn < MAX_BADGES then
+		bn = bn + 1
+		local bg <const>, rim <const>, fg <const> = tier_colors(tier)
+		local bw <const> = math_max(36, ctx:ui_text_width(label, 11) + 12)
+		badges[bn] = { label = label, bg = bg, rim = rim, fg = fg, w = bw, action = action }
+		return bn, overflow
+	end
+	return bn, overflow + 1
+end
+
+local function compute_badges_bottom_y(top_y, badges, bn, max_w)
+	if bn <= 0 then
+		return top_y
+	end
+	local rows = 1
+	local cur_w = 0
+	for i = 1, bn do
+		local bw <const> = badges[i].w
+		if cur_w > 0 and cur_w + 4 + bw > max_w then
+			rows = rows + 1
+			cur_w = bw
+		else
+			cur_w = cur_w > 0 and (cur_w + 4 + bw) or bw
+		end
+	end
+	return top_y + rows * 20 + (rows - 1) * 4
 end
 
 local function draw_bust_portrait(batch, r, portrait, hovered)
@@ -270,7 +302,7 @@ function mod.new(layout, ctx, session, world, feedback)
 		local cur_vw <const> = vw()
 
 		local compact <const> = nw or ch
-		local card_w <const> = nw and math_max(166, math_min(212, cur_vw - 166))
+		local card_w <const> = nw and math_max(162, math_min(204, cur_vw - 178))
 			or (ch and 228 or 264)
 		local card_h <const> = nw and 72 or (ch and 70 or 80)
 		local port_sz <const> = nw and 44 or (ch and 42 or 54)
@@ -282,7 +314,9 @@ function mod.new(layout, ctx, session, world, feedback)
 		local name_fs <const> = compact and 11 or 12
 		local bar_fs <const> = compact and 10 or 11
 		local sub_fs <const> = compact and 10 or 11
+		local outer_top <const> = (nw or ch) and 8 or 10
 		local outer_pad <const> = nw and "8 8 0 8" or (ch and "8 10 0 10" or "10 12 0 12")
+		local badge_wrap_w <const> = nw and math_max(180, cur_vw - 16) or (card_w + 48)
 
 		if not hero then
 			return {
@@ -290,6 +324,7 @@ function mod.new(layout, ctx, session, world, feedback)
 				card_w = card_w, card_h = card_h, port_sz = port_sz, bar_h = bar_h,
 				name_h = name_h, sub_h = sub_h, card_pad = card_pad, info_gap = info_gap,
 				name_fs = name_fs, bar_fs = bar_fs, sub_fs = sub_fs, outer_pad = outer_pad,
+				badge_wrap_w = badge_wrap_w, badges_bottom_y = outer_top + card_h,
 				stats_w = 72, badge_count = 0, badges = {}, fatal_key = nil, low_hp = false,
 			}
 		end
@@ -326,20 +361,11 @@ function mod.new(layout, ctx, session, world, feedback)
 		local wep_str_hk <const> = (not touch and not nw) and (wep_label .. " (x)") or nil
 		local wep_hk_w <const> = wep_str_hk and ctx:ui_text_width(wep_str_hk, sub_fs) or 0
 
-		-- Build abnormal condition / hunger / encumbrance badges
+		-- Build priority-ordered abnormal condition / hunger / encumbrance badges with +N overflow.
 		local badges <const> = table_create(MAX_BADGES, 0)
 		local bn = 0
+		local overflow = 0
 		local fatal_key = nil
-
-		local function add_badge(label, tier, action)
-			if bn >= MAX_BADGES then
-				return
-			end
-			bn = bn + 1
-			local bg <const>, rim <const>, fg <const> = tier_colors(tier)
-			local bw <const> = math_max(36, ctx:ui_text_width(label, 11) + 12)
-			badges[bn] = { label = label, bg = bg, rim = rim, fg = fg, w = bw, action = action }
-		end
 
 		-- Merge fallback hero_flags if BL_CONDITION hasn't fired yet on turn 0
 		local eff_mask = cmask
@@ -348,25 +374,55 @@ function mod.new(layout, ctx, session, world, feedback)
 		if (hflags & 4) ~= 0 then eff_mask = eff_mask | 0x00400000 end
 		if (hflags & 8) ~= 0 then eff_mask = eff_mask | 0x00000400 end
 
-		for i = 1, #COND_DEFS do
-			local d <const> = COND_DEFS[i]
+		-- Priority 1: Fatal conditions
+		for i = 1, #FATAL_CONDS do
+			local d <const> = FATAL_CONDS[i]
 			if (eff_mask & d.mask) ~= 0 then
-				if d.fatal and not fatal_key then
+				if not fatal_key then
 					fatal_key = d.fatal
 				end
-				add_badge(lang.t(d.key), d.tier, "char_sheet")
+				bn, overflow = push_badge(badges, bn, overflow, ctx, lang.t(d.key), d.tier, "char_sheet")
 			end
 		end
-
-		if hungry ~= 1 then
-			local hk <const> = "hud.hunger." .. hungry
-			local htier <const> = (hungry == 0) and "jade" or ((hungry >= 4) and "crimson" or "amber")
-			add_badge(lang.t(hk), htier, hungry >= 2 and "eat" or "char_sheet")
+		-- Priority 2: Severe hunger (Hungry..Starved) & severe encumbrance (Stressed..Overloaded)
+		if hungry >= 2 then
+			local htier <const> = (hungry >= 4) and "crimson" or "amber"
+			bn, overflow = push_badge(badges, bn, overflow, ctx, lang.t("hud.hunger." .. hungry), htier, "eat")
 		end
-		if enc >= 1 and enc <= 5 then
+		if enc >= 2 and enc <= 5 then
 			local etier <const> = (enc >= 3) and "crimson" or "amber"
-			add_badge(lang.t("hud.enc." .. enc), etier, "drop")
+			bn, overflow = push_badge(badges, bn, overflow, ctx, lang.t("hud.enc." .. enc), etier, "drop")
 		end
+		-- Priority 3: Debilitating conditions
+		for i = 1, #SEVERE_CONDS do
+			local d <const> = SEVERE_CONDS[i]
+			if (eff_mask & d.mask) ~= 0 then
+				bn, overflow = push_badge(badges, bn, overflow, ctx, lang.t(d.key), d.tier, "char_sheet")
+			end
+		end
+		-- Priority 4: Mild hunger (Satiated), mild encumbrance (Burdened), and positive/situational buffs
+		if hungry == 0 then
+			bn, overflow = push_badge(badges, bn, overflow, ctx, lang.t("hud.hunger.0"), "jade", "char_sheet")
+		end
+		if enc == 1 then
+			bn, overflow = push_badge(badges, bn, overflow, ctx, lang.t("hud.enc.1"), "amber", "drop")
+		end
+		for i = 1, #BUFF_CONDS do
+			local d <const> = BUFF_CONDS[i]
+			if (eff_mask & d.mask) ~= 0 then
+				bn, overflow = push_badge(badges, bn, overflow, ctx, lang.t(d.key), d.tier, "char_sheet")
+			end
+		end
+		-- If badges overflowed MAX_BADGES, replace last slot with clickable "+N" opening ^X status sheet.
+		if overflow > 0 then
+			local ov_lbl <const> = string_format("+%d", overflow + 1)
+			local bg <const>, rim <const>, fg <const> = tier_colors("amber")
+			local bw <const> = math_max(32, ctx:ui_text_width(ov_lbl, 11) + 12)
+			badges[MAX_BADGES] = { label = ov_lbl, bg = bg, rim = rim, fg = fg, w = bw, action = "char_sheet" }
+		end
+		local badges_bottom_y <const> = (bn > 0)
+			and compute_badges_bottom_y(outer_top + card_h + 5, badges, bn, badge_wrap_w)
+			or (outer_top + card_h)
 
 		return {
 			ready = true,
@@ -382,6 +438,8 @@ function mod.new(layout, ctx, session, world, feedback)
 			bar_fs = bar_fs,
 			sub_fs = sub_fs,
 			outer_pad = outer_pad,
+			badge_wrap_w = badge_wrap_w,
+			badges_bottom_y = badges_bottom_y,
 			hp = hp, hpmax = hpmax,
 			pw = pw, pwmax = pwmax,
 			low_hp = low_hp,
@@ -412,22 +470,37 @@ function mod.new(layout, ctx, session, world, feedback)
 			text = lang.t("hud.fatal.low_hp")
 		end
 		if not text then
-			return { visible = false, text = "", w = 0, h = 0, fs = 12, pad = "10 12 0 12", dismissable = false }
+			return { visible = false, text = "", w = 0, h = 0, fs = 12, pad = "10 12 0 12", bottom_y = 0, dismissable = false }
 		end
 		local nw <const> = narrow_w()
+		local ch <const> = compact_h()
 		local fs <const> = nw and 11 or 12
 		local max_w <const> = nw and math_max(180, vw() - 20) or math_min(460, math_max(200, vw() - 560))
 		local tw <const> = math_min(max_w, math_max(150, ctx:ui_text_width(text, fs) + 22))
-		local pad <const> = nw and "82 10 0 10" or "10 12 0 12"
+		local h <const> = nw and 24 or 28
+		local top_y <const> = nw and math_max(82, v.badges_bottom_y + 6) or (ch and 8 or 10)
+		local side <const> = nw and 10 or 12
+		local pad <const> = string_format("%d %d 0 %d", top_y, side, side)
 		return {
 			visible = true,
 			text = text,
 			w = tw,
-			h = nw and 24 or 28,
+			h = h,
 			fs = fs,
 			pad = pad,
+			bottom_y = top_y + h,
 			dismissable = dismissable,
 		}
+	end)
+
+	-- Shared vertical-stack bottom Y so PromptOverlay's targeting ribbon never overlaps
+	-- the fatal/urgent banner or mobile portrait condition badges.
+	local top_center_bottom_sig <const> = S.memo(function()
+		local b <const> = banner_vm()
+		local nw <const> = narrow_w()
+		local v <const> = vm()
+		local base <const> = nw and math_max(80, v.badges_bottom_y) or 0
+		return b.visible and math_max(base, b.bottom_y) or base
 	end)
 
 	local ready <const> = S.memo(function()
@@ -436,7 +509,7 @@ function mod.new(layout, ctx, session, world, feedback)
 
 	local badge_nodes <const> = {
 		id = "badges",
-		width = S.memo(function() return vm().card_w + 48 end),
+		width = S.memo(function() return vm().badge_wrap_w end),
 		wrap = "wrap",
 		gap = 4,
 		display = S.memo(function() return vm().badge_count > 0 and "flex" or "none" end),
@@ -511,6 +584,7 @@ function mod.new(layout, ctx, session, world, feedback)
 	local banner_tree <const> = V.mount(banner_view, { ready = ready })
 	self._vm = vm
 	self._banner_vm = banner_vm
+	self.top_center_bottom_sig = top_center_bottom_sig
 	self._portrait_sig = portrait_sig
 	self._rects = tree.rects
 	self._banner_rects = banner_tree.rects
