@@ -83,6 +83,42 @@ enum nhrt_entity_kind {
 	NHRT_ENT_TRAP = 4,
 };
 
+enum nhrt_entity_flag {
+	NHRT_EFLAG_PEACEFUL = 1u << 0,
+	NHRT_EFLAG_CONTAINER = 1u << 1,
+};
+
+enum nhrt_text_kind {
+	NHRT_TEXT_DEFAULT = 0,
+	NHRT_TEXT_HISTORY = 1,
+	NHRT_TEXT_HELP = 2,
+	NHRT_TEXT_SCROLL = 3,
+	NHRT_TEXT_TOMBSTONE = 4,
+};
+
+enum nhrt_tile_action {
+	NHRT_TACT_NONE = 0,
+	NHRT_TACT_OPEN = 1,
+	NHRT_TACT_CLOSE = 2,
+	NHRT_TACT_KICK = 3,
+	NHRT_TACT_UNLOCK = 4,
+	NHRT_TACT_UNTRAP = 5,
+	NHRT_TACT_CHAT = 6,
+	NHRT_TACT_IDTRAP = 7,
+	NHRT_TACT_LOOK = 8,
+	NHRT_TACT_MOVE = 9,
+	NHRT_TACT_LOOT = 10,
+	NHRT_TACT_TIP = 11,
+	NHRT_TACT_DRINK = 12,
+	NHRT_TACT_DIP = 13,
+	NHRT_TACT_OFFER = 14,
+	NHRT_TACT_PRAY = 15,
+	NHRT_TACT_SIT = 16,
+	NHRT_TACT_UP = 17,
+	NHRT_TACT_DOWN = 18,
+	NHRT_TACT_PICKUP = 19,
+};
+
 enum nhrt_input_state {
 	NHRT_INPUT_OTHER = 0,
 	NHRT_INPUT_COMMAND = 1,
@@ -155,7 +191,7 @@ struct nhrt_entity {
 	uint8_t kind;
 	uint8_t ch;
 	uint8_t color;
-	uint8_t pad;
+	uint8_t flags;
 };
 
 struct nhrt_world {
@@ -182,6 +218,7 @@ struct nhrt_world {
 	uint8_t twoweap;
 	uint8_t has_spells;
 	uint8_t autopickup;
+	uint8_t has_lock_tool;
 	uint8_t underfoot_kind;
 	uint16_t underfoot_count;
 	char hero_name[48];
@@ -253,11 +290,16 @@ struct nhrt_snapshot {
 	char messages[NHRT_MAX_MSG_LINES][NHRT_LINE_BUF];
 	uint8_t message_flags[NHRT_MAX_MSG_LINES];
 	uint32_t message_seqs[NHRT_MAX_MSG_LINES];
+	int16_t message_sx[NHRT_MAX_MSG_LINES];
+	int16_t message_sy[NHRT_MAX_MSG_LINES];
+	char message_speaker[NHRT_MAX_MSG_LINES][48];
 	uint32_t msg_seq;
 	int32_t message_count;
 
 	/* Modal window text or menu views (valid while locked or copied out) */
 	char modal_prompt[NHRT_LINE_BUF];
+	int32_t modal_text_kind;
+	char modal_text_tag[48];
 
 	/* Structured read-only world snapshot (terrain, 3-state visibility, entities, hero, inv) */
 	struct nhrt_world world;
@@ -358,5 +400,6 @@ NHRT_API int nhrt_send_pos(int32_t x, int32_t y, int32_t mod);
 NHRT_API int nhrt_send_line(const char *line, int32_t cancelled);
 NHRT_API int nhrt_send_menu(int32_t cancelled, int32_t count, const int32_t *indices, const int64_t *counts);
 NHRT_API int nhrt_send_ext_cmd(int32_t index);
+NHRT_API int nhrt_send_tile_action(int32_t action, int32_t x, int32_t y);
 
 #endif /* NH_RUNTIME_H */

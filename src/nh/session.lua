@@ -341,6 +341,16 @@ function Session:send_pos(x, y, mod)
 	return false
 end
 
+function Session:send_tile_action(action, x, y)
+	if not self.started then return false end
+	self.idle_acc = 0
+	if self._nh.send_tile_action(action, x, y) then
+		self:refresh(false)
+		return true
+	end
+	return false
+end
+
 function Session:send_menu(chosen)
 	if not self.started then return false end
 	self.idle_acc = 0

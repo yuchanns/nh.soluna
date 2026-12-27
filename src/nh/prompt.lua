@@ -90,7 +90,11 @@ function Prompt:_rebuild_inline_options(inp)
 
 	if k == "yn" then
 		if self.is_dir then
-			n = push_dir_pad(out, n, inp)
+			-- 8 horizontal directions live on the isometric world compass around the hero;
+			-- the compact bottom bar provides Self (.), Up (<), Down (>), and Cancel.
+			n = push_opt(out, n, ".", "prompt.dir_self", "key", 46, false, "action")
+			n = push_opt(out, n, "<", "prompt.dir_up", "key", 60, false, "action")
+			n = push_opt(out, n, ">", "prompt.dir_down", "key", 62, false, "action")
 		else
 			local q <const> = self.query
 			local resp = self.resp
@@ -166,8 +170,11 @@ local function publish_state(self)
 		command = self.command,
 		prefix = self.prefix,
 		targeting = self.targeting,
+		is_dir = self.is_dir,
 		is_inline = self:is_inline(),
 		query = self.query,
+		text_kind = self.text_kind,
+		text_tag = self.text_tag,
 		items = self.items,
 		lines = self.lines,
 		options = opts_copy,
@@ -191,6 +198,8 @@ function Prompt:sync(snap, inp)
 	local pquery <const> = (p and p.query) or ""
 	local presp <const> = (p and p.resp) or ""
 	local pdef <const> = (p and p.def) or ""
+	local ptkind <const> = (p and p.text_kind) or "default"
+	local pttag <const> = (p and p.text_tag) or ""
 	local dser <const> = (snap and snap.dir_serial) or -1
 	local pitems <const> = p and p.items or nil
 	local plines <const> = p and p.lines or nil
@@ -202,7 +211,8 @@ function Prompt:sync(snap, inp)
 	if pkind == self.kind and pwin == self.win and phow == self.how
 		and pcmd == self.command and pprefix == self.prefix and ptarget == self.targeting
 		and pdir == self.is_dir and perase == self.erase_key and dser == self._dir_serial
-		and pquery == self.query and presp == self.resp and pdef == self.def then
+		and pquery == self.query and presp == self.resp and pdef == self.def
+		and ptkind == self.text_kind and pttag == self.text_tag then
 		if items_changed then
 			publish_state(self)
 		end
@@ -232,6 +242,8 @@ function Prompt:sync(snap, inp)
 	self.query = pquery
 	self.resp = presp
 	self.def = pdef
+	self.text_kind = ptkind
+	self.text_tag = pttag
 	self.line_buf = ""
 
 	-- Keep held movement armed across transient command poskey -> none -> command poskey transitions;
@@ -361,6 +373,8 @@ local function init_prompt_state(self)
 	self.resp = ""
 	self.def = ""
 	self.parsed_def = ""
+	self.text_kind = "default"
+	self.text_tag = ""
 	self.items = nil
 	self.lines = nil
 	self.line_buf = ""

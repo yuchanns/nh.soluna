@@ -13,6 +13,7 @@ local input_mod <const> = require "nh.input"
 local prompt_mod <const> = require "nh.prompt"
 local S <const> = require "ui.signal"
 local hud_mod <const> = require "ui.hud"
+local cursor_mod <const> = require "ui.pixel_cursor"
 local dialogs_mod <const> = require "ui.dialogs.host"
 
 global <const> none
@@ -70,6 +71,7 @@ function PlayScreen:_clear_pointer_state()
 	self._touch_ui = false
 	self._touch_x = nil
 	self._touch_y = nil
+	self._touch_last_y = nil
 	self._touch_moved = false
 end
 
@@ -188,6 +190,10 @@ function PlayScreen:on_mouse_scroll(dy)
 	if self.hud:is_overlay_open() then
 		return
 	end
+	if self.hud.interact:is_open() then
+		self.hud.interact:close()
+	end
+	self._pending_step_act = nil
 	if dy and dy ~= 0 then
 		self.world:adjust_zoom(dy)
 	end
@@ -201,9 +207,14 @@ function PlayScreen:on_touch_begin(x, y)
 		self._touch_ui = true
 		self._touch_x = x
 		self._touch_y = y
+		self._touch_last_y = y
 		self._touch_moved = false
+		if self.dialogs:is_open() then
+			self.dialogs:reset_touch_drag()
+		end
 	else
 		self._touch_ui = false
+		self._touch_last_y = nil
 		self:_begin_map_pointer("touch", x, y)
 	end
 end
@@ -217,6 +228,15 @@ function PlayScreen:on_touch_moved(x, y)
 			if math_abs(x - self._touch_x) > POINTER_DRAG_SLOP or math_abs(y - self._touch_y) > POINTER_DRAG_SLOP then
 				self._touch_moved = true
 			end
+		end
+		if self._touch_moved and self.dialogs:is_open() and y and self._touch_last_y then
+			local dy <const> = y - self._touch_last_y
+			self._touch_last_y = y
+			if dy ~= 0 then
+				self.dialogs:on_touch_drag(dy)
+			end
+		elseif y then
+			self._touch_last_y = y
 		end
 	else
 		self:_move_map_pointer("touch", x, y)
@@ -362,9 +382,30 @@ function PlayScreen:_click_map_tile(mx, my)
 	if self.prompt.kind == "none" then
 		self.session:refresh(false)
 	end
+	if self.prompt.kind == "yn" and self.prompt.is_dir then
+		local slot <const> = self.hud.interact:aim_world_click(mx, my)
+		if slot ~= nil then
+			local b <const> = self.inp:dir_slot_byte(slot, false)
+			if b then
+				self.session:send_key(b)
+			end
+		end
+		return
+	end
 	if self.prompt.kind == "poskey" then
 		local tx <const>, ty <const> = self.world:screen_to_tile(mx, my)
 		if tx and ty then
+			self._pending_step_act = nil
+			if self.prompt.command and not self.prompt.targeting then
+				local mode <const> = self.hud.interact:try_open_for_tile(tx, ty)
+				if mode == "bubble" then
+					return
+				elseif mode == "attack" then
+					self.inp:clear_hold()
+					self.session:send_tile_action("move", tx, ty)
+					return
+				end
+			end
 			self.inp:clear_hold()
 			self.session:send_pos(tx, ty, 1)
 		end
@@ -392,10 +433,43 @@ function PlayScreen:on_pointer_down(x, y)
 	-- Layer 2: Persistent HUD & inline prompt bar
 	local hit <const> = self.hud:hit_test(mx, my)
 	if hit then
+		self._pending_step_act = nil
 		if hit.kind == "button" then
 			self:_handle_hud_button(hit.id, hit.tx, hit.ty)
 		elseif hit.kind == "prompt_btn" then
 			self.prompt:on_button(hit.action, hit.byte, self.session)
+		elseif hit.kind == "bubble_act" then
+			self.hud.interact:close()
+			if self.prompt.kind == "none" then
+				self.session:refresh(false)
+			end
+			if self.prompt.command and hit.tx and hit.ty then
+				self.inp:clear_hold()
+				if hit.id == "step_act" and hit.step_act then
+					local w <const> = self.session.snap and self.session.snap.world or nil
+					if w and w.ready then
+						self._pending_step_act = {
+							tx = hit.tx,
+							ty = hit.ty,
+							act = hit.step_act,
+							dnum = w.dnum,
+							dlevel = w.dlevel,
+						}
+					end
+					self.session:send_tile_action("move", hit.tx, hit.ty)
+				else
+					self.session:send_tile_action(hit.id, hit.tx, hit.ty)
+				end
+			end
+		elseif hit.kind == "bubble_dismiss" then
+			self.hud.interact:close()
+		elseif hit.kind == "compass_dir" then
+			local b <const> = self.inp:dir_slot_byte(hit.byte, false)
+			if b then
+				self.session:send_key(b)
+			end
+		elseif hit.kind == "dismiss_npc_box" then
+			self.hud.feedback:dismiss_npc_box()
 		end
 		return
 	end
@@ -446,6 +520,19 @@ function PlayScreen:on_key_down(keycode, was_down)
 			self.hud:close_overlays()
 		end
 		return
+	end
+
+	-- Close world-anchored context bubble on Esc (consumed) or any gameplay key (pass-through)
+	if self.hud.interact:is_open() then
+		if not was_down and keycode == input_mod.K_ESCAPE then
+			self.hud.interact:close()
+			return
+		elseif not was_down then
+			self.hud.interact:close()
+		end
+	end
+	if not was_down then
+		self._pending_step_act = nil
 	end
 
 	-- Alt+Q/E or Alt+Left/Right orbit the 360-degree camera; Alt+R resets north (works during inline prompts too).
@@ -561,6 +648,10 @@ function PlayScreen:on_char(codepoint)
 	if self.hud:is_overlay_open() then
 		return
 	end
+	if self.hud.interact:is_open() then
+		self.hud.interact:close()
+	end
+	self._pending_step_act = nil
 	-- Layer 2: Inline prompt (preserves native OS repeat for line editing only)
 	if self.prompt:on_char(codepoint, ch, self.session, is_repeat) then
 		return
@@ -578,14 +669,18 @@ end
 
 function PlayScreen:deactivate()
 	self.inp:clear_hold()
+	self._pending_step_act = nil
 	self._suppress_char = nil
 	self:_clear_pointer_state()
+	self.cursor:reset(self.world)
 end
 
 function PlayScreen:on_focus_lost()
 	self.inp:reset()
+	self._pending_step_act = nil
 	self._suppress_char = nil
 	self:_clear_pointer_state()
+	self.cursor:reset(self.world)
 end
 
 function PlayScreen:reset()
@@ -593,8 +688,10 @@ function PlayScreen:reset()
 	self.prompt:reset()
 	self.dialogs:reset()
 	self.hud:reset()
+	self._pending_step_act = nil
 	self._suppress_char = nil
 	self:_clear_pointer_state()
+	self.cursor:reset(self.world)
 end
 
 function PlayScreen:is_animating()
@@ -637,15 +734,30 @@ function PlayScreen:draw(batch, draw_ctx, dt, clock, mono_font, ui_font)
 		end
 	end
 	local hero_rem <const>, hero_tx <const>, hero_ty <const> = self.world:hero_nav_state()
-	self.session:step_realtime(dt, self.inp, modal_open or overlay_open, hero_rem, hero_tx, hero_ty)
+	local bubble_open <const> = self.hud.interact:is_open()
+	self.session:step_realtime(dt, self.inp, modal_open or overlay_open or bubble_open, hero_rem, hero_tx, hero_ty)
+	-- Safe 2-phase adjacent step_act: only fires follow-up self-action if hero actually arrived.
+	local pa <const> = self._pending_step_act
+	if pa then
+		self._pending_step_act = nil
+		local snap <const> = self.session.snap
+		local w <const> = snap and snap.world or nil
+		if self.prompt.command and not self.dialogs:is_open() and not self.hud:is_overlay_open()
+			and w and w.ready and w.dnum == pa.dnum and w.dlevel == pa.dlevel
+			and w.hero and w.hero.x == pa.tx and w.hero.y == pa.ty then
+			self.session:send_tile_action(pa.act, pa.tx, pa.ty)
+		end
+	end
 	self.prompt:step_busy(dt)
 	self.hud:update(dt)
+	self.cursor:update(self.ui_layout, self.world, self.session, self.prompt, self.hud, self.dialogs, self.hud.hover_x, self.hud.hover_y)
 
-	local key_held <const> = (not modal_open) and (not overlay_open) and (self.inp.held_byte ~= nil)
+	local key_held <const> = (not modal_open) and (not overlay_open) and (not bubble_open) and (self.inp.held_byte ~= nil)
 	local want_run <const> = key_held and (self.inp.held_steps >= 3 or self.inp.shift)
 	local world_drawn <const> = self.world:draw(batch, self.session.snap, dt, clock, key_held, want_run)
 	self.hud:draw(batch, draw_ctx, world_drawn, mono_font, ui_font)
 	self.dialogs:draw(batch, draw_ctx, self.hud.hover_x, self.hud.hover_y, mono_font, ui_font)
+	self.cursor:draw(batch, self.ui_layout.vw_sig(), self.ui_layout.vh_sig())
 end
 
 local play_mod <const> = {}
@@ -672,6 +784,8 @@ function play_mod.new(opts)
 		opts.ui_layout, opts.draw_ctx, opts.session, self.prompt, opts.world,
 		dialogs.active_kind_sig, blink_sig
 	)
+	self.cursor = cursor_mod.new()
+	self._pending_step_act = nil
 	self._suppress_char = nil
 	self:_clear_pointer_state()
 	self._cycle_tod = function()

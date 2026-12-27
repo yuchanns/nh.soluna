@@ -94,6 +94,8 @@ struct nh_window {
 	int curs_x;
 	int curs_y;
 	unsigned long mbehavior;
+	int32_t text_kind;
+	char text_tag[48];
 	char prompt[NHRT_LINE_BUF];
 
 	struct nh_text_entry *lines;
@@ -112,6 +114,7 @@ struct nh_reply {
 	int32_t pos_y;
 	int32_t pos_mod;
 	int32_t is_pos;
+	int32_t tile_act;
 	int32_t cancelled;
 	char line[BUFSZ];
 	int32_t menu_count;
@@ -197,6 +200,9 @@ struct nhrt_state {
 	char messages[NHRT_MAX_MSG_LINES][NHRT_LINE_BUF];
 	uint8_t message_flags[NHRT_MAX_MSG_LINES];
 	uint32_t message_seqs[NHRT_MAX_MSG_LINES];
+	int16_t message_sx[NHRT_MAX_MSG_LINES];
+	int16_t message_sy[NHRT_MAX_MSG_LINES];
+	char message_speaker[NHRT_MAX_MSG_LINES][48];
 	uint32_t msg_seq;
 	int32_t message_count;
 	int32_t clear_msgs_on_next;
@@ -213,6 +219,7 @@ struct nhrt_state {
 	int32_t prompt_input_state;
 	uint8_t prompt_erase_key;
 	int32_t turn_cmd_read; /* engine-thread only: reset in nhw_get_nh_event() */
+	int32_t auto_ext_plus1; /* engine-thread only: 0 inactive, >0 -> extcmdlist[v-1] */
 	int32_t count_active;  /* engine-thread only: 1 inside parse()/get_count() */
 	long count_val;        /* engine-thread only: mirrors get_count() cnt for safe Backspace */
 	uint32_t dir_serial;
@@ -566,7 +573,8 @@ static int classify_cmap_terrain(int cmap, const struct rm *loc, uint8_t *out_te
 /* Read-only world capture executed synchronously on the NetHack worker thread
  * while holding G.mu (never mutates NetHack engine state). */
 static inline void push_entity_locked(struct nhrt_world *w, int32_t *ent_n,
-                                      int x, int y, uint8_t kind, const struct nhrt_cell *mc) {
+                                      int x, int y, uint8_t kind, uint8_t eflags,
+                                      const struct nhrt_cell *mc) {
 	if (*ent_n < NHRT_MAX_ENTITIES) {
 		struct nhrt_entity *e = &w->entities[(*ent_n)++];
 		e->x = (int16_t)x;
@@ -574,7 +582,7 @@ static inline void push_entity_locked(struct nhrt_world *w, int32_t *ent_n,
 		e->kind = kind;
 		e->ch = (uint8_t)(mc->ch & 0xff);
 		e->color = (uint8_t)(mc->color & 0xff);
-		e->pad = 0;
+		e->flags = eflags;
 	}
 }
 
@@ -874,6 +882,7 @@ static void capture_world_locked(void) {
 	w->twoweap = u.twoweap ? 1 : 0;
 	w->has_spells = (svs.spl_book[0].sp_id != NO_SPELL) ? 1 : 0;
 	w->autopickup = flags.pickup ? 1 : 0;
+	w->has_lock_tool = (carrying(SKELETON_KEY) || carrying(LOCK_PICK) || carrying(CREDIT_CARD)) ? 1 : 0;
 
 	copy_utf8_clean(w->hero_name, sizeof(w->hero_name), svp.plname);
 	copy_str(w->role_code, sizeof(w->role_code), gu.urole.filecode ? gu.urole.filecode : "");
@@ -1062,16 +1071,30 @@ static void capture_world_locked(void) {
 					|| glyph_is_invisible(mc->glyph)) {
 					if (!is_hero) {
 						int is_pet = glyph_is_pet(mc->glyph) != 0;
+						uint8_t eflags = is_pet ? NHRT_EFLAG_PEACEFUL : 0;
+						if (!is_pet && glyph_is_monster(mc->glyph)) {
+							struct monst *mt = m_at(x, y);
+							if (mt && !DEADMONSTER(mt) && canspotmon(mt) && (mt->mpeaceful || mt->mtame)) {
+								eflags |= NHRT_EFLAG_PEACEFUL;
+							}
+						}
 						cflags |= is_pet ? NHRT_WFLAG_PET : NHRT_WFLAG_MON;
 						push_entity_locked(w, &ent_n, x, y,
-							is_pet ? NHRT_ENT_PET : NHRT_ENT_MONSTER, mc);
+							is_pet ? NHRT_ENT_PET : NHRT_ENT_MONSTER, eflags, mc);
 					}
 				} else if (glyph_is_object(mc->glyph)) {
+					uint8_t eflags = 0;
+					if (!Blind && !Hallucination) {
+						struct obj *ot = svl.level.objects[x][y];
+						if (ot && ot->dknown && Is_container(ot)) {
+							eflags |= NHRT_EFLAG_CONTAINER;
+						}
+					}
 					cflags |= NHRT_WFLAG_OBJ;
-					push_entity_locked(w, &ent_n, x, y, NHRT_ENT_ITEM, mc);
+					push_entity_locked(w, &ent_n, x, y, NHRT_ENT_ITEM, eflags, mc);
 				} else if (glyph_is_trap(mc->glyph)) {
 					cflags |= NHRT_WFLAG_TRAP;
-					push_entity_locked(w, &ent_n, x, y, NHRT_ENT_TRAP, mc);
+					push_entity_locked(w, &ent_n, x, y, NHRT_ENT_TRAP, 0, mc);
 				}
 			}
 
@@ -1132,6 +1155,8 @@ static void win_clear_contents(struct nh_window *w) {
 	}
 	w->item_count = 0;
 	w->prompt[0] = '\0';
+	w->text_kind = NHRT_TEXT_DEFAULT;
+	w->text_tag[0] = '\0';
 	w->curs_x = 0;
 	w->curs_y = 0;
 }
@@ -1212,6 +1237,93 @@ static void push_history_locked(const char *msg) {
 	copy_utf8_clean(G.history[slot], NHRT_LINE_BUF, msg);
 }
 
+/* Strictly read-only speaker lookup for visible NPC verbalize/speech lines.
+ * Never reveals hidden/invisible/out-of-FOV monsters and never calls shop_keeper(). */
+static void format_speaker_readonly(const struct monst *m, char *out, size_t cap) {
+	out[0] = '\0';
+	if (!m || Hallucination) return;
+	const char *src = NULL;
+	if (m->isshk && has_eshk(m)) {
+		const char *sn = ESHK(m)->shknam;
+		if (sn && sn[0]) {
+			/* NetHack prefixes non-person/special shopkeeper names with '_', '+', '-', '.', '|' */
+			if (sn[0] == '_' || sn[0] == '+' || sn[0] == '-' || sn[0] == '.' || sn[0] == '|') {
+				sn++;
+			}
+			if (sn[0]) src = sn;
+		}
+	}
+	if (!src && has_mgivenname(m) && MGIVENNAME(m)[0]) {
+		src = MGIVENNAME(m);
+	}
+	if (!src && m->data) {
+		const char *pm = pmname(m->data, m->female ? FEMALE : MALE);
+		if (pm && pm[0]) {
+			src = pm;
+		}
+	}
+	if (!src) return;
+	copy_utf8_clean(out, cap, src);
+	if (out[0] >= 'a' && out[0] <= 'z') {
+		out[0] = (char)(out[0] - 'a' + 'A');
+	}
+}
+
+static void resolve_visible_speaker_readonly(int16_t *out_x, int16_t *out_y, char *out_name, size_t cap) {
+	*out_x = -1;
+	*out_y = -1;
+	out_name[0] = '\0';
+	if (!G.in_game || u.uz.dlevel <= 0 || !isok(u.ux, u.uy) || Blind) return;
+
+	struct monst *best = NULL;
+	if (u.dx != 0 || u.dy != 0) {
+		int tx = (int)u.ux + (int)u.dx;
+		int ty = (int)u.uy + (int)u.dy;
+		if (isok(tx, ty)) {
+			struct monst *m = m_at(tx, ty);
+			if (m && !DEADMONSTER(m) && canspotmon(m) && (!is_silent(m->data) || m->isshk)) {
+				best = m;
+			}
+		}
+	}
+	if (!best && u.ushops[0] >= ROOMOFFSET) {
+		int ridx = (int)(unsigned char)u.ushops[0] - ROOMOFFSET;
+		if (ridx >= 0 && ridx < (int)SIZE(svr.rooms)) {
+			struct monst *shkp = svr.rooms[ridx].resident;
+			if (shkp && !DEADMONSTER(shkp) && canspotmon(shkp)
+				&& abs((int)shkp->mx - (int)u.ux) <= 10 && abs((int)shkp->my - (int)u.uy) <= 10) {
+				best = shkp;
+			}
+		}
+	}
+	if (!best) {
+		int best_score = 0x7fffffff;
+		for (struct monst *m = fmon; m; m = m->nmon) {
+			if (DEADMONSTER(m) || !canspotmon(m)) continue;
+			if (is_silent(m->data) && !m->isshk) continue;
+			int dx = abs((int)m->mx - (int)u.ux);
+			int dy = abs((int)m->my - (int)u.uy);
+			int dist = (dx > dy) ? dx : dy;
+			if (dist > 10) continue;
+			int score = dist * 8;
+			if (m->isshk || m->ispriest || m->isgd || m->mnum == PM_ORACLE) {
+				score -= 40;
+			} else if (m->mpeaceful || humanoid(m->data)) {
+				score -= 16;
+			}
+			if (score < best_score) {
+				best_score = score;
+				best = m;
+			}
+		}
+	}
+	if (best) {
+		*out_x = (int16_t)best->mx;
+		*out_y = (int16_t)best->my;
+		format_speaker_readonly(best, out_name, cap);
+	}
+}
+
 static void push_message_locked(int32_t attr, const char *str) {
 	if (!str || !*str) return;
 	uint8_t mflags = 0;
@@ -1226,21 +1338,32 @@ static void push_message_locked(int32_t attr, const char *str) {
 	} else {
 		push_history_locked(str);
 	}
+	int16_t sx = -1;
+	int16_t sy = -1;
+	char spk[48];
+	spk[0] = '\0';
+	if ((mflags & NHRT_MFLAG_VERBALIZE) != 0) {
+		resolve_visible_speaker_readonly(&sx, &sy, spk, sizeof(spk));
+	}
 	uint32_t seq = ++G.msg_seq;
+	int32_t slot;
 	if (G.message_count < NHRT_MAX_MSG_LINES) {
-		int32_t slot = G.message_count++;
-		copy_utf8_clean(G.messages[slot], NHRT_LINE_BUF, str);
-		G.message_flags[slot] = mflags;
-		G.message_seqs[slot] = seq;
+		slot = G.message_count++;
 	} else {
 		memmove(G.messages[0], G.messages[1], (size_t)(NHRT_MAX_MSG_LINES - 1) * NHRT_LINE_BUF);
 		memmove(&G.message_flags[0], &G.message_flags[1], (size_t)(NHRT_MAX_MSG_LINES - 1) * sizeof(G.message_flags[0]));
 		memmove(&G.message_seqs[0], &G.message_seqs[1], (size_t)(NHRT_MAX_MSG_LINES - 1) * sizeof(G.message_seqs[0]));
-		int32_t last = NHRT_MAX_MSG_LINES - 1;
-		copy_utf8_clean(G.messages[last], NHRT_LINE_BUF, str);
-		G.message_flags[last] = mflags;
-		G.message_seqs[last] = seq;
+		memmove(&G.message_sx[0], &G.message_sx[1], (size_t)(NHRT_MAX_MSG_LINES - 1) * sizeof(G.message_sx[0]));
+		memmove(&G.message_sy[0], &G.message_sy[1], (size_t)(NHRT_MAX_MSG_LINES - 1) * sizeof(G.message_sy[0]));
+		memmove(G.message_speaker[0], G.message_speaker[1], (size_t)(NHRT_MAX_MSG_LINES - 1) * sizeof(G.message_speaker[0]));
+		slot = NHRT_MAX_MSG_LINES - 1;
 	}
+	copy_utf8_clean(G.messages[slot], NHRT_LINE_BUF, str);
+	G.message_flags[slot] = mflags;
+	G.message_seqs[slot] = seq;
+	G.message_sx[slot] = sx;
+	G.message_sy[slot] = sy;
+	copy_str(G.message_speaker[slot], sizeof(G.message_speaker[slot]), spk);
 	G.generation++;
 }
 
@@ -1518,6 +1641,35 @@ static void nhw_putstr(winid w, int attr, const char *str) {
 	nh_mutex_unlock(&G.mu);
 }
 
+static int32_t classify_display_file_kind(const char *fname) {
+	if (!fname || !*fname) return NHRT_TEXT_SCROLL;
+	const char *base = fname;
+	for (const char *p = fname; *p; p++) {
+		if (*p == '/' || *p == '\\') base = p + 1;
+	}
+	if (strcmpi(base, "help") == 0
+		|| strcmpi(base, "hh") == 0
+		|| strcmpi(base, "cmdhelp") == 0
+		|| strcmpi(base, "opthelp") == 0
+		|| strcmpi(base, "optmenuhelp") == 0
+		|| strcmpi(base, "wizhelp") == 0
+		|| strcmpi(base, "usage") == 0
+		|| strcmpi(base, "license") == 0) {
+		return NHRT_TEXT_HELP;
+	}
+	return NHRT_TEXT_SCROLL;
+}
+
+static void tag_text_window(winid w, int32_t kind, const char *tag) {
+	nh_mutex_lock(&G.mu);
+	struct nh_window *win = get_win_locked(w);
+	if (win) {
+		win->text_kind = kind;
+		copy_str(win->text_tag, sizeof(win->text_tag), tag ? tag : "");
+	}
+	nh_mutex_unlock(&G.mu);
+}
+
 static void nhw_display_file(const char *fname, boolean complain) {
 	dlb *fp = fname ? dlb_fopen(fname, RDTMODE) : NULL;
 	if (!fp) {
@@ -1527,6 +1679,7 @@ static void nhw_display_file(const char *fname, boolean complain) {
 		return;
 	}
 	winid tw = create_nhwindow(NHW_TEXT);
+	tag_text_window(tw, classify_display_file_kind(fname), fname);
 	char line[BUFSZ];
 	while (dlb_fgets(line, (int)sizeof(line), fp) != NULL) {
 		size_t len = strlen(line);
@@ -1538,6 +1691,11 @@ static void nhw_display_file(const char *fname, boolean complain) {
 	dlb_fclose(fp);
 	display_nhwindow(tw, TRUE);
 	destroy_nhwindow(tw);
+}
+
+static void nhw_outrip(winid tmpwin, int how, time_t when) {
+	tag_text_window(tmpwin, NHRT_TEXT_TOMBSTONE, "outrip");
+	genl_outrip(tmpwin, how, when);
 }
 
 static void nhw_start_menu(winid w, unsigned long mbehavior) {
@@ -1731,20 +1889,196 @@ static int nhw_nhgetch(void) {
 	return ch;
 }
 
+static int find_ext_cmd_by_fn(int (*fn)(void)) {
+	if (!fn) return -1;
+	for (int i = 0; extcmdlist[i].ef_txt != NULL; i++) {
+		if (extcmdlist[i].ef_funct == fn) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+static int find_ext_cmd_by_name(const char *name) {
+	if (!name) return -1;
+	for (int i = 0; extcmdlist[i].ef_txt != NULL; i++) {
+		if (strcmp(extcmdlist[i].ef_txt, name) == 0) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+static const char *DIR_MOVE_CMD[8] = {
+	"movewest",
+	"movenorthwest",
+	"movenorth",
+	"movenortheast",
+	"moveeast",
+	"movesoutheast",
+	"movesouth",
+	"movesouthwest",
+};
+
+static int dispatch_tile_action(int32_t act, coordxy tx, coordxy ty) {
+	if (!isok(tx, ty)) return 0;
+	int dx = (int)tx - (int)u.ux;
+	int dy = (int)ty - (int)u.uy;
+	int adj = next2u(tx, ty) ? 1 : 0;
+	int on_self = u_at(tx, ty) ? 1 : 0;
+
+	int ext_idx = -1;
+	int push_dir = 0;
+	schar dir_dz = 0;
+	char push_key = 0;
+	int set_clicklook = 0;
+
+	switch (act) {
+	case NHRT_TACT_OPEN:
+		if (!adj) return 0;
+		ext_idx = find_ext_cmd_by_fn(doopen);
+		push_dir = 1;
+		break;
+	case NHRT_TACT_CLOSE:
+		if (!adj) return 0;
+		ext_idx = find_ext_cmd_by_fn(doclose);
+		push_dir = 1;
+		break;
+	case NHRT_TACT_KICK:
+		if (!adj) return 0;
+		ext_idx = find_ext_cmd_by_fn(dokick);
+		push_dir = 1;
+		break;
+	case NHRT_TACT_UNLOCK: {
+		if (!adj) return 0;
+		struct obj *tool = carrying(SKELETON_KEY);
+		if (!tool) tool = carrying(LOCK_PICK);
+		if (!tool) tool = carrying(CREDIT_CARD);
+		if (!tool) return 0;
+		ext_idx = find_ext_cmd_by_fn(doapply);
+		push_key = tool->invlet;
+		push_dir = 1;
+		break;
+	}
+	case NHRT_TACT_UNTRAP:
+		if (!adj && !on_self) return 0;
+		ext_idx = find_ext_cmd_by_fn(dountrap);
+		push_dir = 1;
+		dir_dz = on_self ? 1 : 0;
+		break;
+	case NHRT_TACT_CHAT:
+		if (!adj) return 0;
+		ext_idx = find_ext_cmd_by_fn(dotalk);
+		if (!u.uswallow && !Underwater && !Strangled && !is_silent(gy.youmonst.data)) {
+			push_dir = 1;
+		}
+		break;
+	case NHRT_TACT_IDTRAP:
+		if (!adj) return 0;
+		ext_idx = find_ext_cmd_by_fn(doidtrap);
+		push_dir = 1;
+		break;
+	case NHRT_TACT_LOOK:
+		ext_idx = find_ext_cmd_by_name("clicklook");
+		set_clicklook = 1;
+		break;
+	case NHRT_TACT_MOVE: {
+		if (!adj) return 0;
+		int d = xytodir((schar)dx, (schar)dy);
+		if (d < 0 || d >= 8) return 0;
+		ext_idx = find_ext_cmd_by_name(DIR_MOVE_CMD[d]);
+		break;
+	}
+	case NHRT_TACT_LOOT:
+		if (!on_self) return 0;
+		ext_idx = find_ext_cmd_by_fn(doloot);
+		break;
+	case NHRT_TACT_TIP:
+		if (!on_self) return 0;
+		ext_idx = find_ext_cmd_by_fn(dotip);
+		break;
+	case NHRT_TACT_DRINK:
+		if (!on_self) return 0;
+		ext_idx = find_ext_cmd_by_fn(dodrink);
+		break;
+	case NHRT_TACT_DIP:
+		if (!on_self) return 0;
+		ext_idx = find_ext_cmd_by_fn(dodip);
+		break;
+	case NHRT_TACT_OFFER:
+		if (!on_self) return 0;
+		ext_idx = find_ext_cmd_by_fn(dosacrifice);
+		break;
+	case NHRT_TACT_PRAY:
+		if (!on_self) return 0;
+		ext_idx = find_ext_cmd_by_fn(dopray);
+		break;
+	case NHRT_TACT_SIT:
+		if (!on_self) return 0;
+		ext_idx = find_ext_cmd_by_fn(dosit);
+		break;
+	case NHRT_TACT_UP:
+		if (!on_self) return 0;
+		ext_idx = find_ext_cmd_by_fn(doup);
+		break;
+	case NHRT_TACT_DOWN:
+		if (!on_self) return 0;
+		ext_idx = find_ext_cmd_by_fn(dodown);
+		break;
+	case NHRT_TACT_PICKUP:
+		if (!on_self) return 0;
+		ext_idx = find_ext_cmd_by_fn(dopickup);
+		break;
+	default:
+		return 0;
+	}
+	if (ext_idx < 0) return 0;
+
+	unsigned char ek = (unsigned char)cmd_from_func(doextcmd);
+	if (ek == 0 || ek == 0377) ek = '#';
+	cmdq_clear(CQ_CANNED);
+	if (set_clicklook) {
+		gc.clicklook_cc.x = tx;
+		gc.clicklook_cc.y = ty;
+	}
+	if (!u.uburied) {
+		if (push_key) {
+			cmdq_add_key(CQ_CANNED, push_key);
+		}
+		if (push_dir) {
+			cmdq_add_dir(CQ_CANNED, (schar)dx, (schar)dy, dir_dz);
+		}
+	}
+	G.auto_ext_plus1 = ext_idx + 1;
+	return (int)ek;
+}
+
 static int nhw_nh_poskey(coordxy *px, coordxy *py, int *pmod) {
 	int ret = 0;
 	int was_cmd = (program_state.input_state == commandInp);
 	int top_cmd = (was_cmd && !G.turn_cmd_read);
 	int is_pos = 0;
+	int32_t tile_act = NHRT_TACT_NONE;
 	coordxy tx = 0;
 	coordxy ty = 0;
 	int mod = 0;
+	if (top_cmd) {
+		G.auto_ext_plus1 = 0;
+	}
 	nh_mutex_lock(&G.mu);
 	wait_for_reply_locked(NHRT_PROMPT_POSKEY);
 	if (G.stopping) {
 		G.count_active = 0;
 		G.count_val = 0;
 		ret = '\033';
+	} else if (G.reply.tile_act != NHRT_TACT_NONE) {
+		tile_act = G.reply.tile_act;
+		tx = (coordxy)G.reply.pos_x;
+		ty = (coordxy)G.reply.pos_y;
+		G.reply.tile_act = NHRT_TACT_NONE;
+		G.count_active = 0;
+		G.count_val = 0;
+		ret = 0;
 	} else if (G.reply.is_pos) {
 		is_pos = 1;
 		tx = (coordxy)G.reply.pos_x;
@@ -1780,6 +2114,15 @@ static int nhw_nh_poskey(coordxy *px, coordxy *py, int *pmod) {
 		}
 	}
 	nh_mutex_unlock(&G.mu);
+	if (tile_act != NHRT_TACT_NONE) {
+		if (top_cmd) {
+			int ek = dispatch_tile_action(tile_act, tx, ty);
+			if (ek != 0) {
+				return ek;
+			}
+		}
+		return '\033';
+	}
 	if (is_pos) {
 		/* Distant left-click in top-level command mode: travel directly via native #retravel
 		 * without invoking click_to_cmd(), preserving near/self menus and leaving no stale
@@ -1823,6 +2166,7 @@ static void nhw_nhbell(void) {
 
 static int nhw_doprev_message(void) {
 	winid tw = create_nhwindow(NHW_TEXT);
+	tag_text_window(tw, NHRT_TEXT_HISTORY, "history");
 	nh_mutex_lock(&G.mu);
 	int32_t count = G.history_count;
 	int32_t head = G.history_head;
@@ -1915,6 +2259,11 @@ static void nhw_getlin(const char *query, char *bufp) {
 }
 
 static int nhw_get_ext_cmd(void) {
+	if (G.auto_ext_plus1 > 0) {
+		int auto_idx = G.auto_ext_plus1 - 1;
+		G.auto_ext_plus1 = 0;
+		return auto_idx;
+	}
 	int idx = -1;
 	nh_mutex_lock(&G.mu);
 	copy_str(G.prompt_query, NHRT_LINE_BUF, "#");
@@ -2043,7 +2392,7 @@ struct window_procs shim_procs = {
 #endif
 	nhw_get_color_string,
 #endif
-	genl_outrip,
+	nhw_outrip,
 	nhw_preference_update,
 	nhw_getmsghistory,
 	nhw_putmsghistory,
@@ -2530,11 +2879,16 @@ NHRT_API void nhrt_get_snapshot(struct nhrt_snapshot *out) {
 	memcpy(out->messages, G.messages, sizeof(G.messages));
 	memcpy(out->message_flags, G.message_flags, sizeof(G.message_flags));
 	memcpy(out->message_seqs, G.message_seqs, sizeof(G.message_seqs));
+	memcpy(out->message_sx, G.message_sx, sizeof(G.message_sx));
+	memcpy(out->message_sy, G.message_sy, sizeof(G.message_sy));
+	memcpy(out->message_speaker, G.message_speaker, sizeof(G.message_speaker));
 	out->msg_seq = G.msg_seq;
 	out->message_count = G.message_count;
 	struct nh_window *w = get_win_locked(G.prompt_win);
 	if (w) {
 		copy_str(out->modal_prompt, NHRT_LINE_BUF, w->prompt);
+		out->modal_text_kind = w->text_kind;
+		copy_str(out->modal_text_tag, sizeof(out->modal_text_tag), w->text_tag);
 	}
 	out->world = G.world;
 	nh_mutex_unlock(&G.mu);
@@ -2764,6 +3118,7 @@ NHRT_API int nhrt_send_key(int32_t key) {
 	}
 	G.reply.key = key;
 	G.reply.is_pos = 0;
+	G.reply.tile_act = NHRT_TACT_NONE;
 	G.reply.cancelled = (key == '\033');
 	G.reply.ready = 1;
 	G.prompt_kind = NHRT_PROMPT_NONE;
@@ -2781,6 +3136,7 @@ NHRT_API int nhrt_send_pos(int32_t x, int32_t y, int32_t mod) {
 		return 0;
 	}
 	G.reply.is_pos = 1;
+	G.reply.tile_act = NHRT_TACT_NONE;
 	G.reply.pos_x = x;
 	G.reply.pos_y = y;
 	G.reply.pos_mod = mod;
@@ -2846,6 +3202,29 @@ NHRT_API int nhrt_send_ext_cmd(int32_t index) {
 	}
 	G.reply.cancelled = (index < 0) ? 1 : 0;
 	G.reply.ext_cmd_index = index;
+	G.reply.ready = 1;
+	G.prompt_kind = NHRT_PROMPT_NONE;
+	G.generation++;
+	nh_cond_broadcast(&G.cv);
+	nh_mutex_unlock(&G.mu);
+	return 1;
+}
+
+NHRT_API int nhrt_send_tile_action(int32_t action, int32_t x, int32_t y) {
+	if (!G_ptr || !G.initialized) return -1;
+	if (action <= NHRT_TACT_NONE || action > NHRT_TACT_PICKUP) return 0;
+	nh_mutex_lock(&G.mu);
+	if (G.prompt_kind != NHRT_PROMPT_POSKEY || G.prompt_input_state != NHRT_INPUT_COMMAND) {
+		nh_mutex_unlock(&G.mu);
+		return 0;
+	}
+	G.reply.is_pos = 0;
+	G.reply.tile_act = action;
+	G.reply.pos_x = x;
+	G.reply.pos_y = y;
+	G.reply.pos_mod = 0;
+	G.reply.key = 0;
+	G.reply.cancelled = 0;
 	G.reply.ready = 1;
 	G.prompt_kind = NHRT_PROMPT_NONE;
 	G.generation++;

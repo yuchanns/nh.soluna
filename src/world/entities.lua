@@ -1,7 +1,9 @@
--- Displayed entity badges (monsters, pets, items, traps) and isometric getpos targeting diamond.
+-- Displayed entity badges (monsters, pets, items, traps), isometric getpos targeting
+-- reticle with sightline guide, and desktop hover tile highlight.
 local math_abs <const> = math.abs
 local math_floor <const> = math.floor
 local math_max <const> = math.max
+local math_min <const> = math.min
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_char <const> = string.char
@@ -46,8 +48,8 @@ local function draw_pixel_edge(batch, x0, y0, x1, y1, col, shadow_col)
 	end
 end
 
-local function draw_rotated_tile(batch, tx, ty, vw, vh, cwx, cwy, ca, sa, ps, rim_col, shadow_col)
-	local r <const> = 0.46
+local function draw_rotated_tile(batch, tx, ty, vw, vh, cwx, cwy, ca, sa, ps, rim_col, shadow_col, rad)
+	local r <const> = rad or 0.46
 	local x0 <const>, y0 <const> = project_rot(tx - r, ty - r, 0.04, vw, vh, cwx, cwy, ca, sa, ps)
 	local x1 <const>, y1 <const> = project_rot(tx + r, ty - r, 0.04, vw, vh, cwx, cwy, ca, sa, ps)
 	local x2 <const>, y2 <const> = project_rot(tx + r, ty + r, 0.04, vw, vh, cwx, cwy, ca, sa, ps)
@@ -56,6 +58,42 @@ local function draw_rotated_tile(batch, tx, ty, vw, vh, cwx, cwy, ca, sa, ps, ri
 	draw_pixel_edge(batch, x1, y1, x2, y2, rim_col, shadow_col)
 	draw_pixel_edge(batch, x2, y2, x3, y3, rim_col, shadow_col)
 	draw_pixel_edge(batch, x3, y3, x0, y0, rim_col, shadow_col)
+end
+
+-- Dotted pixel sightline from hero to target tile during getpos aiming.
+local function draw_sightline(batch, hx, hy, tx, ty, vw, vh, cwx, cwy, ca, sa, ps)
+	local x0 <const>, y0 <const> = project_rot(hx, hy, 0.10, vw, vh, cwx, cwy, ca, sa, ps)
+	local x1 <const>, y1 <const> = project_rot(tx, ty, 0.10, vw, vh, cwx, cwy, ca, sa, ps)
+	local dx <const>, dy <const> = x1 - x0, y1 - y0
+	local dist <const> = math_max(math_abs(dx), math_abs(dy))
+	local n <const> = math_min(28, math_floor(dist / 7))
+	if n < 2 then return end
+	for i = 1, n - 1 do
+		local t <const> = i / n
+		local px <const> = math_floor(x0 + dx * t + 0.5)
+		local py <const> = math_floor(y0 + dy * t + 0.5)
+		batch:add(matquad.quad(2, 2, 0xc0080a14), px, py + 1)
+		batch:add(matquad.quad(2, 2, 0xc8f4ca5c), px - 1, py - 1)
+	end
+end
+
+-- Style C gold-and-cyan pixel targeting reticle with corner ticks and center crosshair.
+local function draw_targeting_reticle(batch, tx, ty, vw, vh, cwx, cwy, ca, sa, ps)
+	draw_rotated_tile(batch, tx, ty, vw, vh, cwx, cwy, ca, sa, ps, 0xff7ae8ff, 0xd8080a14, 0.47)
+	draw_rotated_tile(batch, tx, ty, vw, vh, cwx, cwy, ca, sa, ps, 0xfff4ca5c, nil, 0.34)
+	local cx <const>, cy <const> = project_rot(tx, ty, 0.06, vw, vh, cwx, cwy, ca, sa, ps)
+	local ix <const>, iy <const> = math_floor(cx + 0.5), math_floor(cy + 0.5)
+	-- Crosshair arms (pixel-crisp 1px ink shadow + bright gold-white core)
+	batch:add(matquad.quad(5, 2, 0xd8080a14), ix - 7, iy)
+	batch:add(matquad.quad(5, 2, 0xd8080a14), ix + 3, iy)
+	batch:add(matquad.quad(2, 5, 0xd8080a14), ix, iy - 7)
+	batch:add(matquad.quad(2, 5, 0xd8080a14), ix, iy + 3)
+	batch:add(matquad.quad(5, 1, 0xffffeca2), ix - 7, iy)
+	batch:add(matquad.quad(5, 1, 0xffffeca2), ix + 3, iy)
+	batch:add(matquad.quad(1, 5, 0xffffeca2), ix, iy - 7)
+	batch:add(matquad.quad(1, 5, 0xffffeca2), ix, iy + 3)
+	-- Bright cyan center pip
+	batch:add(matquad.quad(2, 2, 0xff7ae8ff), ix - 1, iy - 1)
 end
 
 local Entities <const> = {}
@@ -76,7 +114,7 @@ function Entities:_get_block(size, color)
 	return blk
 end
 
-function Entities:draw(batch, world, view, curs_tx, curs_ty, active_vis)
+function Entities:draw(batch, world, view, curs_tx, curs_ty, active_vis, hero_x, hero_y, hover_tx, hover_ty, hover_col)
 	local sx <const>, sy <const>, scale <const> = view.sx, view.sy, view.scale
 	local ps <const> = view.proj_scale or 1.0
 	local eff_zoom <const> = scale * ps
@@ -149,10 +187,20 @@ function Entities:draw(batch, world, view, curs_tx, curs_ty, active_vis)
 		end
 	end
 
-	-- Rotated tile-aligned targeting cursor (; look / browse_map / travel), drawn above fog & entities.
-	if curs_tx and curs_ty then
+	-- Desktop hovered tile highlight + rotated tile-aligned targeting reticle (; look / travel / getpos).
+	local draw_hover <const> = hover_tx ~= nil and hover_ty ~= nil
+		and (hover_tx ~= curs_tx or hover_ty ~= curs_ty)
+	if draw_hover or (curs_tx and curs_ty) then
 		batch:layer(scale, sx, sy)
-		draw_rotated_tile(batch, curs_tx, curs_ty, vw, vh, cwx, cwy, ca, sa, ps, 0xff7ae8ff, 0xd00a1420)
+		if draw_hover then
+			draw_rotated_tile(batch, hover_tx, hover_ty, vw, vh, cwx, cwy, ca, sa, ps, hover_col or 0xa0f4ca5c, 0x80080a14, 0.44)
+		end
+		if curs_tx and curs_ty then
+			if hero_x and hero_y and (math_abs(curs_tx - hero_x) + math_abs(curs_ty - hero_y) >= 1) then
+				draw_sightline(batch, hero_x, hero_y, curs_tx, curs_ty, vw, vh, cwx, cwy, ca, sa, ps)
+			end
+			draw_targeting_reticle(batch, curs_tx, curs_ty, vw, vh, cwx, cwy, ca, sa, ps)
+		end
 		batch:layer()
 	end
 end

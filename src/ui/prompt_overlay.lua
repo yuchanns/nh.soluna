@@ -13,6 +13,7 @@ local string_match <const> = string.match
 local string_sub <const> = string.sub
 local table_create <const> = table.create
 
+local matquad <const> = require "soluna.material.quad"
 local matclip <const> = require "soluna.material.clip"
 local lang <const> = require "core.language"
 local draw_mod <const> = require "ui.draw"
@@ -60,6 +61,11 @@ local HIDDEN_VM <const> = {
 	visible = false,
 	is_line = false,
 	is_dir_grid = false,
+	is_dir_bar = false,
+	is_npc_dlg = false,
+	npc_speaker = nil,
+	npc_speech = nil,
+	npc_speech_h = 0,
 	card_w = 320,
 	card_pad = "8 10 8 10",
 	card_gap = 7,
@@ -145,7 +151,32 @@ function PromptOverlay:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 
 	pui.indigo_panel(batch, rc.x, rc.y, rc.w, rc.h, true, false)
 
+	-- Portrait-less Style C NPC Dialogue Speaker Nameplate Tab (STRICTLY NO PORTRAIT)
+	if vm.is_npc_dlg and vm.npc_speaker then
+		local spk <const> = vm.npc_speaker
+		local tab_w <const> = math_min(rc.w - 28, math_max(54, ctx:measure_width(ui_font, 11, spk) + 16))
+		local tab_x <const> = rc.x + 12
+		local tab_y <const> = rc.y - 12
+		batch:add(matquad.quad(tab_w + 2, 18, pui.INK), tab_x - 1, tab_y - 1)
+		batch:add(matquad.quad(tab_w, 16, pui.BODY), tab_x, tab_y)
+		batch:add(matquad.quad(tab_w, 1, pui.GOLD_HI), tab_x, tab_y)
+		batch:add(matquad.quad(tab_w, 1, pui.GOLD_DK), tab_x, tab_y + 15)
+		batch:add(matquad.quad(1, 16, pui.GOLD), tab_x, tab_y)
+		batch:add(matquad.quad(1, 16, pui.GOLD), tab_x + tab_w - 1, tab_y)
+		pui.shadow_text(batch, ctx, ui_font, 11, spk, tab_x + 6, tab_y, tab_w - 12, 16, pui.GOLD_HI, pui.INK, ALIGN_CV)
+	end
+
 	local fs <const> = vm.fs
+	if vm.npc_speech_h > 0 and vm.npc_speech then
+		local rns <const> = r.npc_speech_box
+		if rns and rns.w > 0 then
+			batch:add(matclip.rect(rns.w, rns.h), rns.x, rns.y)
+			pui.shadow_text(batch, ctx, ui_font, fs, vm.npc_speech, rns.x, rns.y, rns.w, rns.h - 4, 0xffffe8a4, pui.INK, ALIGN_LT)
+			batch:add(matclip.rect())
+			batch:add(matquad.quad(rns.w, 1, pui.GOLD_DK), rns.x, rns.y + rns.h - 2)
+		end
+	end
+
 	if vm.prompt_h > 0 then
 		local rp <const> = r.prompt_box
 		if vm.is_line then
@@ -200,7 +231,7 @@ end
 
 local mod <const> = {}
 
-function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layout_sig)
+function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layout_sig, npc_speech_sig)
 	local self <const> = setmetatable(table_create(0, 8), PromptOverlay)
 	local vw <const> = layout.vw_sig
 	local vh <const> = layout.vh_sig
@@ -232,10 +263,21 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 		local compact <const> = nw or ch
 		local pkind <const> = ps.kind
 		local is_line <const> = pkind == "line"
-		local is_dir_grid <const> = (ps.option_count >= 10 and ps.options[1] and ps.options[1].kind == "dir")
+		local is_dir_bar <const> = (pkind == "yn" and ps.is_dir == true)
+		local is_dir_grid <const> = (not is_dir_bar) and (ps.option_count >= 10 and ps.options[1] and ps.options[1].kind == "dir")
+		local raw_query_chk <const> = (ps.query and ps.query ~= "") and ps.query or nil
+		local quoted_npc_q <const> = (not is_dir_bar and not is_dir_grid and (pkind == "yn" or pkind == "line")
+			and raw_query_chk ~= nil and string_sub(raw_query_chk, 1, 1) == '"')
+		local npc_sp <const> = (npc_speech_sig and not is_dir_bar and not is_dir_grid and (pkind == "yn" or pkind == "line"))
+			and npc_speech_sig() or nil
+		local is_npc_dlg <const> = (npc_sp ~= nil) or quoted_npc_q
+		local npc_speaker <const> = is_npc_dlg
+			and ((npc_sp and npc_sp.speaker and npc_sp.speaker ~= "") and npc_sp.speaker or lang.t("hud.npc.dialogue"))
+			or nil
+		local npc_speech <const> = (npc_sp ~= nil) and npc_sp.text or nil
 
 		local card_w <const> = is_dir_grid and math_min(w - 16, compact and 216 or 236)
-			or math_max(220, math_min(520, w - (nw and 16 or 32)))
+			or math_max(220, math_min(is_dir_bar and 420 or 520, w - (nw and 16 or 32)))
 		local text_w <const> = math_max(120, card_w - 20)
 		local fs = compact and 12 or 13
 		local bfs = 12
@@ -248,7 +290,19 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 		local outer_bottom = ch and 8 or (nw and 12 or 14)
 
 		local raw_query <const> = (ps.query and ps.query ~= "") and ps.query or nil
-		local prompt_text <const> = (touch and raw_query) and clean_touch_prompt(raw_query, pkind) or raw_query
+		local prompt_text
+		if is_dir_bar then
+			local base_q <const> = raw_query and clean_touch_prompt(raw_query, pkind) or ""
+			local hint <const> = lang.t(touch and "hud.compass.hint_touch" or "hud.compass.hint_desktop")
+			prompt_text = (base_q ~= "") and (base_q .. " · " .. hint) or hint
+		else
+			prompt_text = (touch and raw_query) and clean_touch_prompt(raw_query, pkind) or raw_query
+		end
+		local npc_speech_h = 0
+		if npc_speech and npc_speech ~= "" then
+			local ufid <const> = ctx.ui_font()
+			npc_speech_h = (ufid > 0 and ctx:measure_height(ufid, fs, npc_speech, text_w, 88) or (fs + 6)) + 8
+		end
 		local query_h = 0
 		if prompt_text then
 			local ufid <const> = ctx.ui_font()
@@ -298,6 +352,8 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 						if lk == "prompt.cancel" then lk = "prompt.cancel_t"
 						elseif lk == "prompt.continue" then lk = "prompt.continue_t"
 						end
+					elseif is_dir_bar and opt.label and opt.label ~= "" then
+						hk = opt.label
 					end
 					lbl = lang.t(lk)
 				elseif pkind == "msgmenu" and opt.kind == "char" then
@@ -386,15 +442,20 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 			end
 		end
 
+		local sp_total <const> = (npc_speech_h > 0) and (npc_speech_h + card_gap) or 0
 		local prompt_total <const> = (prompt_h > 0) and (prompt_h + (btn_rows > 0 and card_gap or 0)) or 0
 		local btns_total <const> = (btn_rows > 0) and (btn_rows * btn_h + (btn_rows - 1) * btn_gap) or 0
-		local est_h <const> = card_pad_v * 2 + prompt_total + btns_total
-		if cur_vh > 0 and top_clear_y > 0 and (top_clear_y + est_h + outer_bottom) > cur_vh then
+		local est_h <const> = card_pad_v * 2 + sp_total + prompt_total + btns_total
+		if cur_vh > 0 and top_clear_y > 0 and (top_clear_y + est_h + outer_bottom + (is_npc_dlg and 14 or 0)) > cur_vh then
 			outer_bottom = 4
 			card_pad_v = 5
 			card_gap = 4
 			btn_gap = 3
 			fs = 11
+			if npc_speech and npc_speech ~= "" then
+				local ufid <const> = ctx.ui_font()
+				npc_speech_h = (ufid > 0 and ctx:measure_height(ufid, fs, npc_speech, text_w, 60) or (fs + 4)) + 6
+			end
 			if prompt_text then
 				local ufid <const> = ctx.ui_font()
 				query_h = (ufid > 0) and (ctx:measure_height(ufid, fs, prompt_text, text_w, 120) + 2) or (fs + 6)
@@ -408,10 +469,11 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 					btns[i].w = (i <= 9) and dir_cell_w or extra_w
 				end
 			end
-			local avail_h <const> = math_max(1, cur_vh - top_clear_y - outer_bottom)
+			local avail_h <const> = math_max(1, cur_vh - top_clear_y - outer_bottom - (is_npc_dlg and 14 or 0))
 			if btn_rows > 0 then
+				local s_tot <const> = (npc_speech_h > 0) and (npc_speech_h + card_gap) or 0
 				local p_tot <const> = (prompt_h > 0) and (prompt_h + card_gap) or 0
-				local avail_btns <const> = avail_h - card_pad_v * 2 - p_tot - (btn_rows - 1) * btn_gap
+				local avail_btns <const> = avail_h - card_pad_v * 2 - s_tot - p_tot - (btn_rows - 1) * btn_gap
 				btn_h = math_max(18, math_min(base_btn_h, avail_btns // btn_rows))
 				if btn_h <= 21 then
 					bfs = 11
@@ -423,6 +485,11 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 			visible = true,
 			is_line = is_line,
 			is_dir_grid = is_dir_grid,
+			is_dir_bar = is_dir_bar,
+			is_npc_dlg = is_npc_dlg,
+			npc_speaker = npc_speaker,
+			npc_speech = npc_speech,
+			npc_speech_h = npc_speech_h,
 			card_w = card_w,
 			card_pad = string_format("%d 10 %d 10", card_pad_v, card_pad_v),
 			card_gap = card_gap,
@@ -528,6 +595,12 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 				padding = S.memo(function() return vm().card_pad end),
 				gap = S.memo(function() return vm().card_gap end),
 				display = S.memo(function() return vm().visible and "flex" or "none" end),
+				Box {
+					id = "npc_speech_box",
+					width = "100%",
+					height = S.memo(function() return vm().npc_speech_h end),
+					display = S.memo(function() return vm().npc_speech_h > 0 and "flex" or "none" end),
+				},
 				Column {
 					id = "prompt_box",
 					width = "100%",
