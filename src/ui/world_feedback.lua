@@ -272,6 +272,7 @@ end
 local HIDDEN_NPC_BOX <const> = {
 	visible = false,
 	box_w = 240,
+	plate_w = 0,
 	text_h = 20,
 	fs = 12,
 	outer_pad = "0 8 74 8",
@@ -332,8 +333,21 @@ function WorldFeedback:hit_test_npc_box(x, y)
 	if not vm or not vm.visible then
 		return false
 	end
-	local r <const> = self._npc_box_rects and self._npc_box_rects.npc_box or nil
-	return r ~= nil and pt_in(x, y, r)
+	local rects <const> = self._npc_box_rects
+	if not rects then
+		return false
+	end
+	local r <const> = rects.npc_box
+	if r and pt_in(x, y, r) then
+		return true
+	end
+	if vm.plate_w > 0 then
+		local rp <const> = rects.npc_plate
+		if rp and rp.w > 0 and rp.h > 0 and pt_in(x, y, rp) then
+			return true
+		end
+	end
+	return false
 end
 
 function WorldFeedback:_push_bubble(text, sx, sy, speaker)
@@ -459,7 +473,7 @@ function WorldFeedback:sync_snapshot(snap)
 	end
 	local p <const> = snap.prompt
 	local pkind <const> = p and p.kind or "none"
-	local prompt_inline <const> = ((pkind == "yn" and not p.is_dir) or pkind == "line")
+	local prompt_inline <const> = ((pkind == "yn" and not p.dir) or pkind == "line")
 
 	-- Strictly scope npc_speech_sig to active inline Q&A: clear immediately upon returning
 	-- to command mode / modals / directional prompts even when msg_seq did not change.
@@ -732,8 +746,11 @@ function WorldFeedback:draw(batch, ctx, world, vw, vh, dock_top_y, hide_subtitle
 		if nr and nt and nr.w > 0 and nr.h > 0 and alpha > 0.02 then
 			-- Ornate Style C dialogue frame (STRICTLY NO SPEAKER PORTRAIT)
 			pui.indigo_panel(batch, nr.x, nr.y, nr.w, nr.h, true, false)
-			if npc_vm.speaker then
-				pui.speaker_nameplate(batch, ctx, ui_font, nr.x, nr.y, nr.w, npc_vm.speaker)
+			if npc_vm.plate_w > 0 and npc_vm.speaker then
+				local rp <const> = self._npc_box_rects and self._npc_box_rects.npc_plate or nil
+				if rp and rp.w > 0 then
+					pui.speaker_nameplate(batch, ctx, ui_font, rp, npc_vm.speaker)
+				end
 			end
 			pui.shadow_text(batch, ctx, ui_font, npc_vm.fs, npc_vm.text, nt.x, nt.y, nt.w, nt.h,
 				with_alpha(COL_SPEECH, alpha), with_alpha(pui.INK, alpha * 0.94), draw_mod.ALIGN_LT)
@@ -788,18 +805,21 @@ function WorldFeedback:mount_npc_box(layout, ctx, dock_top_y_sig, hide_sub_sig)
 		end
 		local fs <const> = w < 540 and 12 or 13
 		local box_w <const> = math_max(220, math_min(520, w - (w < 540 and 16 or 40)))
+		local plate_w <const> = pui.speaker_nameplate_width(ctx, ufid, box_w, box.speaker)
+		local plate_h <const> = plate_w > 0 and 13 or 0
 		local inner_w <const> = box_w - 24
 		local text_h <const> = math_min(96, ctx:measure_height(ufid, fs, box.text, inner_w, 100) + 4)
 		local box_h <const> = text_h + 20
 		local dock_top <const> = dock_top_y_sig and dock_top_y_sig() or nil
 		local pad_bot = (dock_top and dock_top > 60) and math_max(8, h - dock_top + 10) or 74
-		local max_pad_bot <const> = math_max(8, h - box_h - 68)
+		local max_pad_bot <const> = math_max(8, h - box_h - plate_h - 68)
 		if pad_bot > max_pad_bot then
 			pad_bot = max_pad_bot
 		end
 		return {
 			visible = true,
 			box_w = box_w,
+			plate_w = plate_w,
 			text_h = text_h,
 			fs = fs,
 			outer_pad = string_format("0 8 %d 8", pad_bot),
@@ -814,15 +834,29 @@ function WorldFeedback:mount_npc_box(layout, ctx, dock_top_y_sig, hide_sub_sig)
 		justify = "flex-end",
 		alignItems = "center",
 		padding = S.memo(function() return npc_box_vm().outer_pad end),
-		Box {
-			id = "npc_box",
+		Column {
 			width = S.memo(function() return npc_box_vm().box_w end),
-			padding = "10 12 10 12",
+			alignItems = "flex-start",
 			display = S.memo(function() return npc_box_vm().visible and "flex" or "none" end),
 			Box {
-				id = "npc_text",
+				id = "npc_plate",
+				width = S.memo(function()
+					local pw <const> = npc_box_vm().plate_w
+					return pw > 0 and (pw + 2) or 0
+				end),
+				height = 13,
+				margin = "0 0 0 11",
+				display = S.memo(function() return npc_box_vm().plate_w > 0 and "flex" or "none" end),
+			},
+			Box {
+				id = "npc_box",
 				width = "100%",
-				height = S.memo(function() return npc_box_vm().text_h end),
+				padding = "10 12 10 12",
+				Box {
+					id = "npc_text",
+					width = "100%",
+					height = S.memo(function() return npc_box_vm().text_h end),
+				},
 			},
 		},
 	}

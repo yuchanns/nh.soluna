@@ -76,6 +76,8 @@ local function detect_reader_mode(ps, raw_lines)
 		return "history", "hud.reader.history"
 	elseif tk == "help" then
 		return "help", "hud.reader.help"
+	elseif tk == "encyclopedia" then
+		return "scroll", "hud.reader.encyclopedia"
 	end
 	local n <const> = raw_lines and #raw_lines or 0
 	local scan <const> = math_min(n, 16)
@@ -422,14 +424,19 @@ function mod.new(layout, ctx, prompt, shared, is_active)
 		return { mode = mode, title_key = title_key }
 	end)
 
+	local tomb_raw, tomb_font, tomb_fs, tomb_w = nil, 0, 0, 0
+	local tomb_lines, tomb_cx, tomb_aw = nil, 0, 0
+
 	local page <const> = S.memo(function()
 		if not is_active() then
+			tomb_raw, tomb_lines = nil, nil
 			return EMPTY_PAGE
 		end
 		local ps <const> = prompt.state_sig()
 		local raw_lines <const> = ps and ps.lines or nil
 		local raw_total <const> = raw_lines and #raw_lines or 0
 		if raw_total == 0 then
+			tomb_raw, tomb_lines = nil, nil
 			return EMPTY_PAGE
 		end
 		-- On touch UI, replace NetHack's one-time keyboard farlook tip (dat/nhcore.lua:110)
@@ -450,7 +457,13 @@ function mod.new(layout, ctx, prompt, shared, is_active)
 		local list_w <const> = m.list_w()
 		local center_x, art_w = 0, 0
 		if is_tomb then
-			lines, center_x, art_w = prepare_tombstone_lines(ctx, mono_font, fs, lines, list_w)
+			if tomb_raw ~= lines or tomb_font ~= mono_font or tomb_fs ~= fs or tomb_w ~= list_w then
+				tomb_raw, tomb_font, tomb_fs, tomb_w = lines, mono_font, fs, list_w
+				tomb_lines, tomb_cx, tomb_aw = prepare_tombstone_lines(ctx, mono_font, fs, lines, list_w)
+			end
+			lines, center_x, art_w = tomb_lines, tomb_cx, tomb_aw
+		else
+			tomb_raw, tomb_lines = nil, nil
 		end
 
 		local req_sc <const> = scroll_sig()

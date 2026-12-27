@@ -192,9 +192,10 @@ static const char *text_kind_name(int32_t kind) {
 	switch (kind) {
 	case NHRT_TEXT_HISTORY:   return "history";
 	case NHRT_TEXT_HELP:      return "help";
-	case NHRT_TEXT_SCROLL:    return "scroll";
-	case NHRT_TEXT_TOMBSTONE: return "tombstone";
-	default:                  return "default";
+	case NHRT_TEXT_SCROLL:       return "scroll";
+	case NHRT_TEXT_TOMBSTONE:    return "tombstone";
+	case NHRT_TEXT_ENCYCLOPEDIA: return "encyclopedia";
+	default:                     return "default";
 	}
 }
 
@@ -415,7 +416,7 @@ static int lsnapshot(lua_State *L) {
 	}
 
 	/* Prompt descriptor */
-	lua_createtable(L, 0, 15);
+	lua_createtable(L, 0, 16);
 	lua_pushstring(L, prompt_kind_name(snap->prompt_kind));
 	lua_setfield(L, -2, "kind");
 	lua_pushinteger(L, snap->prompt_win);
@@ -431,6 +432,8 @@ static int lsnapshot(lua_State *L) {
 	lua_pushboolean(L, snap->prompt_kind == NHRT_PROMPT_POSKEY
 		&& snap->prompt_input_state == NHRT_INPUT_GETPOS);
 	lua_setfield(L, -2, "targeting");
+	lua_pushboolean(L, snap->prompt_inspect != 0);
+	lua_setfield(L, -2, "inspecting");
 	lua_pushboolean(L, snap->prompt_kind == NHRT_PROMPT_YN
 		&& snap->prompt_input_state == NHRT_INPUT_GETDIR);
 	lua_setfield(L, -2, "dir");

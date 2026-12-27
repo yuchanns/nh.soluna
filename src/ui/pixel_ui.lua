@@ -165,15 +165,24 @@ function pui.indigo_panel(batch, x, y, w, h, ornate, hovered)
 	end
 end
 
--- Style C portrait-less speaker nameplate tab perched on the top-left border of a dialogue panel.
-function pui.speaker_nameplate(batch, ctx, ui_font, card_x, card_y, card_w, label)
-	if not label or label == "" or card_w < 60 then
+-- Shared portrait-less Style C speaker nameplate width helper (for declarative Yoga layout).
+function pui.speaker_nameplate_width(ctx, ui_font, card_w, label)
+	if not label or label == "" or not card_w or card_w < 60 or not ui_font or ui_font <= 0 then
+		return 0
+	end
+	return math_min(card_w - 28, math_max(54, ctx:measure_width(ui_font, 11, label) + 16))
+end
+
+-- Style C portrait-less speaker nameplate tab drawn directly from its declarative Yoga rect
+-- (plate_rect spans the 13px protruding top cap incl. 1px ink border; bottom 5px overlaps card border).
+function pui.speaker_nameplate(batch, ctx, ui_font, plate_rect, label)
+	if not label or label == "" or not plate_rect or plate_rect.w < 4 or plate_rect.h <= 0 then
 		return
 	end
-	local tab_w <const> = math_min(card_w - 28, math_max(54, ctx:measure_width(ui_font, 11, label) + 16))
-	local tab_x <const> = card_x + 12
-	local tab_y <const> = card_y - 12
-	rect_fill(batch, tab_x - 1, tab_y - 1, tab_w + 2, 18, C_INK)
+	local tab_w <const> = plate_rect.w - 2
+	local tab_x <const> = plate_rect.x + 1
+	local tab_y <const> = plate_rect.y + 1
+	rect_fill(batch, plate_rect.x, plate_rect.y, plate_rect.w, 18, C_INK)
 	rect_fill(batch, tab_x, tab_y, tab_w, 16, C_BODY)
 	batch:add(quad(tab_w, 1, C_GOLD_HI), tab_x, tab_y)
 	batch:add(quad(tab_w, 1, C_GOLD_DK), tab_x, tab_y + 15)

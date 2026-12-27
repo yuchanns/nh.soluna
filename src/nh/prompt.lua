@@ -170,6 +170,7 @@ local function publish_state(self)
 		command = self.command,
 		prefix = self.prefix,
 		targeting = self.targeting,
+		inspecting = self.inspecting,
 		is_dir = self.is_dir,
 		is_inline = self:is_inline(),
 		query = self.query,
@@ -193,6 +194,7 @@ function Prompt:sync(snap, inp)
 	local pcmd <const> = (p and p.command) == true
 	local pprefix <const> = (p and p.prefix) == true
 	local ptarget <const> = (p and p.targeting) == true
+	local pinspect <const> = (p and p.inspecting) == true
 	local pdir <const> = (p and p.dir) == true
 	local perase <const> = p and p.erase_key or nil
 	local pquery <const> = (p and p.query) or ""
@@ -210,7 +212,7 @@ function Prompt:sync(snap, inp)
 
 	if pkind == self.kind and pwin == self.win and phow == self.how
 		and pcmd == self.command and pprefix == self.prefix and ptarget == self.targeting
-		and pdir == self.is_dir and perase == self.erase_key and dser == self._dir_serial
+		and pinspect == self.inspecting and pdir == self.is_dir and perase == self.erase_key and dser == self._dir_serial
 		and pquery == self.query and presp == self.resp and pdef == self.def
 		and ptkind == self.text_kind and pttag == self.text_tag then
 		if items_changed then
@@ -225,6 +227,7 @@ function Prompt:sync(snap, inp)
 	self.command = pcmd
 	self.prefix = pprefix
 	self.targeting = ptarget
+	self.inspecting = pinspect
 	self.is_dir = pdir
 	self.erase_key = perase
 	self._dir_serial = dser
@@ -363,6 +366,7 @@ local function init_prompt_state(self)
 	self.command = false
 	self.prefix = false
 	self.targeting = false
+	self.inspecting = false
 	self.was_targeting = false
 	self.settled_command = false
 	self.busy_time = 0

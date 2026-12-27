@@ -677,11 +677,17 @@ function PlayScreen:deactivate()
 	self.cursor:reset(self.world)
 end
 
+function PlayScreen:on_mouse_leave()
+	self.hud:set_mouse(-1, -1)
+	self.cursor:reset(self.world)
+end
+
 function PlayScreen:on_focus_lost()
 	self.inp:reset()
 	self._pending_step_act = nil
 	self._suppress_char = nil
 	self:_clear_pointer_state()
+	self.hud:set_mouse(-1, -1)
 	self.cursor:reset(self.world)
 end
 
@@ -693,6 +699,7 @@ function PlayScreen:reset()
 	self._pending_step_act = nil
 	self._suppress_char = nil
 	self:_clear_pointer_state()
+	self.hud:set_mouse(-1, -1)
 	self.cursor:reset(self.world)
 end
 

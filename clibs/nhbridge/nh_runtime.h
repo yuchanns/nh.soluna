@@ -94,6 +94,7 @@ enum nhrt_text_kind {
 	NHRT_TEXT_HELP = 2,
 	NHRT_TEXT_SCROLL = 3,
 	NHRT_TEXT_TOMBSTONE = 4,
+	NHRT_TEXT_ENCYCLOPEDIA = 5,
 };
 
 enum nhrt_tile_action {
@@ -275,6 +276,7 @@ struct nhrt_snapshot {
 	int32_t prompt_how;
 	int32_t prompt_input_state;
 	uint8_t prompt_erase_key;
+	uint8_t prompt_inspect;
 	uint32_t dir_serial;
 	uint8_t dir_walk[NHRT_N_DIRS];
 	uint8_t dir_run[NHRT_N_DIRS];

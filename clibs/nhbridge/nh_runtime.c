@@ -237,6 +237,7 @@ struct nhrt_state {
 	uint8_t prompt_erase_key;
 	int32_t turn_cmd_read; /* engine-thread only: reset in nhw_get_nh_event() */
 	int32_t auto_ext_plus1; /* engine-thread only: 0 inactive, >0 -> extcmdlist[v-1] */
+	int32_t in_whatis_lookup; /* engine-thread only: tracks active '/' / ';' lookup flow */
 	int32_t count_active;  /* engine-thread only: 1 inside parse()/get_count() */
 	long count_val;        /* engine-thread only: mirrors get_count() cnt for safe Backspace */
 	uint32_t dir_serial;
@@ -1352,7 +1353,11 @@ static void resolve_visible_speaker_readonly(int16_t *out_x, int16_t *out_y, cha
 }
 
 static void push_message_locked(int32_t attr, const char *str) {
+	extern const char what_is_a_location[];
 	if (!str || !*str) return;
+	if (strstr(str, what_is_a_location) != NULL) {
+		G.in_whatis_lookup = 1;
+	}
 	uint8_t mflags = 0;
 	if ((attr & ATR_URGENT) || (gp.pline_flags & URGENT_MESSAGE)) {
 		mflags |= NHRT_MFLAG_URGENT;
@@ -1579,7 +1584,11 @@ static void nhw_display_nhwindow(winid w, boolean blocking) {
 	nh_mutex_lock(&G.mu);
 	struct nh_window *win = get_win_locked(w);
 	int is_modal = (win && (win->type == NHW_TEXT || win->type == NHW_MENU));
-	if (blocking && is_modal) {
+	if (is_modal && (blocking || win->line_count > 0)) {
+		if (!blocking && win->type == NHW_MENU && win->text_kind == NHRT_TEXT_DEFAULT && G.in_whatis_lookup) {
+			win->text_kind = NHRT_TEXT_ENCYCLOPEDIA;
+			copy_str(win->text_tag, sizeof(win->text_tag), "data");
+		}
 		G.prompt_win = w;
 		G.prompt_how = PICK_NONE;
 		copy_str(G.prompt_query, NHRT_LINE_BUF, win->prompt[0] ? win->prompt : "");
@@ -1772,6 +1781,9 @@ static int nhw_select_menu(winid w, int how, MENU_ITEM_P **menu_list) {
 	nh_mutex_lock(&G.mu);
 	struct nh_window *win = get_win_locked(w);
 	if (win) {
+		if (strncmp(win->prompt, "What do you want to look at:", 28) == 0) {
+			G.in_whatis_lookup = 1;
+		}
 		G.prompt_win = w;
 		G.prompt_how = how;
 		copy_str(G.prompt_query, NHRT_LINE_BUF, win->prompt);
@@ -1919,12 +1931,8 @@ static int nhw_nhgetch(void) {
 
 static int find_ext_cmd_by_fn(int (*fn)(void)) {
 	if (!fn) return -1;
-	for (int i = 0; extcmdlist[i].ef_txt != NULL; i++) {
-		if (extcmdlist[i].ef_funct == fn) {
-			return i;
-		}
-	}
-	return -1;
+	const struct ext_func_tab *ec = ext_func_tab_from_func(fn);
+	return ec ? (int)(ec - extcmdlist) : -1;
 }
 
 static int find_ext_cmd_by_name(const char *name) {
@@ -2106,8 +2114,12 @@ static int nhw_nh_poskey(coordxy *px, coordxy *py, int *pmod) {
 	int mod = 0;
 	if (top_cmd) {
 		G.auto_ext_plus1 = 0;
+		G.in_whatis_lookup = 0;
 	}
 	nh_mutex_lock(&G.mu);
+	if (top_cmd) {
+		G.prompt_query[0] = '\0';
+	}
 	wait_for_reply_locked(NHRT_PROMPT_POSKEY);
 	if (G.stopping) {
 		G.count_active = 0;
@@ -2232,6 +2244,9 @@ static int nhw_doprev_message(void) {
 static char nhw_yn_function(const char *query, const char *resp, char def) {
 	char ans = def ? def : 'n';
 	nh_mutex_lock(&G.mu);
+	if (query && strncmp(query, "More info about \"", 17) == 0) {
+		G.in_whatis_lookup = 1;
+	}
 	copy_str(G.prompt_query, NHRT_LINE_BUF, query);
 	copy_str(G.prompt_resp, sizeof(G.prompt_resp), resp);
 	G.prompt_def = def;
@@ -2287,6 +2302,9 @@ static char nhw_yn_function(const char *query, const char *resp, char def) {
 
 static void nhw_getlin(const char *query, char *bufp) {
 	nh_mutex_lock(&G.mu);
+	if (query && strncmp(query, "Specify what?", 13) == 0) {
+		G.in_whatis_lookup = 1;
+	}
 	copy_str(G.prompt_query, NHRT_LINE_BUF, query);
 	wait_for_reply_locked(NHRT_PROMPT_LINE);
 	if (bufp) {
@@ -2804,6 +2822,7 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 	G.message_count = 0;
 	G.clear_msgs_on_next = 0;
 	G.turn_cmd_read = 0;
+	G.in_whatis_lookup = 0;
 	G.count_active = 0;
 	G.count_val = 0;
 	G.dir_serial = 0;
@@ -2908,6 +2927,9 @@ NHRT_API void nhrt_get_snapshot(struct nhrt_snapshot *out) {
 	out->prompt_how = G.prompt_how;
 	out->prompt_input_state = G.prompt_input_state;
 	out->prompt_erase_key = G.prompt_erase_key;
+	out->prompt_inspect = (G.prompt_kind == NHRT_PROMPT_POSKEY
+		&& G.prompt_input_state == NHRT_INPUT_GETPOS
+		&& G.in_whatis_lookup) ? 1 : 0;
 	out->dir_serial = G.dir_serial;
 	memcpy(out->dir_walk, G.dir_walk, sizeof(G.dir_walk));
 	memcpy(out->dir_run, G.dir_run, sizeof(G.dir_run));

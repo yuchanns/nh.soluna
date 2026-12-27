@@ -64,6 +64,7 @@ local HIDDEN_VM <const> = {
 	is_dir_bar = false,
 	is_npc_dlg = false,
 	npc_speaker = nil,
+	plate_w = 0,
 	npc_speech = nil,
 	npc_speech_h = 0,
 	card_w = 320,
@@ -84,8 +85,17 @@ local PromptOverlay <const> = {}
 PromptOverlay.__index = PromptOverlay
 
 function PromptOverlay:is_over(x, y)
-	if self._vm().visible and pt_in(x, y, self._rects.card) then
-		return true
+	local vm <const> = self._vm()
+	if vm.visible then
+		local r <const> = self._rects
+		if r then
+			if pt_in(x, y, r.card) then
+				return true
+			end
+			if vm.plate_w > 0 and r.plate and r.plate.w > 0 and r.plate.h > 0 and pt_in(x, y, r.plate) then
+				return true
+			end
+		end
 	end
 	if self._target_vm().visible and pt_in(x, y, self._target_rects.ribbon) then
 		return true
@@ -98,7 +108,14 @@ function PromptOverlay:card_top_y()
 	if not vm.visible then
 		return nil
 	end
-	local rc <const> = self._rects and self._rects.card or nil
+	local r <const> = self._rects
+	if not r then
+		return nil
+	end
+	if vm.plate_w > 0 and r.plate and r.plate.h > 0 then
+		return r.plate.y
+	end
+	local rc <const> = r.card
 	if rc and rc.h > 0 then
 		return rc.y
 	end
@@ -164,8 +181,8 @@ function PromptOverlay:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 	pui.indigo_panel(batch, rc.x, rc.y, rc.w, rc.h, true, false)
 
 	-- Portrait-less Style C NPC Dialogue Speaker Nameplate Tab (STRICTLY NO PORTRAIT)
-	if vm.is_npc_dlg and vm.npc_speaker then
-		pui.speaker_nameplate(batch, ctx, ui_font, rc.x, rc.y, rc.w, vm.npc_speaker)
+	if vm.plate_w > 0 and vm.npc_speaker and r.plate and r.plate.w > 0 then
+		pui.speaker_nameplate(batch, ctx, ui_font, r.plate, vm.npc_speaker)
 	end
 
 	local fs <const> = vm.fs
@@ -488,6 +505,9 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 			end
 		end
 
+		local plate_w <const> = (is_npc_dlg and npc_speaker)
+			and pui.speaker_nameplate_width(ctx, ctx.ui_font(), card_w, npc_speaker) or 0
+
 		return {
 			visible = true,
 			is_line = is_line,
@@ -495,6 +515,7 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 			is_dir_bar = is_dir_bar,
 			is_npc_dlg = is_npc_dlg,
 			npc_speaker = npc_speaker,
+			plate_w = plate_w,
 			npc_speech = npc_speech,
 			npc_speech_h = npc_speech_h,
 			card_w = card_w,
@@ -597,31 +618,45 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 			alignItems = "center",
 			padding = S.memo(function() return vm().outer_pad end),
 			Column {
-				id = "card",
 				width = S.memo(function() return vm().card_w end),
-				padding = S.memo(function() return vm().card_pad end),
-				gap = S.memo(function() return vm().card_gap end),
+				alignItems = "flex-start",
 				display = S.memo(function() return vm().visible and "flex" or "none" end),
 				Box {
-					id = "npc_speech_box",
-					width = "100%",
-					height = S.memo(function() return vm().npc_speech_h end),
-					display = S.memo(function() return vm().npc_speech_h > 0 and "flex" or "none" end),
+					id = "plate",
+					width = S.memo(function()
+						local pw <const> = vm().plate_w
+						return pw > 0 and (pw + 2) or 0
+					end),
+					height = 13,
+					margin = "0 0 0 11",
+					display = S.memo(function() return vm().plate_w > 0 and "flex" or "none" end),
 				},
 				Column {
-					id = "prompt_box",
+					id = "card",
 					width = "100%",
-					height = S.memo(function() return vm().prompt_h end),
-					justify = "flex-end",
-					display = S.memo(function() return vm().prompt_h > 0 and "flex" or "none" end),
+					padding = S.memo(function() return vm().card_pad end),
+					gap = S.memo(function() return vm().card_gap end),
 					Box {
-						id = "line_input",
+						id = "npc_speech_box",
 						width = "100%",
-						height = 26,
-						display = S.memo(function() return vm().is_line and "flex" or "none" end),
+						height = S.memo(function() return vm().npc_speech_h end),
+						display = S.memo(function() return vm().npc_speech_h > 0 and "flex" or "none" end),
 					},
+					Column {
+						id = "prompt_box",
+						width = "100%",
+						height = S.memo(function() return vm().prompt_h end),
+						justify = "flex-end",
+						display = S.memo(function() return vm().prompt_h > 0 and "flex" or "none" end),
+						Box {
+							id = "line_input",
+							width = "100%",
+							height = 26,
+							display = S.memo(function() return vm().is_line and "flex" or "none" end),
+						},
+					},
+					Row(btn_row_props),
 				},
-				Row(btn_row_props),
 			},
 		}
 	end

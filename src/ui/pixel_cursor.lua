@@ -21,8 +21,6 @@ global <const> none
 local quad <const> = matquad.quad
 local set_mouse_cursor <const> = soluna and soluna.set_mouse_cursor or nil
 local inspect_tile <const> = interact_mod.inspect_tile
-local is_peaceful_entity <const> = interact_mod.is_peaceful_entity
-local is_container_entity <const> = interact_mod.is_container_entity
 local classify_tile_interaction <const> = interact_mod.classify_tile_interaction
 local T <const> = palette.TERRAIN
 
@@ -42,14 +40,6 @@ local WALKABLE_TERRAIN <const> = {
 	[T.ICE]         = true,
 	[T.GRAVE]       = true,
 	[T.DRAWBRIDGE]  = true,
-}
-
-local NOTABLE_TERRAIN <const> = {
-	[T.CLOSED_DOOR] = true,
-	[T.FOUNTAIN]    = true,
-	[T.ALTAR]       = true,
-	[T.SINK]        = true,
-	[T.THRONE]      = true,
 }
 
 local HOVER_ATTACK   <const> = 0xd0ff5a6a
@@ -182,7 +172,14 @@ function PixelCursor:update(layout, world, session, prompt, hud, dialogs, hx, hy
 		return
 	end
 
-	-- Targeting (getpos) or Directional (getdir) mode
+	-- Inspect (';' / '/' map look) vs Targeting (getpos travel/teleport / getdir compass)
+	if prompt.targeting and prompt.inspecting then
+		self.state = "inspect"
+		self._badge = "inspect"
+		self:_apply_os("pointing_hand")
+		world:set_hover_tile(tx, ty, HOVER_INSPECT)
+		return
+	end
 	if prompt.targeting or (prompt.kind == "yn" and prompt.is_dir) then
 		self.state = "target"
 		self._badge = "target"
@@ -209,9 +206,10 @@ function PixelCursor:update(layout, world, session, prompt, hud, dialogs, hx, hy
 	end
 
 	local dist <const> = math_max(math_abs(tx - (hero.x or 0)), math_abs(ty - (hero.y or 0)))
+	local mode <const> = classify_tile_interaction(dist, terr, mon, item, trap, w.underfoot_kind)
 
-	-- Hostile visible monster -> Attack (crimson blade)
-	if mon and not is_peaceful_entity(mon) then
+	-- Adjacent hostile visible monster -> immediate melee Attack (crimson blade)
+	if mode == "attack" then
 		self.state = "attack"
 		self._badge = "attack"
 		self:_apply_os("pointing_hand")
@@ -220,7 +218,7 @@ function PixelCursor:update(layout, world, session, prompt, hud, dialogs, hx, hy
 	end
 
 	-- Adjacent or underfoot interactive feature -> Interact (gold key), strictly matching click actions
-	if classify_tile_interaction(dist, terr, mon, item, trap, w.underfoot_kind) == "bubble" then
+	if mode == "bubble" then
 		self.state = "interact"
 		self._badge = "interact"
 		self:_apply_os("pointing_hand")
@@ -228,17 +226,10 @@ function PixelCursor:update(layout, world, session, prompt, hud, dialogs, hx, hy
 		return
 	end
 
-	-- Distant visible peaceful NPC/pet or notable feature -> Inspect (cyan magnifier)
-	if mon or NOTABLE_TERRAIN[terr] or trap or is_container_entity(item) then
-		self.state = "inspect"
-		self._badge = "inspect"
-		self:_apply_os("pointing_hand")
-		world:set_hover_tile(tx, ty, HOVER_INSPECT)
-		return
-	end
-
-	-- Walkable explored floor -> Walk (jade chevron; excludes POOL/LAVA/WALL/TREE/IRONBARS)
-	if dist > 0 and WALKABLE_TERRAIN[terr] then
+	-- Walkable explored tile or distant closed door -> Walk/travel (jade chevron), matching left-click #retravel
+	-- (covers distant fountains, altars, stairs, containers, traps, peaceful NPCs, and distant monsters on walkable
+	-- ground; strictly excludes POOL/LAVA/WALL/TREE/IRONBARS).
+	if dist > 0 and (WALKABLE_TERRAIN[terr] or terr == T.CLOSED_DOOR) then
 		self.state = "walk"
 		self._badge = "walk"
 		self:_apply_os("default")
