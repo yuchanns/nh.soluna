@@ -61,6 +61,8 @@ local HIDDEN_VM <const> = {
 	is_line = false,
 	is_dir_grid = false,
 	card_w = 320,
+	card_pad = "8 10 8 10",
+	card_gap = 7,
 	fs = 13,
 	bfs = 12,
 	btn_h = 30,
@@ -223,6 +225,7 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 		end
 
 		local w <const> = vw()
+		local cur_vh <const> = vh()
 		local nw <const> = narrow_w()
 		local ch <const> = compact_h()
 		local touch <const> = touch_ui()
@@ -234,10 +237,15 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 		local card_w <const> = is_dir_grid and math_min(w - 16, compact and 216 or 236)
 			or math_max(220, math_min(520, w - (nw and 16 or 32)))
 		local text_w <const> = math_max(120, card_w - 20)
-		local fs <const> = compact and 12 or 13
-		local bfs <const> = 12
-		local btn_h <const> = nw and 34 or (ch and 26 or 30)
-		local btn_gap <const> = compact and 5 or 6
+		local fs = compact and 12 or 13
+		local bfs = 12
+		local base_btn_h <const> = ch and 26 or (nw and 34 or 30)
+		local btn_h = base_btn_h
+		local btn_gap = compact and 5 or 6
+		local card_pad_v = 8
+		local card_gap = 7
+		local outer_side <const> = compact and 8 or 12
+		local outer_bottom = ch and 8 or (nw and 12 or 14)
 
 		local raw_query <const> = (ps.query and ps.query ~= "") and ps.query or nil
 		local prompt_text <const> = (touch and raw_query) and clean_touch_prompt(raw_query, pkind) or raw_query
@@ -250,7 +258,7 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 				query_h = fs + 6
 			end
 		end
-		local prompt_h <const> = is_line and (query_h + (query_h > 0 and 4 or 0) + 28) or query_h
+		local prompt_h = is_line and (query_h + (query_h > 0 and 4 or 0) + 28) or query_h
 
 		-- Only translate y/n/q/a into Yes/No/Quit/All for genuine yes/no confirmation prompts
 		-- (pkind == "yn" containing both 'y' and 'n'), and Right/Left strictly for NetHack's
@@ -341,16 +349,90 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 			end
 		end
 
+		-- Keep inline cards (especially the 4-row 3x3 direction pad on 320x240 / 426x240)
+		-- cleanly below any horizontally overlapping top-corner HUD chrome.
+		local btn_rows = 0
+		if is_dir_grid then
+			btn_rows = (btn_count > 9) and 4 or 3
+		elseif btn_count > 0 then
+			btn_rows = 1
+			local row_w = 0
+			for i = 1, btn_count do
+				local bw <const> = btns[i].w
+				if row_w > 0 and row_w + btn_gap + bw > text_w then
+					btn_rows = btn_rows + 1
+					row_w = bw
+				else
+					row_w = row_w > 0 and (row_w + btn_gap + bw) or bw
+				end
+			end
+		end
+
+		local tc <const> = top_center_layout_sig and top_center_layout_sig() or nil
+		local top_clear_y = (tc and tc.banner_bottom_y > 0) and (tc.banner_bottom_y + 4) or 0
+		local obs <const> = tc and tc.obstacles or nil
+		if obs then
+			local cx0 <const> = (w - card_w + 1) // 2
+			local cx1 <const> = cx0 + card_w
+			for i = 1, #obs do
+				local ro <const> = obs[i]
+				if ro and ro.w > 0 and ro.h > 0
+					and (cx1 + 4) > ro.x and (cx0 - 4) < (ro.x + ro.w) then
+					local bot <const> = ro.y + ro.h + 4
+					if bot > top_clear_y then
+						top_clear_y = bot
+					end
+				end
+			end
+		end
+
+		local prompt_total <const> = (prompt_h > 0) and (prompt_h + (btn_rows > 0 and card_gap or 0)) or 0
+		local btns_total <const> = (btn_rows > 0) and (btn_rows * btn_h + (btn_rows - 1) * btn_gap) or 0
+		local est_h <const> = card_pad_v * 2 + prompt_total + btns_total
+		if cur_vh > 0 and top_clear_y > 0 and (top_clear_y + est_h + outer_bottom) > cur_vh then
+			outer_bottom = 4
+			card_pad_v = 5
+			card_gap = 4
+			btn_gap = 3
+			if fs > 11 then
+				fs = 11
+				if prompt_text then
+					local ufid <const> = ctx.ui_font()
+					query_h = (ufid > 0) and (ctx:measure_height(ufid, fs, prompt_text, text_w, 120) + 2) or (fs + 6)
+					prompt_h = is_line and (query_h + (query_h > 0 and 4 or 0) + 28) or query_h
+				end
+			end
+			if is_dir_grid and btn_count > 0 then
+				local dir_cell_w <const> = (text_w - btn_gap * 2) // 3
+				local extra_n <const> = math_max(1, btn_count - 9)
+				local extra_w <const> = (text_w - btn_gap * (extra_n - 1)) // extra_n
+				for i = 1, btn_count do
+					btns[i].w = (i <= 9) and dir_cell_w or extra_w
+				end
+			end
+			local avail_h <const> = math_max(1, cur_vh - top_clear_y - outer_bottom)
+			if btn_rows > 0 then
+				local p_tot <const> = (prompt_h > 0) and (prompt_h + card_gap) or 0
+				local avail_btns <const> = avail_h - card_pad_v * 2 - p_tot - (btn_rows - 1) * btn_gap
+				btn_h = math_max(18, math_min(base_btn_h, avail_btns // btn_rows))
+				if btn_h <= 21 then
+					bfs = 11
+				end
+			end
+		end
+
 		return {
 			visible = true,
 			is_line = is_line,
 			is_dir_grid = is_dir_grid,
 			card_w = card_w,
+			card_pad = string_format("%d 10 %d 10", card_pad_v, card_pad_v),
+			card_gap = card_gap,
 			fs = fs,
 			bfs = bfs,
 			btn_h = btn_h,
 			btn_gap = btn_gap,
-			outer_pad = ch and "0 8 8 8" or (nw and "0 8 12 8" or "0 12 14 12"),
+			outer_pad = string_format("0 %d %d %d", outer_side, outer_bottom, outer_side),
 			prompt_text = prompt_text,
 			query_h = query_h,
 			prompt_h = prompt_h,
@@ -445,8 +527,8 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 			Column {
 				id = "card",
 				width = S.memo(function() return vm().card_w end),
-				padding = "8 10 8 10",
-				gap = 7,
+				padding = S.memo(function() return vm().card_pad end),
+				gap = S.memo(function() return vm().card_gap end),
 				display = S.memo(function() return vm().visible and "flex" or "none" end),
 				Column {
 					id = "prompt_box",

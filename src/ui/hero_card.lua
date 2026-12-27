@@ -254,7 +254,7 @@ end
 
 local mod <const> = {}
 
-function mod.new(layout, ctx, session, world, feedback, top_right_obstacles_sig)
+function mod.new(layout, ctx, session, world, feedback, top_right_obstacles_sig, prompt)
 	local self <const> = setmetatable(table_create(0, 8), HeroCard)
 	local vw <const> = layout.vw_sig
 	local vh <const> = layout.vh_sig
@@ -283,6 +283,9 @@ function mod.new(layout, ctx, session, world, feedback, top_right_obstacles_sig)
 		local ch <const> = compact_h()
 		local touch <const> = touch_ui()
 		local cur_vw <const> = vw()
+		local cur_vh <const> = vh()
+		local ps <const> = prompt and prompt.state_sig() or nil
+		local suppress_sub <const> = (ps ~= nil and ps.is_inline == true and cur_vh > 0 and cur_vh < 300)
 
 		local compact <const> = nw or ch
 		local card_w <const> = nw and math_max(162, math_min(204, cur_vw - 178))
@@ -297,8 +300,25 @@ function mod.new(layout, ctx, session, world, feedback, top_right_obstacles_sig)
 		local name_fs <const> = compact and 11 or 12
 		local bar_fs <const> = compact and 10 or 11
 		local sub_fs <const> = compact and 10 or 11
+		local outer_top <const> = (nw or ch) and 8 or 10
+		local left_pad <const> = nw and 8 or (ch and 10 or 12)
 		local outer_pad <const> = nw and "8 8 0 8" or (ch and "8 10 0 10" or "10 12 0 12")
-		local badge_wrap_w <const> = nw and math_max(180, cur_vw - 16) or (card_w + 48)
+		local badge_wrap_w = nw and math_max(180, cur_vw - left_pad * 2) or (card_w + 48)
+		local right_obs <const> = top_right_obstacles_sig and top_right_obstacles_sig() or nil
+		if right_obs then
+			-- Reserve width on the right for any top-right obstacle extending into the badge row
+			-- (e.g. rotated N↑ on narrow viewports or desktop minimap), so badges wrap cleanly.
+			local badge_y0 <const> = outer_top + card_h + 5
+			for i = 1, #right_obs do
+				local ro <const> = right_obs[i]
+				if ro and ro.w > 0 and ro.h > 0 and (ro.y + ro.h) > (badge_y0 - 4) then
+					local avail <const> = ro.x - left_pad - 6
+					if avail < badge_wrap_w then
+						badge_wrap_w = math_max(120, avail)
+					end
+				end
+			end
+		end
 
 		if not hero then
 			return {
@@ -429,9 +449,10 @@ function mod.new(layout, ctx, session, world, feedback, top_right_obstacles_sig)
 			wep_str = wep_label,
 			wep_str_hk = wep_str_hk,
 			wep_hk_w = wep_hk_w,
-			badge_count = bn,
+			badge_count = suppress_sub and 0 or bn,
 			badges = badges,
 			fatal_key = fatal_key,
+			suppress_sub = suppress_sub,
 		}
 	end)
 
@@ -534,6 +555,9 @@ function mod.new(layout, ctx, session, world, feedback, top_right_obstacles_sig)
 
 	local banner_vm <const> = S.memo(function()
 		local v <const> = vm()
+		if v.suppress_sub then
+			return { visible = false, text = "", w = 0, h = 0, fs = 12, pad = "10 12 0 12", bottom_y = 0, dismissable = false }
+		end
 		local urg <const> = feedback and feedback.urgent_sig() or nil
 		local text, dismissable = nil, false
 		if v.fatal_key then

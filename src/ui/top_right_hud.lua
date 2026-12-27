@@ -426,6 +426,16 @@ function TopRightHud:draw(batch, ctx, hover_x, hover_y, ui_font)
 		end
 		pui.btn(batch, ctx, r.btn_map_m, vm.map_m_lbl, hover_x, hover_y, ui_font, 11, "indigo", vm.can_map, nil)
 	end
+end
+
+function TopRightHud:draw_overlays(batch, ctx, hover_x, hover_y, ui_font)
+	local mopen <const> = self.menu_open_sig()
+	local map_open <const> = self.map_open_sig()
+	if not mopen and not map_open then
+		return
+	end
+	local vm <const> = self._vm()
+	local snap <const> = self._snap()
 
 	-- 6. Anchored System Menu Popover
 	if mopen then
@@ -612,9 +622,6 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 		local sub_str <const> = string_format("%s · %s", floor_s, turns_s)
 		local tw1 <const> = ctx:ui_text_width(time_str, fs)
 		local tw2 <const> = ctx:ui_text_width(sub_str, 10)
-		local hero_card_w <const> = math_max(162, math_min(204, cur_vw - 178))
-		local nw_plaque_cap <const> = math_max(94, cur_vw - hero_card_w - map_m_w - 28)
-		local plaque_w <const> = math_max(nw and 86 or 116, math_min(nw and nw_plaque_cap or 184, math_max(tw1, tw2) + 28))
 
 		local no_modal <const> = mk == nil
 		local is_inline <const> = ps and ps.is_inline == true or false
@@ -629,6 +636,14 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 		local pause_w <const> = wide_pause and math_max(48, ctx:ui_text_width(pause_lbl, fs) + 16) or top_h
 		local dbg_lbl <const> = is_debug and lang.t(nw and "hud.btn.debug_s" or "hud.debug") or ""
 		local dbg_w <const> = is_debug and math_max(nw and 28 or 44, ctx:ui_text_width(dbg_lbl, fs) + 12) or 0
+
+		local hero_card_w <const> = math_max(162, math_min(204, cur_vw - 178))
+		local nw_plaque_cap <const> = math_max(94, cur_vw - hero_card_w - map_m_w - 28)
+		local non_nw_left_end <const> = (ch and 10 or 12) + (ch and 228 or 264)
+		local non_nw_right_btns <const> = pause_w + 4 + (is_debug and (dbg_w + 4) or 0) + top_h + 4
+		local non_nw_cap <const> = math_max(104, math_min(184, cur_vw - non_nw_left_end - (ch and 10 or 12) - non_nw_right_btns - 8))
+		local plaque_min <const> = nw and 86 or math_min(116, non_nw_cap)
+		local plaque_w <const> = math_max(plaque_min, math_min(nw and nw_plaque_cap or non_nw_cap, math_max(tw1, tw2) + 28))
 
 		local show_minimap <const> = show_minimap_sig()
 		local outer_pad <const> = nw and "8 8 0 0" or (ch and "8 10 0 0" or "10 12 0 0")
@@ -690,7 +705,6 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 
 		local nw <const> = narrow_w()
 		local ch <const> = compact_h()
-		local cur_vw <const> = vw()
 		local cur_vh <const> = vh()
 		local outer_top <const> = (nw or ch) and 8 or 10
 		local right_pad <const> = nw and 8 or (ch and 10 or 12)
@@ -718,11 +732,11 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 			pad_v = 4
 			gap = 1
 			local chrome <const> = pad_v * 2 + math_max(0, n - 1) * gap
-			row_h = (n > 0) and ((avail_h - chrome) // n) or base_row_h
+			row_h = (avail_h - chrome) // n
 			if row_h < 20 then
 				pad_v = 3
 				gap = 0
-				row_h = (n > 0) and ((avail_h - pad_v * 2) // n) or base_row_h
+				row_h = (avail_h - pad_v * 2) // n
 			end
 			row_h = math_max(16, math_min(base_row_h, row_h))
 			if row_h <= 20 then
@@ -732,7 +746,7 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 			end
 		end
 
-		local cap_w <const> = nw and math_min(200, math_max(148, cur_vw - right_pad * 2)) or 240
+		local cap_w <const> = nw and 200 or 240
 		local max_w = nw and 148 or 196
 		for i = 1, n do
 			local tw <const> = ctx:ui_text_width(items[i].label, fs) + (touch and 24 or 56)

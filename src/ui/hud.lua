@@ -140,13 +140,15 @@ function Hud:draw(batch, ctx, world_drawn, mono_font, ui_font)
 		or self.top_right:is_map_open()
 		or self.prompt_overlay._vm().visible
 
-	-- In-world floating text + borderless fading ambient subtitle behind corner plaques
+	-- In-world floating text + borderless fading ambient subtitle behind corner plaques.
+	-- Paint order matches Hud:hit_test z-order: corner chrome -> action dock -> inline
+	-- prompt / targeting ribbon -> topmost System Menu popover & Expanded Floor Map.
 	self.feedback:draw(batch, ctx, self._world, vw, vh, self.action_dock:top_y(), hide_sub, ui_font)
 	self.hero_card:draw(batch, ctx, hx, hy, ui_font)
+	self.top_right:draw(batch, ctx, hx, hy, ui_font)
 	self.action_dock:draw(batch, ctx, hx, hy, ui_font)
 	self.prompt_overlay:draw(batch, ctx, hx, hy, mono_font, ui_font)
-	-- Draw top-right last so System Menu Popover & Expanded Floor Map layer cleanly above corner HUD
-	self.top_right:draw(batch, ctx, hx, hy, ui_font)
+	self.top_right:draw_overlays(batch, ctx, hx, hy, ui_font)
 end
 
 local hud_mod <const> = {}
@@ -164,7 +166,7 @@ function hud_mod.new(ui_layout, draw_ctx, session, prompt, world, modal_kind_sig
 	S.root(function()
 		local fb <const> = feedback_mod.new(ui_layout)
 		local tr <const> = top_right_mod.new(ui_layout, draw_ctx, session, prompt, world, modal_kind_sig)
-		local hc <const> = hero_card_mod.new(ui_layout, draw_ctx, session, world, fb, tr.obstacles_sig)
+		local hc <const> = hero_card_mod.new(ui_layout, draw_ctx, session, world, fb, tr.obstacles_sig, prompt)
 		local dk <const> = action_dock_mod.new(ui_layout, draw_ctx, session, prompt, modal_kind_sig, tr.map_open_sig)
 		local po <const> = prompt_overlay_mod.new(ui_layout, draw_ctx, prompt, blink_sig, modal_kind_sig, hc.top_center_layout_sig)
 		self.feedback = fb
