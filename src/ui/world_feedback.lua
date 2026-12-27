@@ -44,6 +44,92 @@ local COL_INFO    <const> = 0xfff4f8ff
 local COL_SUB_TXT <const> = 0xfff2f0e4
 local COL_SPEECH  <const> = 0xffffe8a4
 
+-- Complete table of upstream NetHack tut-1.lua & tut-2.lua key-prompting floor engravings.
+-- Matched strictly once on arrival inside sync_snapshot() when snap.world.tutorial == true
+-- and the message is an actual engraving read/feel line ("You read: \"...\"" /
+-- "You feel the words: \"...\""). Never touches item names, non-tutorial engravings, or ^P log.
+local TUT_ENGR_RULES <const> = {
+	{ pat = "^Note: Outside the tutorial, Ctrl%-key combinations ", key = "hud.tut.ctrl_note" },
+	{ pat = "^Move around with ",                                   key = "hud.tut.move" },
+	{ pat = "^Move diagonally with ",                               key = "hud.tut.diag" },
+	{ pat = "^Knights can jump with '",                             key = "hud.tut.jump" },
+	{ pat = "^Close the door with '",                               key = "hud.tut.close" },
+	{ pat = "^This door is locked%. Kick it with '",                key = "hud.tut.kick" },
+	{ pat = "^Look around the map with '",                          key = "hud.tut.glance" },
+	{ pat = "^Use '[^']*' to search for secret doors",              key = "hud.tut.search" },
+	{ pat = "^Some traps can be disabled with '",                   key = "hud.tut.untrap" },
+	{ pat = "^Pick up items with '",                                key = "hud.tut.pickup" },
+	{ pat = "^Wear armor with '",                                   key = "hud.tut.wear" },
+	{ pat = "^Wield weapons with '",                                key = "hud.tut.wield" },
+	{ pat = "^Take off armor with '",                               key = "hud.tut.takeoff" },
+	{ pat = "^Pick up this scroll, read it with '",                  key = "hud.tut.read_scroll" },
+	{ pat = "^Drop items with '",                                   key = "hud.tut.drop" },
+	{ pat = "^You can drop partial stacks by prefixing the item slot letter", key = "hud.tut.drop_partial" },
+	{ pat = "^Throw items with '",                                  key = "hud.tut.throw" },
+	{ pat = "^Use '[^']*' to fire missiles with the wielded launcher", key = "hud.tut.fire" },
+	{ pat = "^Firing launches items from your quiver; Use '",       key = "hud.tut.quiver" },
+	{ pat = "^You can wait a turn with '",                          key = "hud.tut.wait" },
+	{ pat = "^You loot containers with '",                          key = "hud.tut.loot" },
+	{ pat = "^Containers can also be emptied with '",               key = "hud.tut.tip" },
+	{ pat = "^Magic wands are used with '",                         key = "hud.tut.zap" },
+	{ pat = "^You can run by prefixing a movement key with '",      key = "hud.tut.run" },
+	{ pat = "^Travel across the level with '",                      key = "hud.tut.travel" },
+	{ pat = "^Use '[^']*' to eat edible things",                    key = "hud.tut.eat" },
+	{ pat = "^Use '[^']*' to use two weapons at once",              key = "hud.tut.twoweapon" },
+	{ pat = "^Swap weapons quickly with '",                         key = "hud.tut.swap" },
+	{ pat = "^Put on accessories with '",                           key = "hud.tut.puton" },
+	{ pat = "^Remove accessories with '",                           key = "hud.tut.remove" },
+	{ pat = "^Use '[^']*' to go down the stairs",                   key = "hud.tut.down" },
+	{ pat = "^Use '[^']*' to go up the stairs",                     key = "hud.tut.up" },
+	{ pat = "^Drop multiple items with '",                          key = "hud.tut.droptype" },
+	{ pat = "^Use '[^']*' to see what spells you know",             key = "hud.tut.showspells" },
+	{ pat = "^Pick up the spellbook with '",                        key = "hud.tut.pickup_book" },
+	{ pat = "^Read the spellbook with '",                           key = "hud.tut.read_book" },
+	{ pat = "^Use '[^']*' to cast a spell",                         key = "hud.tut.cast" },
+	{ pat = '^You "quaff" potions with \'',                         key = "hud.tut.quaff" },
+}
+local TUT_RULE_COUNT <const> = #TUT_ENGR_RULES
+
+local function match_tutorial_engraving(text, in_tut)
+	if not in_tut or not text then
+		return nil, nil
+	end
+	local mode = nil
+	local inner = string_match(text, '^You read: "(.*)"%.?$')
+	if inner then
+		mode = "read"
+	else
+		inner = string_match(text, '^You feel the words: "(.*)"%.?$')
+		if inner then
+			mode = "feel"
+		end
+	end
+	if not inner then
+		return nil, nil
+	end
+	for i = 1, TUT_RULE_COUNT do
+		local rule <const> = TUT_ENGR_RULES[i]
+		if string_match(inner, rule.pat) then
+			return rule.key, mode
+		end
+	end
+	return nil, nil
+end
+
+local function resolve_display_text(text, touch, touch_key, touch_mode, strip_slot)
+	if not touch or not text then
+		return text
+	end
+	if touch_key then
+		local fmt_key <const> = (touch_mode == "feel") and "hud.tut.feel_fmt" or "hud.tut.read_fmt"
+		return lang.t(fmt_key, { text = lang.t(touch_key) })
+	end
+	if strip_slot then
+		return string_sub(text, 5)
+	end
+	return text
+end
+
 local function with_alpha(argb, alpha_frac)
 	local a <const> = math_floor(math_max(0, math_min(1, alpha_frac)) * 255 + 0.5)
 	return (a << 24) | (argb & 0x00ffffff)
@@ -154,7 +240,13 @@ function WorldFeedback:reset()
 	end
 	self._float_count = 0
 	self._sub_l1 = nil
+	self._sub_l1_tkey = nil
+	self._sub_l1_tmode = nil
+	self._sub_l1_slot = false
 	self._sub_l2 = nil
+	self._sub_l2_tkey = nil
+	self._sub_l2_tmode = nil
+	self._sub_l2_slot = false
 	self._sub_col = COL_SUB_TXT
 	self._sub_age = 0
 	self._urgent_ttl = 0
@@ -166,7 +258,7 @@ function WorldFeedback:dismiss_urgent()
 	self._set_urgent(nil)
 end
 
-function WorldFeedback:_push_float(text, col)
+function WorldFeedback:_push_float(text, col, touch_key, touch_mode, strip_slot)
 	local floats <const> = self._floats
 	-- Shift existing floats slightly upward so simultaneous events stay legible.
 	local slot = nil
@@ -188,42 +280,36 @@ function WorldFeedback:_push_float(text, col)
 	local f <const> = floats[idx]
 	f.active = true
 	f.text = text
+	f.touch_key = touch_key
+	f.touch_mode = touch_mode
+	f.strip_slot = strip_slot == true
 	f.col = col
 	f.age = 0
 	f.dur = FLOAT_DUR
 	f.stack_y = 0
-	if not slot then
-		-- Replaced oldest active slot
-	else
+	if slot then
 		self._float_count = self._float_count + 1
 	end
 end
 
-function WorldFeedback:_push_subtitle(text, col)
+function WorldFeedback:_push_subtitle(text, col, touch_key, touch_mode, strip_slot)
 	if self._sub_l2 and self._sub_age < 1.6 and self._sub_l2 ~= text then
 		self._sub_l1 = self._sub_l2
+		self._sub_l1_tkey = self._sub_l2_tkey
+		self._sub_l1_tmode = self._sub_l2_tmode
+		self._sub_l1_slot = self._sub_l2_slot
 	elseif not self._sub_l2 or self._sub_age >= 1.6 then
 		self._sub_l1 = nil
+		self._sub_l1_tkey = nil
+		self._sub_l1_tmode = nil
+		self._sub_l1_slot = false
 	end
 	self._sub_l2 = text
+	self._sub_l2_tkey = touch_key
+	self._sub_l2_tmode = touch_mode
+	self._sub_l2_slot = strip_slot == true
 	self._sub_col = col or COL_SUB_TXT
 	self._sub_age = 0
-end
-
--- Touch-only presentation adjustment for high-frequency keyboard engravings & slot prefixes.
--- Original NetHack history (^P) and classification remain completely untouched.
-local function format_display_text(text, touch)
-	if not touch or not text then
-		return text
-	end
-	if string_find(text, "Move around with ", 1, true) then
-		return lang.t("hud.touch.move_tip")
-	elseif string_find(text, "Move diagonally with ", 1, true) then
-		return lang.t("hud.touch.diag_tip")
-	elseif string_match(text, "^[a-zA-Z] %- ") then
-		return string_sub(text, 5)
-	end
-	return text
 end
 
 function WorldFeedback:sync_snapshot(snap)
@@ -247,6 +333,8 @@ function WorldFeedback:sync_snapshot(snap)
 		return
 	end
 
+	local in_tut <const> = (snap.world and snap.world.tutorial) == true
+
 	-- Compute exact unread window in O(new) using monotonic latest_seq.
 	local last_seq = self._last_seq
 	local start_i
@@ -269,14 +357,20 @@ function WorldFeedback:sync_snapshot(snap)
 			if text and text ~= "" then
 				local mf <const> = (flags and flags[i]) or 0
 				local kind <const>, col <const> = classify_message(text, mf)
+				local tkey <const>, tmode <const> = match_tutorial_engraving(text, in_tut)
+				local strip_slot <const> = (not tkey) and (string_match(text, "^[a-zA-Z] %- ") ~= nil)
 				if kind == "urgent" then
 					self._urgent_ttl = URGENT_DUR
 					self._set_urgent(text)
-					self:_push_float(text, COL_DANGER)
+					self:_push_float(text, COL_DANGER, nil, nil, false)
+				elseif tkey then
+					-- Route matched tutorial floor engravings to the wrapping bottom subtitle
+					-- so localized touch guidance never clips on narrow portrait screens.
+					self:_push_subtitle(text, COL_SUB_TXT, tkey, tmode, false)
 				elseif kind == "float" then
-					self:_push_float(text, col)
+					self:_push_float(text, col, nil, nil, strip_slot)
 				else
-					self:_push_subtitle(text, col)
+					self:_push_subtitle(text, col, nil, nil, strip_slot)
 				end
 			end
 		end
@@ -308,7 +402,13 @@ function WorldFeedback:update(dt)
 		self._sub_age = self._sub_age + dt
 		if self._sub_age >= SUB_DUR then
 			self._sub_l1 = nil
+			self._sub_l1_tkey = nil
+			self._sub_l1_tmode = nil
+			self._sub_l1_slot = false
 			self._sub_l2 = nil
+			self._sub_l2_tkey = nil
+			self._sub_l2_tmode = nil
+			self._sub_l2_slot = false
 			self._sub_age = 0
 		end
 	end
@@ -345,7 +445,7 @@ function WorldFeedback:draw(batch, ctx, world, vw, vh, dock_top_y, hide_subtitle
 		for i = 1, MAX_FLOATS do
 			local f <const> = floats[i]
 			if f.active then
-				local disp <const> = format_display_text(f.text, touch)
+				local disp <const> = resolve_display_text(f.text, touch, f.touch_key, f.touch_mode, f.strip_slot)
 				local prog <const> = f.age / f.dur
 				local rem <const> = f.dur - f.age
 				local alpha <const> = rem < FLOAT_FADE and (rem / FLOAT_FADE) or 1.0
@@ -365,11 +465,11 @@ function WorldFeedback:draw(batch, ctx, world, vw, vh, dock_top_y, hide_subtitle
 		if alpha > 0.02 then
 			local fs <const> = vw < 540 and 12 or 13
 			local max_w <const> = math_min(620, vw - 28)
-			local l1 <const> = self._sub_l1 and format_display_text(self._sub_l1, touch) or nil
-			local l2 <const> = format_display_text(self._sub_l2, touch)
+			local l1 <const> = self._sub_l1 and resolve_display_text(self._sub_l1, touch, self._sub_l1_tkey, self._sub_l1_tmode, self._sub_l1_slot) or nil
+			local l2 <const> = resolve_display_text(self._sub_l2, touch, self._sub_l2_tkey, self._sub_l2_tmode, self._sub_l2_slot)
 			local has_two <const> = l1 ~= nil and l1 ~= l2
-			local h2 <const> = math_min(38, ctx:measure_height(ui_font, fs, l2, max_w - 16, 40))
-			local h1 <const> = has_two and math_min(24, ctx:measure_height(ui_font, fs - 1, l1, max_w - 16, 26)) or 0
+			local h2 <const> = math_min(52, ctx:measure_height(ui_font, fs, l2, max_w - 16, 56))
+			local h1 <const> = has_two and math_min(28, ctx:measure_height(ui_font, fs - 1, l1, max_w - 16, 30)) or 0
 			local total_h <const> = h2 + (has_two and (h1 + 2) or 0) + 8
 			local w2 <const> = math_min(max_w, ctx:measure_width(ui_font, fs, l2) + 24)
 			local w1 <const> = has_two and math_min(max_w, ctx:measure_width(ui_font, fs - 1, l1) + 24) or 0
@@ -395,18 +495,27 @@ end
 local mod <const> = {}
 
 function mod.new(layout)
-	local self <const> = setmetatable(table_create(0, 14), WorldFeedback)
+	local self <const> = setmetatable(table_create(0, 20), WorldFeedback)
 	self._touch_ui = layout and layout.touch_ui or nil
 	local floats <const> = table_create(MAX_FLOATS, 0)
 	for i = 1, MAX_FLOATS do
-		floats[i] = { active = false, text = "", col = COL_INFO, age = 0, dur = FLOAT_DUR, stack_y = 0 }
+		floats[i] = {
+			active = false, text = "", touch_key = nil, touch_mode = nil, strip_slot = false,
+			col = COL_INFO, age = 0, dur = FLOAT_DUR, stack_y = 0,
+		}
 	end
 	self._floats = floats
 	self._float_count = 0
 	self._last_seq = 0
 	self._seeded = false
 	self._sub_l1 = nil
+	self._sub_l1_tkey = nil
+	self._sub_l1_tmode = nil
+	self._sub_l1_slot = false
 	self._sub_l2 = nil
+	self._sub_l2_tkey = nil
+	self._sub_l2_tmode = nil
+	self._sub_l2_slot = false
 	self._sub_col = COL_SUB_TXT
 	self._sub_age = 0
 	self._urgent_ttl = 0

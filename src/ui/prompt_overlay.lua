@@ -6,6 +6,7 @@ local math_max <const> = math.max
 local math_min <const> = math.min
 local require <const> = require
 local setmetatable <const> = setmetatable
+local string_find <const> = string.find
 local string_format <const> = string.format
 local string_gsub <const> = string.gsub
 local string_match <const> = string.match
@@ -251,17 +252,22 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_bott
 		local prompt_h <const> = is_line and (query_h + (query_h > 0 and 4 or 0) + 28) or query_h
 
 		-- Only translate y/n/q/a into Yes/No/Quit/All for genuine yes/no confirmation prompts
-		-- (pkind == "yn" containing both 'y' and 'n'), NEVER for msgmenu or inventory-slot letters.
+		-- (pkind == "yn" containing both 'y' and 'n'), and Right/Left strictly for NetHack's
+		-- ring-finger "Right or Left?" prompt (do_wear.c:2270-2284, rightleftchars = "rl").
 		local is_yn_confirm = false
+		local is_right_left = false
 		if pkind == "yn" and not is_dir_grid and ps.option_count >= 2 then
-			local has_y, has_n = false, false
+			local has_y, has_n, has_r, has_l = false, false, false, false
 			for i = 1, ps.option_count do
 				local b <const> = ps.options[i].byte
 				if b == 121 then has_y = true
 				elseif b == 110 then has_n = true
+				elseif b == 114 then has_r = true
+				elseif b == 108 then has_l = true
 				end
 			end
 			is_yn_confirm = has_y and has_n
+			is_right_left = has_r and has_l and raw_query ~= nil and string_find(raw_query, "Right or Left?", 1, true) ~= nil
 		end
 
 		local btn_count = 0
@@ -293,6 +299,11 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_bott
 					end
 				elseif is_yn_confirm and opt.label and FRIENDLY_YN[opt.label] then
 					lbl = lang.t(FRIENDLY_YN[opt.label])
+					if not touch then
+						hk = opt.label
+					end
+				elseif is_right_left and (opt.byte == 114 or opt.byte == 108) then
+					lbl = lang.t(opt.byte == 114 and "prompt.right_hand" or "prompt.left_hand")
 					if not touch then
 						hk = opt.label
 					end

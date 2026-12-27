@@ -85,18 +85,12 @@ local function terrain_color(t, vis)
 	return nil
 end
 
-local function rebuild_minimap_cache(cache, world)
-	local dnum <const> = world.dnum or -1
-	local dlevel <const> = world.dlevel or -1
-	local tver <const> = world.terrain_ver or -1
-	local vver <const> = world.vis_ver or -1
-	if cache.dnum == dnum and cache.dlevel == dlevel and cache.tver == tver and cache.vver == vver then
-		return
-	end
-	cache.dnum, cache.dlevel, cache.tver, cache.vver = dnum, dlevel, tver, vver
+local function expanded_map_cs(rc)
+	return math_max(2, math_min(6, rc.w // MAP_W, rc.h // MAP_H))
+end
+
+local function scan_minimap_cells(cache, terr, vis)
 	local xs <const>, ys <const>, cols <const> = cache.xs, cache.ys, cache.cols
-	local terr <const> = world.terrain
-	local vis <const> = world.vis
 	local n = 0
 	if terr and vis then
 		local idx = 1
@@ -125,21 +119,20 @@ end
 local function draw_minimap_grid(batch, x0, y0, w, h, snap, cs, cache)
 	pui.fill_rect(batch, x0, y0, w, h, MM_BG)
 	local world <const> = snap and snap.world or nil
-	if not world or not world.ready or not world.terrain or not world.vis then
-		return 0, 0, cs
+	if not world or not world.ready then
+		return
 	end
-	rebuild_minimap_cache(cache, world)
 	local ox <const> = x0 + ((w - MAP_W * cs) // 2)
 	local oy <const> = y0 + ((h - MAP_H * cs) // 2)
 
-	-- Cached static explored terrain cells (zero 80x21 full-grid scan on unchanged frames)
+	-- Static explored terrain cells derived reactively from session.snap_sig & visibility
 	local xs <const>, ys <const>, cols <const> = cache.xs, cache.ys, cache.cols
 	local cn <const> = cache.count
 	for i = 1, cn do
 		batch:add(quad(cs, cs, cols[i]), ox + xs[i] * cs, oy + ys[i] * cs)
 	end
 
-	-- Entities (items, monsters, pets)
+	-- Live entities (items, monsters, pets) read directly from current snapshot
 	local ents <const> = world.entities
 	if ents then
 		for i = 1, #ents do
@@ -165,7 +158,6 @@ local function draw_minimap_grid(batch, x0, y0, w, h, snap, cs, cache)
 		batch:add(quad(cs + 2, cs + 2, pui.INK), hx - 1, hy - 1)
 		batch:add(quad(cs, cs, MM_HERO), hx, hy)
 	end
-	return ox, oy, cs
 end
 
 local TopRightHud <const> = {}
@@ -191,8 +183,7 @@ function TopRightHud:close_overlays()
 end
 
 function TopRightHud:reset_cache()
-	local c <const> = self._mm_cache
-	c.dnum, c.dlevel, c.tver, c.vver, c.count = -1, -1, -1, -1, 0
+	self._set_mm_epoch(S.untrack(self._mm_epoch) + 1)
 end
 
 function TopRightHud:toggle_menu()
@@ -261,10 +252,10 @@ function TopRightHud:hit_test(x, y)
 		end
 		local rc <const> = er.map_canvas
 		if pt_in(x, y, rc) then
-			if not self._vm().can_travel then
+			if not self._vm().can_travel or rc.w <= 0 or rc.h <= 0 then
 				return "consume"
 			end
-			local cs <const> = self._map_cs or 4
+			local cs <const> = expanded_map_cs(rc)
 			local ox <const> = rc.x + ((rc.w - MAP_W * cs) // 2)
 			local oy <const> = rc.y + ((rc.h - MAP_H * cs) // 2)
 			local tx <const> = (x - ox) // cs
@@ -460,8 +451,7 @@ function TopRightHud:draw(batch, ctx, hover_x, hover_y, ui_font)
 			pui.divider_h(batch, rm.x + 10, rm.x + rm.w - 10, rh.y + rh.h)
 
 			local rcv <const> = er.map_canvas
-			local cs <const> = math_max(2, math_min(6, rcv.w // MAP_W, rcv.h // MAP_H))
-			self._map_cs = cs
+			local cs <const> = expanded_map_cs(rcv)
 			draw_minimap_grid(batch, rcv.x, rcv.y, rcv.w, rcv.h, snap, cs, self._mm_cache)
 			pui.outline_rect(batch, rcv.x, rcv.y, rcv.w, rcv.h, pui.GOLD_DK)
 
@@ -494,10 +484,11 @@ local mod <const> = {}
 
 function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 	local self <const> = setmetatable(table_create(0, 16), TopRightHud)
-	self._mm_cache = {
-		dnum = -1, dlevel = -1, tver = -1, vver = -1, count = 0,
+	local mm_cache <const> = {
+		epoch = -1, dnum = -1, dlevel = -1, tver = -1, vver = -1, count = 0,
 		xs = table_create(256, 0), ys = table_create(256, 0), cols = table_create(256, 0),
 	}
+	self._mm_cache = mm_cache
 	local vw <const> = layout.vw_sig
 	local vh <const> = layout.vh_sig
 	local narrow_w <const> = layout.narrow_w
@@ -506,14 +497,51 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 
 	local menu_open_sig <const>, set_menu_open <const> = S.signal(false)
 	local map_open_sig <const>, set_map_open <const> = S.signal(false)
+	local mm_epoch_sig <const>, set_mm_epoch <const> = S.signal(0)
 	self.menu_open_sig = menu_open_sig
 	self.map_open_sig = map_open_sig
 	self._set_menu_open = set_menu_open
 	self._set_map_open = set_map_open
+	self._mm_epoch = mm_epoch_sig
+	self._set_mm_epoch = set_mm_epoch
 	self._snap = session.snap_sig
 	self._vw = vw
 	self._vh = vh
-	self._map_cs = 4
+
+	local show_minimap_sig <const> = S.memo(function()
+		return (not narrow_w()) and (not compact_h())
+	end)
+	local map_visible_sig <const> = S.memo(function()
+		return show_minimap_sig() or map_open_sig()
+	end)
+
+	-- Reactively maintain static explored minimap cells outside draw():
+	-- skips 80x21 scan while hidden (mobile collapsed), refreshes on floor/terrain/vis/run change.
+	S.effect(function()
+		local epoch <const> = mm_epoch_sig()
+		if not map_visible_sig() then
+			mm_cache.epoch = -1
+			mm_cache.count = 0
+			return
+		end
+		local snap <const> = session.snap_sig()
+		local w <const> = snap and snap.world or nil
+		if not w or not w.ready or not w.terrain or not w.vis then
+			mm_cache.epoch = -1
+			mm_cache.dnum, mm_cache.dlevel, mm_cache.tver, mm_cache.vver, mm_cache.count = -1, -1, -1, -1, 0
+			return
+		end
+		local dnum <const> = w.dnum or -1
+		local dlevel <const> = w.dlevel or -1
+		local tver <const> = w.terrain_ver or -1
+		local vver <const> = w.vis_ver or -1
+		if mm_cache.epoch == epoch and mm_cache.dnum == dnum and mm_cache.dlevel == dlevel
+			and mm_cache.tver == tver and mm_cache.vver == vver then
+			return
+		end
+		mm_cache.epoch, mm_cache.dnum, mm_cache.dlevel, mm_cache.tver, mm_cache.vver = epoch, dnum, dlevel, tver, vver
+		scan_minimap_cells(mm_cache, w.terrain, w.vis)
+	end)
 
 	-- Auto-close HUD popovers whenever an engine modal or prompt opens
 	S.effect(function()
@@ -595,7 +623,7 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 		local dbg_lbl <const> = is_debug and lang.t(nw and "hud.btn.debug_s" or "hud.debug") or ""
 		local dbg_w <const> = is_debug and math_max(nw and 28 or 44, ctx:ui_text_width(dbg_lbl, fs) + 12) or 0
 
-		local show_minimap <const> = (not nw) and (not ch)
+		local show_minimap <const> = show_minimap_sig()
 		local outer_pad <const> = nw and "8 8 0 0" or (ch and "8 10 0 0" or "10 12 0 0")
 		local pop_pad <const> = string_format("%d %d 0 0", top_h + (nw and 12 or 15), nw and 8 or 12)
 
