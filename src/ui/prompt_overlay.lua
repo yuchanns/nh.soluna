@@ -234,7 +234,7 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_bott
 			or math_max(220, math_min(520, w - (nw and 16 or 32)))
 		local text_w <const> = math_max(120, card_w - 20)
 		local fs <const> = compact and 12 or 13
-		local bfs <const> = compact and 12 or 12
+		local bfs <const> = 12
 		local btn_h <const> = nw and 34 or (ch and 26 or 30)
 		local btn_gap <const> = compact and 5 or 6
 

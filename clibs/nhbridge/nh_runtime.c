@@ -782,8 +782,6 @@ static int tile_in_shop_room_readonly(coordxy x, coordxy y, schar rmno) {
 	int step = (r == SHARED) ? 2 : 1;
 	int min_x = (int)x - 1;
 	int max_x = (int)x + 1;
-	if (x < 1) min_x += step;
-	else if (x >= COLNO) max_x -= step;
 	int min_y = (int)y - 1;
 	int max_y = (int)y + 1;
 	if (min_y < 0) min_y += step;

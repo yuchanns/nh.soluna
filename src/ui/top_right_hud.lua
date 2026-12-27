@@ -8,6 +8,7 @@ local math_min <const> = math.min
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_format <const> = string.format
+local string_match <const> = string.match
 local table_create <const> = table.create
 
 local matclip <const> = require "soluna.material.clip"
@@ -59,6 +60,26 @@ local MM_HERO        <const> = 0xfffff078
 local function shichen_index(hour)
 	local h <const> = math_floor((hour or 12) % 24)
 	return ((h + 1) // 2) % 12
+end
+
+-- Uniform floor label across all viewports derived from NetHack's describe_level()
+-- so branch levels (e.g. Gnomish Mines dlevel=4, level_desc="Dlvl:7") always show true
+-- dungeon depth instead of branch-local dlevel, while keeping tutorial & special names.
+local function format_floor_label(in_tut, w)
+	local dlvl <const> = (w and w.dlevel and w.dlevel > 0) and w.dlevel or 1
+	local ldesc <const> = (w and w.level_desc and w.level_desc ~= "") and w.level_desc or nil
+	if in_tut then
+		local tut_n <const> = ldesc and string_match(ldesc, "^Tutorial:(%d+)$")
+		return lang.t("hud.tutorial_floor", { n = tut_n or dlvl })
+	end
+	if ldesc then
+		local depth_n <const> = string_match(ldesc, "^Dlvl:(%d+)$")
+		if depth_n then
+			return lang.t("hud.dlvl_short", { n = depth_n })
+		end
+		return ldesc
+	end
+	return lang.t("hud.dlvl_short", { n = dlvl })
 end
 
 local function terrain_color(t, vis)
@@ -575,12 +596,8 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 		local cam_rot <const> = world.cam_rotated_sig()
 
 		local shichen <const> = lang.t("hud.shichen." .. shichen_index(hour))
-		local dlvl <const> = (w and w.dlevel and w.dlevel > 0) and w.dlevel or 1
 		local turns <const> = (hero and hero.moves) or 0
-		local floor_s <const> = in_tut
-			and lang.t("hud.tutorial_floor", { n = dlvl })
-			or ((w and w.level_desc and w.level_desc ~= "" and w.level_desc ~= ("Dlvl:" .. dlvl) and not nw)
-				and w.level_desc or lang.t("hud.dlvl_short", { n = dlvl }))
+		local floor_s <const> = format_floor_label(in_tut, w)
 		local turns_s <const> = lang.t("hud.turns_short", { n = turns })
 
 		local cur_vw <const> = vw()
@@ -595,16 +612,10 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 
 		-- On narrow portrait, put time-of-day on line 1 and "floor · turns" on line 2 so English
 		-- never truncates the dungeon floor number behind long period names (e.g. "Afternoon").
-		local time_str, sub_str
-		if nw then
-			time_str = shichen
-			sub_str = string_format("%s · %s", floor_s, turns_s)
-		else
-			time_str = string_format("%s %02d:00", shichen, hour % 24)
-			sub_str = string_format("%s · %s", floor_s, turns_s)
-		end
+		local time_str <const> = nw and shichen or string_format("%s %02d:00", shichen, hour % 24)
+		local sub_str <const> = string_format("%s · %s", floor_s, turns_s)
 		local tw1 <const> = ctx:ui_text_width(time_str, fs)
-		local tw2 <const> = sub_str and ctx:ui_text_width(sub_str, 10) or 0
+		local tw2 <const> = ctx:ui_text_width(sub_str, 10)
 		local hero_card_w <const> = math_max(162, math_min(204, cur_vw - 178))
 		local nw_plaque_cap <const> = math_max(94, cur_vw - hero_card_w - map_m_w - 28)
 		local plaque_w <const> = math_max(nw and 86 or 116, math_min(nw and nw_plaque_cap or 184, math_max(tw1, tw2) + 28))

@@ -228,10 +228,6 @@ function Renderer:recenter_camera()
 	end
 end
 
-function Renderer:is_camera_rotated()
-	return math_abs(self.cam_angle) > 0.02
-end
-
 function Renderer:hero_screen_pos()
 	return self._hero_screen_x, self._hero_screen_y
 end
