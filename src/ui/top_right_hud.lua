@@ -368,17 +368,30 @@ function TopRightHud:draw(batch, ctx, hover_x, hover_y, ui_font)
 	if rt and rt.w > 0 then
 		local tp_hov <const> = vm.is_debug and pt_in(hover_x, hover_y, rt)
 		pui.indigo_panel(batch, rt.x, rt.y, rt.w, rt.h, false, tp_hov)
-		local icon_cx <const> = rt.x + 11
+		local icon_cx <const> = rt.x + 10
 		local icon_cy <const> = rt.y + (rt.h // 2)
 		pui.icon_shichen(batch, icon_cx, icon_cy, vm.hour)
-		local tx <const> = rt.x + 21
-		local tw <const> = rt.w - 25
+		local tx <const> = rt.x + 19
+		local tw <const> = rt.w - 22
 		if tw > 10 then
-			batch:add(matclip.rect(tw, rt.h), tx, rt.y)
 			local y1 <const> = rt.y + math_max(2, (rt.h - 26) // 2)
-			pui.shadow_text(batch, ctx, ui_font, vm.fs, vm.time_str, tx, y1, 400, 13, pui.GOLD_HI, pui.INK, ALIGN_LV)
-			pui.shadow_text(batch, ctx, ui_font, 10, vm.sub_str, tx, y1 + 13, 400, 13, pui.SUB, pui.INK, ALIGN_LV)
-			batch:add(matclip.rect())
+			if vm.top_turns then
+				local lw <const> = tw - vm.top_turns_w - 4
+				if lw > 4 then
+					batch:add(matclip.rect(lw, rt.h), tx, rt.y)
+					pui.shadow_text(batch, ctx, ui_font, vm.time_fs, vm.time_str, tx, y1, 400, 13, pui.GOLD_HI, pui.INK, ALIGN_LV)
+					batch:add(matclip.rect())
+				end
+				batch:add(matclip.rect(tw, rt.h), tx, rt.y)
+				pui.shadow_text(batch, ctx, ui_font, 10, vm.top_turns, tx, y1, tw, 13, pui.SUB, pui.INK, ALIGN_RV)
+				pui.shadow_text(batch, ctx, ui_font, 10, vm.sub_str, tx, y1 + 13, 400, 13, pui.SUB, pui.INK, ALIGN_LV)
+				batch:add(matclip.rect())
+			else
+				batch:add(matclip.rect(tw, rt.h), tx, rt.y)
+				pui.shadow_text(batch, ctx, ui_font, vm.time_fs, vm.time_str, tx, y1, 400, 13, pui.GOLD_HI, pui.INK, ALIGN_LV)
+				pui.shadow_text(batch, ctx, ui_font, 10, vm.sub_str, tx, y1 + 13, 400, 13, pui.SUB, pui.INK, ALIGN_LV)
+				batch:add(matclip.rect())
+			end
 		end
 	end
 
@@ -616,13 +629,6 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 		local center_w <const> = math_max(34, ctx:ui_text_width(center_lbl, 10) + 10)
 		local map_m_w <const> = math_max(40, ctx:ui_text_width(map_m_lbl, 11) + 14)
 
-		-- On narrow portrait, put time-of-day on line 1 and "floor · turns" on line 2 so English
-		-- never truncates the dungeon floor number behind long period names (e.g. "Afternoon").
-		local time_str <const> = nw and shichen or string_format("%s %02d:00", shichen, hour % 24)
-		local sub_str <const> = string_format("%s · %s", floor_s, turns_s)
-		local tw1 <const> = ctx:ui_text_width(time_str, fs)
-		local tw2 <const> = ctx:ui_text_width(sub_str, 10)
-
 		local no_modal <const> = mk == nil
 		local is_inline <const> = ps and ps.is_inline == true or false
 		local can_pause <const> = no_modal and pkind ~= "exited"
@@ -638,19 +644,50 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 		local dbg_w <const> = is_debug and math_max(nw and 28 or 44, ctx:ui_text_width(dbg_lbl, fs) + 12) or 0
 
 		local hero_card_w <const> = math_max(162, math_min(204, cur_vw - 178))
-		local nw_plaque_cap <const> = math_max(94, cur_vw - hero_card_w - map_m_w - 28)
+		local nw_plaque_cap <const> = math_max(94, math_min(184, cur_vw - hero_card_w - map_m_w - 28))
 		local non_nw_left_end <const> = (ch and 10 or 12) + (ch and 228 or 264)
 		local non_nw_right_btns <const> = pause_w + 4 + (is_debug and (dbg_w + 4) or 0) + top_h + 4
 		local non_nw_cap <const> = math_max(104, math_min(184, cur_vw - non_nw_left_end - (ch and 10 or 12) - non_nw_right_btns - 8))
+		local plaque_cap <const> = nw and nw_plaque_cap or non_nw_cap
+		local text_cap <const> = plaque_cap - 24 -- 22px icon+margins + 2px headroom
+
+		-- Format line 1 (time-of-day) and line 2 ("floor · turns"); if line 2 exceeds the
+		-- available plaque width, promote turns to line 1 right so floor and turn digits never clip.
+		local time_str = nw and shichen or string_format("%s %02d:00", shichen, hour % 24)
+		local time_fs = fs
+		local sub_str = string_format("%s · %s", floor_s, turns_s)
+		local top_turns, top_turns_w = nil, 0
+		local tw1 = ctx:ui_text_width(time_str, time_fs)
+		local tw2 = ctx:ui_text_width(sub_str, 10)
+		if tw2 > text_cap then
+			sub_str = floor_s
+			tw2 = ctx:ui_text_width(sub_str, 10)
+			top_turns = turns_s
+			top_turns_w = ctx:ui_text_width(turns_s, 10)
+			if not nw and (tw1 + 4 + top_turns_w > text_cap) then
+				time_str = shichen
+				tw1 = ctx:ui_text_width(time_str, time_fs)
+			end
+			if (tw1 + 4 + top_turns_w > text_cap) and time_fs > 10 then
+				time_fs = 10
+				tw1 = ctx:ui_text_width(time_str, time_fs)
+			end
+			tw1 = tw1 + 4 + top_turns_w
+		elseif (not nw) and tw1 > text_cap then
+			time_str = shichen
+			tw1 = ctx:ui_text_width(time_str, time_fs)
+		end
+
 		local plaque_min <const> = nw and 86 or math_min(116, non_nw_cap)
-		local plaque_w <const> = math_max(plaque_min, math_min(nw and nw_plaque_cap or non_nw_cap, math_max(tw1, tw2) + 28))
+		local plaque_w <const> = math_max(plaque_min, math_min(plaque_cap, math_max(tw1, tw2) + 26))
 
 		local show_minimap <const> = show_minimap_sig()
 		local outer_pad <const> = nw and "8 8 0 0" or (ch and "8 10 0 0" or "10 12 0 0")
 
 		return {
-			nw = nw, ch = ch, fs = fs, top_h = top_h, outer_pad = outer_pad,
-			hour = hour, time_str = time_str, sub_str = sub_str, plaque_w = plaque_w,
+			nw = nw, ch = ch, fs = fs, time_fs = time_fs, top_h = top_h, outer_pad = outer_pad,
+			hour = hour, time_str = time_str, sub_str = sub_str,
+			top_turns = top_turns, top_turns_w = top_turns_w, plaque_w = plaque_w,
 			paused = paused, can_pause = can_pause, can_menu = can_menu, can_map = can_map, can_travel = can_travel,
 			pause_lbl = pause_lbl, pause_w = pause_w,
 			is_debug = is_debug, can_dbg = can_dbg, dbg_lbl = dbg_lbl, dbg_w = dbg_w,

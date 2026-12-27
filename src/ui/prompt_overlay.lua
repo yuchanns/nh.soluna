@@ -353,7 +353,7 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 		-- cleanly below any horizontally overlapping top-corner HUD chrome.
 		local btn_rows = 0
 		if is_dir_grid then
-			btn_rows = (btn_count > 9) and 4 or 3
+			btn_rows = 4
 		elseif btn_count > 0 then
 			btn_rows = 1
 			local row_w = 0
@@ -394,17 +394,15 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 			card_pad_v = 5
 			card_gap = 4
 			btn_gap = 3
-			if fs > 11 then
-				fs = 11
-				if prompt_text then
-					local ufid <const> = ctx.ui_font()
-					query_h = (ufid > 0) and (ctx:measure_height(ufid, fs, prompt_text, text_w, 120) + 2) or (fs + 6)
-					prompt_h = is_line and (query_h + (query_h > 0 and 4 or 0) + 28) or query_h
-				end
+			fs = 11
+			if prompt_text then
+				local ufid <const> = ctx.ui_font()
+				query_h = (ufid > 0) and (ctx:measure_height(ufid, fs, prompt_text, text_w, 120) + 2) or (fs + 6)
+				prompt_h = is_line and (query_h + (query_h > 0 and 4 or 0) + 28) or query_h
 			end
-			if is_dir_grid and btn_count > 0 then
+			if is_dir_grid then
 				local dir_cell_w <const> = (text_w - btn_gap * 2) // 3
-				local extra_n <const> = math_max(1, btn_count - 9)
+				local extra_n <const> = btn_count - 9
 				local extra_w <const> = (text_w - btn_gap * (extra_n - 1)) // extra_n
 				for i = 1, btn_count do
 					btns[i].w = (i <= 9) and dir_cell_w or extra_w

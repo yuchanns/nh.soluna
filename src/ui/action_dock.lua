@@ -166,7 +166,7 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, map_open_sig)
 
 		local prim_lbl <const>, prim_key <const>, prim_act <const>, pill_text <const> = resolve_primary_action(w)
 
-		local fs <const> = (mp or ch) and 12 or 13
+		local fs = (mp or ch) and 12 or 13
 		local btn_h <const> = mp and 38 or (ch and 30 or 36)
 		local dock_gap <const> = mp and 5 or (ch and 4 or 6)
 		local outer_pad <const> = ch and "0 8 8 8" or (mp and "0 8 10 8" or "0 12 12 12")
@@ -201,9 +201,17 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, map_open_sig)
 			if total_w > max_dock then
 				local scale <const> = (max_dock - 16 - dock_gap * 5) / math_max(1, total_w - 16 - dock_gap * 5)
 				total_w = 16 + dock_gap * 5
+				local tight = false
 				for i = 1, 6 do
-					btn_ws[i] = math_max(42, (btn_ws[i] * scale) // 1)
-					total_w = total_w + btn_ws[i]
+					local bw <const> = math_max(42, (btn_ws[i] * scale) // 1)
+					btn_ws[i] = bw
+					total_w = total_w + bw
+					if ctx:ui_text_width(slots[i].label, fs) > bw - 4 then
+						tight = true
+					end
+				end
+				if tight then
+					fs = 10
 				end
 			end
 			dock_w = total_w

@@ -25,6 +25,7 @@ local Row <const> = V.Row
 
 local ALIGN_LV <const> = draw_mod.ALIGN_LV
 local ALIGN_CV <const> = draw_mod.ALIGN_CV
+local ALIGN_RV <const> = draw_mod.ALIGN_RV
 local pt_in <const> = draw_mod.pt_in
 local resolve_top_center_y <const> = draw_mod.resolve_top_center_y
 
@@ -188,9 +189,19 @@ function HeroCard:draw(batch, ctx, hover_x, hover_y, ui_font)
 	draw_bust_portrait(batch, rp, self._portrait_sig(), pt_in(hover_x, hover_y, rp))
 
 	local rn <const> = r.name_row
-	batch:add(matclip.rect(rn.w, rn.h), rn.x, rn.y)
-	pui.shadow_text(batch, ctx, ui_font, vm.name_fs, vm.title_str, rn.x, rn.y, 600, rn.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
-	batch:add(matclip.rect())
+	if vm.lv_str then
+		pui.shadow_text(batch, ctx, ui_font, vm.name_fs, vm.lv_str, rn.x, rn.y, rn.w, rn.h, pui.GOLD_HI, pui.INK, ALIGN_RV)
+		local pw <const> = rn.w - vm.lv_w - 4
+		if pw > 4 then
+			batch:add(matclip.rect(pw, rn.h), rn.x, rn.y)
+			pui.shadow_text(batch, ctx, ui_font, vm.name_fs, vm.title_prefix, rn.x, rn.y, 600, rn.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
+			batch:add(matclip.rect())
+		end
+	else
+		batch:add(matclip.rect(rn.w, rn.h), rn.x, rn.y)
+		pui.shadow_text(batch, ctx, ui_font, vm.name_fs, vm.title_str, rn.x, rn.y, 600, rn.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
+		batch:add(matclip.rect())
+	end
 
 	local rhp <const> = r.hp_bar
 	pui.bar(
@@ -297,6 +308,8 @@ function mod.new(layout, ctx, session, world, feedback, top_right_obstacles_sig,
 		local bar_h <const> = compact and 13 or 15
 		local card_pad <const> = compact and "5 7 5 5" or "6 8 6 6"
 		local info_gap <const> = compact and 1 or 2
+		local sub_gap <const> = nw and 2 or 5
+		local info_w <const> = card_w - (compact and 12 or 14) - 7 - port_sz
 		local name_fs <const> = compact and 11 or 12
 		local bar_fs <const> = compact and 10 or 11
 		local sub_fs <const> = compact and 10 or 11
@@ -324,10 +337,10 @@ function mod.new(layout, ctx, session, world, feedback, top_right_obstacles_sig,
 			return {
 				ready = false,
 				card_w = card_w, card_h = card_h, port_sz = port_sz, bar_h = bar_h,
-				name_h = name_h, sub_h = sub_h, card_pad = card_pad, info_gap = info_gap,
+				name_h = name_h, sub_h = sub_h, card_pad = card_pad, info_gap = info_gap, sub_gap = sub_gap,
 				name_fs = name_fs, bar_fs = bar_fs, sub_fs = sub_fs, outer_pad = outer_pad,
 				badge_wrap_w = badge_wrap_w,
-				stats_w = 72, badge_count = 0, badges = {}, fatal_key = nil, low_hp = false,
+				stats_w = 64, badge_count = 0, badges = {}, fatal_key = nil, low_hp = false,
 			}
 		end
 
@@ -349,14 +362,43 @@ function mod.new(layout, ctx, session, world, feedback, top_right_obstacles_sig,
 			or (session.active_run and session.active_run.role) or "Sam"
 		local role_s <const> = lang.t(ROLE_KEY[rcode] or "cc.role.Sam")
 		local lv_s <const> = lang.t("hud.lv", { n = xl })
-		local title_str <const> = nw
-			and string_format("%s %s", hname, lv_s)
-			or string_format("%s · %s %s", hname, role_s, lv_s)
+		local title_prefix <const> = nw and hname or string_format("%s · %s", hname, role_s)
+		local title_str <const> = string_format("%s %s", title_prefix, lv_s)
+		local lv_str, lv_w = nil, 0
+		if ctx:ui_text_width(title_str, name_fs) + 2 > info_w then
+			lv_str = lv_s
+			lv_w = ctx:ui_text_width(lv_s, name_fs)
+		end
 
 		local hp_str <const> = string_format("HP %d/%d", hp, hpmax)
 		local mp_str <const> = string_format("MP %d/%d", pw, pwmax)
-		local stats_str <const> = string_format("%s · $%d", lang.t("hud.ac", { n = ac }), gold)
-		local stats_w <const> = math_max(64, math_min(card_w - port_sz - 72, ctx:ui_text_width(stats_str, sub_fs) + 4))
+
+		-- Select the widest AC + gold format that keeps every digit unclipped and preserves
+		-- a comfortable weapon-swap hit target across narrow viewports and large gold counts.
+		local pref_wep_w <const> = nw and 44 or (ch and 54 or 64)
+		local pref_stats_w <const> = math_max(44, info_w - sub_gap - pref_wep_w)
+		local hard_stats_w <const> = math_max(48, info_w - sub_gap - 24)
+		local ac_full <const> = lang.t("hud.ac", { n = ac })
+		local stats_str = string_format("%s · $%d", ac_full, gold)
+		local stats_tw = ctx:ui_text_width(stats_str, sub_fs)
+		if stats_tw + 3 > pref_stats_w then
+			local s2 <const> = string_format("%s $%d", ac_full, gold)
+			local w2 <const> = ctx:ui_text_width(s2, sub_fs)
+			if w2 + 3 <= pref_stats_w then
+				stats_str, stats_tw = s2, w2
+			else
+				local ac_short <const> = lang.t("hud.ac_short", { n = ac })
+				local s3 <const> = string_format("%s $%d", ac_short, gold)
+				local w3 <const> = ctx:ui_text_width(s3, sub_fs)
+				stats_str, stats_tw = s3, w3
+				if w3 + 3 > hard_stats_w then
+					local s4 <const> = string_format("%s$%d", ac_short, gold)
+					local w4 <const> = ctx:ui_text_width(s4, sub_fs)
+					stats_str, stats_tw = s4, w4
+				end
+			end
+		end
+		local stats_w <const> = math_min(hard_stats_w, math_max(36, stats_tw + 3))
 
 		local raw_wep <const> = (hero.wep_name and hero.wep_name ~= "") and hero.wep_name or lang.t("hud.bare_hand")
 		local wep_label <const> = hero.twoweap and (lang.t("hud.dual_wield") .. " " .. raw_wep) or raw_wep
@@ -433,6 +475,7 @@ function mod.new(layout, ctx, session, world, feedback, top_right_obstacles_sig,
 			sub_h = sub_h,
 			card_pad = card_pad,
 			info_gap = info_gap,
+			sub_gap = sub_gap,
 			name_fs = name_fs,
 			bar_fs = bar_fs,
 			sub_fs = sub_fs,
@@ -442,6 +485,9 @@ function mod.new(layout, ctx, session, world, feedback, top_right_obstacles_sig,
 			pw = pw, pwmax = pwmax,
 			low_hp = low_hp,
 			title_str = title_str,
+			title_prefix = title_prefix,
+			lv_str = lv_str,
+			lv_w = lv_w,
 			hp_str = hp_str,
 			mp_str = mp_str,
 			stats_str = stats_str,
@@ -511,7 +557,7 @@ function mod.new(layout, ctx, session, world, feedback, top_right_obstacles_sig,
 					width = "100%",
 					height = S.memo(function() return vm().sub_h end),
 					alignItems = "center",
-					gap = 5,
+					gap = S.memo(function() return vm().sub_gap end),
 					Box { id = "stats", width = S.memo(function() return vm().stats_w end), height = "100%" },
 					Box { id = "weapon", flex = 1, height = "100%" },
 				},

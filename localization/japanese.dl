@@ -129,6 +129,7 @@ japanese :
 	hud.shichen.11 : "亥の刻"
 	hud.lv : "Lv.${n}"
 	hud.ac : "防御 ${n}"
+	hud.ac_short : "防${n}"
 	hud.bare_hand : "素手"
 	hud.dual_wield : "二刀"
 	hud.dlvl_short : "${n}階"

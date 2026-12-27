@@ -129,6 +129,7 @@ schinese :
 	hud.shichen.11 : "亥时"
 	hud.lv : "Lv.${n}"
 	hud.ac : "护甲 ${n}"
+	hud.ac_short : "甲${n}"
 	hud.bare_hand : "赤手空拳"
 	hud.dual_wield : "双持"
 	hud.dlvl_short : "第${n}层"

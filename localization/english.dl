@@ -129,6 +129,7 @@ english :
 	hud.shichen.11 : "Night"
 	hud.lv : "Lv.${n}"
 	hud.ac : "AC ${n}"
+	hud.ac_short : "AC${n}"
 	hud.bare_hand : "Bare hands"
 	hud.dual_wield : "Dual"
 	hud.dlvl_short : "Dlvl ${n}"
