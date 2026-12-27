@@ -770,6 +770,66 @@ static void format_obj_readonly(const struct obj *obj, char *out, size_t out_sz)
 	copy_utf8_clean(out, out_sz, tmp);
 }
 
+static int tile_in_shop_room_readonly(coordxy x, coordxy y, schar rmno) {
+	if (!isok(x, y) || rmno < ROOMOFFSET) return 0;
+	int ridx = (int)(unsigned char)rmno - ROOMOFFSET;
+	if (ridx < 0 || ridx >= (int)SIZE(svr.rooms) || svr.rooms[ridx].rtype < SHOPBASE) {
+		return 0;
+	}
+	schar r = levl[x][y].roomno;
+	if (r == rmno) return 1;
+	if (r != SHARED && r != SHARED_PLUS) return 0;
+	int step = (r == SHARED) ? 2 : 1;
+	int min_x = (int)x - 1;
+	int max_x = (int)x + 1;
+	if (x < 1) min_x += step;
+	else if (x >= COLNO) max_x -= step;
+	int min_y = (int)y - 1;
+	int max_y = (int)y + 1;
+	if (min_y < 0) min_y += step;
+	if (max_y >= ROWNO) max_y -= step;
+	for (int cx = min_x; cx <= max_x; cx += step) {
+		for (int cy = min_y; cy <= max_y; cy += step) {
+			if (isok(cx, cy) && levl[cx][cy].roomno == rmno) {
+				return 1;
+			}
+		}
+	}
+	return 0;
+}
+
+/* Strictly read-only shop debt query replacing doinvbill(0) > 0.
+ * Never calls shop_keeper() (which invokes rile_shk() and mutates surcharge/bill prices
+ * when the shopkeeper is angry) and never calls in_rooms() (static buffer). */
+static int shop_has_unpaid_bill_readonly(char rmno) {
+	if (rmno < ROOMOFFSET) return 0;
+	int ridx = (int)(unsigned char)rmno - ROOMOFFSET;
+	if (ridx < 0 || ridx >= (int)SIZE(svr.rooms)) return 0;
+	struct monst *shkp = svr.rooms[ridx].resident;
+	if (!shkp || DEADMONSTER(shkp) || !has_eshk(shkp)) return 0;
+	const struct eshk *eshkp = ESHK(shkp);
+	if (eshkp->shoplevel.dnum != u.uz.dnum || eshkp->shoplevel.dlevel != u.uz.dlevel) {
+		return 0;
+	}
+	if (!tile_in_shop_room_readonly(shkp->mx, shkp->my, eshkp->shoproom)) {
+		return 0;
+	}
+	if (eshkp->debit > 0L || eshkp->loan > 0L) {
+		return 1;
+	}
+	int cnt = eshkp->billct;
+	if (cnt > 0) {
+		if (cnt > BILLSZ) cnt = BILLSZ;
+		const struct bill_x *bill = eshkp->bill_p ? eshkp->bill_p : eshkp->bill;
+		for (int i = 0; i < cnt; i++) {
+			if (bill[i].useup) return 1;
+			const struct obj *obj = find_oid(bill[i].bo_id);
+			if (obj && obj->quan < bill[i].bquan) return 1;
+		}
+	}
+	return 0;
+}
+
 static void capture_world_locked(void) {
 	struct nhrt_world *w = &G.world;
 	if (!G.map_drawn || u.uz.dlevel <= 0 || !isok(u.ux, u.uy)) {
@@ -811,7 +871,7 @@ static void capture_world_locked(void) {
 	w->gold = (int32_t)money_cnt(gi.invent);
 	w->moves = (int32_t)svm.moves;
 	w->hungry = (int32_t)u.uhs;
-	w->encumbrance = (int32_t)near_capacity();
+	w->encumbrance = (int32_t)stat_cap_indx();
 	w->cond_mask = G.cond_mask;
 	w->twoweap = u.twoweap ? 1 : 0;
 	w->has_spells = (svs.spl_book[0].sp_id != NO_SPELL) ? 1 : 0;
@@ -879,7 +939,7 @@ static void capture_world_locked(void) {
 					format_obj_readonly(otmp, w->underfoot_label, sizeof(w->underfoot_label));
 				}
 			}
-		} else if (u.ushops[0] && (count_unpaid(gi.invent) > 0 || doinvbill(0) > 0)) {
+		} else if (u.ushops[0] && (count_unpaid(gi.invent) > 0 || shop_has_unpaid_bill_readonly(u.ushops[0]))) {
 			w->underfoot_kind = NHRT_UNDERFOOT_SHOP_PAY;
 		} else if (can_reach_std) {
 			int utyp = levl[u.ux][u.uy].typ;

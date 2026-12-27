@@ -45,50 +45,61 @@ local COL_SUB_TXT <const> = 0xfff2f0e4
 local COL_SPEECH  <const> = 0xffffe8a4
 
 -- Complete table of upstream NetHack tut-1.lua & tut-2.lua key-prompting floor engravings.
--- Matched strictly once on arrival inside sync_snapshot() when snap.world.tutorial == true
--- and the message is an actual engraving read/feel line ("You read: \"...\"" /
--- "You feel the words: \"...\""). Never touches item names, non-tutorial engravings, or ^P log.
+-- Every rule matches the entire upstream sentence shape (^...$) strictly once on arrival inside
+-- sync_snapshot() when snap.world.tutorial == true and the message is an actual engraving read/feel
+-- line ("You read: \"...\"" / "You feel the words: \"...\""). Never touches player-written dust
+-- engravings (e.g. "Move around with me"), item names, non-tutorial engravings, or ^P history.
 local TUT_ENGR_RULES <const> = {
-	{ pat = "^Note: Outside the tutorial, Ctrl%-key combinations ", key = "hud.tut.ctrl_note" },
-	{ pat = "^Move around with ",                                   key = "hud.tut.move" },
-	{ pat = "^Move diagonally with ",                               key = "hud.tut.diag" },
-	{ pat = "^Knights can jump with '",                             key = "hud.tut.jump" },
-	{ pat = "^Close the door with '",                               key = "hud.tut.close" },
-	{ pat = "^This door is locked%. Kick it with '",                key = "hud.tut.kick" },
-	{ pat = "^Look around the map with '",                          key = "hud.tut.glance" },
-	{ pat = "^Use '[^']*' to search for secret doors",              key = "hud.tut.search" },
-	{ pat = "^Some traps can be disabled with '",                   key = "hud.tut.untrap" },
-	{ pat = "^Pick up items with '",                                key = "hud.tut.pickup" },
-	{ pat = "^Wear armor with '",                                   key = "hud.tut.wear" },
-	{ pat = "^Wield weapons with '",                                key = "hud.tut.wield" },
-	{ pat = "^Take off armor with '",                               key = "hud.tut.takeoff" },
-	{ pat = "^Pick up this scroll, read it with '",                  key = "hud.tut.read_scroll" },
-	{ pat = "^Drop items with '",                                   key = "hud.tut.drop" },
-	{ pat = "^You can drop partial stacks by prefixing the item slot letter", key = "hud.tut.drop_partial" },
-	{ pat = "^Throw items with '",                                  key = "hud.tut.throw" },
-	{ pat = "^Use '[^']*' to fire missiles with the wielded launcher", key = "hud.tut.fire" },
-	{ pat = "^Firing launches items from your quiver; Use '",       key = "hud.tut.quiver" },
-	{ pat = "^You can wait a turn with '",                          key = "hud.tut.wait" },
-	{ pat = "^You loot containers with '",                          key = "hud.tut.loot" },
-	{ pat = "^Containers can also be emptied with '",               key = "hud.tut.tip" },
-	{ pat = "^Magic wands are used with '",                         key = "hud.tut.zap" },
-	{ pat = "^You can run by prefixing a movement key with '",      key = "hud.tut.run" },
-	{ pat = "^Travel across the level with '",                      key = "hud.tut.travel" },
-	{ pat = "^Use '[^']*' to eat edible things",                    key = "hud.tut.eat" },
-	{ pat = "^Use '[^']*' to use two weapons at once",              key = "hud.tut.twoweapon" },
-	{ pat = "^Swap weapons quickly with '",                         key = "hud.tut.swap" },
-	{ pat = "^Put on accessories with '",                           key = "hud.tut.puton" },
-	{ pat = "^Remove accessories with '",                           key = "hud.tut.remove" },
-	{ pat = "^Use '[^']*' to go down the stairs",                   key = "hud.tut.down" },
-	{ pat = "^Use '[^']*' to go up the stairs",                     key = "hud.tut.up" },
-	{ pat = "^Drop multiple items with '",                          key = "hud.tut.droptype" },
-	{ pat = "^Use '[^']*' to see what spells you know",             key = "hud.tut.showspells" },
-	{ pat = "^Pick up the spellbook with '",                        key = "hud.tut.pickup_book" },
-	{ pat = "^Read the spellbook with '",                           key = "hud.tut.read_book" },
-	{ pat = "^Use '[^']*' to cast a spell",                         key = "hud.tut.cast" },
-	{ pat = '^You "quaff" potions with \'',                         key = "hud.tut.quaff" },
+	{ pat = "^Note: Outside the tutorial, Ctrl%-key combinations are shown prefixed with a caret, like '%^[A-Z]'$", key = "hud.tut.ctrl_note" },
+	{ pat = "^Move around with %S+ %S+ %S+ %S+$",                                        key = "hud.tut.move" },
+	{ pat = "^Move diagonally with %S+ %S+ %S+ %S+$",                                    key = "hud.tut.diag" },
+	{ pat = "^Knights can jump with '[^']+'$",                                           key = "hud.tut.jump" },
+	{ pat = "^Close the door with '[^']+'$",                                             key = "hud.tut.close" },
+	{ pat = "^This door is locked%. Kick it with '[^']+'$",                              key = "hud.tut.kick" },
+	{ pat = "^Look around the map with '[^']+', press ESC when you're done$",            key = "hud.tut.glance" },
+	{ pat = "^Use '[^']+' to search for secret doors$",                                  key = "hud.tut.search" },
+	{ pat = "^Some traps can be disabled with '[^']+'$",                                 key = "hud.tut.untrap" },
+	{ pat = "^Pick up items with '[^']+'$",                                              key = "hud.tut.pickup" },
+	{ pat = "^Wear armor with '[^']+'$",                                                 key = "hud.tut.wear" },
+	{ pat = "^Wield weapons with '[^']+'$",                                              key = "hud.tut.wield" },
+	{ pat = "^Take off armor with '[^']+'$",                                             key = "hud.tut.takeoff" },
+	{ pat = "^Pick up this scroll, read it with '[^']+', and try to remove the armor again$", key = "hud.tut.read_scroll" },
+	{ pat = "^Drop items with '[^']+'$",                                                 key = "hud.tut.drop" },
+	{ pat = "^You can drop partial stacks by prefixing the item slot letter with a number$", key = "hud.tut.drop_partial" },
+	{ pat = "^Throw items with '[^']+'$",                                                key = "hud.tut.throw" },
+	{ pat = "^Use '[^']+' to fire missiles with the wielded launcher$",                  key = "hud.tut.fire" },
+	{ pat = "^Firing launches items from your quiver; Use '[^']+' to put items in it$",  key = "hud.tut.quiver" },
+	{ pat = "^You can wait a turn with '[^']+'$",                                        key = "hud.tut.wait" },
+	{ pat = "^You loot containers with '[^']+'$",                                        key = "hud.tut.loot" },
+	{ pat = "^Containers can also be emptied with '[^']+'$",                             key = "hud.tut.tip" },
+	{ pat = "^Magic wands are used with '[^']+'$",                                       key = "hud.tut.zap" },
+	{ pat = "^You can run by prefixing a movement key with '[^']+'$",                    key = "hud.tut.run" },
+	{ pat = "^Travel across the level with '[^']+'$",                                    key = "hud.tut.travel" },
+	{ pat = "^Use '[^']+' to eat edible things$",                                        key = "hud.tut.eat" },
+	{ pat = "^Use '[^']+' to use two weapons at once$",                                  key = "hud.tut.twoweapon" },
+	{ pat = "^Swap weapons quickly with '[^']+'$",                                       key = "hud.tut.swap" },
+	{ pat = "^Put on accessories with '[^']+'$",                                         key = "hud.tut.puton" },
+	{ pat = "^Remove accessories with '[^']+'$",                                         key = "hud.tut.remove" },
+	{ pat = "^Use '[^']+' to go down the stairs$",                                       key = "hud.tut.down" },
+	{ pat = "^Use '[^']+' to go up the stairs$",                                         key = "hud.tut.up" },
+	{ pat = "^Drop multiple items with '[^']+'$",                                        key = "hud.tut.droptype" },
+	{ pat = "^Use '[^']+' to see what spells you know%.$",                               key = "hud.tut.showspells" },
+	{ pat = "^Pick up the spellbook with '[^']+'$",                                      key = "hud.tut.pickup_book" },
+	{ pat = "^Read the spellbook with '[^']+'$",                                         key = "hud.tut.read_book" },
+	{ pat = "^Use '[^']+' to cast a spell$",                                             key = "hud.tut.cast" },
+	{ pat = '^You "quaff" potions with \'[^\']+\'$',                                     key = "hud.tut.quaff" },
 }
 local TUT_RULE_COUNT <const> = #TUT_ENGR_RULES
+
+local TUT_FMT_ARGS <const> = { text = "" }
+
+local function format_tutorial_touch(touch_key, touch_mode)
+	local fmt_key <const> = (touch_mode == "feel") and "hud.tut.feel_fmt" or "hud.tut.read_fmt"
+	TUT_FMT_ARGS.text = lang.t(touch_key)
+	local out <const> = lang.t(fmt_key, TUT_FMT_ARGS)
+	TUT_FMT_ARGS.text = ""
+	return out
+end
 
 local function match_tutorial_engraving(text, in_tut)
 	if not in_tut or not text then
@@ -116,20 +127,6 @@ local function match_tutorial_engraving(text, in_tut)
 	return nil, nil
 end
 
-local function resolve_display_text(text, touch, touch_key, touch_mode, strip_slot)
-	if not touch or not text then
-		return text
-	end
-	if touch_key then
-		local fmt_key <const> = (touch_mode == "feel") and "hud.tut.feel_fmt" or "hud.tut.read_fmt"
-		return lang.t(fmt_key, { text = lang.t(touch_key) })
-	end
-	if strip_slot then
-		return string_sub(text, 5)
-	end
-	return text
-end
-
 local function with_alpha(argb, alpha_frac)
 	local a <const> = math_floor(math_max(0, math_min(1, alpha_frac)) * 255 + 0.5)
 	return (a << 24) | (argb & 0x00ffffff)
@@ -153,15 +150,19 @@ local function is_urgent_text(low)
 		or string_find(low, "faint from lack of food", 1, true) ~= nil
 end
 
-local function is_inv_or_named_line(text, low)
+local function is_slot_prefixed(text)
 	return string_match(text, "^[a-zA-Z] %- ") ~= nil
+end
+
+local function is_inv_or_named_line(has_slot, low)
+	return has_slot
 		or string_find(low, "you pick up", 1, true) ~= nil
 		or string_find(low, "you drop", 1, true) ~= nil
 		or string_find(low, " named ", 1, true) ~= nil
 		or string_find(low, " called ", 1, true) ~= nil
 end
 
-local function classify_message(text, mflags)
+local function classify_message(text, mflags, has_slot)
 	if (mflags & MFLAG_URGENT) ~= 0 then
 		return "urgent", COL_DANGER
 	end
@@ -169,7 +170,7 @@ local function classify_message(text, mflags)
 		return "subtitle", COL_SPEECH
 	end
 	local low <const> = string_lower(text)
-	if (not is_inv_or_named_line(text, low)) and is_urgent_text(low) then
+	if (not is_inv_or_named_line(has_slot, low)) and is_urgent_text(low) then
 		return "urgent", COL_DANGER
 	end
 	-- Short combat, pickup, door, bump, and immediate tactile feedback float above hero.
@@ -240,13 +241,13 @@ function WorldFeedback:reset()
 	end
 	self._float_count = 0
 	self._sub_l1 = nil
+	self._sub_l1_touch = nil
 	self._sub_l1_tkey = nil
 	self._sub_l1_tmode = nil
-	self._sub_l1_slot = false
 	self._sub_l2 = nil
+	self._sub_l2_touch = nil
 	self._sub_l2_tkey = nil
 	self._sub_l2_tmode = nil
-	self._sub_l2_slot = false
 	self._sub_col = COL_SUB_TXT
 	self._sub_age = 0
 	self._urgent_ttl = 0
@@ -258,7 +259,7 @@ function WorldFeedback:dismiss_urgent()
 	self._set_urgent(nil)
 end
 
-function WorldFeedback:_push_float(text, col, touch_key, touch_mode, strip_slot)
+function WorldFeedback:_push_float(text, col, touch_text)
 	local floats <const> = self._floats
 	-- Shift existing floats slightly upward so simultaneous events stay legible.
 	local slot = nil
@@ -280,9 +281,7 @@ function WorldFeedback:_push_float(text, col, touch_key, touch_mode, strip_slot)
 	local f <const> = floats[idx]
 	f.active = true
 	f.text = text
-	f.touch_key = touch_key
-	f.touch_mode = touch_mode
-	f.strip_slot = strip_slot == true
+	f.touch_text = touch_text or text
 	f.col = col
 	f.age = 0
 	f.dur = FLOAT_DUR
@@ -292,22 +291,26 @@ function WorldFeedback:_push_float(text, col, touch_key, touch_mode, strip_slot)
 	end
 end
 
-function WorldFeedback:_push_subtitle(text, col, touch_key, touch_mode, strip_slot)
+function WorldFeedback:_push_subtitle(text, col, touch_text, touch_key, touch_mode)
 	if self._sub_l2 and self._sub_age < 1.6 and self._sub_l2 ~= text then
 		self._sub_l1 = self._sub_l2
+		self._sub_l1_touch = self._sub_l2_touch
 		self._sub_l1_tkey = self._sub_l2_tkey
 		self._sub_l1_tmode = self._sub_l2_tmode
-		self._sub_l1_slot = self._sub_l2_slot
 	elseif not self._sub_l2 or self._sub_age >= 1.6 then
 		self._sub_l1 = nil
+		self._sub_l1_touch = nil
 		self._sub_l1_tkey = nil
 		self._sub_l1_tmode = nil
-		self._sub_l1_slot = false
 	end
 	self._sub_l2 = text
 	self._sub_l2_tkey = touch_key
 	self._sub_l2_tmode = touch_mode
-	self._sub_l2_slot = strip_slot == true
+	if touch_key then
+		self._sub_l2_touch = format_tutorial_touch(touch_key, touch_mode)
+	else
+		self._sub_l2_touch = touch_text or text
+	end
 	self._sub_col = col or COL_SUB_TXT
 	self._sub_age = 0
 end
@@ -356,21 +359,24 @@ function WorldFeedback:sync_snapshot(snap)
 			local text <const> = msgs[i]
 			if text and text ~= "" then
 				local mf <const> = (flags and flags[i]) or 0
-				local kind <const>, col <const> = classify_message(text, mf)
+				local has_slot <const> = is_slot_prefixed(text)
+				local kind <const>, col <const> = classify_message(text, mf, has_slot)
 				local tkey <const>, tmode <const> = match_tutorial_engraving(text, in_tut)
-				local strip_slot <const> = (not tkey) and (string_match(text, "^[a-zA-Z] %- ") ~= nil)
 				if kind == "urgent" then
 					self._urgent_ttl = URGENT_DUR
 					self._set_urgent(text)
-					self:_push_float(text, COL_DANGER, nil, nil, false)
+					self:_push_float(text, COL_DANGER, text)
 				elseif tkey then
 					-- Route matched tutorial floor engravings to the wrapping bottom subtitle
 					-- so localized touch guidance never clips on narrow portrait screens.
-					self:_push_subtitle(text, COL_SUB_TXT, tkey, tmode, false)
-				elseif kind == "float" then
-					self:_push_float(text, col, nil, nil, strip_slot)
+					self:_push_subtitle(text, COL_SUB_TXT, nil, tkey, tmode)
 				else
-					self:_push_subtitle(text, col, nil, nil, strip_slot)
+					local touch_text <const> = has_slot and string_sub(text, 5) or text
+					if kind == "float" then
+						self:_push_float(text, col, touch_text)
+					else
+						self:_push_subtitle(text, col, touch_text, nil, nil)
+					end
 				end
 			end
 		end
@@ -402,13 +408,13 @@ function WorldFeedback:update(dt)
 		self._sub_age = self._sub_age + dt
 		if self._sub_age >= SUB_DUR then
 			self._sub_l1 = nil
+			self._sub_l1_touch = nil
 			self._sub_l1_tkey = nil
 			self._sub_l1_tmode = nil
-			self._sub_l1_slot = false
 			self._sub_l2 = nil
+			self._sub_l2_touch = nil
 			self._sub_l2_tkey = nil
 			self._sub_l2_tmode = nil
-			self._sub_l2_slot = false
 			self._sub_age = 0
 		end
 	end
@@ -445,7 +451,7 @@ function WorldFeedback:draw(batch, ctx, world, vw, vh, dock_top_y, hide_subtitle
 		for i = 1, MAX_FLOATS do
 			local f <const> = floats[i]
 			if f.active then
-				local disp <const> = resolve_display_text(f.text, touch, f.touch_key, f.touch_mode, f.strip_slot)
+				local disp <const> = touch and f.touch_text or f.text
 				local prog <const> = f.age / f.dur
 				local rem <const> = f.dur - f.age
 				local alpha <const> = rem < FLOAT_FADE and (rem / FLOAT_FADE) or 1.0
@@ -465,8 +471,8 @@ function WorldFeedback:draw(batch, ctx, world, vw, vh, dock_top_y, hide_subtitle
 		if alpha > 0.02 then
 			local fs <const> = vw < 540 and 12 or 13
 			local max_w <const> = math_min(620, vw - 28)
-			local l1 <const> = self._sub_l1 and resolve_display_text(self._sub_l1, touch, self._sub_l1_tkey, self._sub_l1_tmode, self._sub_l1_slot) or nil
-			local l2 <const> = resolve_display_text(self._sub_l2, touch, self._sub_l2_tkey, self._sub_l2_tmode, self._sub_l2_slot)
+			local l1 <const> = touch and self._sub_l1_touch or self._sub_l1
+			local l2 <const> = touch and self._sub_l2_touch or self._sub_l2
 			local has_two <const> = l1 ~= nil and l1 ~= l2
 			local h2 <const> = math_min(52, ctx:measure_height(ui_font, fs, l2, max_w - 16, 56))
 			local h1 <const> = has_two and math_min(28, ctx:measure_height(ui_font, fs - 1, l1, max_w - 16, 30)) or 0
@@ -500,7 +506,7 @@ function mod.new(layout)
 	local floats <const> = table_create(MAX_FLOATS, 0)
 	for i = 1, MAX_FLOATS do
 		floats[i] = {
-			active = false, text = "", touch_key = nil, touch_mode = nil, strip_slot = false,
+			active = false, text = "", touch_text = "",
 			col = COL_INFO, age = 0, dur = FLOAT_DUR, stack_y = 0,
 		}
 	end
@@ -509,19 +515,29 @@ function mod.new(layout)
 	self._last_seq = 0
 	self._seeded = false
 	self._sub_l1 = nil
+	self._sub_l1_touch = nil
 	self._sub_l1_tkey = nil
 	self._sub_l1_tmode = nil
-	self._sub_l1_slot = false
 	self._sub_l2 = nil
+	self._sub_l2_touch = nil
 	self._sub_l2_tkey = nil
 	self._sub_l2_tmode = nil
-	self._sub_l2_slot = false
 	self._sub_col = COL_SUB_TXT
 	self._sub_age = 0
 	self._urgent_ttl = 0
 	local urgent_sig <const>, set_urgent <const> = S.signal(nil)
 	self.urgent_sig = urgent_sig
 	self._set_urgent = set_urgent
+	-- Re-localize cached touch subtitles reactively when language switches (0 alloc in draw()).
+	S.effect(function()
+		local _ <const> = lang.current()
+		if self._sub_l1_tkey then
+			self._sub_l1_touch = format_tutorial_touch(self._sub_l1_tkey, self._sub_l1_tmode)
+		end
+		if self._sub_l2_tkey then
+			self._sub_l2_touch = format_tutorial_touch(self._sub_l2_tkey, self._sub_l2_tmode)
+		end
+	end)
 	return self
 end
 
