@@ -14,6 +14,7 @@ local input_mod <const> = require "nh.input"
 local palette <const> = require "nh.palette"
 local theme <const> = require "ui.theme"
 local draw_mod <const> = require "ui.draw"
+local pui <const> = require "ui.pixel_ui"
 local S <const> = require "ui.signal"
 local V <const> = require "ui.view"
 
@@ -54,15 +55,13 @@ local EMPTY_PAGE <const> = { scroll = 0, count = 0, max_scroll = 0, row_hs = {},
 local EMPTY_SEL <const> = { map = {}, count = 0 }
 
 local function item_height(ctx, mono_font, fs, min_row_h, item, dims)
-	local has_pfx <const> = item.selectable and item.ch and item.ch ~= ""
+	local has_pfx <const> = dims.pfx_w > 0 and item.selectable and (dims.checkbox or (item.ch and item.ch ~= ""))
 	local text_w <const> = dims.list_w - (has_pfx and (dims.pfx_w + 14) or 14)
 	local h <const> = ctx:measure_height(mono_font, fs, item.text or "", text_w, 120)
 	return math_max(min_row_h, h + 4)
 end
 
-local MenuDialog <const> = {
-	HINT_KEY = "hud.hint.modal_menu",
-}
+local MenuDialog <const> = {}
 MenuDialog.__index = MenuDialog
 
 function MenuDialog:_prefix(ch, selected)
@@ -253,10 +252,11 @@ function MenuDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 	local sel_map <const> = self._sel().map
 	local r_body <const> = r.body
 	local fs <const> = m.fs()
+	local d <const> = self._dims()
 
 	batch:add(matclip.rect(r_body.w, r_body.h), r_body.x, r_body.y)
 	if items and p.count > 0 then
-		local k_blk <const> = ctx:block(mono_font, fs, UI.accent, ALIGN_LT)
+		local k_blk <const> = (not d.checkbox and d.pfx_w > 0) and ctx:block(mono_font, fs, UI.accent, ALIGN_LT) or nil
 		for i = 1, p.count do
 			local item <const> = items[p.scroll + i]
 			if not item then break end
@@ -279,8 +279,18 @@ function MenuDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 				fg = UI.cursor_frame
 			end
 
-			if item.selectable and item.ch and item.ch ~= "" and rp.w > 0 then
-				batch:add(k_blk(self:_prefix(item.ch, is_sel), rp.w + 2, rp.h), rp.x, rp.y)
+			if item.selectable and rp.w > 0 then
+				if d.checkbox then
+					local cx <const> = rp.x + 2
+					local cy <const> = rp.y + ((rp.h - 12) // 2)
+					pui.fill_rect(batch, cx, cy, 12, 12, is_sel and pui.CRIMSON_BG or pui.TROUGH)
+					pui.outline_rect(batch, cx, cy, 12, 12, is_sel and pui.GOLD_HI or pui.TRIM)
+					if is_sel then
+						pui.fill_rect(batch, cx + 3, cy + 3, 6, 6, pui.GOLD_HI)
+					end
+				elseif k_blk and item.ch and item.ch ~= "" then
+					batch:add(k_blk(self:_prefix(item.ch, is_sel), rp.w + 2, rp.h), rp.x, rp.y)
+				end
 			end
 			batch:add(ctx:make_text(mono_font, fs, fg, ALIGN_LT, item.text or "", rt.w, rt.h), rt.x, rt.y)
 		end
@@ -350,14 +360,27 @@ function mod.new(layout, ctx, prompt, shared, is_active)
 		S.end_batch()
 	end)
 
-	local pfx_col_w <const> = S.memo(function()
-		return math_max(28, ctx:mono_text_width("w + ", m.fs()) + 6)
+	local pfx_mode <const> = S.memo(function()
+		local touch <const> = m.touch_ui()
+		local ps <const> = prompt.state_sig()
+		local how <const> = ps and ps.how or PICK_NONE
+		if touch then
+			if how == PICK_ANY then
+				return { w = 22, checkbox = true }
+			end
+			return { w = 0, checkbox = false }
+		end
+		return { w = math_max(28, ctx:mono_text_width("w + ", m.fs()) + 6), checkbox = false }
 	end)
 
+	local pfx_col_w <const> = S.memo(function() return pfx_mode().w end)
+
 	local dims <const> = S.memo(function()
+		local pm <const> = pfx_mode()
 		return {
 			list_w = m.list_w(),
-			pfx_w = pfx_col_w(),
+			pfx_w = pm.w,
+			checkbox = pm.checkbox,
 		}
 	end)
 
@@ -366,11 +389,19 @@ function mod.new(layout, ctx, prompt, shared, is_active)
 			return EMPTY_PAGE
 		end
 		local ps <const> = prompt.state_sig()
-		local items <const> = ps and ps.items or nil
-		local total <const> = items and #items or 0
-		if total == 0 then
+		local raw_items <const> = ps and ps.items or nil
+		local raw_total <const> = raw_items and #raw_items or 0
+		if raw_total == 0 then
 			return EMPTY_PAGE
 		end
+		-- On touch UI, replace NetHack's one-time keyboard farlook tip (dat/nhcore.lua:110,
+		-- delivered via NHW_MENU PICK_NONE) with touch-oriented targeting guidance.
+		local items = raw_items
+		if m.touch_ui() and ps.how == PICK_NONE and raw_items[1]
+			and raw_items[1].text == "Tip: Farlooking or selecting a map location" then
+			items = { { index = 0, selectable = false, text = lang.t("hud.touch.farlook_tip") } }
+		end
+		local total <const> = #items
 		local mono_font <const> = ctx.mono_font()
 		if mono_font <= 0 then
 			return EMPTY_PAGE
@@ -423,7 +454,7 @@ function mod.new(layout, ctx, prompt, shared, is_active)
 		end
 
 		local full_need <const> = close_full_w + (show_confirm and (cf_full_w + 6) or 0)
-		local use_short <const> = full_need > avail
+		local use_short <const> = m.touch_ui() or (full_need > avail)
 
 		local close_lbl <const> = use_short and close_short or close_full
 		local close_w <const> = math_max(52, ctx:ui_text_width(close_lbl, bfs) + 14)
@@ -462,10 +493,14 @@ function mod.new(layout, ctx, prompt, shared, is_active)
 				width = pfx_col_w,
 				height = "100%",
 				display = S.memo(function()
+					local pm <const> = pfx_mode()
+					if pm.w <= 0 then return "none" end
 					local p <const> = page()
 					if idx > p.count or not p.items then return "none" end
 					local item <const> = p.items[p.scroll + idx]
-					return (item and item.selectable and item.ch and item.ch ~= "") and "flex" or "none"
+					if not item or not item.selectable then return "none" end
+					if pm.checkbox then return "flex" end
+					return (item.ch and item.ch ~= "") and "flex" or "none"
 				end),
 			},
 			Box { id = TXT_IDS[i], flex = 1, height = "100%" },
@@ -493,6 +528,7 @@ function mod.new(layout, ctx, prompt, shared, is_active)
 	local tree <const> = V.mount(view, { ready = ready })
 
 	self._m = m
+	self._dims = dims
 	self._page = page
 	self._title = title
 	self._footer_btns = footer_btns

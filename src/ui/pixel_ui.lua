@@ -41,8 +41,45 @@ local C_GEND_ON   <const> = 0xff2e3e7a
 local C_GEND_DIS  <const> = 0xb0101424
 local C_GEND_DIS_F <const> = 0x80465278
 
+local C_HP_TOP      <const> = 0xffe44a58
+local C_HP_BOT      <const> = 0xffa81e2c
+local C_HP_LOW      <const> = 0xffff5868
+local C_MP_TOP      <const> = 0xff4c88e8
+local C_MP_BOT      <const> = 0xff224c9e
+
+local C_JADE        <const> = 0xff6ee7a0
+local C_JADE_BG     <const> = 0xee123026
+local C_JADE_RIM    <const> = 0xff46b87c
+local C_AMBER       <const> = 0xfff6c458
+local C_AMBER_BG    <const> = 0xee3a2612
+local C_AMBER_RIM   <const> = 0xffd89638
+local C_CRIMSON     <const> = 0xffff6a7a
+local C_CRIMSON_BG  <const> = 0xf24a121c
+local C_CRIMSON_RIM <const> = 0xffe64656
+local C_VIOLET      <const> = 0xffdca0ff
+local C_VIOLET_BG   <const> = 0xee2c163a
+local C_VIOLET_RIM  <const> = 0xffb26cd8
+local C_CYAN        <const> = 0xff6ce2ff
+local C_CYAN_BG     <const> = 0xee122c3c
+local C_CYAN_RIM    <const> = 0xff46a8d0
+local C_MUTED       <const> = 0xff7080aa
+local C_DIS_BG      <const> = 0xd8101628
+local C_DIS_RIM     <const> = 0xa038466a
+local C_POPOVER     <const> = 0xf6101630
+local C_KEY_TAG     <const> = 0xdcdce6ff
+local C_BTN_BG      <const> = 0xeb1c264a
+local C_BTN_HOV     <const> = 0xf22a3a6c
+local C_BTN_RIM     <const> = 0xff6e84bc
+local C_SUBTLE_BG   <const> = 0xd8121934
+local C_SUBTLE_HOV  <const> = 0xe8202c56
+
+local ALIGN_RV <const> = draw_mod.ALIGN_RV
+local pt_in <const> = draw_mod.pt_in
+
 local pui <const> = {
 	INK = C_INK,
+	BODY = C_BODY,
+	BODY_LO = C_BODY_LO,
 	GOLD = C_GOLD,
 	GOLD_HI = C_GOLD_HI,
 	GOLD_DK = C_GOLD_DK,
@@ -51,6 +88,30 @@ local pui <const> = {
 	FLANK = C_FLANK,
 	TRIM = C_TRIM,
 	TROUGH = C_TROUGH,
+	HP_TOP = C_HP_TOP,
+	HP_BOT = C_HP_BOT,
+	HP_LOW = C_HP_LOW,
+	MP_TOP = C_MP_TOP,
+	MP_BOT = C_MP_BOT,
+	JADE = C_JADE,
+	JADE_BG = C_JADE_BG,
+	JADE_RIM = C_JADE_RIM,
+	AMBER = C_AMBER,
+	AMBER_BG = C_AMBER_BG,
+	AMBER_RIM = C_AMBER_RIM,
+	CRIMSON = C_CRIMSON,
+	CRIMSON_BG = C_CRIMSON_BG,
+	CRIMSON_RIM = C_CRIMSON_RIM,
+	VIOLET = C_VIOLET,
+	VIOLET_BG = C_VIOLET_BG,
+	VIOLET_RIM = C_VIOLET_RIM,
+	CYAN = C_CYAN,
+	CYAN_BG = C_CYAN_BG,
+	CYAN_RIM = C_CYAN_RIM,
+	MUTED = C_MUTED,
+	POPOVER = C_POPOVER,
+	PRI_FILL = C_PRI_FILL,
+	PRI_TXT = C_PRI_TXT,
 }
 
 local function rect_fill(batch, x, y, w, h, col)
@@ -310,6 +371,168 @@ function pui.outlined_text(batch, ctx, font_id, size, text, x, y, w, h, fg, outl
 	batch:add(oobj, x, y - 1)
 	batch:add(oobj, x, y + 1)
 	batch:add(ctx:make_text(font_id, size, fg, a, text, w, h), x, y)
+end
+
+pui.fill_rect = rect_fill
+pui.outline_rect = rect_outline
+
+function pui.btn(batch, ctx, r, label, hover_x, hover_y, ui_font, font_sz, style, enabled, corner_key)
+	if not r or r.w <= 0 or r.h <= 0 then
+		return
+	end
+	local en <const> = enabled ~= false
+	local hov <const> = en and pt_in(hover_x, hover_y, r)
+	local fill, rim, fg, inner
+	if not en then
+		fill, rim, fg = C_DIS_BG, C_DIS_RIM, C_MUTED
+	elseif style == "primary" then
+		fill = hov and C_PRI_HOV or C_PRI_FILL
+		rim = hov and C_GOLD_HI or C_GOLD
+		fg = C_PRI_TXT
+		inner = C_PRI_INNER
+	elseif style == "gold" then
+		fill = hov and 0xff3a4d92 or C_GEND_ON
+		rim = C_GOLD_HI
+		fg = C_GOLD_HI
+		inner = C_GOLD_DK
+	elseif style == "amber" then
+		fill = hov and 0xf24e3318 or C_AMBER_BG
+		rim = hov and C_GOLD_HI or C_AMBER_RIM
+		fg = C_AMBER
+	elseif style == "violet" then
+		fill = hov and 0xf23d1f52 or C_VIOLET_BG
+		rim = hov and C_GOLD_HI or C_VIOLET_RIM
+		fg = C_VIOLET
+	elseif style == "danger" then
+		fill = hov and 0xf6661a28 or C_CRIMSON_BG
+		rim = hov and C_GOLD_HI or C_CRIMSON_RIM
+		fg = C_CRIMSON
+	elseif style == "subtle" then
+		fill = hov and C_SUBTLE_HOV or C_SUBTLE_BG
+		rim = hov and C_GOLD or C_TRIM
+		fg = hov and C_TXT or C_SUB
+	else
+		fill = hov and C_BTN_HOV or C_BTN_BG
+		rim = hov and C_GOLD_HI or C_BTN_RIM
+		fg = C_TXT
+	end
+	local x <const>, y <const>, w <const>, h <const> = r.x, r.y, r.w, r.h
+	rect_fill(batch, x - 1, y - 1, w + 2, h + 2, C_INK)
+	rect_fill(batch, x + 1, y + 1, w - 2, h - 2, fill)
+	rect_outline(batch, x, y, w, h, rim)
+	if inner and w > 4 and h > 4 then
+		rect_outline(batch, x + 1, y + 1, w - 2, h - 2, inner)
+	elseif en and w > 4 and h > 4 then
+		batch:add(quad(w - 2, 1, C_SEC_SH), x + 1, y + h - 2)
+	end
+	if label and label ~= "" then
+		local ty <const> = (corner_key and h >= 32) and (y - 3) or y
+		pui.shadow_text(batch, ctx, ui_font, font_sz, label, x + 2, ty, w - 4, h, fg, en and C_INK or nil, ALIGN_CV)
+	end
+	if corner_key and corner_key ~= "" and w >= 24 and h >= 22 then
+		local kf <const> = (style == "primary") and C_GOLD_HI or C_KEY_TAG
+		batch:add(ctx:make_text(ui_font, 10, kf, ALIGN_RV, corner_key, w - 6, 12), x + 2, y + h - 14)
+	end
+end
+
+function pui.bar(batch, ctx, x, y, w, h, cur, maxv, fill_top, fill_bot, text, ui_font, font_sz, warn_rim)
+	if w <= 2 or h <= 2 then
+		return
+	end
+	rect_fill(batch, x, y, w, h, C_TROUGH)
+	local inner_w <const> = w - 2
+	local inner_h <const> = h - 2
+	if maxv > 0 and cur > 0 and inner_w > 0 and inner_h > 0 then
+		local ratio = cur / maxv
+		if ratio > 1 then ratio = 1 end
+		local fw <const> = math_floor(inner_w * ratio + 0.5)
+		if fw > 0 then
+			local top_h <const> = (inner_h >= 4) and math_floor(inner_h * 0.42) or 1
+			rect_fill(batch, x + 1, y + 1, fw, top_h, fill_top)
+			if inner_h > top_h then
+				rect_fill(batch, x + 1, y + 1 + top_h, fw, inner_h - top_h, fill_bot)
+			end
+		end
+	end
+	rect_outline(batch, x, y, w, h, warn_rim or C_TRIM)
+	if text and text ~= "" then
+		pui.shadow_text(batch, ctx, ui_font, font_sz, text, x + 2, y, w - 4, h, C_TXT, C_INK, ALIGN_CV)
+	end
+end
+
+function pui.badge(batch, ctx, x, y, w, h, label, bg, rim, fg, ui_font, font_sz, hovered)
+	if w <= 2 or h <= 2 then
+		return
+	end
+	rect_fill(batch, x - 1, y - 1, w + 2, h + 2, C_INK)
+	rect_fill(batch, x + 1, y + 1, w - 2, h - 2, bg)
+	rect_outline(batch, x, y, w, h, hovered and C_GOLD_HI or rim)
+	if label and label ~= "" then
+		pui.shadow_text(batch, ctx, ui_font, font_sz, label, x + 2, y, w - 4, h, fg, C_INK, ALIGN_CV)
+	end
+end
+
+function pui.icon_menu(batch, cx, cy, col)
+	local c <const> = col or C_TXT
+	batch:add(quad(10, 2, C_INK), cx - 5, cy - 3)
+	batch:add(quad(10, 1, c), cx - 5, cy - 4)
+	batch:add(quad(10, 2, C_INK), cx - 5, cy)
+	batch:add(quad(10, 1, c), cx - 5, cy - 1)
+	batch:add(quad(10, 2, C_INK), cx - 5, cy + 3)
+	batch:add(quad(10, 1, c), cx - 5, cy + 2)
+end
+
+function pui.icon_pause(batch, cx, cy, col)
+	local c <const> = col or C_TXT
+	batch:add(quad(2, 8, C_INK), cx - 3, cy - 3)
+	batch:add(quad(2, 8, c), cx - 3, cy - 4)
+	batch:add(quad(2, 8, C_INK), cx + 1, cy - 3)
+	batch:add(quad(2, 8, c), cx + 1, cy - 4)
+end
+
+function pui.icon_play(batch, cx, cy, col)
+	local c <const> = col or C_AMBER
+	for dy = -4, 4 do
+		local span <const> = 4 - (dy < 0 and -dy or dy)
+		local len <const> = span + 1
+		batch:add(quad(len, 1, C_INK), cx - 2, cy + dy + 1)
+		batch:add(quad(len, 1, c), cx - 2, cy + dy)
+	end
+end
+
+-- Crisp pixel sun / dusk / crescent moon glyph matching calendar.c (06:00 dawn, 22:00 night).
+function pui.icon_shichen(batch, cx, cy, hour)
+	local h <const> = (hour or 12) % 24
+	if h >= 6 and h < 18 then
+		-- Daytime pixel sun
+		batch:add(quad(4, 4, C_INK), cx - 2, cy - 1)
+		batch:add(quad(4, 4, C_GOLD_HI), cx - 2, cy - 2)
+		batch:add(quad(1, 2, C_GOLD), cx, cy - 5)
+		batch:add(quad(1, 2, C_GOLD), cx, cy + 3)
+		batch:add(quad(2, 1, C_GOLD), cx - 5, cy)
+		batch:add(quad(2, 1, C_GOLD), cx + 3, cy)
+		batch:add(quad(1, 1, C_GOLD), cx - 3, cy - 3)
+		batch:add(quad(1, 1, C_GOLD), cx + 3, cy - 3)
+		batch:add(quad(1, 1, C_GOLD), cx - 3, cy + 3)
+		batch:add(quad(1, 1, C_GOLD), cx + 3, cy + 3)
+	elseif h >= 18 and h < 22 then
+		-- Dusk setting sun over horizon bar
+		batch:add(quad(6, 3, 0xffff9642), cx - 3, cy - 2)
+		batch:add(quad(4, 1, C_GOLD_HI), cx - 2, cy - 3)
+		batch:add(quad(10, 1, C_GOLD), cx - 5, cy + 2)
+		batch:add(quad(6, 1, C_GOLD_DK), cx - 3, cy + 4)
+	else
+		-- Night crescent moon
+		local mc <const> = 0xffd8e6ff
+		batch:add(quad(4, 1, mc), cx - 1, cy - 4)
+		batch:add(quad(3, 1, mc), cx - 3, cy - 3)
+		batch:add(quad(2, 1, mc), cx - 4, cy - 2)
+		batch:add(quad(2, 3, mc), cx - 4, cy - 1)
+		batch:add(quad(2, 1, mc), cx - 4, cy + 2)
+		batch:add(quad(3, 1, mc), cx - 3, cy + 3)
+		batch:add(quad(4, 1, mc), cx - 1, cy + 4)
+		batch:add(quad(1, 1, C_GOLD_HI), cx + 3, cy - 2)
+	end
 end
 
 return pui

@@ -5,6 +5,7 @@ local math_max <const> = math.max
 local math_min <const> = math.min
 local require <const> = require
 local setmetatable <const> = setmetatable
+local string_gsub <const> = string.gsub
 local table_create <const> = table.create
 
 local matquad <const> = require "soluna.material.quad"
@@ -60,9 +61,7 @@ end
 
 local EMPTY_PAGE <const> = { scroll = 0, count = 0, max_scroll = 0, total = TOTAL }
 
-local DebugDialog <const> = {
-	HINT_KEY = "hud.hint.modal_debug",
-}
+local DebugDialog <const> = {}
 DebugDialog.__index = DebugDialog
 
 function DebugDialog:_execute(act, session, on_cycle_tod)
@@ -186,6 +185,7 @@ function DebugDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 	local labels <const> = copy.labels
 
 	batch:add(matclip.rect(r_body.w, r_body.h), r_body.x, r_body.y)
+	local show_keys <const> = not m.touch_ui()
 	for i = 1, p.count do
 		local idx <const> = p.scroll + i
 		local act <const> = ACTIONS[idx]
@@ -197,7 +197,9 @@ function DebugDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 		if enabled and pt_in(hover_x, hover_y, rr) then
 			batch:add(matquad.quad(rr.w, rr.h - 1, UI.row_hover), rr.x, rr.y)
 		end
-		batch:add((enabled and k_blk or dim_k_blk)(act.key_label, rk.w, rk.h), rk.x, rk.y)
+		if show_keys and rk and rk.w > 0 then
+			batch:add((enabled and k_blk or dim_k_blk)(act.key_label, rk.w, rk.h), rk.x, rk.y)
+		end
 		batch:add((enabled and l_blk or dim_l_blk)(ctx:esc(labels[idx]), rl.w, rl.h), rl.x, rl.y)
 	end
 	batch:add(matclip.rect())
@@ -235,9 +237,14 @@ function mod.new(layout, ctx, prompt, shared, open_sig, set_open, is_active_fn)
 	end)
 
 	local copy <const> = S.memo(function()
+		local touch <const> = m.touch_ui()
 		local labels <const> = table_create(TOTAL, 0)
 		for i = 1, TOTAL do
-			labels[i] = lang.t(ACTIONS[i].label_key)
+			local lbl = lang.t(ACTIONS[i].label_key)
+			if touch then
+				lbl = string_gsub(lbl, "%s*[%[(][^%]%)]*[%])]$", "")
+			end
+			labels[i] = lbl
 		end
 		return {
 			title = lang.t("modal.debug_title"),
@@ -254,6 +261,9 @@ function mod.new(layout, ctx, prompt, shared, open_sig, set_open, is_active_fn)
 	local scroll_ui <const> = shared.make_scroll_state(m, ctx, page, cancel_w)
 
 	local key_col_w <const> = S.memo(function()
+		if m.touch_ui() then
+			return 0
+		end
 		return math_max(28, ctx:mono_text_width("w -", m.fs()) + 8)
 	end)
 
@@ -267,7 +277,12 @@ function mod.new(layout, ctx, prompt, shared, open_sig, set_open, is_active_fn)
 			padding = "0 6 0 8",
 			alignItems = "center",
 			display = S.memo(function() return idx <= page().count and "flex" or "none" end),
-			Box { id = KEY_IDS[i], width = key_col_w, height = "100%" },
+			Box {
+				id = KEY_IDS[i],
+				width = key_col_w,
+				height = "100%",
+				display = S.memo(function() return m.touch_ui() and "none" or "flex" end),
+			},
 			Box { id = LBL_IDS[i], flex = 1, height = "100%" },
 		}
 	end

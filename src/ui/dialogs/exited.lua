@@ -27,9 +27,7 @@ local ALIGN_LV <const> = draw_mod.ALIGN_LV
 local draw_border <const> = draw_mod.border
 local pt_in <const> = draw_mod.pt_in
 
-local ExitedDialog <const> = {
-	HINT_KEY = "hud.hint.exited",
-}
+local ExitedDialog <const> = {}
 ExitedDialog.__index = ExitedDialog
 
 local function ExitedView(vw, vh, m)

@@ -191,9 +191,13 @@ struct nhrt_state {
 	int32_t status_buf_rows;
 	int32_t status_buf_dirty;
 	int32_t status_curs_y;
+	uint32_t cond_mask;
 
 	/* Current turn messages + persistent history ring */
 	char messages[NHRT_MAX_MSG_LINES][NHRT_LINE_BUF];
+	uint8_t message_flags[NHRT_MAX_MSG_LINES];
+	uint32_t message_seqs[NHRT_MAX_MSG_LINES];
+	uint32_t msg_seq;
 	int32_t message_count;
 	int32_t clear_msgs_on_next;
 
@@ -647,6 +651,183 @@ static void commit_status_locked(void) {
 	G.status_buf_dirty = 0;
 }
 
+/* Strictly read-only object display label for HUD status / underfoot caption.
+ * NEVER calls xname/cxname/doname/observe_object/find_artifact/nextobuf so
+ * snapshots cannot mutate obj->dknown, obj->known, obj->bknown, oc_encountered,
+ * or artifact/item discovery tables. */
+static void format_obj_readonly(const struct obj *obj, char *out, size_t out_sz) {
+	if (!out || out_sz == 0) return;
+	out[0] = '\0';
+	if (!obj || Hallucination) return;
+	int typ = obj->otyp;
+	if (typ <= STRANGE_OBJECT || typ >= NUM_OBJECTS) return;
+
+	const struct objclass *ocl = &objects[typ];
+	const char *actualn = OBJ_NAME(*ocl);
+	const char *dn = OBJ_DESCR(*ocl);
+	const char *un = ocl->oc_uname;
+	if (Role_if(PM_SAMURAI)) {
+		actualn = Japanese_item_name(typ, actualn);
+		if (typ == WOODEN_HARP || typ == MAGIC_HARP) dn = "koto";
+	}
+	if (!actualn || !*actualn) actualn = "item";
+
+	if (obj->oartifact && has_oname(obj) && obj->known && obj->dknown) {
+		copy_utf8_clean(out, out_sz, ONAME(obj));
+		return;
+	}
+
+	int dknown = obj->dknown ? 1 : 0;
+	int nn = ocl->oc_name_known ? 1 : 0;
+	char tmp[128];
+	tmp[0] = '\0';
+
+	switch (obj->oclass) {
+	case COIN_CLASS:
+		snprintf(tmp, sizeof(tmp), "%s", actualn);
+		break;
+	case AMULET_CLASS:
+		if (!dknown) {
+			snprintf(tmp, sizeof(tmp), "amulet");
+		} else if (typ == AMULET_OF_YENDOR || typ == FAKE_AMULET_OF_YENDOR) {
+			snprintf(tmp, sizeof(tmp), "%s", obj->known ? actualn : ((dn && *dn) ? dn : "amulet"));
+		} else if (nn) {
+			snprintf(tmp, sizeof(tmp), "%s", actualn);
+		} else if (un && *un) {
+			snprintf(tmp, sizeof(tmp), "amulet called %s", un);
+		} else if (dn && *dn) {
+			snprintf(tmp, sizeof(tmp), "%s amulet", dn);
+		} else {
+			snprintf(tmp, sizeof(tmp), "amulet");
+		}
+		break;
+	case POTION_CLASS:
+	case SCROLL_CLASS:
+	case WAND_CLASS:
+	case RING_CLASS:
+	case SPBOOK_CLASS: {
+		const char *noun =
+			(obj->oclass == POTION_CLASS) ? "potion" :
+			(obj->oclass == SCROLL_CLASS) ? "scroll" :
+			(obj->oclass == WAND_CLASS)   ? "wand" :
+			(obj->oclass == RING_CLASS)   ? "ring" :
+			(typ == SPE_NOVEL ? (nn ? "novel" : "book") : "spellbook");
+		if (!dknown) {
+			snprintf(tmp, sizeof(tmp), "%s", noun);
+		} else if (nn && typ != SPE_NOVEL) {
+			if (ocl->oc_unique) {
+				snprintf(tmp, sizeof(tmp), "%s", actualn);
+			} else {
+				snprintf(tmp, sizeof(tmp), "%s of %s", noun, actualn);
+			}
+		} else if (un && *un) {
+			snprintf(tmp, sizeof(tmp), "%s called %s", noun, un);
+		} else if (dn && *dn) {
+			if (obj->oclass == SCROLL_CLASS) {
+				snprintf(tmp, sizeof(tmp), "scroll labeled %s", dn);
+			} else {
+				snprintf(tmp, sizeof(tmp), "%s %s", dn, noun);
+			}
+		} else {
+			snprintf(tmp, sizeof(tmp), "%s", noun);
+		}
+		break;
+	}
+	case GEM_CLASS:
+		if (!dknown) {
+			snprintf(tmp, sizeof(tmp), "%s", (ocl->oc_material == MINERAL) ? "stone" : "gem");
+		} else if (nn) {
+			snprintf(tmp, sizeof(tmp), "%s", actualn);
+		} else if (un && *un) {
+			snprintf(tmp, sizeof(tmp), "%s", un);
+		} else if (dn && *dn) {
+			snprintf(tmp, sizeof(tmp), "%s %s", dn, (ocl->oc_material == MINERAL) ? "stone" : "gem");
+		} else {
+			snprintf(tmp, sizeof(tmp), "%s", actualn);
+		}
+		break;
+	default:
+		if (typ == CORPSE) {
+			const char *mn = (dknown && obj->corpsenm >= LOW_PM && obj->corpsenm < NUMMONS)
+				? mons[obj->corpsenm].pmnames[0]
+				: NULL;
+			if (mn && *mn) {
+				snprintf(tmp, sizeof(tmp), "%s corpse", mn);
+			} else {
+				snprintf(tmp, sizeof(tmp), "corpse");
+			}
+		} else if (!dknown) {
+			snprintf(tmp, sizeof(tmp), "%s", (dn && *dn) ? dn : actualn);
+		} else if (nn) {
+			snprintf(tmp, sizeof(tmp), "%s", actualn);
+		} else if (un && *un) {
+			snprintf(tmp, sizeof(tmp), "%s", un);
+		} else {
+			snprintf(tmp, sizeof(tmp), "%s", (dn && *dn) ? dn : actualn);
+		}
+		break;
+	}
+	copy_utf8_clean(out, out_sz, tmp);
+}
+
+static int tile_in_shop_room_readonly(coordxy x, coordxy y, schar rmno) {
+	if (!isok(x, y) || rmno < ROOMOFFSET) return 0;
+	int ridx = (int)(unsigned char)rmno - ROOMOFFSET;
+	if (ridx < 0 || ridx >= (int)SIZE(svr.rooms) || svr.rooms[ridx].rtype < SHOPBASE) {
+		return 0;
+	}
+	schar r = levl[x][y].roomno;
+	if (r == rmno) return 1;
+	if (r != SHARED && r != SHARED_PLUS) return 0;
+	int step = (r == SHARED) ? 2 : 1;
+	int min_x = (int)x - 1;
+	int max_x = (int)x + 1;
+	int min_y = (int)y - 1;
+	int max_y = (int)y + 1;
+	if (min_y < 0) min_y += step;
+	if (max_y >= ROWNO) max_y -= step;
+	for (int cx = min_x; cx <= max_x; cx += step) {
+		for (int cy = min_y; cy <= max_y; cy += step) {
+			if (isok(cx, cy) && levl[cx][cy].roomno == rmno) {
+				return 1;
+			}
+		}
+	}
+	return 0;
+}
+
+/* Strictly read-only shop debt query replacing doinvbill(0) > 0.
+ * Never calls shop_keeper() (which invokes rile_shk() and mutates surcharge/bill prices
+ * when the shopkeeper is angry) and never calls in_rooms() (static buffer). */
+static int shop_has_unpaid_bill_readonly(char rmno) {
+	if (rmno < ROOMOFFSET) return 0;
+	int ridx = (int)(unsigned char)rmno - ROOMOFFSET;
+	if (ridx < 0 || ridx >= (int)SIZE(svr.rooms)) return 0;
+	struct monst *shkp = svr.rooms[ridx].resident;
+	if (!shkp || DEADMONSTER(shkp) || !has_eshk(shkp)) return 0;
+	const struct eshk *eshkp = ESHK(shkp);
+	if (eshkp->shoplevel.dnum != u.uz.dnum || eshkp->shoplevel.dlevel != u.uz.dlevel) {
+		return 0;
+	}
+	if (!tile_in_shop_room_readonly(shkp->mx, shkp->my, eshkp->shoproom)) {
+		return 0;
+	}
+	if (eshkp->debit > 0L || eshkp->loan > 0L) {
+		return 1;
+	}
+	int cnt = eshkp->billct;
+	if (cnt > 0) {
+		if (cnt > BILLSZ) cnt = BILLSZ;
+		const struct bill_x *bill = eshkp->bill_p ? eshkp->bill_p : eshkp->bill;
+		for (int i = 0; i < cnt; i++) {
+			if (bill[i].useup) return 1;
+			const struct obj *obj = find_oid(bill[i].bo_id);
+			if (obj && obj->quan < bill[i].bquan) return 1;
+		}
+	}
+	return 0;
+}
+
 static void capture_world_locked(void) {
 	struct nhrt_world *w = &G.world;
 	if (!G.map_drawn || u.uz.dlevel <= 0 || !isok(u.ux, u.uy)) {
@@ -688,6 +869,91 @@ static void capture_world_locked(void) {
 	w->gold = (int32_t)money_cnt(gi.invent);
 	w->moves = (int32_t)svm.moves;
 	w->hungry = (int32_t)u.uhs;
+	w->encumbrance = (int32_t)stat_cap_indx();
+	w->cond_mask = G.cond_mask;
+	w->twoweap = u.twoweap ? 1 : 0;
+	w->has_spells = (svs.spl_book[0].sp_id != NO_SPELL) ? 1 : 0;
+	w->autopickup = flags.pickup ? 1 : 0;
+
+	copy_utf8_clean(w->hero_name, sizeof(w->hero_name), svp.plname);
+	copy_str(w->role_code, sizeof(w->role_code), gu.urole.filecode ? gu.urole.filecode : "");
+	{
+		char lbuf[BUFSZ];
+		lbuf[0] = '\0';
+		(void)describe_level(lbuf, 0);
+		size_t llen = strlen(lbuf);
+		while (llen > 0 && lbuf[llen - 1] == ' ') {
+			lbuf[--llen] = '\0';
+		}
+		copy_utf8_clean(w->level_desc, sizeof(w->level_desc), lbuf);
+	}
+
+	w->wep_name[0] = '\0';
+	if (uwep) {
+		if (Hallucination) {
+			copy_str(w->wep_name, sizeof(w->wep_name), "???");
+		} else {
+			format_obj_readonly(uwep, w->wep_name, sizeof(w->wep_name));
+		}
+	}
+
+	w->underfoot_kind = NHRT_UNDERFOOT_NONE;
+	w->underfoot_count = 0;
+	w->underfoot_label[0] = '\0';
+	if (!u.uswallow) {
+		struct trap *tr = t_at(u.ux, u.uy);
+		int can_reach = can_reach_floor(tr && is_pit(tr->ttyp)) ? 1 : 0;
+		int can_reach_std = can_reach_floor(FALSE) ? 1 : 0;
+		int cmap = glyph_to_cmap(levl[u.ux][u.uy].glyph);
+		stairway *st = stairway_at(u.ux, u.uy);
+		struct obj *otmp = svl.level.objects[u.ux][u.uy];
+
+		int up_ok = (st && st->up)
+			&& (!Blind || can_reach_std || cmap == S_upstair || cmap == S_upladder);
+		int dn_ok = (st && !st->up) && can_reach_std && !Levitation;
+		int pickup_ok = (otmp != NULL) && can_reach
+			&& !(is_pool(u.ux, u.uy) && !Underwater)
+			&& !is_lava(u.ux, u.uy)
+			&& !notake(gy.youmonst.data);
+
+		if (up_ok) {
+			w->underfoot_kind = NHRT_UNDERFOOT_STAIRS_UP;
+		} else if (dn_ok) {
+			w->underfoot_kind = NHRT_UNDERFOOT_STAIRS_DOWN;
+		} else if (pickup_ok) {
+			if (Blind || Hallucination) {
+				w->underfoot_kind = NHRT_UNDERFOOT_ITEM;
+				w->underfoot_count = 1;
+			} else {
+				uint16_t cnt = 0;
+				for (struct obj *o = otmp; o && cnt < 999; o = o->nexthere) {
+					cnt++;
+				}
+				int heavy_box = (cnt == 1 && otmp->dknown
+					&& (otmp->otyp == CHEST || otmp->otyp == LARGE_BOX || otmp->otyp == ICE_BOX));
+				w->underfoot_kind = heavy_box ? NHRT_UNDERFOOT_CONTAINER : NHRT_UNDERFOOT_ITEM;
+				w->underfoot_count = cnt;
+				if (otmp->dknown) {
+					format_obj_readonly(otmp, w->underfoot_label, sizeof(w->underfoot_label));
+				}
+			}
+		} else if (u.ushops[0] && (count_unpaid(gi.invent) > 0 || shop_has_unpaid_bill_readonly(u.ushops[0]))) {
+			w->underfoot_kind = NHRT_UNDERFOOT_SHOP_PAY;
+		} else if (can_reach_std) {
+			int utyp = levl[u.ux][u.uy].typ;
+			if (IS_FOUNTAIN(utyp)) {
+				w->underfoot_kind = NHRT_UNDERFOOT_FOUNTAIN;
+			} else if (IS_ALTAR(utyp)) {
+				w->underfoot_kind = NHRT_UNDERFOOT_ALTAR;
+			} else if (IS_SINK(utyp)) {
+				w->underfoot_kind = NHRT_UNDERFOOT_SINK;
+			} else if (IS_THRONE(utyp)) {
+				w->underfoot_kind = NHRT_UNDERFOOT_THRONE;
+			} else if (tr && tr->tseen && tr->ttyp != VIBRATING_SQUARE) {
+				w->underfoot_kind = NHRT_UNDERFOOT_TRAP;
+			}
+		}
+	}
 
 	uint32_t hflags = 0;
 	if (Blind) hflags |= NHRT_HFLAG_BLIND;
@@ -948,14 +1214,32 @@ static void push_history_locked(const char *msg) {
 
 static void push_message_locked(int32_t attr, const char *str) {
 	if (!str || !*str) return;
-	if (!(attr & ATR_NOHISTORY)) {
+	uint8_t mflags = 0;
+	if ((attr & ATR_URGENT) || (gp.pline_flags & URGENT_MESSAGE)) {
+		mflags |= NHRT_MFLAG_URGENT;
+	}
+	if (gp.pline_flags & (PLINE_VERBALIZE | PLINE_SPEECH)) {
+		mflags |= NHRT_MFLAG_VERBALIZE;
+	}
+	if (attr & ATR_NOHISTORY) {
+		mflags |= NHRT_MFLAG_NOHISTORY;
+	} else {
 		push_history_locked(str);
 	}
+	uint32_t seq = ++G.msg_seq;
 	if (G.message_count < NHRT_MAX_MSG_LINES) {
-		copy_utf8_clean(G.messages[G.message_count++], NHRT_LINE_BUF, str);
+		int32_t slot = G.message_count++;
+		copy_utf8_clean(G.messages[slot], NHRT_LINE_BUF, str);
+		G.message_flags[slot] = mflags;
+		G.message_seqs[slot] = seq;
 	} else {
 		memmove(G.messages[0], G.messages[1], (size_t)(NHRT_MAX_MSG_LINES - 1) * NHRT_LINE_BUF);
-		copy_utf8_clean(G.messages[NHRT_MAX_MSG_LINES - 1], NHRT_LINE_BUF, str);
+		memmove(&G.message_flags[0], &G.message_flags[1], (size_t)(NHRT_MAX_MSG_LINES - 1) * sizeof(G.message_flags[0]));
+		memmove(&G.message_seqs[0], &G.message_seqs[1], (size_t)(NHRT_MAX_MSG_LINES - 1) * sizeof(G.message_seqs[0]));
+		int32_t last = NHRT_MAX_MSG_LINES - 1;
+		copy_utf8_clean(G.messages[last], NHRT_LINE_BUF, str);
+		G.message_flags[last] = mflags;
+		G.message_seqs[last] = seq;
 	}
 	G.generation++;
 }
@@ -1675,6 +1959,18 @@ static void nhw_putmsghistory(const char *msg, boolean restoring) {
 	nh_mutex_unlock(&G.mu);
 }
 
+static void nhw_status_update(int idx, genericptr_t ptr, int chg, int percent,
+                              int color, unsigned long *colormasks) {
+	if (idx == BL_CONDITION) {
+		unsigned long *condptr = (unsigned long *)ptr;
+		uint32_t cond = condptr ? (uint32_t)(*condptr) : 0u;
+		nh_mutex_lock(&G.mu);
+		G.cond_mask = cond;
+		nh_mutex_unlock(&G.mu);
+	}
+	genl_status_update(idx, ptr, chg, percent, color, colormasks);
+}
+
 static void nhw_update_inventory(int unused) {
 	(void)unused;
 	nh_mutex_lock(&G.mu);
@@ -1697,7 +1993,7 @@ struct window_procs shim_procs = {
 #if defined(STATUS_HILITES)
 	 | WC2_HILITE_STATUS | WC2_HITPOINTBAR | WC2_FLUSH_STATUS | WC2_RESET_STATUS
 #endif
-	 | WC2_DARKGRAY | WC2_SUPPRESS_HIST | WC2_STATUSLINES),
+	 | WC2_DARKGRAY | WC2_SUPPRESS_HIST | WC2_STATUSLINES | WC2_URGENT_MESG),
 	{ 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 },
 	nhw_init_nhwindows,
 	nhw_player_selection,
@@ -1754,7 +2050,7 @@ struct window_procs shim_procs = {
 	genl_status_init,
 	genl_status_finish,
 	genl_status_enablefield,
-	genl_status_update,
+	nhw_status_update,
 	genl_can_suspend_yes,
 	nhw_update_inventory,
 	nhw_ctrl_nhwindow,
@@ -2106,10 +2402,14 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 	G.status_buf_rows = 0;
 	G.status_buf_dirty = 0;
 	G.status_curs_y = 0;
+	G.cond_mask = 0;
 	G.last_terrain_hash = 0;
 	G.last_vis_hash = 0;
 	G.last_dnum = -1;
 	G.last_dlevel = -1;
+	memset(G.message_flags, 0, sizeof(G.message_flags));
+	memset(G.message_seqs, 0, sizeof(G.message_seqs));
+	G.msg_seq = 0;
 	G.message_count = 0;
 	G.clear_msgs_on_next = 0;
 	G.turn_cmd_read = 0;
@@ -2228,6 +2528,9 @@ NHRT_API void nhrt_get_snapshot(struct nhrt_snapshot *out) {
 	memcpy(out->status, G.status, sizeof(G.status));
 	out->status_rows = G.status_rows;
 	memcpy(out->messages, G.messages, sizeof(G.messages));
+	memcpy(out->message_flags, G.message_flags, sizeof(G.message_flags));
+	memcpy(out->message_seqs, G.message_seqs, sizeof(G.message_seqs));
+	out->msg_seq = G.msg_seq;
 	out->message_count = G.message_count;
 	struct nh_window *w = get_win_locked(G.prompt_win);
 	if (w) {

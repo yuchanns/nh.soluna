@@ -63,9 +63,7 @@ local function row_height(ctx, mono_font, fs, min_row_h, cmd, dims)
 	return math_max(min_row_h, math_max(dh, nh) + 4)
 end
 
-local ExtCmdDialog <const> = {
-	HINT_KEY = "hud.hint.modal_ext",
-}
+local ExtCmdDialog <const> = {}
 ExtCmdDialog.__index = ExtCmdDialog
 
 function ExtCmdDialog:_ensure_indexed(session)
@@ -358,7 +356,7 @@ function mod.new(layout, ctx, session, prompt, blink_sig, shared, is_active)
 
 	local copy <const> = S.memo(function()
 		return {
-			title = lang.t("modal.ext_title"),
+			title = m.touch_ui() and lang.t("hud.menu.extcmd") or lang.t("modal.ext_title"),
 			empty = lang.t("modal.ext_empty"),
 		}
 	end)

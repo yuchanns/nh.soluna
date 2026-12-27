@@ -40,6 +40,38 @@ local function pt_in(px, py, r)
 	return r ~= nil and px >= r.x and px < (r.x + r.w) and py >= r.y and py < (r.y + r.h)
 end
 
+-- Lowest y >= start_y where a horizontally centered strip of size (w, h) clears every
+-- occupied obstacle rect { x, y, w, h } by at least `gap` pixels on all sides.
+local function resolve_top_center_y(vw, w, h, start_y, gap, obstacles)
+	local y = start_y
+	if not obstacles then
+		return y
+	end
+	local n <const> = #obstacles
+	if n == 0 then
+		return y
+	end
+	local x0 <const> = (vw - w + 1) // 2
+	local x1 <const> = x0 + w
+	for _ = 1, n do
+		local bumped = false
+		for i = 1, n do
+			local r <const> = obstacles[i]
+			if r and r.w > 0 and r.h > 0 then
+				if (x1 + gap) > r.x and (x0 - gap) < (r.x + r.w)
+					and y < (r.y + r.h + gap) and (y + h + gap) > r.y then
+					y = r.y + r.h + gap
+					bumped = true
+				end
+			end
+		end
+		if not bumped then
+			break
+		end
+	end
+	return y
+end
+
 local function draw_border(batch, x, y, w, h, color)
 	batch:add(matquad.quad(w, 1, color), x, y)
 	batch:add(matquad.quad(w, 1, color), x, y + h - 1)
@@ -426,6 +458,7 @@ local draw_mod <const> = {
 	ALIGN_CV = ALIGN_CV,
 	ALIGN_RV = ALIGN_RV,
 	pt_in = pt_in,
+	resolve_top_center_y = resolve_top_center_y,
 	border = draw_border,
 	measure_page = measure_page,
 }

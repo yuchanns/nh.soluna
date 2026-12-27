@@ -51,9 +51,7 @@ local function line_height(ctx, mono_font, fs, min_row_h, entry, tw)
 	return math_max(min_row_h, h + 3)
 end
 
-local TextDialog <const> = {
-	HINT_KEY = "hud.hint.modal_text",
-}
+local TextDialog <const> = {}
 TextDialog.__index = TextDialog
 
 function TextDialog:on_scroll(delta)
@@ -171,11 +169,18 @@ function mod.new(layout, ctx, prompt, shared, is_active)
 			return EMPTY_PAGE
 		end
 		local ps <const> = prompt.state_sig()
-		local lines <const> = ps and ps.lines or nil
-		local total <const> = lines and #lines or 0
-		if total == 0 then
+		local raw_lines <const> = ps and ps.lines or nil
+		local raw_total <const> = raw_lines and #raw_lines or 0
+		if raw_total == 0 then
 			return EMPTY_PAGE
 		end
+		-- On touch UI, replace NetHack's one-time keyboard farlook tip (dat/nhcore.lua:110)
+		-- with touch-oriented targeting guidance (without touching lore/help/history).
+		local lines = raw_lines
+		if m.touch_ui() and raw_lines[1] and raw_lines[1].text == "Tip: Farlooking or selecting a map location" then
+			lines = { { text = lang.t("hud.touch.farlook_tip") } }
+		end
+		local total <const> = #lines
 		local mono_font <const> = ctx.mono_font()
 		if mono_font <= 0 then
 			return EMPTY_PAGE
