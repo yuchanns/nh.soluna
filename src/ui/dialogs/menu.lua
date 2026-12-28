@@ -6,6 +6,7 @@ local math_min <const> = math.min
 local pairs <const> = pairs
 local require <const> = require
 local setmetatable <const> = setmetatable
+local string_format <const> = string.format
 local table_create <const> = table.create
 
 local matquad <const> = require "soluna.material.quad"
@@ -29,6 +30,7 @@ local PICK_NONE <const> = palette.PICK_NONE
 local PICK_ONE <const> = palette.PICK_ONE
 local PICK_ANY <const> = palette.PICK_ANY
 local ALIGN_LT <const> = draw_mod.ALIGN_LT
+local ALIGN_CV <const> = draw_mod.ALIGN_CV
 local pt_in <const> = draw_mod.pt_in
 
 local MAX_ROWS <const> = 28
@@ -46,10 +48,18 @@ local SPEC <const> = {
 local ROW_IDS <const> = table_create(MAX_ROWS, 0)
 local PFX_IDS <const> = table_create(MAX_ROWS, 0)
 local TXT_IDS <const> = table_create(MAX_ROWS, 0)
+local STP_IDS <const> = table_create(MAX_ROWS, 0)
+local DEC_IDS <const> = table_create(MAX_ROWS, 0)
+local QTY_IDS <const> = table_create(MAX_ROWS, 0)
+local INC_IDS <const> = table_create(MAX_ROWS, 0)
 for i = 1, MAX_ROWS do
 	ROW_IDS[i] = "row_" .. i
 	PFX_IDS[i] = "r" .. i .. "_pfx"
 	TXT_IDS[i] = "r" .. i .. "_txt"
+	STP_IDS[i] = "r" .. i .. "_stp"
+	DEC_IDS[i] = "r" .. i .. "_dec"
+	QTY_IDS[i] = "r" .. i .. "_qty"
+	INC_IDS[i] = "r" .. i .. "_inc"
 end
 
 local EMPTY_PAGE <const> = { scroll = 0, count = 0, max_scroll = 0, row_hs = {}, items = nil, total = 0 }
@@ -57,7 +67,8 @@ local EMPTY_SEL <const> = { map = {}, count = 0 }
 
 local function item_height(ctx, ui_font, fs, min_row_h, item, dims)
 	local has_pfx <const> = item.selectable
-	local text_w <const> = dims.list_w - (has_pfx and (dims.pfx_w + 14) or 14)
+	local has_stp <const> = dims.is_any and has_pfx and (item.max_count or 0) > 1
+	local text_w <const> = math_max(48, dims.list_w - (has_pfx and (dims.pfx_w + 14) or 14) - (has_stp and 88 or 0))
 	local txt <const> = L.menu_row(item.text or "", not item.selectable)
 	local h <const> = ctx:measure_height(ui_font, fs, txt, text_w, 120)
 	return math_max(min_row_h, h + 6)
@@ -85,22 +96,55 @@ function MenuDialog:_first_selected(items)
 	return nil
 end
 
-function MenuDialog:_toggle_item(id)
+function MenuDialog:_set_item_count(id, cnt)
 	local cur <const> = self._sel()
 	local old_map <const> = cur.map
 	local next_map <const> = table_create(0, cur.count + 2)
 	for k, v in pairs(old_map) do
 		next_map[k] = v
 	end
-	local next_cnt
-	if next_map[id] then
-		next_map[id] = nil
-		next_cnt = math_max(0, cur.count - 1)
-	else
-		next_map[id] = true
-		next_cnt = cur.count + 1
+	local had <const> = next_map[id] ~= nil
+	next_map[id] = cnt
+	local next_cnt = cur.count
+	if cnt ~= nil and not had then
+		next_cnt = next_cnt + 1
+	elseif cnt == nil and had then
+		next_cnt = math_max(0, next_cnt - 1)
 	end
 	self._set_sel({ map = next_map, count = next_cnt })
+end
+
+function MenuDialog:_toggle_item(id)
+	local cur <const> = self._sel().map[id]
+	self:_set_item_count(id, cur ~= nil and nil or -1)
+end
+
+function MenuDialog:_step_item(item, mode)
+	local max_c <const> = item.max_count or 0
+	if max_c <= 1 then return end
+	local cur <const> = self._sel().map[item.index]
+	if mode == "dec" then
+		if cur == nil then
+			self:_set_item_count(item.index, math_max(1, max_c - 1))
+		elseif cur == -1 or cur >= max_c then
+			self:_set_item_count(item.index, math_max(1, max_c - 1))
+		elseif cur > 1 then
+			self:_set_item_count(item.index, cur - 1)
+		else
+			self:_set_item_count(item.index, nil)
+		end
+	elseif mode == "inc" then
+		if cur == nil then
+			self:_set_item_count(item.index, 1)
+		elseif cur == -1 or cur + 1 >= max_c then
+			self:_set_item_count(item.index, -1)
+		else
+			self:_set_item_count(item.index, cur + 1)
+		end
+	elseif mode == "half" then
+		local h <const> = math_max(1, max_c // 2)
+		self:_set_item_count(item.index, cur == h and -1 or h)
+	end
 end
 
 function MenuDialog:_choose(id, selectable, prompt, session)
@@ -125,8 +169,14 @@ function MenuDialog:_confirm(prompt, session)
 			local sel <const> = cur.map
 			for i = 1, #items do
 				local item <const> = items[i]
-				if sel[item.index] then
-					chosen[#chosen + 1] = item.index
+				local cnt <const> = sel[item.index]
+				if cnt ~= nil then
+					local max_c <const> = item.max_count or 0
+					if cnt > 0 and max_c > 1 and cnt < max_c then
+						chosen[#chosen + 1] = { index = item.index, count = cnt }
+					else
+						chosen[#chosen + 1] = item.index
+					end
 				end
 			end
 		end
@@ -218,12 +268,25 @@ function MenuDialog:handle_click(x, y, prompt, session)
 	end
 	local p <const> = self._page()
 	local items <const> = p.items
+	local is_any <const> = prompt.how == PICK_ANY
 	if items then
 		for i = 1, p.count do
 			local rr <const> = r[ROW_IDS[i]]
 			if pt_in(x, y, rr) then
 				local item <const> = items[p.scroll + i]
 				if item then
+					if is_any and item.selectable and (item.max_count or 0) > 1 then
+						if pt_in(x, y, r[DEC_IDS[i]]) then
+							self:_step_item(item, "dec")
+							return true
+						elseif pt_in(x, y, r[QTY_IDS[i]]) then
+							self:_step_item(item, "half")
+							return true
+						elseif pt_in(x, y, r[INC_IDS[i]]) then
+							self:_step_item(item, "inc")
+							return true
+						end
+					end
 					self:_choose(item.index, item.selectable, prompt, session)
 				end
 				return true
@@ -258,11 +321,14 @@ function MenuDialog:draw(batch, ctx, hover_x, hover_y, _mono_font, ui_font)
 			local rp <const> = r[PFX_IDS[i]]
 			local rt <const> = r[TXT_IDS[i]]
 			local hovered <const> = item.selectable and pt_in(hover_x, hover_y, rr)
-			local is_sel <const> = sel_map[item.index] == true
+			local sel_v <const> = sel_map[item.index]
+			local is_sel <const> = sel_v ~= nil
+			local max_c <const> = item.max_count or 0
+			local is_partial <const> = is_sel and sel_v > 0 and max_c > 1 and sel_v < max_c
 
 			if is_sel then
-				batch:add(matquad.quad(rr.w, rr.h - 1, 0xff283b6e), rr.x, rr.y)
-				draw_mod.border(batch, rr.x, rr.y, rr.w, rr.h - 1, pui.GOLD)
+				batch:add(matquad.quad(rr.w, rr.h - 1, is_partial and 0xff2b365a or 0xff283b6e), rr.x, rr.y)
+				draw_mod.border(batch, rr.x, rr.y, rr.w, rr.h - 1, is_partial and pui.AMBER or pui.GOLD)
 			elseif hovered then
 				batch:add(matquad.quad(rr.w, rr.h - 1, 0xff1e2a50), rr.x, rr.y)
 			elseif not item.selectable and (item.text or "") ~= "" then
@@ -274,13 +340,13 @@ function MenuDialog:draw(batch, ctx, hover_x, hover_y, _mono_font, ui_font)
 					-- Visual pixel checkbox (never raw 'a +' on mobile!)
 					local cbx <const> = rp.x + 2
 					local cby <const> = rp.y + ((rp.h - 16) // 2)
-					batch:add(matquad.quad(16, 16, is_sel and pui.JADE_BG or pui.TROUGH), cbx, cby)
-					draw_mod.border(batch, cbx, cby, 16, 16, is_sel and pui.JADE or pui.TRIM)
+					batch:add(matquad.quad(16, 16, is_sel and (is_partial and pui.AMBER_BG or pui.JADE_BG) or pui.TROUGH), cbx, cby)
+					draw_mod.border(batch, cbx, cby, 16, 16, is_sel and (is_partial and pui.AMBER or pui.JADE) or pui.TRIM)
 					if is_sel then
-						icons.draw_mask(batch, "check", cbx, cby, 16, 16, pui.JADE, pui.INK, 1)
+						icons.draw_mask(batch, "check", cbx, cby, 16, 16, is_partial and pui.AMBER or pui.JADE, pui.INK, 1)
 					end
 				elseif not touch and item.ch and item.ch ~= "" then
-					pui.shadow_text(batch, ctx, ui_font, fs - 1, item.ch, rp.x, rp.y, rp.w, rp.h, pui.GOLD, pui.INK, draw_mod.ALIGN_CV)
+					pui.shadow_text(batch, ctx, ui_font, fs - 1, item.ch, rp.x, rp.y, rp.w, rp.h, pui.GOLD, pui.INK, ALIGN_CV)
 				else
 					icons.draw_mask(batch, "dot", rp.x, rp.y, rp.w, rp.h, hovered and pui.GOLD_HI or pui.SUB, pui.INK, 1)
 				end
@@ -289,6 +355,24 @@ function MenuDialog:draw(batch, ctx, hover_x, hover_y, _mono_font, ui_font)
 			local fg <const> = (not item.selectable) and pui.GOLD_HI or (is_sel and pui.GOLD_HI or pui.TXT)
 			local txt <const> = L.menu_row(item.text or "", not item.selectable)
 			pui.shadow_text(batch, ctx, ui_font, fs, txt, rt.x, rt.y + 3, rt.w, rt.h - 3, fg, pui.INK, ALIGN_LT)
+
+			if is_any and item.selectable and max_c > 1 then
+				local rd <const> = r[DEC_IDS[i]]
+				local rq <const> = r[QTY_IDS[i]]
+				local ri <const> = r[INC_IDS[i]]
+				if rd and rd.w > 0 then
+					pui.btn(batch, ctx, ui_font, 11, rd, "-", false, pt_in(hover_x, hover_y, rd))
+				end
+				if rq and rq.w > 0 then
+					local shown_c <const> = not is_sel and 0 or ((sel_v == -1 or sel_v >= max_c) and max_c or sel_v)
+					local qcol <const> = is_partial and pui.AMBER or (is_sel and pui.JADE or pui.DIM)
+					pui.trough(batch, rq.x, rq.y, rq.w, rq.h, is_sel, false)
+					pui.shadow_text(batch, ctx, ui_font, 10, string_format("%d/%d", shown_c, max_c), rq.x, rq.y, rq.w, rq.h, qcol, pui.INK, ALIGN_CV)
+				end
+				if ri and ri.w > 0 then
+					pui.btn(batch, ctx, ui_font, 11, ri, "+", false, pt_in(hover_x, hover_y, ri))
+				end
+			end
 		end
 	end
 	batch:add(matclip.rect())
@@ -336,7 +420,7 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 		if items then
 			for i = 1, #items do
 				if items[i].selected then
-					sel_map[items[i].index] = true
+					sel_map[items[i].index] = -1
 					cnt = cnt + 1
 				end
 			end
@@ -348,7 +432,10 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 	end)
 
 	local pfx_col_w <const> = S.memo(function() return 24 end)
-	local dims <const> = S.memo(function() return { list_w = m.list_w(), pfx_w = pfx_col_w() } end)
+	local dims <const> = S.memo(function()
+		local ps <const> = prompt.state_sig()
+		return { list_w = m.list_w(), pfx_w = pfx_col_w(), is_any = ps ~= nil and ps.how == PICK_ANY }
+	end)
 
 	local page <const> = S.memo(function()
 		if not is_active() then return EMPTY_PAGE end
@@ -443,6 +530,25 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 				end),
 			},
 			Box { id = TXT_IDS[i], flex = 1, height = "100%" },
+			Row {
+				id = STP_IDS[i],
+				width = 86,
+				height = "100%",
+				gap = 2,
+				alignItems = "center",
+				justify = "flex-end",
+				display = S.memo(function()
+					local ps <const> = prompt.state_sig()
+					if not ps or ps.how ~= PICK_ANY then return "none" end
+					local p <const> = page()
+					if idx > p.count or not p.items then return "none" end
+					local item <const> = p.items[p.scroll + idx]
+					return (item and item.selectable and (item.max_count or 0) > 1) and "flex" or "none"
+				end),
+				Box { id = DEC_IDS[i], width = 20, height = 20 },
+				Box { id = QTY_IDS[i], width = 42, height = 20 },
+				Box { id = INC_IDS[i], width = 20, height = 20 },
+			},
 		}
 	end
 

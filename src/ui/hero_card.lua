@@ -448,6 +448,19 @@ function mod.new(layout, ctx, session)
 	local bar_h <const> = S.memo(function()
 		return layout.compact() and 10 or 12
 	end)
+	self.card_w_sig = card_w
+	self.bottom_sig = S.memo(function()
+		local compact <const> = layout.compact()
+		local v <const> = vm()
+		local b = (compact and 8 or 12) + card_h()
+		if v.badge_n and v.badge_n > 0 then b = b + 22 end
+		if v.time_mode then b = b + 28 end
+		if v.has_fatal then
+			local fb <const> = (compact and 68 or 12) + 26
+			if fb > b then b = fb end
+		end
+		return b
+	end)
 
 	local view <const> = Box {
 		width = layout.vw_sig,

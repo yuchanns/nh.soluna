@@ -2,13 +2,16 @@
 -- (nh.localize.extcmd_desc), geometrically centered close 'x', and imperial-gold scrollbar.
 local math_max <const> = math.max
 local math_min <const> = math.min
+local pcall <const> = pcall
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_find <const> = string.find
 local string_lower <const> = string.lower
 local string_sub <const> = string.sub
 local table_create <const> = table.create
+local utf8_offset <const> = utf8.offset
 
+local soluna_app <const> = require "soluna.app"
 local matquad <const> = require "soluna.material.quad"
 local matclip <const> = require "soluna.material.clip"
 local lang <const> = require "core.language"
@@ -88,7 +91,29 @@ function ExtCmdDialog:_ensure_indexed(session)
 	return indexed
 end
 
+local function apply_ime_rect(rect)
+	if not soluna_app.set_ime_rect then
+		return
+	end
+	if not rect then
+		pcall(soluna_app.set_ime_rect, nil)
+		return
+	end
+	pcall(soluna_app.set_ime_rect, {
+		x = rect.x,
+		y = rect.y,
+		width = rect.w,
+		height = rect.h,
+		text_color = 0xfff8faff,
+	})
+end
+
 function ExtCmdDialog:reset()
+	if self._ime_on then
+		self._ime_on = false
+		self._ime_x = nil
+		apply_ime_rect(nil)
+	end
 	self._set_all(nil)
 end
 
@@ -103,8 +128,9 @@ function ExtCmdDialog:on_key(keycode, _prompt, session, _on_quit, is_repeat)
 	if keycode == input_mod.K_BACKSPACE then
 		local q <const> = self._query()
 		if #q > 0 then
+			local cut <const> = utf8_offset(q, -1)
 			S.begin_batch()
-			self._set_query(string_sub(q, 1, -2))
+			self._set_query((cut and cut > 1) and string_sub(q, 1, cut - 1) or "")
 			self._set_scroll(0)
 			self._set_selected(1)
 			S.end_batch()
@@ -145,7 +171,7 @@ end
 
 function ExtCmdDialog:on_char(codepoint, ch)
 	local q <const> = self._query()
-	if codepoint >= 33 and codepoint <= 126 and #q < 40 then
+	if codepoint >= 33 and codepoint ~= 127 and ch and ch ~= "" and #q < 48 then
 		S.begin_batch()
 		self._set_query(q .. ch)
 		self._set_scroll(0)
@@ -188,8 +214,15 @@ function ExtCmdDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 	shared.draw_frame(batch, ctx, m.vw(), m.vh(), r, copy.title, m.title_fs(), ui_font, hover_x, hover_y)
 
 	local r_in <const> = r.input_box
+	if r_in and r_in.w > 0 then
+		if not self._ime_on or self._ime_x ~= r_in.x or self._ime_y ~= r_in.y or self._ime_w ~= r_in.w or self._ime_h ~= r_in.h then
+			self._ime_on = true
+			self._ime_x, self._ime_y, self._ime_w, self._ime_h = r_in.x, r_in.y, r_in.w, r_in.h
+			apply_ime_rect(r_in)
+		end
+	end
 	pui.trough(batch, r_in.x, r_in.y, r_in.w, r_in.h, true, false)
-	pui.shadow_text(batch, ctx, mono_font, 13, self._query_text(), r_in.x + 8, r_in.y, r_in.w - 14, r_in.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
+	pui.shadow_text(batch, ctx, ui_font, 13, self._query_text(), r_in.x + 8, r_in.y, r_in.w - 14, r_in.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
 
 	local p <const> = self._page()
 	local r_body <const> = r.body
@@ -253,6 +286,11 @@ function mod.new(layout, ctx, session, prompt, blink_sig, shared, is_active)
 			S.end_batch()
 		elseif not is_ext then
 			was_ext = false
+			if self._ime_on then
+				self._ime_on = false
+				self._ime_x = nil
+				apply_ime_rect(nil)
+			end
 		end
 	end)
 
@@ -260,13 +298,17 @@ function mod.new(layout, ctx, session, prompt, blink_sig, shared, is_active)
 		if not is_active() then return EMPTY_LIST end
 		local all <const> = all_sig()
 		if not all then return EMPTY_LIST end
-		local q <const> = string_lower(query_sig())
+		local _ <const> = lang.current()
+		local raw_q <const> = query_sig()
+		local q <const> = string_lower(raw_q)
 		if q == "" then return all end
 		local out <const> = table_create(16, 0)
 		local n = 0
 		for i = 1, #all do
 			local cmd <const> = all[i]
-			if string_find(cmd.name_l, q, 1, true) or string_find(cmd.desc_l, q, 1, true) then
+			if string_find(cmd.name_l, q, 1, true)
+				or string_find(cmd.desc_l, q, 1, true)
+				or string_find(string_lower(L.extcmd_desc(cmd.name, cmd.desc)), q, 1, true) then
 				n = n + 1
 				out[n] = cmd
 			end

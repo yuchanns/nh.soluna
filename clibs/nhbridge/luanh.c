@@ -307,7 +307,7 @@ static void push_text_line_cb(int32_t idx, int32_t attr, const char *text, void 
 static void push_menu_item_cb(const struct nhrt_menu_item_view *item, void *ud) {
 	struct text_cb_ctx *ctx = (struct text_cb_ctx *)ud;
 	lua_State *L = ctx->L;
-	lua_createtable(L, 0, 9);
+	lua_createtable(L, 0, 10);
 	lua_pushinteger(L, item->index);
 	lua_setfield(L, -2, "index");
 	lua_pushinteger(L, item->glyph);
@@ -332,6 +332,8 @@ static void push_menu_item_cb(const struct nhrt_menu_item_view *item, void *ud) 
 	lua_setfield(L, -2, "selectable");
 	lua_pushboolean(L, item->preselected != 0);
 	lua_setfield(L, -2, "selected");
+	lua_pushinteger(L, item->max_count);
+	lua_setfield(L, -2, "max_count");
 	lua_pushstring(L, item->text);
 	lua_setfield(L, -2, "text");
 	lua_rawseti(L, ctx->tbl_idx, item->index + 1);

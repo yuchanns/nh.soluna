@@ -81,6 +81,17 @@ local AUX_KEYS <const> = {
 	{ key = "hud.compass_down", byte = string_byte(">") },
 }
 
+local function compute_menu_anchor(world, tx, ty, mw, mh, vw, vh)
+	local sx, sy = world and world:tile_to_screen(tx, ty, 0.35)
+	local bx = (sx or (vw // 2)) + 22
+	if bx + mw > vw - 10 then
+		bx = (sx or (vw // 2)) - mw - 22
+	end
+	bx = math_max(8, math_min(vw - mw - 8, bx))
+	local by <const> = math_max(56, math_min(vh - mh - 86, (sy or (vh // 2)) - (mh // 2)))
+	return bx, by, sx ~= nil and sy ~= nil
+end
+
 local WorldInteract <const> = {}
 WorldInteract.__index = WorldInteract
 
@@ -241,13 +252,7 @@ function WorldInteract:try_open_tile(tx, ty, session, world, force_menu)
 	end
 	local mh <const> = 12 + (title and 24 or 0) + n * 28 + math_max(0, n - 1) * 3
 	local vw <const>, vh <const> = self._layout.vw_sig(), self._layout.vh_sig()
-	local sx, sy = world and world:tile_to_screen(tx, ty, 0.35)
-	local bx = (sx or (vw // 2)) + 22
-	if bx + mw > vw - 10 then
-		bx = (sx or (vw // 2)) - mw - 22
-	end
-	bx = math_max(8, math_min(vw - mw - 8, bx))
-	local by <const> = math_max(56, math_min(vh - mh - 86, (sy or (vh // 2)) - (mh // 2)))
+	local bx <const>, by <const> = compute_menu_anchor(world, tx, ty, mw, mh, vw, vh)
 
 	S.begin_batch()
 	self._set_mw(mw)
@@ -464,16 +469,8 @@ function WorldInteract:draw(batch, ctx, world, session, prompt, inp, vw, vh, hov
 	-- 1. Vertical ornate tile context menu anchored BESIDE tapped tile via Yoga V.mount
 	local m <const> = self._menu_sig()
 	if m then
-		local sx, sy = world:tile_to_screen(m.tx, m.ty, 0.35)
-		if sx and sy then
-			local mw <const> = self._mw_sig()
-			local mh <const> = m.mh
-			local bx = sx + 22
-			if bx + mw > vw - 10 then
-				bx = sx - mw - 22
-			end
-			bx = math_max(8, math_min(vw - mw - 8, bx))
-			local by <const> = math_max(56, math_min(vh - mh - 86, sy - (mh // 2)))
+		local bx <const>, by <const>, ok <const> = compute_menu_anchor(world, m.tx, m.ty, self._mw_sig(), m.mh, vw, vh)
+		if ok then
 			if bx ~= self._bx_sig() or by ~= self._by_sig() then
 				S.begin_batch()
 				self._set_bx(bx)

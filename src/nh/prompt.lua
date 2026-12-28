@@ -365,14 +365,17 @@ function Prompt:on_key(keycode, session, inp, is_repeat, octant_offset)
 				return true, 32
 			end
 		else
-			if k == "key" then
+			local is_count_key <const> = (k == "key") and (string_find(self.query, "^Count:") ~= nil)
+			if k == "key" and not is_count_key then
 				local dir_b <const> = inp:dir_byte(keycode, octant_offset)
 				if dir_b then
 					session:send_key(dir_b)
 					return true, inp:kp_char_byte(keycode)
 				end
 			end
-			if keycode == input_mod.K_ESCAPE then
+			if is_count_key and keycode == input_mod.K_BACKSPACE then
+				session:send_key(8)
+			elseif keycode == input_mod.K_ESCAPE then
 				session:send_key(27)
 			elseif keycode == input_mod.K_ENTER or keycode == input_mod.K_KP_ENTER then
 				session:send_key(13)

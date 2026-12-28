@@ -201,7 +201,7 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 		local _ <const> = lang.current()
 		local disp_file <const> = snap and snap.display_file or nil
 		local role_code <const> = (snap and snap.world and snap.world.hero and snap.world.hero.role_code) or (session.active_run and session.active_run.role) or "Wiz"
-		return L.scroll_lines(raw, disp_file, role_code)
+		return L.scroll_lines(raw, disp_file, role_code, m.touch_ui())
 	end)
 
 	local page <const> = S.memo(function()

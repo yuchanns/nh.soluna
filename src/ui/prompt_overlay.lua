@@ -7,6 +7,7 @@
 --   5. Engraving erase/append choice & pure localized "Insert Protective Ward" (ZERO "(Elbereth)" leak)
 --   6. `msgmenu` single-item card, standard `yn`/`key` bar, and `getlin` input card + floor picker.
 local math_ceil <const> = math.ceil
+local math_floor <const> = math.floor
 local math_max <const> = math.max
 local math_min <const> = math.min
 local require <const> = require
@@ -37,12 +38,13 @@ local Box <const> = V.Box
 local Column <const> = V.Column
 local Row <const> = V.Row
 
+local ALIGN_LT <const> = draw_mod.ALIGN_LT
 local ALIGN_LV <const> = draw_mod.ALIGN_LV
 local ALIGN_CV <const> = draw_mod.ALIGN_CV
 local pt_in <const> = draw_mod.pt_in
 local quad <const> = matquad.quad
 
-local MAX_CAND_BTNS <const> = 8
+local MAX_CAND_BTNS <const> = 10
 local MAX_FIXED_BTNS <const> = 4
 local BTN_IDS <const> = table_create(MAX_CAND_BTNS, 0)
 for i = 1, MAX_CAND_BTNS do BTN_IDS[i] = "pbtn_" .. i end
@@ -251,8 +253,8 @@ function PromptOverlay:draw(batch, ctx, hover_x, hover_y, ui_font, mono_font)
 	end
 
 	if r.query and r.query.w > 0 then
-		pui.shadow_text(batch, ctx, ui_font, 12, vm.query_text, r.query.x + 2, r.query.y, r.query.w - 4, r.query.h,
-			vm.paranoid and 0xfffff0d8 or pui.GOLD_HI, pui.INK, ALIGN_LV)
+		pui.shadow_text(batch, ctx, ui_font, vm.query_fs or 12, vm.query_text, r.query.x + 2, r.query.y, r.query.w - 4, r.query.h,
+			vm.paranoid and 0xfffff0d8 or pui.GOLD_HI, pui.INK, ALIGN_LT)
 	end
 
 	if m == "line" and r.input_box and r.input_box.w > 0 then
@@ -278,13 +280,14 @@ function PromptOverlay:draw(batch, ctx, hover_x, hover_y, ui_font, mono_font)
 	end
 
 	local armed <const> = self._armed()
+	local bfs <const> = vm.btn_fs or 11
 	for i = 1, vm.btn_n do
 		local b <const> = vm.btns[i]
 		local rb <const> = r[BTN_IDS[i]]
 		if rb and rb.w > 0 then
 			local lbl <const> = (b.paranoid_arm and armed) and vm.confirm_risk_lbl or b.label
 			local pri <const> = b.primary or (b.paranoid_arm and armed)
-			pui.btn(batch, ctx, ui_font, 11, rb, lbl, pri, pt_in(hover_x, hover_y, rb), false, false, b.icon)
+			pui.btn(batch, ctx, ui_font, bfs, rb, lbl, pri, pt_in(hover_x, hover_y, rb), false, false, b.icon)
 		end
 	end
 
@@ -307,14 +310,14 @@ function PromptOverlay:draw(batch, ctx, hover_x, hover_y, ui_font, mono_font)
 		if rb and rb.w > 0 then
 			local lbl <const> = (b.paranoid_arm and armed) and vm.confirm_risk_lbl or b.label
 			local pri <const> = b.primary or (b.paranoid_arm and armed)
-			pui.btn(batch, ctx, ui_font, 11, rb, lbl, pri, pt_in(hover_x, hover_y, rb), false, false, b.icon)
+			pui.btn(batch, ctx, ui_font, bfs, rb, lbl, pri, pt_in(hover_x, hover_y, rb), false, false, b.icon)
 		end
 	end
 end
 
 local mod <const> = {}
 
-function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn)
+function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn, top_safe_fn)
 	local self <const> = setmetatable(table_create(0, 10), PromptOverlay)
 	self._layout = layout
 	self._prompt = prompt
@@ -352,12 +355,15 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 		local ps <const> = prompt.state_sig()
 		local _ <const> = lang.current()
 		local touch <const> = layout.touch_ui()
-		local compact <const> = layout.compact()
+		local vw <const> = layout.vw_sig()
+		local vh <const> = layout.vh_sig()
+		local short <const> = vh < 300
+		local ui_font <const> = ctx.ui_font()
 		local inv <const> = session.inv_sig()
 		local cur_page <const> = page_sig()
 
 		if not m or not ps then
-			return { btn_n = 0, btns = {}, fix_n = 0, fixed = {}, page = 1, total_pages = 1 }
+			return { btn_n = 0, btns = {}, fix_n = 0, fixed = {}, page = 1, total_pages = 1, query_h = 20, query_fs = 12, btn_fs = 11 }
 		end
 
 		if m == "getpos" then
@@ -381,35 +387,47 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 			return {
 				gp_line = desc,
 				gp_ok_lbl = lang.t("hud.getpos_confirm"),
-				btn_n = 0, btns = {}, fix_n = 0, fixed = {}, page = 1, total_pages = 1,
+				btn_n = 0, btns = {}, fix_n = 0, fixed = {}, page = 1, total_pages = 1, query_h = 20, query_fs = 12, btn_fs = 11,
 			}
 		end
+
+		local card_w <const> = math_min(520, vw - 14)
+		local pad_h <const> = short and 16 or 24
+		local pad_v <const> = short and 10 or 16
+		local col_gap <const> = short and 4 or 7
+		local cand_gap <const> = short and 4 or 5
+		local btn_h <const> = short and 22 or 26
+		local btn_fs <const> = short and 10 or 11
+		local query_fs <const> = short and 11 or 12
+		local inner_w <const> = math_max(120, card_w - pad_h)
 
 		local all_cands <const> = {}
 		local all_n = 0
 		local fixed <const> = table_create(MAX_FIXED_BTNS, 0)
 		local fix_n = 0
 
-		local function make_btn(label, action, byte_val, primary, icon, paranoid_arm)
-			local tw <const> = ctx:ui_text_width(label, 11)
-			local w <const> = math_max(48, math_min(170, tw + (icon and 32 or 18)))
+		local function make_btn(label, action, byte_val, primary, icon, paranoid_arm, force_w)
+			local tw <const> = ctx:ui_text_width(label, btn_fs)
+			local max_bw <const> = math_min(short and 140 or 170, inner_w)
+			local min_bw <const> = short and 42 or 48
+			local w <const> = force_w or math_max(min_bw, math_min(max_bw, tw + (icon and 30 or 16)))
 			return {
 				label = label, action = action, byte = byte_val,
-				primary = primary, icon = icon, paranoid_arm = paranoid_arm, w = w,
+				primary = primary, icon = icon, paranoid_arm = paranoid_arm, w = math_min(inner_w, w),
 			}
 		end
-		local function add_cand(label, action, byte_val, primary, icon, paranoid_arm)
+		local function add_cand(label, action, byte_val, primary, icon, paranoid_arm, force_w)
 			all_n = all_n + 1
-			all_cands[all_n] = make_btn(label, action, byte_val, primary, icon, paranoid_arm)
+			all_cands[all_n] = make_btn(label, action, byte_val, primary, icon, paranoid_arm, force_w)
 		end
-		local function add_fixed(label, action, byte_val, primary, icon, paranoid_arm)
+		local function add_fixed(label, action, byte_val, primary, icon, paranoid_arm, force_w)
 			if fix_n >= MAX_FIXED_BTNS then return end
 			fix_n = fix_n + 1
-			fixed[fix_n] = make_btn(label, action, byte_val, primary, icon, paranoid_arm)
+			fixed[fix_n] = make_btn(label, action, byte_val, primary, icon, paranoid_arm, force_w)
 		end
 
 		local raw_q <const> = ps.query or ""
-		local q_tr <const> = L.prompt(raw_q, touch)
+		local q_tr = L.prompt(raw_q, touch)
 
 		if m == "line" then
 			add_fixed(lang.t("prompt.ok"), "line_ok", nil, true, nil, ps.paranoid)
@@ -432,8 +450,17 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 			add_fixed(lang.t("prompt.cancel"), "key", 27, false)
 		elseif m == "key" then
 			if string_find(raw_q, "^Count:") then
-				-- NetHack get_count() loop (e.g. adjust_split): confirm with Space, backspace, or cancel with ESC
-				add_fixed(lang.t("prompt.ok"), "key", 32, true)
+				-- NetHack get_count() loop (e.g. adjust_split): full touch digits + confirm (Space), backspace, cancel (ESC)
+				local cdigits <const> = string_match(raw_q, "^Count:%s*(%d+)")
+				local dw <const> = short and 24 or 30
+				for d = 1, 9 do
+					local ds <const> = string_char(48 + d)
+					add_cand(ds, "key", 48 + d, false, nil, nil, dw)
+				end
+				add_cand("0", "key", 48, false, nil, nil, dw)
+				if cdigits and cdigits ~= "" and cdigits ~= "0" then
+					add_fixed(lang.t("prompt.ok"), "key", 32, true)
+				end
 				add_fixed(lang.t("prompt.backspace"), "key", 8, false)
 				add_fixed(lang.t("prompt.cancel"), "key", 27, false)
 			else
@@ -466,16 +493,20 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 					end
 				end
 				if first_free then
-					add_fixed(lang.t("prompt.free_slot", { ch = first_free }), "key", string_byte(first_free, 1), true, "bag")
+					local slot_lbl <const> = touch
+						and lang.t("prompt.free_slot_touch")
+						or lang.t("prompt.free_slot", { ch = first_free })
+					add_fixed(slot_lbl, "key", string_byte(first_free, 1), true, "bag")
 				end
 				add_fixed(lang.t("prompt.choose_slot"), "key", string_byte("?"), not first_free, "bag")
 				add_fixed(lang.t("prompt.cancel"), "key", 27, false)
 			elseif string_find(raw_q, "Split off how many", 1, true) then
-				-- Touch quick count buttons when adjust_split asks "Split off how many?"
-				add_cand("1", "key", string_byte("1"), true)
-				add_cand("2", "key", string_byte("2"), false)
-				add_cand("3", "key", string_byte("3"), false)
-				add_cand("5", "key", string_byte("5"), false)
+				-- Full 1..9 touch digit keypad for adjust_split's initial digit prompt
+				local dw <const> = short and 24 or 30
+				for d = 1, 9 do
+					local ds <const> = string_char(48 + d)
+					add_cand(ds, "key", 48 + d, d == 1, nil, nil, dw)
+				end
 				add_fixed(lang.t("prompt.cancel"), "key", 27, false)
 			elseif ps.engrave_add then
 				add_fixed(lang.t("prompt.engrave_append"), "key", string_byte("y"), true)
@@ -564,11 +595,66 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 			end
 		end
 
-		local page_sz <const> = compact and 6 or MAX_CAND_BTNS
-		local total_pages <const> = math_max(1, math_ceil(all_n / page_sz))
+		-- Compute exact safe vertical budget strictly between HeroCard/TopRightHud and ActionDock
+		local measured_qh = short and 16 or 20
+		if ui_font > 0 and q_tr ~= "" then
+			measured_qh = math_max(measured_qh, math_min(short and 28 or 44, ctx:measure_height(ui_font, query_fs, q_tr, inner_w - 4, 48) + 2))
+		end
+		local top_safe <const> = top_safe_fn and top_safe_fn(card_w) or (layout.compact() and 66 or 16)
+		local dock_bot <const> = (dock_h_fn and dock_h_fn() or 64) + (short and 4 or 8)
+		local avail_h <const> = math_max(82, vh - top_safe - dock_bot - 4)
+		local fix_h <const> = (fix_n > 0 or all_n > 1) and (btn_h + col_gap) or 0
+		local extra_h = 0
+		if m == "line" then
+			extra_h = 26 + col_gap
+			if ps.line_mode == "engrave" or ps.line_mode == "levelport" then
+				extra_h = extra_h + 24 + col_gap
+			end
+		end
+		local max_cand_h <const> = avail_h - pad_v - measured_qh - col_gap - fix_h - extra_h
+		local max_rows <const> = math_max(1, math_floor((max_cand_h + cand_gap) / (btn_h + cand_gap)))
+
+		-- Greedy real-width row-aware pagination so NO page ever overflows top_safe or ActionDock!
+		local page_starts <const> = {}
+		local page_ends <const> = {}
+		local total_pages = 0
+		if all_n > 0 then
+			local idx = 1
+			while idx <= all_n do
+				total_pages = total_pages + 1
+				page_starts[total_pages] = idx
+				local rows_used = 1
+				local row_w = 0
+				local on_page = 0
+				while idx <= all_n and on_page < MAX_CAND_BTNS do
+					local bw <const> = all_cands[idx].w
+					local need <const> = (row_w == 0) and bw or (row_w + cand_gap + bw)
+					if need <= inner_w then
+						row_w = need
+						idx = idx + 1
+						on_page = on_page + 1
+					elseif rows_used < max_rows then
+						rows_used = rows_used + 1
+						row_w = bw
+						idx = idx + 1
+						on_page = on_page + 1
+					else
+						if on_page == 0 then
+							idx = idx + 1
+							on_page = 1
+						end
+						break
+					end
+				end
+				page_ends[total_pages] = idx - 1
+			end
+		else
+			total_pages = 1
+		end
+
 		local pg <const> = math_max(1, math_min(total_pages, cur_page))
-		local start_i <const> = (pg - 1) * page_sz + 1
-		local end_i <const> = math_min(all_n, start_i + page_sz - 1)
+		local start_i <const> = page_starts[pg] or 1
+		local end_i <const> = page_ends[pg] or 0
 		local btns <const> = table_create(MAX_CAND_BTNS, 0)
 		local bn = 0
 		for i = start_i, end_i do
@@ -578,6 +664,10 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 
 		return {
 			query_text = q_tr,
+			query_h = measured_qh,
+			query_fs = query_fs,
+			btn_fs = btn_fs,
+			btn_h = btn_h,
 			paranoid = ps.paranoid == true,
 			line_mode = ps.line_mode,
 			ward_lbl = lang.t("prompt.engrave_ward"),
@@ -592,10 +682,14 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 	end)
 	self._vm = vm
 
+	local is_short <const> = S.memo(function() return layout.vh_sig() < 300 end)
+	local btn_h_sig <const> = S.memo(function() return is_short() and 22 or 26 end)
+	local cand_gap_sig <const> = S.memo(function() return is_short() and 4 or 5 end)
+
 	local btn_row_props <const> = {
 		width = "100%",
 		wrap = "wrap",
-		gap = 5,
+		gap = cand_gap_sig,
 		justify = "flex-start",
 		display = S.memo(function() return vm().btn_n > 0 and "flex" or "none" end),
 	}
@@ -607,7 +701,7 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 				local v <const> = vm()
 				return (idx <= v.btn_n and v.btns[idx].w) or 0
 			end),
-			height = 26,
+			height = btn_h_sig,
 			display = S.memo(function() return idx <= vm().btn_n and "flex" or "none" end),
 		}
 	end
@@ -615,20 +709,20 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 	local has_pager <const> = S.memo(function() return (vm().total_pages or 1) > 1 end)
 	local fix_row_props <const> = {
 		width = "100%",
-		gap = 6,
+		gap = cand_gap_sig,
 		alignItems = "center",
 		justify = "space-between",
 		display = S.memo(function() return (vm().fix_n > 0 or has_pager()) and "flex" or "none" end),
 		Row {
-			gap = 4,
+			gap = S.memo(function() return is_short() and 3 or 4 end),
 			alignItems = "center",
 			display = S.memo(function() return has_pager() and "flex" or "none" end),
-			Box { id = "p_prev", width = 26, height = 26 },
-			Box { id = "p_info", width = 34, height = 26 },
-			Box { id = "p_next", width = 26, height = 26 },
+			Box { id = "p_prev", width = btn_h_sig, height = btn_h_sig },
+			Box { id = "p_info", width = S.memo(function() return is_short() and 28 or 34 end), height = btn_h_sig },
+			Box { id = "p_next", width = btn_h_sig, height = btn_h_sig },
 		},
 	}
-	local fix_right <const> = { gap = 6, alignItems = "center", justify = "flex-end", flex = 1 }
+	local fix_right <const> = { gap = cand_gap_sig, alignItems = "center", justify = "flex-end", flex = 1 }
 	for i = 1, MAX_FIXED_BTNS do
 		local idx <const> = i
 		fix_right[i] = Box {
@@ -637,7 +731,7 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 				local v <const> = vm()
 				return (idx <= v.fix_n and v.fixed[idx].w) or 0
 			end),
-			height = 26,
+			height = btn_h_sig,
 			display = S.memo(function() return idx <= vm().fix_n and "flex" or "none" end),
 		}
 	end
@@ -679,11 +773,11 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 				Box { id = "gp_cancel", width = 24, height = 24 },
 			},
 		},
-		-- Bottom-center inline prompt card (above ActionDock)
+		-- Bottom-center inline prompt card (strictly bounded between HeroCard/TopRightHud and ActionDock)
 		Row {
 			position = "absolute",
 			left = 0,
-			bottom = S.memo(function() return (dock_h_fn and dock_h_fn() or 64) + 8 end),
+			bottom = S.memo(function() return (dock_h_fn and dock_h_fn() or 64) + (is_short() and 4 or 8) end),
 			width = layout.vw_sig,
 			justify = "center",
 			display = S.memo(function()
@@ -693,9 +787,9 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 			Column {
 				id = "card",
 				width = S.memo(function() return math_min(520, layout.vw_sig() - 14) end),
-				padding = S.memo(function() return layout.vh_sig() < 300 and "6 8 6 8" or "8 12 8 12" end),
-				gap = S.memo(function() return layout.vh_sig() < 300 and 5 or 7 end),
-				Box { id = "query", width = "100%", height = 20 },
+				padding = S.memo(function() return is_short() and "5 8 5 8" or "8 12 8 12" end),
+				gap = S.memo(function() return is_short() and 4 or 7 end),
+				Box { id = "query", width = "100%", height = S.memo(function() return vm().query_h or 20 end) },
 				Box {
 					id = "input_box",
 					width = "100%",

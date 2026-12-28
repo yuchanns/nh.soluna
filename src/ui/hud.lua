@@ -286,7 +286,28 @@ function hud_mod.new(ui_layout, draw_ctx, session, prompt, world, modal_kind_sig
 		local ad <const> = action_dock_mod.new(ui_layout, draw_ctx, session, qb, active_drawer_sig)
 		local fb <const> = feedback_mod.new()
 		local wi <const> = interact_mod.new(ui_layout, draw_ctx)
-		local po <const> = prompt_ov_mod.new(ui_layout, draw_ctx, session, prompt, blink_sig, hc.fatal_h_sig, ad.dock_h_sig)
+		local function top_safe_fn(card_w)
+			local vw <const> = ui_layout.vw_sig()
+			local compact <const> = ui_layout.compact()
+			local edge <const> = compact and 8 or 12
+			local c_left <const> = (vw - card_w) // 2
+			local c_right <const> = c_left + card_w
+			local safe = 12
+			if hc.fatal_h_sig() > 0 then
+				local fb_bot <const> = (compact and 68 or 12) + 30
+				if fb_bot > safe then safe = fb_bot end
+			end
+			if c_left < edge + hc.card_w_sig() + 4 then
+				local hb <const> = hc.bottom_sig() + 4
+				if hb > safe then safe = hb end
+			end
+			if c_right > vw - edge - tr.box_w_sig() - 4 then
+				local tb <const> = tr.bottom_sig() + 4
+				if tb > safe then safe = tb end
+			end
+			return safe
+		end
+		local po <const> = prompt_ov_mod.new(ui_layout, draw_ctx, session, prompt, blink_sig, hc.fatal_h_sig, ad.dock_h_sig, top_safe_fn)
 
 		local is_bag <const> = S.memo(function() return active_drawer_sig() == "bag" end)
 		local is_spells <const> = S.memo(function() return active_drawer_sig() == "spells" end)

@@ -237,14 +237,31 @@ function L.item(raw)
 			local z = string_match(inner, "^unpaid,%s*(%d+)%s+zorkmid")
 			if z then
 				tr = lang.t("nh.tag.unpaid_cost", { n = z })
-			elseif string_match(inner, "^%d+:%d+$") or string_match(inner, "^%-%d+:%d+$") then
-				local _, chg = string_match(inner, "^([%-%d]+):(%d+)$")
-				tr = lang.t("nh.tag.charges", { n = chg })
-			elseif string_match(inner, "^%d+%s+times?$") then
-				tr = paren
 			else
-				local inner_tr <const> = dict_lookup(suf_tbl, inner)
-				tr = inner_tr or paren
+				local fs = string_match(inner, "^for sale,%s*(%d+)%s+zorkmid")
+				local cc = not fs and string_match(inner, "^contents,%s*(%d+)%s+zorkmid")
+				local am = not fs and not cc and string_match(inner, "^attached to%s+(.+)$")
+				local cl = not fs and not cc and not am and string_match(inner, "^(%d+)%s+of%s+7%s+candles?,%s*lit$")
+				local ca = not fs and not cc and not am and not cl and string_match(inner, "^(%d+)%s+of%s+7%s+candles?%s+attached$")
+				if fs then
+					tr = lang.t("nh.tag.for_sale_cost", { n = fs })
+				elseif cc then
+					tr = lang.t("nh.tag.contents_cost", { n = cc })
+				elseif am then
+					tr = lang.t("nh.tag.attached_to", { mon = L.monster(am) })
+				elseif cl then
+					tr = lang.t("nh.tag.candles_lit", { n = cl })
+				elseif ca then
+					tr = lang.t("nh.tag.candles_attached", { n = ca })
+				elseif string_match(inner, "^%d+:%d+$") or string_match(inner, "^%-%d+:%d+$") then
+					local _, chg = string_match(inner, "^([%-%d]+):(%d+)$")
+					tr = lang.t("nh.tag.charges", { n = chg })
+				elseif string_match(inner, "^%d+%s+times?$") then
+					tr = paren
+				else
+					local inner_tr <const> = dict_lookup(suf_tbl, inner)
+					tr = inner_tr or paren
+				end
 			end
 		end
 		if tr and tr ~= "" then
@@ -254,7 +271,15 @@ function L.item(raw)
 		s = trim(head)
 	end
 
-	-- Leading quantity ("3 ", "a ", "an ", "the ")
+	-- Extract container contents phrase ("a sack containing 2 items")
+	local c_head, c_cnt = string_match(s, "^(.-)%s+containing%s+(%d+)%s+items?$")
+	if c_head and c_cnt then
+		nn = nn + 1
+		notes[nn] = lang.t("nh.tag.containing", { n = c_cnt })
+		s = trim(c_head)
+	end
+
+	-- Leading quantity ("3 ", "a pair of ", "a ", "an ", "the ", "your ", "some ")
 	local qty_pfx = ""
 	local qnum, qrest = string_match(s, "^(%d+)%s+(.+)$")
 	if qnum and qrest then
@@ -262,13 +287,28 @@ function L.item(raw)
 		s = qrest
 	else
 		local low = string_lower(s)
-		if string_sub(low, 1, 4) == "the " then
+		if string_sub(low, 1, 10) == "a pair of " then
+			s = string_sub(s, 11)
+		elseif string_sub(low, 1, 8) == "pair of " then
+			s = string_sub(s, 9)
+		elseif string_sub(low, 1, 9) == "pairs of " then
+			s = string_sub(s, 10)
+		elseif string_sub(low, 1, 5) == "your " then
+			s = string_sub(s, 6)
+		elseif string_sub(low, 1, 5) == "some " then
+			s = string_sub(s, 6)
+		elseif string_sub(low, 1, 4) == "the " then
 			s = string_sub(s, 5)
 		elseif string_sub(low, 1, 3) == "an " then
 			s = string_sub(s, 4)
 		elseif string_sub(low, 1, 2) == "a " then
 			s = string_sub(s, 3)
 		end
+	end
+	if string_sub(string_lower(s), 1, 8) == "pair of " then
+		s = string_sub(s, 9)
+	elseif string_sub(string_lower(s), 1, 9) == "pairs of " then
+		s = string_sub(s, 10)
 	end
 
 	-- Leading BUC & erosion & poison & +N / -N enchantment
@@ -636,8 +676,95 @@ local ATTRIB_NEG <const> = {
 	repulsive = "sheet.stat.6",
 }
 
+local PRINV_PREFIXES <const> = {
+	["Splitting"] = "nh.prinv.split",
+	["Moving"] = "nh.prinv.move",
+	["Swapping"] = "nh.prinv.swap",
+	["Merging"] = "nh.prinv.merge",
+	["Collecting"] = "nh.prinv.collect",
+	["Splitting and merging"] = "nh.prinv.split_merge",
+	["You ready"] = "nh.prinv.ready",
+	["You find old loot"] = "nh.prinv.old_loot",
+	["Endgame prerequisite"] = "nh.prinv.endgame_req",
+	["Just picked up"] = "nh.prinv.just_picked",
+}
+
+local ENGRAVE_VERBS <const> = {
+	["write in"] = "nh.engr.v_write",
+	["add to the writing in"] = "nh.engr.v_add_write",
+	["engrave on"] = "nh.engr.v_engrave",
+	["add to the epitaph on"] = "nh.engr.v_add_epitaph",
+	["engrave in"] = "nh.engr.v_engrave",
+	["add to the engraving in"] = "nh.engr.v_add_engrave",
+	["burn into"] = "nh.engr.v_burn",
+	["melt into"] = "nh.engr.v_melt",
+	["add to the text burned into"] = "nh.engr.v_add_burn",
+	["add to the text melted into"] = "nh.engr.v_add_melt",
+	["scribble on"] = "nh.engr.v_scribble",
+	["add to the graffiti on"] = "nh.engr.v_add_scribble",
+	["scrawl on"] = "nh.engr.v_scrawl",
+	["add to the scrawl on"] = "nh.engr.v_add_scrawl",
+	["write strangely on"] = "nh.engr.v_write",
+	["add to the weird writing on"] = "nh.engr.v_add_write",
+}
+
+local ENGRAVE_LOCS <const> = {
+	dust = "nh.engr.loc_dust",
+	frost = "nh.engr.loc_frost",
+	floor = "nh.engr.loc_floor",
+	ground = "nh.engr.loc_ground",
+	ice = "nh.engr.loc_ice",
+	headstone = "nh.engr.loc_headstone",
+	gravestone = "nh.engr.loc_headstone",
+	rock = "nh.engr.loc_rock",
+	stone = "nh.engr.loc_rock",
+	altar = "nh.engr.loc_altar",
+	bridge = "nh.engr.loc_bridge",
+	drawbridge = "nh.engr.loc_bridge",
+}
+
+local BODY_PARTS <const> = {
+	fingertip = "nh.engr.bp_fingertip",
+	finger = "nh.engr.bp_fingertip",
+	hand = "nh.engr.bp_hand",
+	hands = "nh.engr.bp_hands",
+	paw = "nh.engr.bp_paw",
+	paws = "nh.engr.bp_paw",
+	claw = "nh.engr.bp_claw",
+	claws = "nh.engr.bp_claw",
+	talon = "nh.engr.bp_claw",
+	tentacle = "nh.engr.bp_tentacle",
+	beak = "nh.engr.bp_beak",
+	nose = "nh.engr.bp_nose",
+}
+
+local PIOUS_KEYS <const> = {
+	piously = "nh.insight.align_pious",
+	devoutly = "nh.insight.align_devout",
+	fervently = "nh.insight.align_fervent",
+	stridently = "nh.insight.align_strident",
+	haltingly = "nh.insight.align_halting",
+	nominally = "nh.insight.align_nominal",
+	insufficiently = "nh.insight.align_insuff",
+}
+
+local function localize_color_word(col_s, nh)
+	local k <const> = norm_key(col_s)
+	return (nh and nh.color and nh.color[k]) or col_s
+end
+
+local function localize_surface(loc_s)
+	local k <const> = ENGRAVE_LOCS[string_lower(trim(loc_s))]
+	return k and lang.t(k) or loc_s
+end
+
+local function localize_body_part(bp_s)
+	local k <const> = BODY_PARTS[string_lower(trim(bp_s))]
+	return k and lang.t(k) or bp_s
+end
+
 -- Translate NetHack gameplay message / status feedback / tutorial engraving.
--- `touch_ui`: when true, suppresses keyboard-specific phrases in tutorial hints & safety guards.
+-- `touch_ui`: when true, suppresses keyboard-specific phrases in tutorial hints, safety guards & slot letters.
 function L.message(raw, touch_ui)
 	if not raw or raw == "" then return "" end
 	local cur <const> = ensure_cache()
@@ -646,10 +773,17 @@ function L.message(raw, touch_ui)
 		local hit <const> = cache_msg[key]
 		if hit then return hit end
 	end
-	local s <const> = trim(raw)
+	local s <const> = string_gsub(trim(raw), "%s+", " ")
 	if cur == "english" then
-		-- Even in English, sanitize keyboard-bound tutorial engravings & 'm' prefix safety hints on touch UI
+		-- Even in English, sanitize keyboard-bound tutorial engravings, 'm' prefix safety hints & raw slot letters on touch UI
 		if touch_ui then
+			local epfx, ebody = string_match(s, "^([A-Za-z][A-Za-z%s]+):%s*([a-zA-Z%$#]%s%-%s.+)$")
+			if epfx and ebody and PRINV_PREFIXES[epfx] then
+				local stripped <const> = string_match(ebody, "^[a-zA-Z%$#]%s%-%s(.+)$")
+				if stripped then return epfx .. ": " .. stripped end
+			end
+			local plain_it <const> = string_match(s, "^[a-zA-Z%$#]%s%-%s(.+)$")
+			if plain_it then return plain_it end
 			if string_find(s, "waiting to get hit", 1, true) then
 				return "A monster is nearby - rest cancelled."
 			elseif string_find(s, "already found a monster", 1, true) then
@@ -717,10 +851,31 @@ function L.message(raw, touch_ui)
 	-- 3. Structured NetHack gameplay message patterns
 	local m1, m2, m3
 
-	-- Engraving read: `You read: "..."`
+	-- Engraving read / feel / dynamic engrave.c messages (preserve player-written text verbatim!)
 	m1 = string_match(s, '^You read:%s*"(.+)"%.?$')
 	if m1 then
-		out = lang.t("nh.msg.you_read", { text = L.message(m1, touch_ui) })
+		local t_txt = m1
+		if nh.tut then
+			for i = 1, #nh.tut do
+				if nh.tut[i] and nh.tut[i][1] and string_find(m1, nh.tut[i][1], 1, true) then
+					t_txt = nh.tut[i][2]
+					break
+				end
+			end
+		end
+		out = lang.t("nh.msg.you_read", { text = t_txt })
+	end
+	if not out then
+		m1 = string_match(s, '^You feel the words:%s*"(.+)"%.?$')
+		if m1 then out = lang.t("nh.engr.feel_words", { text = m1 }) end
+	end
+	if not out then
+		m1 = string_match(s, '^The engraving now reads:%s*"(.+)"%.?$')
+		if m1 then out = lang.t("nh.engr.now_reads", { text = m1 }) end
+	end
+	if not out then
+		m1 = string_match(s, '^You are only able to write%s*"(.+)"%.?$')
+		if m1 then out = lang.t("nh.engr.only_wrote", { text = m1 }) end
 	end
 	if not out then
 		m1 = string_match(s, '^Something is engraved here on the floor%.%s*You read:%s*"(.+)"%.?$')
@@ -728,15 +883,190 @@ function L.message(raw, touch_ui)
 			out = lang.t("nh.msg.floor_engrave", { text = L.message(m1, touch_ui) })
 		end
 	end
-	-- Welcome banner
-	if not out and (string_find(s, "Welcome to NetHack", 1, true) or string_find(s, "Welcome back to NetHack", 1, true)) then
-		out = lang.t("nh.msg.welcome")
+	if not out then
+		local ev, eloc, ebp = string_match(s, "^You ([a-z ]+) the ([a-z ]+) with your ([a-z ]+)%.$")
+		if ev and eloc and ebp and ENGRAVE_VERBS[ev] then
+			out = lang.t("nh.engr.with_self", {
+				act = lang.t(ENGRAVE_VERBS[ev]),
+				loc = localize_surface(eloc),
+				tool = localize_body_part(ebp),
+			})
+		end
 	end
-	if not out and string_find(s, "Hello ", 1, true) and string_find(s, "welcome to NetHack", 1, true) then
-		out = lang.t("nh.msg.welcome")
+	if not out then
+		local ev, eloc, eitem = string_match(s, "^You ([a-z ]+) the ([a-z ]+) with 1 of (.+)%.$")
+		if not ev then
+			ev, eloc, eitem = string_match(s, "^You ([a-z ]+) the ([a-z ]+) with (.+)%.$")
+		end
+		if ev and eloc and eitem and ENGRAVE_VERBS[ev] then
+			out = lang.t("nh.engr.with_item", {
+				act = lang.t(ENGRAVE_VERBS[ev]),
+				loc = localize_surface(eloc),
+				item = L.item(eitem),
+			})
+		end
+	end
+	if not out then
+		m1 = string_match(s, "^Something is written here in the ([a-z]+)%.$")
+		if m1 then out = lang.t("nh.engr.written_here", { loc = localize_surface(m1) }) end
+	end
+	if not out then
+		m1 = string_match(s, "^Something is engraved here on the ([a-z ]+)%.$")
+		if m1 then out = lang.t("nh.engr.engraved_here", { loc = localize_surface(m1) }) end
+	end
+	if not out then
+		m1, m2 = string_match(s, "^Some text has been ([a-z]+) into the ([a-z ]+) here%.$")
+		if m1 and m2 then
+			out = lang.t(m1 == "melted" and "nh.engr.melted_here" or "nh.engr.burned_here", { loc = localize_surface(m2) })
+		end
+	end
+	if not out then
+		m1 = string_match(s, "^There's some graffiti on the ([a-z ]+) here%.$")
+		if m1 then out = lang.t("nh.engr.graffiti_here", { loc = localize_surface(m1) }) end
+	end
+	if not out then
+		if s == "You see a message scrawled in blood here." then
+			out = lang.t("nh.engr.blood_here")
+		elseif string_find(s, "You wipe out the message", 1, true) then
+			out = lang.t("nh.engr.wiped_out")
+		elseif string_find(s, "You cannot wipe out the message", 1, true) then
+			out = lang.t("nh.engr.cant_wipe")
+		elseif s == "You will overwrite the current message." then
+			out = lang.t("nh.engr.overwrite")
+		elseif s == "There is no room to add anything else here." or s == "You run out of room to write." then
+			out = lang.t("nh.engr.no_room")
+		elseif s == "You cannot write any more." or s == "You are unable to continue engraving." then
+			out = lang.t("nh.engr.cant_continue")
+		elseif s == "You disturb the undead!" then
+			out = lang.t("nh.engr.disturb_undead")
+		elseif s == "Your message dissolves..." then
+			out = lang.t("nh.engr.dissolves")
+		elseif s == "You are blinded by the flash!" then
+			out = lang.t("nh.engr.blind_flash")
+		elseif string_match(s, "^You finish [a-z]+%.$") then
+			out = lang.t("nh.engr.finish")
+		elseif string_match(s, "^You have no free [a-z]+ to write with!$") then
+			out = lang.t("nh.engr.no_free_hand")
+		end
+	end
+	if not out then
+		m1 = string_match(s, "^One of (.+) gets dull%.$") or string_match(s, "^(.+) gets dull%.$")
+		if m1 then out = lang.t("nh.engr.gets_dull", { item = L.item(m1) }) end
+	end
+	if not out then
+		m1, m2 = string_match(s, "^This (.+) is a wand of ([a-z ]+)!$")
+		if m1 and m2 then
+			out = lang.t("nh.engr.wand_id", { item = L.item(m1), wand = L.item("wand of " .. m2) })
+		end
+	end
+	-- Welcome & restore welcome-back banner (all role greetings: Hello / Salutations / Konnichi wa / Aloha / Velkommen)
+	if not out then
+		local low_s <const> = string_lower(s)
+		if string_find(low_s, "welcome back to nethack", 1, true) then
+			out = lang.t("nh.msg.welcome_back")
+		elseif string_find(low_s, "welcome to nethack", 1, true) then
+			out = lang.t("nh.msg.welcome")
+		end
 	end
 	if not out and string_find(s, "chosen you to recover the Amulet of Yendor", 1, true) then
 		out = lang.t("nh.msg.chosen_amulet")
+	end
+	-- Potions / Scrolls / Spells dynamic feedback (potion.c, read.c)
+	if not out then
+		local gbp, gcol = string_match(s, "^Your ([a-z]+) begin to glow ([a-z ]+)%.$")
+		if gbp and gcol then
+			out = lang.t("nh.msg.hands_glow", { col = localize_color_word(gcol, nh) })
+		end
+	end
+	if not out then
+		local gcol = string_match(s, "^The ([a-z ]+) glow of your [a-z]+ intensifies%.$")
+		if gcol then
+			out = lang.t("nh.msg.hands_glow_more", { col = localize_color_word(gcol, nh) })
+		end
+	end
+	if not out then
+		local gcol = string_match(s, "^Your [a-z]+ glow an? .-brilliant ([a-z ]+)%.$")
+		if gcol then
+			out = lang.t("nh.msg.hands_glow_bright", { col = localize_color_word(gcol, nh) })
+		end
+	end
+	if not out then
+		if string_match(s, "^Your [a-z]+ begin to tingle%.$") or string_match(s, "^Your [a-z]+ tingle") then
+			out = lang.t("nh.msg.hands_tingle")
+		elseif string_match(s, "^A [a-z ]+ glow surrounds your [a-z]+%.$") or string_match(s, "^A faint buzz surrounds your [a-z]+%.$") then
+			out = lang.t("nh.msg.head_glow")
+		elseif s == "Wow! This makes you feel good!" or s == "Wow! This makes you feel better!" or s == "Wow! This makes you feel great!" then
+			out = lang.t("nh.msg.feel_good")
+		elseif s == "Ulch! This makes you feel mediocre!" then
+			out = lang.t("nh.msg.feel_mediocre")
+		elseif string_match(s, "^Ooph! This tastes like ") then
+			out = lang.t("nh.msg.taste_fire")
+		elseif string_match(s, "^This tastes like ") then
+			out = lang.t("nh.msg.taste_water")
+		elseif string_match(s, "^This burns like ") then
+			out = lang.t("nh.msg.burn_acid")
+		elseif s == "You feel full of awe." then
+			out = lang.t("nh.msg.feel_awe")
+		elseif s == "You feel full of dread." then
+			out = lang.t("nh.msg.feel_dread")
+		elseif s == "You feel quite proud of yourself." then
+			out = lang.t("nh.msg.feel_proud")
+		elseif s == "You perceive yourself..." then
+			out = lang.t("nh.msg.perceive_self")
+		elseif s == "Your awareness re-normalizes." then
+			out = lang.t("nh.msg.awareness_norm")
+		elseif s == "You have an uneasy feeling..." then
+			out = lang.t("nh.msg.uneasy")
+		elseif s == "You pass out." then
+			out = lang.t("nh.msg.pass_out")
+		elseif s == "You awake with a headache." then
+			out = lang.t("nh.msg.awake_headache")
+		elseif s == "As you read the scroll, it disappears." then
+			out = lang.t("nh.msg.scroll_vanish")
+		end
+	end
+	if not out then
+		local it_g, col_g = string_match(s, "^Your (.+) glows? ([a-z ]+) for a moment%.$")
+		if it_g and col_g then
+			out = lang.t("nh.msg.item_glow", { item = L.item(it_g), col = localize_color_word(col_g, nh) })
+		end
+	end
+	if not out then
+		local it_sh = string_match(s, "^Your (.+) shudders? for a moment%.$")
+		if it_sh then
+			out = lang.t("nh.msg.item_shudder", { item = L.item(it_sh) })
+		end
+	end
+	-- invent.c adjust/split & prinv() prefixed messages ("Splitting: p - 6 arrows.", "Moving: ...", etc.)
+	if not out then
+		local ppfx, pbody = string_match(s, "^([A-Za-z][A-Za-z%s]+):%s*(.+)%.?$")
+		local pkey <const> = ppfx and PRINV_PREFIXES[ppfx] or nil
+		if pkey and pbody then
+			local body_clean <const> = string_gsub(pbody, "%.$", "")
+			local plet, pitem = string_match(body_clean, "^([a-zA-Z%$#])%s%-%s(.+)$")
+			local item_tr <const> = L.item(pitem or body_clean)
+			if not touch_ui and plet then
+				out = lang.t(pkey .. "_slot", { slot = plet, item = item_tr })
+			else
+				out = lang.t(pkey, { item = item_tr })
+			end
+		end
+	end
+	if not out then
+		if s == "Amount to split from current stack must be at least 1." then
+			out = lang.t("nh.msg.split_min")
+		else
+			local max_s = string_match(s, "^Amount to split from current stack must be less than (%d+)%.$")
+			if max_s then
+				out = lang.t("nh.msg.split_max", { n = max_s })
+			elseif s == "Your pack is too full." then
+				out = lang.t("nh.msg.pack_full")
+			elseif s == "Select an inventory slot letter." then
+				out = lang.t("nh.msg.select_slot")
+			elseif string_find(s, "Only gold coins may be moved into", 1, true) then
+				out = lang.t("nh.msg.gold_slot_only")
+			end
+		end
 	end
 	-- Command safety prevention (do.c:2345, detect.c:2099)
 	if not out and (string_find(s, "waiting to get hit", 1, true) or string_find(s, "force a no-op", 1, true)) then
@@ -831,6 +1161,10 @@ function L.message(raw, touch_ui)
 		if m1 then out = lang.t("nh.msg.pet_in_way", { mon = L.monster(m1) }) end
 	end
 	if not out then
+		m1 = string_match(s, "^A board beneath (.+) squeaks")
+		if m1 then out = lang.t("nh.msg.mon_squeak", { mon = L.monster(m1) }) end
+	end
+	if not out then
 		m1 = string_match(s, "^(.+) appears? next to you[!%.]$")
 		if m1 then out = lang.t("nh.msg.mon_appears", { mon = L.monster(m1) }) end
 	end
@@ -904,10 +1238,6 @@ function L.message(raw, touch_ui)
 	if not out then
 		m1 = string_match(s, "^You already wield (.+)%.$")
 		if m1 then out = lang.t("nh.msg.already_wield", { item = L.item(m1) }) end
-	end
-	if not out then
-		m1 = string_match(s, "^Moving:%s*(.+)%.?$")
-		if m1 then out = lang.t("nh.msg.moving_item", { item = L.item(m1) }) end
 	end
 	if not out then
 		m1 = string_match(s, "^You pick up (.+)%.$")
@@ -1143,14 +1473,24 @@ function L.prompt(raw, touch_ui)
 		end
 	end
 
-	-- Pattern-based prompts (split, count, attack, eat, pay, call/name)
+	-- Pattern-based prompts (split, count, engrave, attack, eat, pay, call/name)
 	local split_n = string_match(cleaned, "^Split (%d+) to what")
 	if split_n then
 		return lang.t("nh.prompt.split_to", { n = split_n })
 	end
 	local cnt_n = string_match(cleaned, "^Count:%s*(%d*)$")
 	if cnt_n then
+		if cnt_n == "" then
+			return lang.t("nh.prompt.count_empty")
+		end
 		return lang.t("nh.prompt.count", { n = cnt_n })
+	end
+	local pev, peloc = string_match(cleaned, "^What do you want to ([a-z ]+) the ([a-z ]+) here%?$")
+	if pev and peloc and ENGRAVE_VERBS[pev] then
+		return lang.t("nh.prompt.engrave_what", {
+			act = lang.t(ENGRAVE_VERBS[pev]),
+			loc = localize_surface(peloc),
+		})
 	end
 	local target = string_match(cleaned, "^Really attack (.+)%?$")
 	if target then
@@ -1171,6 +1511,49 @@ function L.prompt(raw, touch_ui)
 	local call_o = string_match(cleaned, "^Call (.+):?$")
 	if call_o then
 		return lang.t("nh.prompt.call_item", { item = L.item(call_o) })
+	end
+	local c_put_t = string_match(cleaned, "^Put what type of objects into (.+)%?$")
+	if c_put_t then
+		return lang.t("nh.prompt.put_types_into", { item = L.item(c_put_t) })
+	end
+	local c_put = string_match(cleaned, "^Put what into (.+)%?$")
+	if c_put then
+		return lang.t("nh.prompt.put_into", { item = L.item(c_put) })
+	end
+	local c_take_t = string_match(cleaned, "^Take out what type of objects from (.+)%?$")
+		or string_match(cleaned, "^Take what type of objects out of (.+)%?$")
+	if c_take_t then
+		return lang.t("nh.prompt.take_types_from", { item = L.item(c_take_t) })
+	end
+	local c_take = string_match(cleaned, "^Take out what from (.+)%?$")
+		or string_match(cleaned, "^Take what out of (.+)%?$")
+	if c_take then
+		return lang.t("nh.prompt.take_from", { item = L.item(c_take) })
+	end
+	local c_yn_put = string_match(cleaned, "^Do you want to put something into (.+)%?$")
+	if c_yn_put then
+		return lang.t("nh.prompt.yn_put_into", { item = L.item(c_yn_put) })
+	end
+	local c_yn_take = string_match(cleaned, "^Do you want to take something out of (.+)%?$")
+	if c_yn_take then
+		return lang.t("nh.prompt.yn_take_from", { item = L.item(c_yn_take) })
+	end
+	local c_act = string_match(cleaned, "^What do you want to do with (.+)%?$")
+		or string_match(cleaned, "^Do what with (.+)%?$")
+	if c_act then
+		return lang.t("nh.prompt.do_with", { item = L.item(c_act) })
+	end
+	local c_emp = string_match(cleaned, "^(.+) is empty%.%s+Do what with it%?$")
+	if c_emp then
+		return lang.t("nh.prompt.empty_do_with", { item = L.item(c_emp) })
+	end
+	local c_look = string_match(cleaned, "^Look inside (.+)$")
+	if c_look then
+		return lang.t("nh.prompt.look_inside_item", { item = L.item(c_look) })
+	end
+	local c_stash = string_match(cleaned, "^stash one item into (.+)$")
+	if c_stash then
+		return lang.t("nh.prompt.stash_one_into", { item = L.item(c_stash) })
 	end
 
 	return L.message(cleaned, touch_ui)
@@ -1252,13 +1635,18 @@ local ALIGN_CODE_MAP <const> = { lawful = "Law", neutral = "Neu", chaotic = "Cha
 -- canonical form so live (#conduct / ^X) and endgame disclosure (E3/E5) share 100% identical matches.
 local function canon_insight(s)
 	local c = string_gsub(s, "%s*%([%-%d]+%)%.?$", ".")
+	c = string_gsub(c, "%s*<[%-%d]+>%.?$", ".")
 	c = string_gsub(c, "^You have been ", "You are ")
+	c = string_gsub(c, "^You weren't ", "You are not ")
+	c = string_gsub(c, "^You aren't ", "You are not ")
 	c = string_gsub(c, "^You were ", "You are ")
 	c = string_gsub(c, "^You had ", "You have ")
 	c = string_gsub(c, "^You could have ", "You can ")
 	c = string_gsub(c, "^You could ", "You can ")
 	c = string_gsub(c, "^You never ", "You have never ")
 	c = string_gsub(c, "^You went ", "You have gone ")
+	c = string_gsub(c, "^You didn't encounter ", "You haven't encountered ")
+	c = string_gsub(c, "^You did not encounter ", "You haven't encountered ")
 	c = string_gsub(c, "^You did not ", "You have not ")
 	c = string_gsub(c, "^You didn't ", "You haven't ")
 	c = string_gsub(c, "^You took ", "You take ")
@@ -1535,6 +1923,50 @@ local function translate_insight_line(s, nh)
 	if bones_n then
 		return lang.t("nh.insight.bones_cnt", { n = bones_n })
 	end
+	if string_find(s, "any bones levels", 1, true) then
+		return lang.t("nh.insight.no_bones")
+	end
+	if string_find(s, "disabled loading", 1, true) and string_find(s, "bones levels", 1, true) then
+		return lang.t("nh.insight.bones_disabled")
+	end
+	-- Piousness / alignment record (insight.c:1510, 3241)
+	local s_can_al <const> = canon_insight(s)
+	local pio_w = string_match(s_can_al, "^You are ([a-z]+) aligned%.?$")
+	if pio_w and PIOUS_KEYS[pio_w] then
+		return lang.t(PIOUS_KEYS[pio_w])
+	elseif s_can_al == "You are aligned." then
+		return lang.t("nh.insight.align_plain")
+	elseif s_can_al == "You have strayed." or s == "You strayed." then
+		return lang.t("nh.insight.align_strayed")
+	elseif s_can_al == "You have sinned." or s == "You sinned." then
+		return lang.t("nh.insight.align_sinned")
+	elseif s_can_al == "You have transgressed." or s == "You transgressed." then
+		return lang.t("nh.insight.align_transgressed")
+	end
+	-- Hunger & encumbrance status (insight.c:1198-1245)
+	if s_can_al == "You are not hungry." then
+		return lang.t("nh.insight.not_hungry")
+	elseif s_can_al == "You are satiated." then
+		return lang.t("nh.insight.satiated")
+	elseif s_can_al == "You are hungry." then
+		return lang.t("nh.insight.hungry")
+	elseif string_find(s_can_al, "weak from severe hunger", 1, true) then
+		return lang.t("nh.insight.weak_hunger")
+	elseif string_find(s_can_al, "due to starvation", 1, true) then
+		return lang.t("nh.insight.faint_hunger")
+	elseif s_can_al == "You are unencumbered." then
+		return lang.t("nh.insight.unencumbered")
+	elseif string_find(s_can_al, "^You are burdened") then
+		return lang.t("nh.insight.enc_burdened")
+	elseif string_find(s_can_al, "^You are stressed") then
+		return lang.t("nh.insight.enc_stressed")
+	elseif string_find(s_can_al, "^You are strained") then
+		return lang.t("nh.insight.enc_strained")
+	elseif string_find(s_can_al, "^You are overtaxed") then
+		return lang.t("nh.insight.enc_overtaxed")
+	elseif string_find(s_can_al, "^You are overloaded") then
+		return lang.t("nh.insight.enc_overloaded")
+	end
 	local wish_n = string_match(s, "^You h?a?v?e? ?attempted (%d+) wish")
 	if wish_n then
 		return lang.t("nh.insight.wishes_n", { n = wish_n })
@@ -1698,7 +2130,7 @@ local DISP_FILE_SCROLL_KEY <const> = {
 }
 
 -- Translate multi-line parchment text scroll (`display_file` / opening role lore / help / disclosure).
-function L.scroll_lines(lines, disp_file, role_code)
+function L.scroll_lines(lines, disp_file, role_code, touch_ui)
 	if not lines or #lines == 0 then
 		return lines
 	end
@@ -1746,7 +2178,10 @@ function L.scroll_lines(lines, disp_file, role_code)
 		end
 	end
 	if file_key then
-		local out <const> = split_scroll_body(file_key)
+		local out = touch_ui and split_scroll_body(file_key .. "_touch") or nil
+		if not out then
+			out = split_scroll_body(file_key)
+		end
 		if out then return out end
 	end
 

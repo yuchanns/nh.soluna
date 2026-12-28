@@ -85,6 +85,7 @@ struct nh_menu_entry {
 	uint32_t itemflags;
 	int32_t selectable;
 	int32_t preselected;
+	int32_t max_count;
 	char *text;
 };
 
@@ -1421,7 +1422,7 @@ static void capture_world_locked(void) {
 		sp->know = (int32_t)svs.spl_book[i].sp_know;
 		const char *sname = OBJ_NAME(objects[spid]);
 		copy_utf8_clean(sp->name, sizeof(sp->name), sname ? sname : "spell");
-		uint32_t bar_px = (sp->know <= 0) ? 0u : (sp->know >= 20000 ? 120u : (uint32_t)((sp->know * 120 + 19999) / 20000));
+		uint32_t bar_px = (sp->know <= 0) ? 0u : (sp->know >= 20000 ? 118u : (uint32_t)((sp->know * 118 + 10000) / 20000));
 		sp_h = fnv_u32(sp_h, (uint32_t)spid | ((uint32_t)sp->fail_pct << 16) | ((uint32_t)sp->cost << 24));
 		sp_h = fnv_u32(sp_h, ((uint32_t)(sp->know > 0 ? 1u : 0u)) | (bar_px << 1) | (((uint32_t)(uint8_t)sp->letter) << 24));
 	}
@@ -1909,6 +1910,23 @@ static void win_append_item_locked(
 	e->color = color;
 	e->itemflags = itemflags;
 	e->preselected = (itemflags & MENU_ITEMFLAGS_SELECTED) ? 1 : 0;
+	int32_t max_cnt = 0;
+	if (e->selectable && g && g->glyph != NO_GLYPH && glyph_is_object(g->glyph) && str) {
+		const char *p = str;
+		while (*p == ' ') p++;
+		if (*p >= '1' && *p <= '9') {
+			long long val = 0;
+			while (*p >= '0' && *p <= '9') {
+				val = val * 10 + (*p - '0');
+				if (val > 2000000000LL) val = 2000000000LL;
+				p++;
+			}
+			if (*p == ' ' && val > 1) {
+				max_cnt = (int32_t)val;
+			}
+		}
+	}
+	e->max_count = max_cnt;
 	e->text = dup_utf8_clean(str);
 }
 
@@ -2749,7 +2767,15 @@ static int nhw_nh_poskey(coordxy *px, coordxy *py, int *pmod) {
 	coordxy ty = 0;
 	int mod = 0;
 	nh_mutex_lock(&G.mu);
-	wait_for_reply_locked(NHRT_PROMPT_POSKEY);
+	int is_count = (!was_cmd && G.message_count > 0
+		&& strncmp(G.messages[G.message_count - 1], "Count:", 6) == 0);
+	if (is_count) {
+		copy_str(G.prompt_query, NHRT_LINE_BUF, G.messages[G.message_count - 1]);
+		wait_for_reply_locked(NHRT_PROMPT_KEY);
+		G.prompt_query[0] = '\0';
+	} else {
+		wait_for_reply_locked(NHRT_PROMPT_POSKEY);
+	}
 	if (G.stopping) {
 		G.count_active = 0;
 		G.count_val = 0;
@@ -3689,6 +3715,7 @@ NHRT_API int32_t nhrt_visit_modal_menu(int32_t wid, nhrt_menu_item_cb cb, void *
 			v.itemflags = e->itemflags;
 			v.selectable = e->selectable;
 			v.preselected = e->preselected;
+			v.max_count = e->max_count;
 			v.text = e->text ? e->text : "";
 			cb(&v, ud);
 		}

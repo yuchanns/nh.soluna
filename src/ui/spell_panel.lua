@@ -197,7 +197,8 @@ function SpellPanel:draw(batch, ctx, hover_x, hover_y, ui_font, quickbar)
 		pui.shadow_text(batch, ctx, ui_font, compact and 11 or 12, L.spell(sp.name), xcur, row_r.y + 3, info_w, 16, pui.GOLD_HI, pui.INK, ALIGN_LV)
 		local meta_str <const> = L.school(sp.school) .. " · " .. lang.t("spell.mp_cost", { n = cost }) .. " · " .. lang.t("spell.fail_pct", { n = sp.fail_pct or 0 })
 		pui.shadow_text(batch, ctx, ui_font, 9, meta_str, xcur, row_r.y + 19, info_w, 12, pui.SUB, pui.INK, ALIGN_LV)
-		local ret <const> = math_max(0, math_min(20000, sp.know or 0)) / 20000.0
+		local raw_know <const> = math_max(0, math_min(20000, sp.know or 0))
+		local ret <const> = ((raw_know * 118 + 10000) // 20000) / 118.0
 		local mcol <const> = ret > 0.5 and pui.JADE or (ret > 0.2 and pui.AMBER or pui.RED)
 		pui.bar(batch, xcur, row_r.y + 33, math_min(120, info_w), 5, ret, mcol, pui.TROUGH, pui.TRIM)
 	end

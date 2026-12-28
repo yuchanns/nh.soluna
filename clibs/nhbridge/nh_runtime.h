@@ -350,6 +350,7 @@ struct nhrt_menu_item_view {
 	uint32_t itemflags;
 	int32_t selectable;
 	int32_t preselected;
+	int32_t max_count;
 	const char *text;
 };
 

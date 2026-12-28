@@ -510,6 +510,19 @@ function mod.new(layout, ctx, session, world)
 		if is_tiny() then return 20 end
 		return layout.compact() and 24 or 22
 	end)
+	local box_top <const> = S.memo(function() return layout.compact() and 8 or 12 end)
+	local box_gap <const> = S.memo(function() return is_tiny() and 3 or 4 end)
+	self.box_w_sig = box_w
+	self.bottom_sig = S.memo(function()
+		local top_y <const> = box_top()
+		local pad_v <const> = is_tiny() and 8 or (layout.compact() and 9 or 12)
+		local g <const> = box_gap()
+		local h = pad_v + btn_sz() + g + 13
+		if not layout.compact() then
+			h = h + g + 52 + g + 18
+		end
+		return top_y + h
+	end)
 
 	local view <const> = Box {
 		width = layout.vw_sig,
@@ -518,13 +531,13 @@ function mod.new(layout, ctx, session, world)
 			id = "top_box",
 			position = "absolute",
 			right = S.memo(function() return layout.compact() and 8 or 12 end),
-			top = S.memo(function() return layout.compact() and 8 or 12 end),
+			top = box_top,
 			width = box_w,
 			padding = S.memo(function()
 				if is_tiny() then return "4 5 4 5" end
 				return layout.compact() and "5 6 4 6" or "6 7 6 7"
 			end),
-			gap = S.memo(function() return is_tiny() and 3 or 4 end),
+			gap = box_gap,
 			Row {
 				width = "100%",
 				height = btn_sz,
