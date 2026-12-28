@@ -644,9 +644,14 @@ function app_mod.new(args)
 	end
 
 	function callback.touch_begin(x, y)
-		ui_layout:set_touch_ui(true)
+		local state_before <const> = flow:name()
 		local fn <const> = flow:current().touch_begin
 		if fn then fn(x, y) end
+		-- Defer switching to touch_ui while a play-screen UI tap/drag gesture is active
+		-- so keyboard-opened modals/controls keep their pre-touch layout until release.
+		if state_before ~= "play" or not play:is_touch_ui_gesture() then
+			ui_layout:set_touch_ui(true)
+		end
 	end
 
 	function callback.touch_moved(x, y)
@@ -657,11 +662,13 @@ function app_mod.new(args)
 	function callback.touch_end(x, y)
 		local fn <const> = flow:current().touch_end
 		if fn then fn(x, y) end
+		ui_layout:set_touch_ui(true)
 	end
 
 	function callback.touch_cancelled()
 		local fn <const> = flow:current().touch_cancelled
 		if fn then fn() end
+		ui_layout:set_touch_ui(true)
 	end
 
 	function callback.mouse_button(btn, pressed)

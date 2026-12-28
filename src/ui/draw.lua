@@ -1,8 +1,7 @@
 -- Shared Soluna UI drawing primitives, reactive font/block/width/height cache,
--- cross-font glyph fallback via mattext.styles, bracket escaper, and button helper
+-- cross-font glyph fallback via mattext.styles, bracket escaper, and scroll/drag helpers
 -- (zero steady-frame allocations, domain-agnostic).
 local math_max <const> = math.max
-local math_min <const> = math.min
 local pcall <const> = pcall
 local require <const> = require
 local setmetatable <const> = setmetatable

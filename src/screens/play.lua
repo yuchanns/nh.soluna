@@ -266,11 +266,15 @@ function PlayScreen:on_touch_end(x, y)
 		self._touch_ui = false
 		self._touch_moved = false
 		if should_tap and tx and ty then
-			self:on_pointer_down(tx, ty)
+			self:on_pointer_down(tx, ty, true)
 		end
 		return
 	end
 	self:_end_map_pointer("touch", x, y)
+end
+
+function PlayScreen:is_touch_ui_gesture()
+	return self._touch_ui == true
 end
 
 function PlayScreen:on_touch_cancelled()
@@ -476,7 +480,7 @@ function PlayScreen:_dispatch_panel_action(sub)
 	end
 end
 
-function PlayScreen:on_pointer_down(x, y)
+function PlayScreen:on_pointer_down(x, y, from_touch)
 	if x and y then
 		self.hud:set_mouse(x, y)
 	end
@@ -489,6 +493,9 @@ function PlayScreen:on_pointer_down(x, y)
 		end
 		local bhit <const> = self.hud:hit_test_overlay_buttons(mx, my)
 		if bhit and bhit.kind == "button" then
+			if from_touch then
+				self.ui_layout:set_touch_ui(true)
+			end
 			self:_handle_hud_button(bhit.id, bhit.tx, bhit.ty)
 		end
 		return
@@ -497,6 +504,9 @@ function PlayScreen:on_pointer_down(x, y)
 	-- Layer 2: Persistent HUD & inline prompt bar
 	local hit <const> = self.hud:hit_test(mx, my)
 	if hit then
+		if from_touch then
+			self.ui_layout:set_touch_ui(true)
+		end
 		self._pending_step_act = nil
 		if hit.kind == "button" then
 			self:_handle_hud_button(hit.id, hit.tx, hit.ty)

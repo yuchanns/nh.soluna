@@ -108,6 +108,7 @@ function ExtCmdDialog:on_scroll(delta)
 end
 
 function ExtCmdDialog:on_key(keycode, _prompt, session, _on_quit, is_repeat)
+	self._set_used_kb(true)
 	local p <const> = self._page()
 	local step <const> = math_max(1, p.count - 1)
 	if keycode == input_mod.K_BACKSPACE then
@@ -160,6 +161,7 @@ function ExtCmdDialog:on_key(keycode, _prompt, session, _on_quit, is_repeat)
 end
 
 function ExtCmdDialog:on_char(codepoint, ch)
+	self._set_used_kb(true)
 	local q <const> = self._query()
 	if codepoint >= 33 and codepoint <= 126 and #q < 40 then
 		S.begin_batch()
@@ -208,7 +210,8 @@ function ExtCmdDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 	local touch <const> = m.touch_ui()
 	shared.draw_frame(batch, ctx, m.vw(), m.vh(), r, copy.title, m.title_fs(), ui_font)
 
-	if not touch then
+	local show_input <const> = self._show_input()
+	if show_input then
 		local r_in <const> = r.input_box
 		if r_in and r_in.w > 0 and r_in.h > 0 then
 			pui.trough(batch, r_in.x, r_in.y, r_in.w, r_in.h, true, false)
@@ -262,21 +265,26 @@ end
 local mod <const> = {}
 
 function mod.new(layout, ctx, session, prompt, blink_sig, shared, is_active)
-	local self <const> = setmetatable(table_create(0, 14), ExtCmdDialog)
+	local self <const> = setmetatable(table_create(0, 18), ExtCmdDialog)
 	local all_sig <const>, set_all <const> = S.signal(nil)
 	local query_sig <const>, set_query <const> = S.signal("")
 	local scroll_sig <const>, set_scroll <const> = S.signal(0)
 	local selected_sig <const>, set_selected <const> = S.signal(1)
+	local used_kb_sig <const>, set_used_kb <const> = S.signal(false)
 	self._all_sig = all_sig
 	self._set_all = set_all
 	self._query = query_sig
 	self._set_query = set_query
 	self._set_scroll = set_scroll
 	self._set_selected = set_selected
+	self._set_used_kb = set_used_kb
 	self._shared = shared
 
+	local show_input <const> = S.memo(function()
+		return (not layout.touch_ui()) or used_kb_sig()
+	end)
 	local extra_top_h <const> = S.memo(function()
-		return layout.touch_ui() and 0 or 36
+		return show_input() and 36 or 0
 	end)
 	local m <const> = shared.make_frame_metrics(layout, {
 		max_w = SPEC_BASE.max_w,
@@ -299,9 +307,11 @@ function mod.new(layout, ctx, session, prompt, blink_sig, shared, is_active)
 			set_query("")
 			set_scroll(0)
 			set_selected(1)
+			set_used_kb(not S.untrack(layout.touch_ui))
 			S.end_batch()
 		elseif not is_ext then
 			was_ext = false
+			set_used_kb(false)
 		end
 	end)
 
@@ -389,10 +399,10 @@ function mod.new(layout, ctx, session, prompt, blink_sig, shared, is_active)
 	end)
 
 	local query_text <const> = S.memo(function()
-		if not is_active() or m.touch_ui() then
+		if not is_active() or not show_input() then
 			return ""
 		end
-		return "# " .. query_sig() .. (blink_sig() and "_" or " ")
+		return "# " .. query_sig() .. ((not m.touch_ui() and blink_sig()) and "_" or " ")
 	end)
 
 	local has_scroll <const> = S.memo(function()
@@ -408,7 +418,7 @@ function mod.new(layout, ctx, session, prompt, blink_sig, shared, is_active)
 		width = "100%",
 		height = extra_top_h,
 		padding = "6 8 2 8",
-		display = S.memo(function() return m.touch_ui() and "none" or "flex" end),
+		display = S.memo(function() return show_input() and "flex" or "none" end),
 		Box { id = "input_box", width = "100%", height = 28 },
 	}
 
@@ -447,6 +457,7 @@ function mod.new(layout, ctx, session, prompt, blink_sig, shared, is_active)
 	local tree <const> = V.mount(view, { ready = ready })
 
 	self._m = m
+	self._show_input = show_input
 	self._page = page
 	self._selected = selected
 	self._copy = copy

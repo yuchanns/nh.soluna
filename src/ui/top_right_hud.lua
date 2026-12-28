@@ -984,9 +984,11 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 
 	-- Actual Yoga rects of persistent top-right controls so top-center banners and
 	-- targeting ribbons clear top_row, minimap / mobile map row, and rotated N↑.
+	-- Subscribe strictly to layout_ver, show_minimap_sig, and (only while collapsed)
+	-- cam_rotated_sig so per-turn vm() refreshes never trigger spurious HeroCard rebuilds.
 	local obstacles_sig <const> = S.memo(function()
 		local _ <const> = tree.layout_ver()
-		local v <const> = vm()
+		local show_mm <const> = show_minimap_sig()
 		local r <const> = tree.rects
 		local obs <const> = table_create(4, 0)
 		local n = 0
@@ -995,7 +997,7 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 			n = n + 1
 			obs[n] = { x = r_top.x, y = r_top.y, w = r_top.w, h = r_top.h }
 		end
-		if v.show_minimap then
+		if show_mm then
 			local r_mm <const> = r.minimap_card
 			if r_mm and r_mm.w > 0 and r_mm.h > 0 then
 				n = n + 1
@@ -1007,7 +1009,7 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 				n = n + 1
 				obs[n] = { x = r_mr.x, y = r_mr.y, w = r_mr.w, h = r_mr.h }
 			end
-			if v.cam_rotated then
+			if world.cam_rotated_sig() then
 				local r_nm <const> = r.btn_north_m
 				if r_nm and r_nm.w > 0 and r_nm.h > 0 then
 					n = n + 1

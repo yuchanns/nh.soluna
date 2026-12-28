@@ -293,26 +293,18 @@ end
 
 function Host:reset_touch_drag()
 	self._drag_accum = 0
-	local dlg <const> = self:active()
-	if dlg and dlg.reset_touch_drag then
-		dlg:reset_touch_drag()
-	end
 end
 
 function Host:on_touch_drag(dy_px)
 	local dlg <const> = self:active()
-	if not dlg or not dy_px or dy_px == 0 then
+	if not dlg or not dlg.on_scroll then
 		return
 	end
-	if dlg.on_touch_drag then
-		dlg:on_touch_drag(dy_px)
-	elseif dlg.on_scroll then
-		local step_px <const> = dlg._m and math_max(16, dlg._m.row_h()) or 22
-		local next_acc <const>, delta <const> = step_touch_drag(self._drag_accum, dy_px, step_px)
-		self._drag_accum = next_acc
-		if delta ~= 0 and dlg:on_scroll(delta) == false then
-			self._drag_accum = 0
-		end
+	local step_px <const> = math_max(16, dlg._m.row_h())
+	local next_acc <const>, delta <const> = step_touch_drag(self._drag_accum, dy_px, step_px)
+	self._drag_accum = next_acc
+	if delta ~= 0 and dlg:on_scroll(delta) == false then
+		self._drag_accum = 0
 	end
 end
 
@@ -406,7 +398,7 @@ function host_mod.new(ui_layout, draw_ctx, session, prompt, blink_sig)
 		registry.extcmd = extcmd
 		registry.exited = exited
 
-		-- Reset fallback drag accumulator whenever the active modal dialog switches or closes.
+		-- Reset drag accumulator whenever the active modal dialog switches or closes.
 		S.effect(function()
 			local _ <const> = active_kind_sig()
 			self._drag_accum = 0
