@@ -180,7 +180,9 @@ function Entities:draw(batch, world, view, curs_tx, curs_ty, active_vis, hover_t
 						batch:add(quad(item_sz + 2, item_sz + 2, 0xb0080a12), px - r - 1, py - r - 1)
 						batch:add(quad(item_sz, item_sz, seen and 0xd8321c0c or 0x9824160e), px - r, py - r)
 						draw_outline(batch, px - r, py - r, item_sz, item_sz, seen and 0xffffa644 or 0xa8c87e34)
-						icons.draw(batch, "trap", px - r, py - r, item_sz, item_sz, ico_scale, seen and nil or 0xa8)
+						local trap_alpha = nil
+						if not seen then trap_alpha = 0xa8 end
+						icons.draw(batch, "trap", px - r, py - r, item_sz, item_sz, ico_scale, trap_alpha)
 					else
 						-- Floor item / pile / container / corpse / statue (all 18 NetHack classes)
 						local seen <const> = cell_vis == 2
@@ -199,7 +201,9 @@ function Entities:draw(batch, world, view, curs_tx, curs_ty, active_vis, hover_t
 							and (seen and 0xfff4ca5c or 0x889c7e3e)
 							or (seen and 0xffd8b468 or 0x78687490)
 						draw_outline(batch, px - r, py - r, item_sz, item_sz, rim)
-						icons.draw(batch, ico_name, px - r, py - r, item_sz, item_sz, ico_scale, seen and nil or 0x90)
+						local item_alpha = nil
+						if not seen then item_alpha = 0x90 end
+						icons.draw(batch, ico_name, px - r, py - r, item_sz, item_sz, ico_scale, item_alpha)
 
 						-- Stack / pile count corner badge ('x2'..'99+')
 						local cnt <const> = e.count or 1

@@ -3,6 +3,8 @@
 local print <const> = print
 local require <const> = require
 local setmetatable <const> = setmetatable
+local string_byte <const> = string.byte
+local string_find <const> = string.find
 local table_create <const> = table.create
 local tostring <const> = tostring
 
@@ -204,6 +206,7 @@ function Session:finalize_exit(loader)
 	self.paused = false
 	self.idle_acc = 0
 	self._pending_ext_cmd = nil
+	self._skip_endgame_disclosure = false
 	self._ext_all = nil
 	self.active_run = nil
 	self._inv_ver = -1
@@ -256,6 +259,32 @@ function Session:refresh(force)
 			run.staged_path = nil
 			if saves.on_resumed(slot, staged_path, self.debug, self._nh) then
 				run.consumed_slot_id = slot.id
+			end
+		end
+	end
+
+	if snap and (snap.exited or not snap.in_endgame) then
+		self._skip_endgame_disclosure = false
+	end
+
+	-- Fast-forward remaining endgame disclosure windows cleanly when player clicked "Skip to Tombstone".
+	if self._skip_endgame_disclosure and snap and snap.in_endgame and not snap.exited then
+		local p <const> = snap.prompt
+		local pkind <const> = p and p.kind or "none"
+		if pkind == "menu" and (p.how or 0) == 0 then
+			self:send_menu(nil)
+			return true
+		elseif pkind == "text" or pkind == "key" then
+			self:send_key(32)
+			return true
+		elseif pkind == "yn" then
+			local resp <const> = p.resp or ""
+			if string_find(resp, "q", 1, true) then
+				self:send_key(string_byte("q"))
+				return true
+			elseif string_find(resp, "n", 1, true) then
+				self:send_key(string_byte("n"))
+				return true
 			end
 		end
 	end
@@ -348,6 +377,27 @@ function Session:ext_cmds()
 		self._ext_all = self._nh.ext_cmds()
 	end
 	return self._ext_all
+end
+
+function Session:skip_endgame_disclosure()
+	self._skip_endgame_disclosure = true
+	local snap <const> = self.snap
+	local p <const> = snap and snap.prompt
+	local pkind <const> = p and p.kind or "none"
+	if pkind == "menu" then
+		self:send_menu(nil)
+	elseif pkind == "text" or pkind == "key" then
+		self:send_key(32)
+	elseif pkind == "yn" then
+		local resp <const> = p.resp or ""
+		if string_find(resp, "q", 1, true) then
+			self:send_key(string_byte("q"))
+		elseif string_find(resp, "n", 1, true) then
+			self:send_key(string_byte("n"))
+		else
+			self:send_key(27)
+		end
+	end
 end
 
 function Session:send_key(byte_val)

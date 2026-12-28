@@ -16,33 +16,61 @@ global <const> none
 
 local MAX_SLOTS <const> = 5
 
--- NHRT_INVACT_* constants matching clibs/nhbridge/nh_runtime.h
-local ACT_WIELD  <const> = 1
-local ACT_QUAFF  <const> = 7
-local ACT_READ   <const> = 8
-local ACT_EAT    <const> = 9
-local ACT_ZAP    <const> = 10
-local ACT_APPLY  <const> = 11
-local ACT_THROW  <const> = 12
-local ACT_FIRE   <const> = 13
+-- NHRT_IACT_* constants matching clibs/nhbridge/nh_runtime.h
+local ACT_WIELD   <const> = 1
+local ACT_UNWIELD <const> = 2
+local ACT_WEAR    <const> = 3
+local ACT_TAKEOFF <const> = 4
+local ACT_PUTON   <const> = 5
+local ACT_REMOVE  <const> = 6
+local ACT_QUAFF   <const> = 7
+local ACT_READ    <const> = 8
+local ACT_EAT     <const> = 9
+local ACT_ZAP     <const> = 10
+local ACT_APPLY   <const> = 11
+local ACT_THROW   <const> = 12
+local ACT_FIRE    <const> = 13
+local ACT_RUB     <const> = 18
+local ACT_INVOKE  <const> = 19
 
--- Choose the natural 1-tap default action for a pinned inventory item.
+local FALLBACK_ACTS <const> = {
+	ACT_QUAFF, ACT_READ, ACT_EAT, ACT_ZAP, ACT_APPLY, ACT_INVOKE,
+	ACT_WEAR, ACT_TAKEOFF, ACT_PUTON, ACT_REMOVE,
+	ACT_FIRE, ACT_WIELD, ACT_UNWIELD, ACT_THROW, ACT_RUB,
+}
+
+-- Choose the natural 1-tap default action for a pinned inventory item strictly from its legal actions_mask.
 local function default_item_action(it)
 	local oc <const> = it.oclass
 	local mask <const> = it.actions_mask or 0
 	if oc == 8 and (mask & (1 << ACT_QUAFF)) ~= 0 then return ACT_QUAFF end
-	if oc == 9 and (mask & (1 << ACT_READ)) ~= 0 then return ACT_READ end
+	if (oc == 9 or oc == 10) and (mask & (1 << ACT_READ)) ~= 0 then return ACT_READ end
 	if oc == 7 and (mask & (1 << ACT_EAT)) ~= 0 then return ACT_EAT end
 	if oc == 11 and (mask & (1 << ACT_ZAP)) ~= 0 then return ACT_ZAP end
-	if oc == 6 and (mask & (1 << ACT_APPLY)) ~= 0 then return ACT_APPLY end
+	if oc == 3 then
+		if (mask & (1 << ACT_TAKEOFF)) ~= 0 then return ACT_TAKEOFF end
+		if (mask & (1 << ACT_WEAR)) ~= 0 then return ACT_WEAR end
+	end
+	if oc == 4 or oc == 5 then
+		if (mask & (1 << ACT_REMOVE)) ~= 0 then return ACT_REMOVE end
+		if (mask & (1 << ACT_PUTON)) ~= 0 then return ACT_PUTON end
+	end
+	if oc == 6 then
+		if (mask & (1 << ACT_REMOVE)) ~= 0 then return ACT_REMOVE end
+		if (mask & (1 << ACT_PUTON)) ~= 0 then return ACT_PUTON end
+		if (mask & (1 << ACT_APPLY)) ~= 0 then return ACT_APPLY end
+	end
 	if oc == 2 then
 		if (mask & (1 << ACT_FIRE)) ~= 0 then return ACT_FIRE end
 		if (mask & (1 << ACT_THROW)) ~= 0 and (it.quan or 1) > 1 then return ACT_THROW end
 		if (mask & (1 << ACT_WIELD)) ~= 0 then return ACT_WIELD end
+		if (mask & (1 << ACT_UNWIELD)) ~= 0 then return ACT_UNWIELD end
 	end
-	if (mask & (1 << ACT_APPLY)) ~= 0 then return ACT_APPLY end
-	if (mask & (1 << ACT_THROW)) ~= 0 then return ACT_THROW end
-	return ACT_WIELD
+	for i = 1, #FALLBACK_ACTS do
+		local a <const> = FALLBACK_ACTS[i]
+		if (mask & (1 << a)) ~= 0 then return a end
+	end
+	return nil
 end
 
 local Quickbar <const> = {}
@@ -86,7 +114,8 @@ function Quickbar:is_pinned(kind, id)
 	return nil
 end
 
-function Quickbar:pin(kind, id)
+function Quickbar:pin(kind, id, visible_slots)
+	local limit <const> = (visible_slots and visible_slots >= 1 and visible_slots <= MAX_SLOTS) and visible_slots or MAX_SLOTS
 	local pins <const> = self.pins_sig()
 	local next_p <const> = table_create(MAX_SLOTS, 0)
 	local empty_idx = nil
@@ -97,11 +126,15 @@ function Quickbar:pin(kind, id)
 				return i
 			end
 			next_p[i] = p
-		elseif not empty_idx then
+		elseif not empty_idx and i <= limit then
 			empty_idx = i
 		end
 	end
-	local target <const> = self.sel_slot_sig() or empty_idx or MAX_SLOTS
+	local sel <const> = self.sel_slot_sig()
+	local target <const> = (sel and sel <= limit and sel) or empty_idx
+	if not target then
+		return nil -- all visible slots full; user should select/clear a slot in Edit mode rather than silently overwriting!
+	end
 	next_p[target] = { kind = kind, id = id }
 	self._seeded = true
 	S.begin_batch()
@@ -262,14 +295,15 @@ function mod.new(session)
 								tag = tostring(it.spe)
 							end
 							local c_flg <const> = (it.flags and (it.flags & 16) ~= 0) and 4 or 0
+							local act <const> = default_item_action(it)
 							out[i] = {
 								kind = "item",
 								o_id = it.o_id,
-								action = default_item_action(it),
+								action = act,
 								icon = icons.oclass_key(it.oclass, c_flg),
 								tag = tag,
 								label = L.item(it.name),
-								enabled = true,
+								enabled = act ~= nil,
 								cursed = it.buc == -1,
 								blessed = it.buc == 1,
 							}

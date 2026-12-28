@@ -128,7 +128,7 @@ function shared.make_scroll_state(m, ctx, page_memo, right_w_memo)
 	}
 end
 
-function shared.build_modal_view(m, body_children, footer_right, scroll_disp, extra_top_node, body_pad)
+function shared.build_modal_view(m, body_children, footer_right, scroll_disp, extra_top_node, body_pad, modal_pad)
 	local body_props <const> = {
 		id = "body",
 		width = "100%",
@@ -159,6 +159,7 @@ function shared.build_modal_view(m, body_children, footer_right, scroll_disp, ex
 		id = "modal",
 		width = m.modal_w,
 		height = m.modal_h,
+		padding = modal_pad,
 		Row {
 			id = "header",
 			width = "100%",
@@ -219,7 +220,9 @@ function shared.draw_footer_chrome(batch, ctx, r, hover_x, hover_y, has_scroll, 
 		if rs and rs.w >= 34 then
 			batch:add(matclip.rect(rs.w, rs.h), rs.x, rs.y)
 			local col <const> = on_parchment and pui.PARCH_SUB or pui.SUB
-			pui.shadow_text(batch, ctx, ui_font, 10, scroll_info, rs.x, rs.y, rs.w, rs.h, col, on_parchment and nil or pui.INK, ALIGN_LV)
+			local sh = pui.INK
+			if on_parchment then sh = nil end
+			pui.shadow_text(batch, ctx, ui_font, 10, scroll_info, rs.x, rs.y, rs.w, rs.h, col, sh, ALIGN_LV)
 			batch:add(matclip.rect())
 		end
 	end

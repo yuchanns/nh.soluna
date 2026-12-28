@@ -174,23 +174,31 @@ function CharSheet:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 			local sv <const> = stats and stats[i] or 10
 			local mv <const> = smax and smax[i] or sv
 			local scol <const> = sv < mv and pui.AMBER or pui.GOLD_HI
-			pui.shadow_text(batch, ctx, ui_font, 12, tostring(sv), bx, sy + 14, sw, 18, scol, pui.INK, ALIGN_CV)
+			local s_txt
+			if i == 1 and sv > 18 then
+				if sv > 118 then s_txt = tostring(sv - 100)
+				elseif sv == 118 then s_txt = "18/**"
+				else s_txt = string_format("18/%02d", sv - 18) end
+			else
+				s_txt = tostring(sv)
+			end
+			pui.shadow_text(batch, ctx, ui_font, 12, s_txt, bx, sy + 14, sw, 18, scol, pui.INK, ALIGN_CV)
 		end
 
-		-- 16 Resistances & Intrinsics pills
+		-- 20 Resistances & Intrinsics pills (matching nh_runtime.c build_resists_mask_readonly)
 		sy = sy + 44
 		pui.shadow_text(batch, ctx, ui_font, 11, lang.t("sheet.resists"), body.x + 4, sy, body.w - 8, 16, pui.GOLD, pui.INK, ALIGN_LV)
 		sy = sy + 18
 		local rmask <const> = cs and cs.resists_mask or 0
-		local cols <const> = compact and 4 or 8
+		local cols <const> = compact and 4 or 5
 		local pw <const> = math_floor((body.w - 8 - (cols - 1) * 4) / cols)
-		for bit = 0, 15 do
+		for bit = 0, 19 do
 			local col_i <const> = bit % cols
 			local row_i <const> = bit // cols
 			local px2 <const> = body.x + 4 + col_i * (pw + 4)
-			local py2 <const> = sy + row_i * 24
+			local py2 <const> = sy + row_i * 22
 			local on <const> = (rmask & (1 << bit)) ~= 0
-			pui.badge(batch, ctx, ui_font, 10, px2, py2, pw, 20, lang.t("res." .. bit),
+			pui.badge(batch, ctx, ui_font, 10, px2, py2, pw, 19, lang.t("res." .. bit),
 				on and pui.JADE_BG or pui.TROUGH, on and pui.JADE or 0x803c4868, on and 0xffd8fff0 or pui.DIM)
 		end
 
@@ -219,14 +227,15 @@ function CharSheet:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 			sy = sy + 23
 		end
 
-		-- 12 Voluntary Conducts strip at bottom
-		local cy = body.y + body.h - 68
+		-- 13 Voluntary Conducts strip at bottom (matching nh_runtime.c build_conducts_mask_readonly)
+		local cols <const> = compact and 5 or 7
+		local c_rows <const> = compact and 3 or 2
+		local cy = body.y + body.h - (20 + c_rows * 22)
 		pui.shadow_text(batch, ctx, ui_font, 11, lang.t("sheet.conducts"), body.x + 4, cy, body.w - 8, 16, pui.GOLD, pui.INK, ALIGN_LV)
 		cy = cy + 18
 		local cmask <const> = cs and cs.conducts_mask or 0
-		local cols <const> = compact and 4 or 6
 		local pw <const> = math_floor((body.w - 8 - (cols - 1) * 4) / cols)
-		for bit = 0, 11 do
+		for bit = 0, 12 do
 			local ci <const> = bit % cols
 			local ri <const> = bit // cols
 			local on <const> = (cmask & (1 << bit)) ~= 0
@@ -296,7 +305,7 @@ function CharSheet:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 				local d <const> = dlist[i]
 				batch:add(quad(body.w - 14, 23, (i % 2 == 0) and 0xff121932 or 0xff161f3d), body.x + 4, sy)
 				icons.draw(batch, icons.oclass_key(d.oclass or 0, 0), body.x + 8, sy, 18, 23, 1)
-				pui.shadow_text(batch, ctx, ui_font, 11, L.item(d.name or ""), body.x + 30, sy, body.w - 48, 23, d.known and pui.GOLD_HI or pui.SUB, pui.INK, ALIGN_LV)
+				pui.shadow_text(batch, ctx, ui_font, 11, L.discovery(d.name or "", d.oclass or 0, d.known), body.x + 30, sy, body.w - 48, 23, d.known and pui.GOLD_HI or pui.SUB, pui.INK, ALIGN_LV)
 				sy = sy + 24
 			end
 		end

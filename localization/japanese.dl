@@ -72,7 +72,10 @@ japanese :
 	prompt.yes : "はい"
 	prompt.no : "いいえ"
 	prompt.all : "すべて"
+	prompt.half : "半分"
 	prompt.none : "やめる"
+	prompt.left_hand : "左手"
+	prompt.right_hand : "右手"
 	prompt.pick_bag : "所持品から選ぶ"
 	prompt.confirm_risk : "実行を確定"
 	prompt.engrave_ward : "守護真言を刻む"
@@ -194,16 +197,22 @@ japanese :
 	hud.fatal_slime : "粘液化の危機！"
 	hud.fatal_ill : "重病の危機！"
 	hud.fatal_food : "食中毒の危機！"
+	hud.fatal_lava : "溶岩に沈みつつある！"
 	hud.fatal_hp : "体力瀕死！"
 	hud.parchment_tag : "古巻"
 	hud.parchment_seal : "更始道印"
 	hud.scroll_close : "閉じる"
 
 	# Tile context menu actions
+	tile.door_open : "開いた扉"
+	tile.door_closed : "閉じた扉"
+	tile.door_locked : "施錠された扉"
 	tile.open : "開く"
 	tile.close : "閉める"
+	tile.unlock : "解錠"
 	tile.kick : "蹴る"
 	tile.loot : "漁る"
+	tile.force : "こじ開け"
 	tile.pickup : "拾う"
 	tile.drink : "飲む"
 	tile.dip : "浸す"
@@ -279,6 +288,15 @@ japanese :
 	inv.act.dip : "浸す"
 	inv.act.engrave : "刻む"
 	inv.act.name : "名付け"
+	inv.act.call : "種別名"
+	inv.act.rub : "こする"
+	inv.act.invoke : "発動"
+	inv.act.pay : "支払う"
+	inv.act.swap : "切替"
+	inv.act.twoweap : "二刀流"
+	inv.act.offer : "捧げる"
+	inv.act.whatis : "鑑定"
+	inv.act.split : "分割"
 	inv.act.pin : "登録"
 	inv.act.unpin : "解除"
 	inv.cursed_warn : "呪われているため外せません！"
@@ -331,6 +349,9 @@ japanese :
 	act.swap : "武器切替"
 	act.enhance : "技を磨く"
 	act.look : "周囲を見る"
+	act.wipe : "顔を拭く"
+	act.jump : "跳躍"
+	act.ride : "騎乗"
 	act.travel : "自動移動"
 	act.extcmd : "全 # 指令"
 	opt.title : "環境設定"
@@ -344,7 +365,7 @@ japanese :
 	opt.lit_corridor : "通路の視界維持"
 	opt.showexp : "経験値表示"
 	opt.time : "経過歩数表示"
-	opt.clicklook : "遠距離タップで調査"
+	opt.paranoid_quit : "終了前に確認"
 
 	# Endgame 7-step disclosure chain
 	end.skip_tomb : "墓碑へ進む"
@@ -353,6 +374,8 @@ japanese :
 	end.step_fmt : "第 ${i}/${n} 段"
 	end.tomb_rip : "安らかに眠れ"
 	end.tomb_asc : "天界昇華 · 証道成仙"
+	end.tomb_esc : "迷宮生還 · 帰還達成"
+	end.tomb_quit : "修行中断 · 山門帰還"
 	end.tomb_score : "功績 ${s}  ·  路銀 ${g}  ·  第${d}階"
 	end.topten_title : "英傑録"
 	end.geno_title : "絶滅種族"
@@ -380,37 +403,37 @@ japanese :
 	nh.sk.master : "皆伝"
 	nh.sk.grandmaster : "極意"
 
-	# Conditions (30 BL_MASK bits)
-	cond.0 : "石|石化進行中！直ちに治療を！"
-	cond.1 : "粘|スライム化進行中！"
-	cond.2 : "窒|首が絞まっている！護符を外せ！"
-	cond.3 : "毒|食中毒！早急に解毒を！"
-	cond.4 : "病|致命的な病！早急に治療を！"
-	cond.5 : "盲|目が見えない"
-	cond.6 : "聾|音が聞こえない"
-	cond.7 : "めまい|ふらついて方向が定まらない"
-	cond.8 : "乱|混乱している"
-	cond.9 : "幻|幻覚を見ている"
-	cond.10 : "浮|宙に浮いている"
-	cond.11 : "飛|飛行している"
-	cond.12 : "騎|騎乗中"
-	cond.13 : "縛|敵に捕まれている"
-	cond.14 : "呑|飲み込まれている"
-	cond.15 : "光|両手が輝いている"
-	cond.16 : "昏|意識を失っている"
+	# Conditions (exact 30 botl.h BL_MASK bits 0..29)
+	cond.0 : "素手|武器を持たずに戦っている"
+	cond.1 : "盲|目が見えない"
+	cond.2 : "忙|継続行動を実行中"
+	cond.3 : "乱|混乱している"
+	cond.4 : "聾|音が聞こえない"
+	cond.5 : "鉄傷|エルフの鉄アレルギー"
+	cond.6 : "飛|飛行している"
+	cond.7 : "毒|食中毒！早急に解毒を！"
+	cond.8 : "光手|両手が輝いている"
+	cond.9 : "縛|敵に捕まれている"
+	cond.10 : "幻|幻覚を見ている"
+	cond.11 : "拘束|動きを封じられている"
+	cond.12 : "氷|滑りやすい氷の上"
+	cond.13 : "溶岩|溶岩に沈みつつある！"
+	cond.14 : "浮|宙に浮いている"
+	cond.15 : "まひ|身体がまひしている"
+	cond.16 : "騎|騎乗中"
 	cond.17 : "眠|眠っている"
-	cond.18 : "しび|まひしている"
-	cond.19 : "遅|動きが遅い"
-	cond.20 : "速|加速している"
-	cond.21 : "変|変身している"
-	cond.22 : "隠|姿が透明になっている"
-	cond.23 : "看|透明な姿が見える"
-	cond.24 : "念|テレパシーで感知中"
-	cond.25 : "警|近くの危険を察知中"
-	cond.26 : "癒|自然回復が速い"
-	cond.27 : "護|物理被ダメージ半減"
-	cond.28 : "佑|神の加護を受けている"
-	cond.29 : "潜|水中にいる"
+	cond.18 : "粘|スライム化進行中！"
+	cond.19 : "滑|指先が滑る"
+	cond.20 : "石|石化進行中！直ちに治療を！"
+	cond.21 : "窒|首が絞まっている！護符を外せ！"
+	cond.22 : "めまい|ふらついて方向が定まらない"
+	cond.23 : "潜|水中にいる"
+	cond.24 : "病|致命的な病！早急に治療を！"
+	cond.25 : "鎖|鉄球と鎖につながれている"
+	cond.26 : "わな|わなに捕らわれている"
+	cond.27 : "昏|意識を失っている"
+	cond.28 : "脚傷|脚を負傷している"
+	cond.29 : "捕|敵を押さえ込んでいる"
 
 	# Hunger & Encumbrance
 	hung.0 : "満腹|食べ過ぎに注意"
@@ -418,13 +441,14 @@ japanese :
 	hung.3 : "飢餓|空腹で力が落ちている"
 	hung.4 : "卒倒寸前|今にも倒れそうだ"
 	hung.5 : "飢倒|空腹で倒れた"
+	hung.6 : "餓死|飢えで力尽きた"
 	enc.1 : "重荷|荷物がやや重い"
 	enc.2 : "過重|荷物が重く動きが遅い"
 	enc.3 : "圧迫|非常に重い、荷物を減らそう"
 	enc.4 : "限界|ほとんど動けない"
 	enc.5 : "過積載|重すぎて一歩も動けない"
 
-	# Resists & Conducts
+	# Resists (20 bits matching nh_runtime.c) & Conducts (13 bits matching nh_runtime.c)
 	res.0 : "耐火"
 	res.1 : "耐冷"
 	res.2 : "耐眠"
@@ -432,15 +456,19 @@ japanese :
 	res.4 : "耐電"
 	res.5 : "耐毒"
 	res.6 : "耐酸"
-	res.7 : "耐石"
+	res.7 : "耐吸"
 	res.8 : "耐魔"
-	res.9 : "看破"
-	res.10 : "念感"
-	res.11 : "俊足"
+	res.9 : "念感"
+	res.10 : "看破"
+	res.11 : "暗視"
 	res.12 : "隠密"
-	res.13 : "警戒"
-	res.14 : "再生"
-	res.15 : "探索"
+	res.13 : "探索"
+	res.14 : "俊足"
+	res.15 : "転移"
+	res.16 : "制移"
+	res.17 : "警戒"
+	res.18 : "加護"
+	res.19 : "耐幻"
 	cnd.0 : "絶食"
 	cnd.1 : "完全菜食"
 	cnd.2 : "菜食"
@@ -452,7 +480,8 @@ japanese :
 	cnd.8 : "変身禁"
 	cnd.9 : "無願望"
 	cnd.10 : "神器無願"
-	cnd.11 : "不絶滅"
+	cnd.11 : "無従"
+	cnd.12 : "不絶滅"
 
 	# Formatted engine string templates
 	nh.tag.unpaid_cost : "（未払 ${n} 金）"
@@ -516,22 +545,61 @@ japanese :
 	nh.prompt.eat_here : "足元の${item}を食べますか？"
 	nh.prompt.eat_item : "${item}を食べますか？"
 	nh.prompt.pay_gold : "${n} 金を支払いますか？"
+	nh.death.died : "迷宮の奥で倒れた"
+	nh.death.choked : "食べ物を喉に詰まらせた"
+	nh.death.poisoned : "毒に侵されて倒れた"
 	nh.death.killed_by : "${killer}の手により倒れた"
 	nh.death.quit : "旅の途中で山門へ引き返した"
 	nh.death.ascended : "天界へ昇華し、証道成仙を成し遂げた"
 	nh.death.escaped : "迷宮から生還した"
 	nh.death.starved : "飢えにより力尽きた"
 	nh.death.drowned : "深水に呑まれた"
+	nh.death.burned : "炎に焼かれて倒れた"
+	nh.death.dissolved : "溶岩に呑まれて消えた"
+	nh.death.crushed : "押しつぶされて倒れた"
 	nh.death.petrified : "石像となり永遠に封じられた"
+	nh.death.slimed : "緑スライムと化した"
+	nh.death.genocided : "絶滅の呪いにより消えた"
+	nh.death.panicked : "異変により冒険が中断した"
+	nh.death.tricked : "迷宮の計略に倒れた"
+	nh.death.with_amulet : "（魔除け携行）"
+	nh.death.fake_amulet : "（偽の魔除け携行）"
+	nh.death.disgrace : "（天罰を受ける）"
+	nh.help.optmenu_row : "${cmd} 指令による環境設定の使い方。"
+	nh.help.port_row : "${port} 固有のヘルプと指令一覧。"
+	nh.insight.demigod : "天界の半神"
+	nh.insight.attr_title : "${name}（${role}）の修行能力："
+	nh.insight.goodbye : "さらば、${name}（${role}）…"
+	nh.insight.contents_of : "${item}の中身："
+	nh.insight.stat_val : "${stat}：${val}"
+	nh.insight.hp_line : "体力：${cur} / ${max}"
+	nh.insight.pw_line : "霊力：${cur} / ${max}"
+	nh.insight.xp_line : "累計経験値：${n}"
+	nh.insight.ac_line : "防御値（AC）：${n}"
+	nh.insight.wallet_gold : "所持金：${n} 枚"
+	nh.insight.wallet_empty : "所持金は空です。"
+	nh.insight.on_level : "${dgn} 第${d}階にいます。"
+	nh.insight.overview_lvl : "第${d}階：${desc}"
+	nh.end.asc_pts : "天界昇華を達成、最終評点 ${pts} 点、"
+	nh.end.esc_pts : "迷宮から生還、最終評点 ${pts} 点、"
 	nh.scroll.opening_lore : "『太初道典』にいわく：\n\n天地創造の後、邪神モロクが造物主の権威に背き、神々の至宝「イェンダーの魔除け」を奪い幽冥の深淵へと隠した。\n\n古の定めにより、魔除けを取り戻し祭壇へ捧げる者のみが秩序を取り戻せる。\n\n若き${role}たる汝は、この天命を背負い迷宮へ挑む。油断なく歩みを進めよ——いざ出立！"
-	nh.scroll.help_body : "【更始道 · 迷宮案内】\n\n· 移動と戦闘：床をタップして移動、敵へ進めば攻撃。画面ドラッグで視点を360度回転できます。\n· 周囲との交流：扉・宝箱・泉・祭壇・仲間・店主をタップして行動メニューを開けます。右下の朱色ボタンは足元の品や階段に自動で対応します。\n· 所持品と法術：下部の「所持」から装備や使用、「法術」から詠唱やショートカット登録ができます。"
-	nh.scroll.cmdhelp_body : "【主な操作一覧】\n\n· 移動：矢印キー / WASD / hjkl / 地図タップ\n· 所持品：i 所持品 · e 食べる · q 飲む · r 読む · w 武器 · W 防具 · T 脱ぐ\n· 法術：Z 詠唱 · z 杖を振る · a 使う · t 投げる · f 撃つ\n· 探索：s 探索 · . 待機 · , 拾う · d 置く · o 開く · c 閉める\n· その他：# 拡張指令 · O 環境設定 · ^P 手記 · \\ 見聞録 · S 保存終了"
+	nh.scroll.help_body : "【更始道 · 迷宮案内】\n\n· 移動と戦闘：床をタップして移動、敵へ進めば攻撃。画面ドラッグで視点を360度回転できます。\n· 周囲との交流：扉・宝箱・泉・祭壇・仲間・店主をタップして行動メニューを開けます。右下の朱色ボタンは足元の品や階段に自動で対応します。\n· 所持品と法術：下部の「所持」から装備や28種の行動、「法術」から詠唱やショートカット登録ができます。"
+	nh.scroll.cmdhelp_body : "【主な操作一覧】\n\n· 移動：矢印キー / WASD / hjkl / 地図タップ\n· 所持品：i 所持品 · e 食べる · q 飲む · r 読む · w 武器 · W 防具 · T 脱ぐ\n· 法術：Z 詠唱 · z 杖を振る · a 使う · t 投げる · f 撃つ\n· 探索：s 探索 · . 待機 · , 拾う · d 置く · o 開く · c 閉める\n· その他：# 拡張指令 · O 環境設定 · ^X 能力 · ^P 手記 · ^O 地図 · \\ 見聞録 · S 保存終了"
+	nh.scroll.history_body : "【NetHack の歩み】\n\nNetHack は 1980 年代の古典ローグライク『Rogue』『Hack』を源流とし、長年にわたり磨き上げられてきた伝統的ダンジョン探索ゲームです。\n\n『更始道』は NetHack 5.0 の完全なエンジン上に 2.5D ボクセル表現と直感的なタッチUIを融合させています。"
+	nh.scroll.opthelp_body : "【環境設定の説明】\n\n右上メニューの「設定」または O キーから各種オプションを切り替えられます。\n· 自動拾得：床の品を自動で拾います。下部の12種のアイコンで種類別に切り替え可能です。\n· 自動採掘 / 体当たりで扉を開く / 中立攻撃前に確認 / 仲間への誤爆防止 / 終了前に確認。"
+	nh.scroll.optmenu_body : "【設定パネルの使い方】\n\nO キーまたは系統メニューから「環境設定」を開き、各トグルをタップするだけで即座に反映されます。"
+	nh.scroll.version_body : "【バージョン情報】\n\nエンジン：NetHack 5.0 オープンソース中核\nクライアント：更始道（nh.soluna）Soluna 2.5D 描画・多言語対応版"
+	nh.scroll.menucontrols_body : "【メニュー操作案内】\n\n· タッチ / マウス：項目を直接タップして選択。上下スワイプまたはページ送りボタンでスクロール。\n· キーボード：上下キー / PageUp / PageDown で移動、Space / Enter で決定、Esc でキャンセル。"
+	nh.scroll.license_body : "【NetHack ライセンス】\n\nNetHack は NetHack General Public License（NGPL）に基づき公開されています。"
+	nh.scroll.contact_body : "【サポート情報】\n\nNetHack 公式サイト：https://www.nethack.org/\n更始道（nh.soluna）のご要望・不具合報告は GitHub リポジトリまでお寄せください。"
+	nh.scroll.usage_body : "【起動方法について】\n\n本版は画面上から新規作成・入門試練・続きから再開をすべて操作できます。"
+	nh.scroll.wizhelp_body : "【検証モード指令】\n\nF3 またはメニューの「検証」から操作できます：\n· ^W 願望（英語名で品を生成）\n· ^I 所持品を全鑑定\n· ^F 階層全体を表示\n· ^G 魔物召喚 · ^V 階層転移 · ^E 周囲探知"
 
 	sheet.stat.1 : "筋力"
-	sheet.stat.2 : "器用"
-	sheet.stat.3 : "耐久"
-	sheet.stat.4 : "知力"
-	sheet.stat.5 : "賢さ"
+	sheet.stat.2 : "知力"
+	sheet.stat.3 : "賢さ"
+	sheet.stat.4 : "器用"
+	sheet.stat.5 : "耐久"
 	sheet.stat.6 : "魅力"
 	sheet.xp : "経験"
 	sheet.score : "評点"
@@ -1245,6 +1313,13 @@ japanese :
 			you_kick_at_empty_space : "空を蹴った。"
 			there_s_nothing_here_to_loot : "ここには調べる箱がない。"
 			it_s_a_wall : "壁がある。"
+			you_can_t_see_any_more : "目の前が真っ暗になり、何も見えなくなった。"
+			you_can_see_again : "視界が戻った。"
+			no_previous_messages : "過去の記録はありません。"
+			no_creatures_vanquished : "まだ倒した魔物はいません。"
+			no_species_genocided : "絶滅した種族はいません。"
+			not_wearing_any_armor_or_accessories : "防具も装飾品も装備していません。"
+			not_wearing_any_accessories_or_armor : "装飾品も防具も装備していません。"
 		msg_sub :
 			{ "Since you were in wizard mode", "デバッグモードのため記録は記録表に登録されません。" }
 			{ "welded to your hand", "呪われて手から離れない！" }
@@ -1257,6 +1332,20 @@ japanese :
 			{ "Do you want to see your discoveries", "見聞録を確認しますか？" }
 		prompt :
 			{ "What do you want to write with?", "何を使って刻みますか？" }
+			{ "What do you want to write on?", "どの白紙の巻物・魔導書に書きますか？" }
+			{ "Select one item:", "閲覧する項目を選んでください：" }
+			{ "Split off how many?", "いくつ分割しますか？" }
+			{ "Adjust letter to what?", "どの文字の枠へ移しますか？" }
+			{ "What do you want to sacrifice?", "何を供物として捧げますか？" }
+			{ "What do you want to rub?", "何をこすりますか？" }
+			{ "What do you want to invoke?", "何の力を発動させますか？" }
+			{ "What do you want to tip?", "どの容器の中身を出しますか？" }
+			{ "Specify what?", "どの記号・対象を調べますか？" }
+			{ "What key?", "調べたいキーを押してください：" }
+			{ "Really quit without saving?", "保存せずに冒険を終了しますか？" }
+			{ "Switch from the tutorial back to regular play?", "入門を終えて通常の冒険へ移りますか？" }
+			{ "Die?", "検証モード：本当に倒れますか？" }
+			{ "Dump core?", "検証モード：コアダンプを出力しますか？" }
 			{ "Really save?", "記録を保存して山門へ戻りますか？" }
 			{ "Really quit?", "本当にこの冒険を諦めますか？" }
 			{ "Do you want to keep the save file?", "検証モード：セーブデータを残しますか？" }
@@ -1299,6 +1388,19 @@ japanese :
 			{ "Do you want to see your discoveries?", "見聞録を見ますか？" }
 			{ "Set what options?", "環境設定" }
 			{ "Choose a spell to cast", "詠唱する法術を選択" }
+			{ "Drop what type of items?", "まとめて置く種類を選択：" }
+			{ "What would you like to drop?", "置く品を選んでください：" }
+			{ "Drop which items?", "置く品を選んでください：" }
+			{ "Current skills", "現在の武技・法脈" }
+			{ "Pick a skill to advance:", "熟達させる技を選択：" }
+			{ "Pick a skill to advance", "熟達させる技を選択：" }
+			{ "Choose a skill to enhance", "熟達させる技を選択：" }
+			{ "You cannot enhance any skills right now.", "現在熟達できる技はありません。" }
+			{ "Do you want to see an overview of the dungeon?", "諸界足跡を確認しますか？" }
+			{ "Do you want to see what creatures were vanquished?", "討伐録を確認しますか？" }
+			{ "Do you want to see your conducts?", "誓約・戒律を確認しますか？" }
+			{ "What do you want to call", "種別名を入力してください：" }
+			{ "Call a ", "種別名を入力：" }
 		menu_hdr :
 			weapons : "武器"
 			armor : "防具"
@@ -1318,8 +1420,142 @@ japanese :
 			vanquished_creatures : "討伐録"
 			genocided_species : "絶滅種族"
 			dungeon_overview : "諸界一覧"
+			known_items : "鑑定済みの品"
+			base_attributes : "基礎能力"
+			characteristics : "能力値"
+			final_characteristics : "最終能力値"
+			select_one_item : "閲覧する項目を選んでください："
+			your_inventory : "所持品一覧"
+			discoveries : "見聞録"
+			fighting_skills : "戦闘技"
+			weapon_skills : "武器技能"
+			spellcasting_skills : "法術技能"
+			basic_skills : "基本技能"
+			current_skills : "現在の技能"
+			drop_what_type_of_items : "置く品の種類を選択"
+			items_to_drop : "置く品"
+			your_possessions : "所持品"
+			attributes : "能力"
+			background : "経歴："
+			skills : "技能："
+			ignored_unless_some_other_choices_are_also_picked : "（下の項目と併せて選んだ場合のみ有効）"
 		menu_row :
+			all_types : "すべての種類"
+			auto_select_every_relevant_item : "該当する品をすべて自動選択"
+			ignored_unless_some_other_choices_are_also_picked : "（下の項目と併せて選んだ場合のみ有効）"
+			items_known_to_be_blessed : "祝福と判明している品"
+			items_known_to_be_uncursed : "通常と判明している品"
+			items_known_to_be_cursed : "呪いと判明している品"
+			items_of_unknown_type : "種類不明の品"
+			items_with_a_name : "名付け済みの品"
+			background : "経歴："
+			unpaid_items : "未払いの品"
+			b_u_c_status : "祝福・呪い状態で選ぶ"
+			select_individual_items : "個別に品を選ぶ"
+			menu_of_items_to_drop : "一覧から個別に選ぶ"
+			all_unpaid_items : "未払いの品すべて"
+			blessed_items : "祝福された品"
+			uncursed_items : "通常の品"
+			cursed_items : "呪われた品"
+			items_of_unknown_b_u_c_status : "状態不明の品"
 			take_something_out : "取り出す"
 			put_something_in : "入れる"
 			look_inside : "中を見る"
 			nothing : "なし"
+			about_nethack_version_information : "NetHack について（バージョン情報）"
+			long_description_of_the_game_and_commands : "ゲームの遊び方と操作案内"
+			list_of_game_commands : "主な操作コマンド一覧"
+			concise_history_of_nethack : "NetHack の歴史"
+			info_on_a_character_in_the_game_display : "画面上の記号や魔物の説明"
+			info_on_what_a_given_key_does : "各キーの役割を調べる"
+			list_of_game_options : "現在のゲーム設定一覧"
+			longer_explanation_of_game_options : "ゲーム設定の詳細な解説"
+			full_list_of_keyboard_commands : "全キーボードコマンド一覧"
+			list_of_extended_commands : "拡張コマンド（#）一覧"
+			list_menu_control_keys : "メニュー操作キーの説明"
+			description_of_nethack_s_command_line : "コマンドライン引数の説明"
+			the_nethack_license : "NetHack ライセンス"
+			support_information : "サポート情報"
+			list_of_wizard_mode_commands : "検証（ウィザード）モード指令一覧"
+		insight_sub :
+			{ "You are running in debug mode", "現在、検証モードで実行中です。" }
+			{ "You are running in explore mode", "現在、探索モードで実行中です。" }
+			{ "You have just started your adventure", "冒険は始まったばかりです。" }
+			{ "You have been foodless", "誓約：一度も食事をしていません。" }
+			{ "You have followed a strict vegan diet", "誓約：完全菜食を守っています。" }
+			{ "You have been a vegetarian", "誓約：菜食を守っています。" }
+			{ "You were an atheist", "誓約：一度も祈りを捧げていません。" }
+			{ "You never hit with a wielded weapon", "誓約：武器で攻撃していません。" }
+			{ "You were a pacifist", "誓約：不殺を守っています。" }
+			{ "You were illiterate", "誓約：巻物や書物を読んでいません。" }
+			{ "You never genocided any monsters", "誓約：種族を絶滅させていません。" }
+			{ "You never polymorphed an object", "誓約：道具を変化させていません。" }
+			{ "You never changed form", "誓約：姿を変えていません。" }
+			{ "You used no wishes", "誓約：願いを使っていません。" }
+			{ "You did not wish for any artifacts", "誓約：神器を願っていません。" }
+			{ "You had no pets", "誓約：仲間を連れていません。" }
+			{ "You are fire resistant", "耐性：炎耐性。" }
+			{ "You are cold resistant", "耐性：冷気耐性。" }
+			{ "You are sleep resistant", "耐性：睡眠耐性。" }
+			{ "You are disintegration-resistant", "耐性：分解耐性。" }
+			{ "You are shock resistant", "耐性：電撃耐性。" }
+			{ "You are poison resistant", "耐性：毒耐性。" }
+			{ "You are acid resistant", "耐性：酸耐性。" }
+			{ "You are magic-protected", "耐性：魔法耐性。" }
+			{ "You are telepathic", "特性：テレパシー。" }
+			{ "You can see invisible", "特性：透明視。" }
+			{ "You have infravision", "特性：暗視能力。" }
+			{ "You are stealthy", "特性：隠密行動。" }
+			{ "You are fast", "特性：俊足。" }
+			{ "You are very fast", "特性：超俊足。" }
+			{ "You are lucky", "運勢：幸運。" }
+			{ "You are unlucky", "運勢：不運。" }
+			{ "You are extra lucky", "運勢：大吉。" }
+			{ "You are right-handed", "利き手：右手。" }
+			{ "You are left-handed", "利き手：左手。" }
+			{ "You are ambidextrous", "利き手：両利き。" }
+			{ "You are on a mission for", "魔除け奪還の使命を帯びています。" }
+			{ "You started out", "初期の属性を維持しています。" }
+			{ "No creatures vanquished", "まだ倒した魔物はいません。" }
+			{ "No species genocided", "絶滅した種族はいません。" }
+			{ "You survived after being killed", "一度は死の淵から生還しました。" }
+			{ "You are blind", "現在、目が見えません。" }
+			{ "You are confused", "現在、混乱しています。" }
+			{ "You are stunned", "現在、めまい状態です。" }
+			{ "You are hallucinating", "現在、幻覚を見ています。" }
+			{ "You are levitating", "現在、宙に浮いています。" }
+			{ "You are flying", "現在、飛行しています。" }
+			{ "You are invisible", "現在、透明状態です。" }
+			{ "You are turning to stone", "危険：石化が進行中！" }
+			{ "You are turning into slime", "危険：スライム化が進行中！" }
+			{ "You are being strangled", "危険：首が絞まっています！" }
+			{ "You are protected", "神の加護を受けています。" }
+			{ "You are piously aligned", "信仰心が厚く、神の恩寵を得ています。" }
+			{ "You are neutrally aligned", "属性は中立です。" }
+			{ "You are lawfully aligned", "属性は秩序です。" }
+			{ "You are chaotically aligned", "属性は混沌です。" }
+			{ "You didn't beat your previous score", "自己最高記録は更新できませんでした。" }
+			{ "You made the top ten", "英傑録トップ10入りを果たしました！" }
+			{ "No one has played", "まだ記録がありません。" }
+			{ "You cannot enhance any skills", "現在熟達できる技はありません。" }
+			{ "You can enhance", "熟達可能な技があります！" }
+			{ "You are not carrying any", "該当する品を持っていません。" }
+			{ "It was nighttime", "時刻は夜間でした。" }
+			{ "It is nighttime", "現在は夜間です。" }
+			{ "It was daytime", "時刻は昼間でした。" }
+			{ "It is daytime", "現在は昼間です。" }
+			{ "It is the midnight hour", "時刻は子の刻（真夜中）です。" }
+			{ "The moon was full", "満月の夜でした。" }
+			{ "The moon is full", "今夜は満月です。" }
+			{ "The moon was new", "新月の夜でした。" }
+			{ "The moon is new", "今夜は新月です。" }
+	nh.topten.hdr : "順位  功績     修行者と結末"
+	nh.topten.row : "${no}  ${pts}点  ${name}（${role}）・${outcome}"
+	nh.insight.branch_range : "${dgn}：第${lo}〜${hi}階"
+	nh.insight.you_are_here : "← 現在地"
+	nh.insight.you_were_here : "← 最終到達階"
+	nh.insight.bio_line : "境 ${lv}・${gend}・${race}・${role}"
+	nh.insight.mission_for : "属性：${align}（${deity} の使命を帯びて出立）"
+	nh.insight.opposed_by : "敵対神：${g1}（${a1}）・${g2}（${a2}）"
+	nh.insight.entered_turns : "迷宮に入ってから ${n} 歩経過。"
+	nh.insight.midnight_hour : "時刻は子の刻（真夜中）。"

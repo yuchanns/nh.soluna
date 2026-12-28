@@ -602,6 +602,9 @@ function app_mod.new(args)
 				end
 			end,
 			frame = function()
+				if active_gate and not active_gate.started then
+					start_gate(active_gate)
+				end
 				loading_screen:draw_unsupported(batch, draw_ctx)
 			end,
 		},

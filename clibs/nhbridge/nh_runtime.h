@@ -158,18 +158,28 @@ enum nhrt_msg_flag {
 
 enum nhrt_opt_flag {
 	NHRT_OPT_AUTOPICKUP    = 1u << 0,
-	NHRT_OPT_PARANOID_HIT  = 1u << 1,
-	NHRT_OPT_PARANOID_SWIM = 1u << 2,
-	NHRT_OPT_PARANOID_QUIT = 1u << 3,
-	NHRT_OPT_PARANOID_TRAP = 1u << 4,
+	NHRT_OPT_AUTODIG       = 1u << 1,
+	NHRT_OPT_AUTOOPEN      = 1u << 2,
+	NHRT_OPT_CONFIRM       = 1u << 3,
+	NHRT_OPT_SAFE_PET      = 1u << 4,
+	NHRT_OPT_SPARKLE       = 1u << 5,
+	NHRT_OPT_LIT_CORRIDOR  = 1u << 6,
+	NHRT_OPT_SHOWEXP       = 1u << 7,
+	NHRT_OPT_TIME          = 1u << 8,
+	NHRT_OPT_PARANOID_QUIT = 1u << 9,
 };
 
 enum nhrt_opt_id {
-	NHRT_OPTID_AUTOPICKUP = 1,
-	NHRT_OPTID_PARANOID_HIT = 2,
-	NHRT_OPTID_PARANOID_SWIM = 3,
-	NHRT_OPTID_PARANOID_QUIT = 4,
-	NHRT_OPTID_PARANOID_TRAP = 5,
+	NHRT_OPTID_AUTOPICKUP    = 0,
+	NHRT_OPTID_AUTODIG       = 1,
+	NHRT_OPTID_AUTOOPEN      = 2,
+	NHRT_OPTID_CONFIRM       = 3,
+	NHRT_OPTID_SAFE_PET      = 4,
+	NHRT_OPTID_SPARKLE       = 5,
+	NHRT_OPTID_LIT_CORRIDOR  = 6,
+	NHRT_OPTID_SHOWEXP       = 7,
+	NHRT_OPTID_TIME          = 8,
+	NHRT_OPTID_PARANOID_QUIT = 9,
 };
 
 enum nhrt_inv_act {
@@ -224,6 +234,7 @@ enum nhrt_tile_act {
 	NHRT_TACT_STAIRS_U = 18,
 	NHRT_TACT_LOOK     = 19,
 	NHRT_TACT_ATTACK   = 20,
+	NHRT_TACT_TRAVEL   = 21,
 };
 
 enum nhrt_prompt_kind {

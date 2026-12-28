@@ -218,6 +218,14 @@ function Renderer:reset_camera_angle()
 	self._target_angle = 0.0
 end
 
+function Renderer:reset_camera_center()
+	self._snap_cam = true
+	self._user_zoomed = false
+	if not self.unsupported then
+		self._target_zoom = default_play_zoom(self.win_w, self.win_h, self._zoom_min, self._zoom_max)
+	end
+end
+
 function Renderer:camera_octant()
 	return math_floor(self.cam_angle / (math_pi * 0.25) + 0.5)
 end

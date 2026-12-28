@@ -46,9 +46,21 @@ function cursor_mod.draw(batch, hover_x, hover_y, tx, ty, session, prompt, touch
 			end
 		end
 		if not icon_name and w and w.terrain then
-			local t <const> = w.terrain[ty * 80 + tx + 1]
-			if t == 3 or t == 4 then
+			local t <const> = (w.terrain[ty * 80 + tx + 1] or 0) & 0xff
+			if t == 6 or t == 7 then -- NHRT_TERRAIN_OPEN_DOOR / CLOSED_DOOR
 				icon_name = "door"
+				rim = pui.GOLD_HI
+			elseif t == 9 then -- NHRT_TERRAIN_STAIRS_UP
+				icon_name = "stairs_up"
+				rim = pui.JADE
+			elseif t == 10 then -- NHRT_TERRAIN_STAIRS_DOWN
+				icon_name = "stairs_down"
+				rim = pui.AMBER
+			elseif t == 11 then -- NHRT_TERRAIN_FOUNTAIN
+				icon_name = "fountain"
+				rim = pui.CYAN
+			elseif t == 12 then -- NHRT_TERRAIN_ALTAR
+				icon_name = "altar"
 				rim = pui.GOLD_HI
 			end
 		end

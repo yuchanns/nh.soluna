@@ -183,7 +183,9 @@ function DebugDialog:draw(batch, ctx, hover_x, hover_y, _mono_font, ui_font)
 			draw_mod.border(batch, rr.x, rr.y, rr.w, rr.h - 1, pui.GOLD)
 		end
 		-- Icon (always) + desktop-only letter key (STRICTLY hidden on touch_ui!)
-		icons.draw(batch, act.icon, rk.x, rk.y, 18, rk.h, 1, enabled and nil or 0x60)
+		local ico_alpha = nil
+		if not enabled then ico_alpha = 0x60 end
+		icons.draw(batch, act.icon, rk.x, rk.y, 18, rk.h, 1, ico_alpha)
 		if not touch and rk.w >= 34 then
 			pui.shadow_text(batch, ctx, ui_font, fs - 1, act.key_label, rk.x + 20, rk.y, 14, rk.h, enabled and pui.AMBER or pui.DIM, pui.INK, draw_mod.ALIGN_CV)
 		end

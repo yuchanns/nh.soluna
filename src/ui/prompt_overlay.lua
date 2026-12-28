@@ -9,6 +9,7 @@ local math_min <const> = math.min
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_byte <const> = string.byte
+local string_char <const> = string.char
 local string_gsub <const> = string.gsub
 local string_match <const> = string.match
 local string_sub <const> = string.sub
@@ -317,13 +318,43 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 				add_btn(lang.t("prompt.engrave_erase"), "key", string_byte("n"), false)
 				add_btn(lang.t("prompt.cancel"), "key", 27, false)
 			elseif ps.item_yn then
-				-- Smart item-letter resolution: map every candidate letter to [icon + localized item name]!
-				local resp = ps.resp or ""
-				if resp == "" and ps.query then
+				-- Smart item-letter resolution: expand `a-f` ranges cleanly and only treat standalone `-` as Hands/Fingers!
+				local raw_resp = ps.resp or ""
+				if raw_resp == "" and ps.query then
 					local bracket <const> = string_match(ps.query, "%[([^%]]+)%]")
 					if bracket then
-						resp = string_gsub(bracket, "%s+or%s+", "")
-						resp = string_gsub(resp, "%s+", "")
+						raw_resp = string_gsub(bracket, "%s+or%s+", " ")
+					end
+				end
+				-- Expand character ranges like "a-f" / "A-D" into explicit letters without consuming standalone '-'
+				local expanded <const> = {}
+				local en = 0
+				local idx_i = 1
+				local rlen <const> = #raw_resp
+				while idx_i <= rlen do
+					local c1 <const> = string_sub(raw_resp, idx_i, idx_i)
+					if c1 == " " or c1 == "," then
+						idx_i = idx_i + 1
+					elseif idx_i + 2 <= rlen and string_sub(raw_resp, idx_i + 1, idx_i + 1) == "-" then
+						local b1 <const> = string_byte(c1, 1)
+						local b2 <const> = string_byte(raw_resp, idx_i + 2)
+						local is_lo <const> = b1 >= 97 and b1 <= 122 and b2 >= b1 and b2 <= 122
+						local is_hi <const> = b1 >= 65 and b1 <= 90 and b2 >= b1 and b2 <= 90
+						if is_lo or is_hi then
+							for b = b1, b2 do
+								en = en + 1
+								expanded[en] = string_char(b)
+							end
+							idx_i = idx_i + 3
+						else
+							en = en + 1
+							expanded[en] = c1
+							idx_i = idx_i + 1
+						end
+					else
+						en = en + 1
+						expanded[en] = c1
+						idx_i = idx_i + 1
 					end
 				end
 				local inv_by_let <const> = {}
@@ -336,8 +367,8 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 				end
 				local added_bag = false
 				local seen_ch <const> = {}
-				for i = 1, #resp do
-					local ch <const> = string_sub(resp, i, i)
+				for i = 1, en do
+					local ch <const> = expanded[i]
 					if not seen_ch[ch] then
 						seen_ch[ch] = true
 						if ch == "-" then
@@ -362,20 +393,38 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 				end
 				add_btn(lang.t("prompt.cancel"), "key", 27, false)
 			else
-				-- Standard y/n/a/q choices localized cleanly (ZERO raw [y]/[n]/[q]!)
+				-- Standard yn_function choices: cover y/n/a/q plus l/r/i/o/c and any extra valid resp chars!
+				local snap <const> = session.snap_sig()
+				local in_endgame <const> = snap and snap.in_endgame == true
 				local resp <const> = ps.resp or ""
 				local seen_q = false
+				local seen_resp <const> = {}
 				for i = 1, #resp do
 					local ch <const> = string_sub(resp, i, i)
-					if ch == "y" then
-						add_btn(lang.t("prompt.yes"), "key", string_byte("y"), true, nil, ps.paranoid)
-					elseif ch == "n" then
-						add_btn(lang.t("prompt.no"), "key", string_byte("n"), false)
-					elseif ch == "a" then
-						add_btn(lang.t("prompt.all"), "key", string_byte("a"), false)
-					elseif ch == "q" then
-						seen_q = true
-						add_btn(lang.t("prompt.cancel"), "key", string_byte("q"), false)
+					if ch ~= " " and not seen_resp[ch] then
+						seen_resp[ch] = true
+						if ch == "y" then
+							add_btn(lang.t("prompt.yes"), "key", string_byte("y"), true, nil, ps.paranoid)
+						elseif ch == "n" then
+							add_btn(lang.t("prompt.no"), "key", string_byte("n"), false)
+						elseif ch == "a" then
+							add_btn(lang.t("prompt.all"), "key", string_byte("a"), false)
+						elseif ch == "q" then
+							seen_q = true
+							add_btn(lang.t(in_endgame and "end.skip_tomb" or "prompt.cancel"), "key", string_byte("q"), false)
+						elseif ch == "l" then
+							add_btn(lang.t("prompt.left_hand"), "key", string_byte("l"), bn == 0)
+						elseif ch == "r" then
+							add_btn(lang.t("prompt.right_hand"), "key", string_byte("r"), false)
+						elseif ch == "c" then
+							seen_q = true
+							add_btn(lang.t("prompt.cancel"), "key", string_byte("c"), false)
+						else
+							local b <const> = string_byte(ch, 1)
+							if b and b >= 33 and b <= 126 then
+								add_btn(ch, "key", b, bn == 0)
+							end
+						end
 					end
 				end
 				if bn == 0 then

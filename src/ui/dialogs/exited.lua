@@ -25,6 +25,11 @@ local Column <const> = V.Column
 local ALIGN_CV <const> = draw_mod.ALIGN_CV
 local pt_in <const> = draw_mod.pt_in
 
+-- Upstream 3rd/nh/include/hack.h enum game_end_types
+local END_QUIT     <const> = 13
+local END_ESCAPED  <const> = 14
+local END_ASCENDED <const> = 15
+
 local ExitedDialog <const> = {
 	HINT_KEY = "hud.hint.exited",
 }
@@ -85,11 +90,11 @@ function ExitedDialog:draw(batch, ctx, hover_x, hover_y, _mono_font, ui_font)
 	local vm <const> = self._vm()
 
 	batch:add(matquad.quad(w, h, 0xc8040610), 0, 0)
-	pui.tombstone_stele(batch, r_mod.x, r_mod.y, r_mod.w, r_mod.h, vm.ascended)
+	pui.tombstone_stele(batch, r_mod.x, r_mod.y, r_mod.w, r_mod.h, vm.golden)
 
-	icons.draw(batch, vm.ascended and "trophy" or "skull", r.emblem.x, r.emblem.y, r.emblem.w, r.emblem.h, 2)
+	icons.draw(batch, vm.emblem, r.emblem.x, r.emblem.y, r.emblem.w, r.emblem.h, 2)
 	pui.shadow_text(batch, ctx, ui_font, 14, vm.banner, r.banner.x, r.banner.y, r.banner.w, r.banner.h,
-		vm.ascended and pui.GOLD_HI or pui.SUB, pui.INK, ALIGN_CV)
+		vm.golden and pui.GOLD_HI or pui.SUB, pui.INK, ALIGN_CV)
 	pui.shadow_text(batch, ctx, ui_font, 14, vm.hero_name, r.hero_name.x, r.hero_name.y, r.hero_name.w, r.hero_name.h,
 		pui.GOLD_HI, pui.INK, ALIGN_CV)
 	pui.shadow_text(batch, ctx, ui_font, 12, vm.cause, r.cause.x, r.cause.y, r.cause.w, r.cause.h,
@@ -115,15 +120,25 @@ function exited_mod.new(layout, ctx, session, is_active)
 		local rip <const> = snap and snap.outrip
 		local w <const> = snap and snap.world
 		local h <const> = w and w.hero
-		local ascended <const> = (rip and rip.how == 1) == true
+		local how <const> = rip and rip.how or nil
+		local ascended <const> = (how == END_ASCENDED)
+		local escaped <const> = (how == END_ESCAPED)
+		local quit <const> = (how == END_QUIT)
+		local golden <const> = ascended or escaped
+		local emblem <const> = ascended and "trophy" or (escaped and "stairs_up" or (quit and "door" or "skull"))
+		local banner_key <const> = ascended and "end.tomb_asc"
+			or (escaped and "end.tomb_esc"
+			or (quit and "end.tomb_quit" or "end.tomb_rip"))
 		local killer <const> = rip and rip.killer or ""
 		local score <const> = (rip and rip.score) or (h and h.score) or 0
 		local gold <const> = (rip and rip.gold) or (h and h.gold) or 0
 		local dlvl <const> = (rip and rip.dlevel and rip.dlevel > 0 and rip.dlevel) or (w and w.dlevel) or 1
-		local cause_txt <const> = (killer ~= "") and L.death_cause(killer) or lang.t("exit.hint")
+		local cause_txt <const> = (killer ~= "" or how ~= nil) and L.death_cause(killer, how) or lang.t("exit.hint")
 		return {
 			ascended = ascended,
-			banner = lang.t(ascended and "end.tomb_asc" or "end.tomb_rip"),
+			golden = golden,
+			emblem = emblem,
+			banner = lang.t(banner_key),
 			hero_name = session:hero_display_name(),
 			cause = cause_txt,
 			stats = lang.t("end.tomb_score", { s = score, g = gold, d = dlvl }),

@@ -30,6 +30,21 @@ local pt_in <const> = draw_mod.pt_in
 local quad <const> = matquad.quad
 
 local MAX_ROWS <const> = 12
+local ROW_IDS <const> = table_create(MAX_ROWS, 0)
+local INFO_IDS <const> = table_create(MAX_ROWS, 0)
+local PIN_IDS <const> = table_create(MAX_ROWS, 0)
+local CAST_IDS <const> = table_create(MAX_ROWS, 0)
+for i = 1, MAX_ROWS do
+	ROW_IDS[i] = "sp_row_" .. i
+	INFO_IDS[i] = "sp_info_" .. i
+	PIN_IDS[i] = "sp_pin_" .. i
+	CAST_IDS[i] = "sp_cast_" .. i
+end
+
+local function spell_can_cast(sp, cur_mp)
+	local cost <const> = sp.cost or (sp.level * 5)
+	return (cur_mp >= cost) and ((sp.know or 0) > 0), cost
+end
 
 local SpellPanel <const> = {}
 SpellPanel.__index = SpellPanel
@@ -82,24 +97,27 @@ function SpellPanel:handle_click(x, y, session, quickbar, on_open_spellbooks)
 	if pt_in(x, y, r.btn_up) then self:on_scroll(-3); return true end
 	if pt_in(x, y, r.btn_down) then self:on_scroll(3); return true end
 
+	local snap <const> = session.snap
+	local hero <const> = snap and snap.world and snap.world.hero
+	local cur_mp <const> = hero and hero.pw or 0
+	local max_slots <const> = self._layout.compact() and 4 or 5
 	for i = 1, p.count do
-		local rr <const> = self._row_hits[i]
-		if rr then
-			local sp <const> = p.items[p.scroll + i]
-			if sp then
-				if pt_in(x, y, rr.cast) then
+		local sp <const> = p.items[p.scroll + i]
+		if sp then
+			if pt_in(x, y, r[CAST_IDS[i]]) then
+				if spell_can_cast(sp, cur_mp) then
 					self:close()
 					session:cast_spell(sp.idx)
-					return true
 				end
-				if pt_in(x, y, rr.pin) then
-					if quickbar:is_pinned("spell", sp.sp_id) then
-						quickbar:unpin("spell", sp.sp_id)
-					else
-						quickbar:pin("spell", sp.sp_id)
-					end
-					return true
+				return true
+			end
+			if pt_in(x, y, r[PIN_IDS[i]]) then
+				if quickbar:is_pinned("spell", sp.sp_id) then
+					quickbar:unpin("spell", sp.sp_id)
+				else
+					quickbar:pin("spell", sp.sp_id, max_slots)
 				end
+				return true
 			end
 		end
 	end
@@ -131,7 +149,6 @@ function SpellPanel:draw(batch, ctx, hover_x, hover_y, ui_font, quickbar)
 
 	local p <const> = self._page()
 	local body <const> = r.list_body
-	for i = 1, MAX_ROWS do self._row_hits[i] = nil end
 
 	if p.total == 0 then
 		pui.shadow_text(batch, ctx, ui_font, 12, lang.t("spell.empty"), body.x, body.y + 24, body.w, 24, pui.SUB, pui.INK, ALIGN_CV)
@@ -141,8 +158,6 @@ function SpellPanel:draw(batch, ctx, hover_x, hover_y, ui_font, quickbar)
 		return
 	end
 
-	local list_w <const> = body.w - 10
-	local row_h <const> = compact and 44 or 46
 	local cast_lbl <const> = lang.t("spell.cast")
 	local pin_lbl_on <const> = lang.t("spell.unpin")
 	local pin_lbl_off <const> = lang.t("spell.pin")
@@ -150,42 +165,38 @@ function SpellPanel:draw(batch, ctx, hover_x, hover_y, ui_font, quickbar)
 	batch:add(matclip.rect(body.w, body.h), body.x, body.y)
 	for i = 1, p.count do
 		local sp <const> = p.items[p.scroll + i]
-		if not sp then break end
-		local ry <const> = body.y + (i - 1) * row_h
+		local row_r <const> = r[ROW_IDS[i]]
+		if not sp or not row_r or row_r.w <= 0 then break end
 		local bg <const> = (i % 2 == 0) and 0xff121932 or 0xff161f3d
-		batch:add(quad(list_w, row_h - 3, bg), body.x, ry)
-		draw_mod.border(batch, body.x, ry, list_w, row_h - 3, pui.TRIM)
+		batch:add(quad(row_r.w, row_r.h, bg), row_r.x, row_r.y)
+		draw_mod.border(batch, row_r.x, row_r.y, row_r.w, row_r.h, pui.TRIM)
 
-		local xcur = body.x + 6
+		local info_r <const> = r[INFO_IDS[i]]
+		local pin_r <const> = r[PIN_IDS[i]]
+		local cast_r <const> = r[CAST_IDS[i]]
+
+		local xcur = info_r.x
 		if not touch and sp.letter and sp.letter ~= "" then
-			pui.shadow_text(batch, ctx, ui_font, 10, sp.letter, xcur, ry, 12, row_h - 3, pui.DIM, pui.INK, ALIGN_CV)
+			pui.shadow_text(batch, ctx, ui_font, 10, sp.letter, xcur, info_r.y, 12, info_r.h, pui.DIM, pui.INK, ALIGN_CV)
 			xcur = xcur + 14
 		end
-		icons.draw(batch, icons.school_key(sp.school), xcur, ry, 20, row_h - 3, 1)
+		icons.draw(batch, icons.school_key(sp.school), xcur, info_r.y, 20, info_r.h, 1)
 		xcur = xcur + 24
 
-		-- Right action buttons: Pin + Cast
-		local cast_w <const> = compact and 50 or 58
-		local pin_w <const> = compact and 48 or 54
-		local cast_r <const> = { x = body.x + list_w - cast_w - 4, y = ry + 8, w = cast_w, h = 26 }
-		local pin_r <const> = { x = cast_r.x - pin_w - 4, y = ry + 8, w = pin_w, h = 26 }
-		self._row_hits[i] = { cast = cast_r, pin = pin_r }
-
-		local cost <const> = sp.cost or (sp.level * 5)
-		local can_cast <const> = (cur_mp >= cost) and ((sp.know or 0) > 0)
+		local can_cast <const>, cost <const> = spell_can_cast(sp, cur_mp)
 		local pinned <const> = quickbar:is_pinned("spell", sp.sp_id) ~= nil
 
 		pui.btn(batch, ctx, ui_font, 10, pin_r, pinned and pin_lbl_on or pin_lbl_off, false, pt_in(hover_x, hover_y, pin_r), pinned)
 		pui.btn(batch, ctx, ui_font, 11, cast_r, cast_lbl, can_cast, pt_in(hover_x, hover_y, cast_r), false, not can_cast)
 
 		-- Name + School + MP + Fail % + Memory decay bar
-		local info_w <const> = math_max(60, pin_r.x - xcur - 6)
-		pui.shadow_text(batch, ctx, ui_font, compact and 11 or 12, L.spell(sp.name), xcur, ry + 3, info_w, 16, pui.GOLD_HI, pui.INK, ALIGN_LV)
+		local info_w <const> = math_max(40, info_r.x + info_r.w - xcur - 2)
+		pui.shadow_text(batch, ctx, ui_font, compact and 11 or 12, L.spell(sp.name), xcur, row_r.y + 3, info_w, 16, pui.GOLD_HI, pui.INK, ALIGN_LV)
 		local meta_str <const> = L.school(sp.school) .. " · " .. lang.t("spell.mp_cost", { n = cost }) .. " · " .. lang.t("spell.fail_pct", { n = sp.fail_pct or 0 })
-		pui.shadow_text(batch, ctx, ui_font, 9, meta_str, xcur, ry + 19, info_w, 12, pui.SUB, pui.INK, ALIGN_LV)
+		pui.shadow_text(batch, ctx, ui_font, 9, meta_str, xcur, row_r.y + 19, info_w, 12, pui.SUB, pui.INK, ALIGN_LV)
 		local ret <const> = math_max(0, math_min(20000, sp.know or 0)) / 20000.0
 		local mcol <const> = ret > 0.5 and pui.JADE or (ret > 0.2 and pui.AMBER or pui.RED)
-		pui.bar(batch, xcur, ry + 33, math_min(120, info_w), 5, ret, mcol, pui.TROUGH, pui.TRIM)
+		pui.bar(batch, xcur, row_r.y + 33, math_min(120, info_w), 5, ret, mcol, pui.TROUGH, pui.TRIM)
 	end
 	batch:add(matclip.rect())
 
@@ -199,12 +210,11 @@ end
 local mod <const> = {}
 
 function mod.new(layout, ctx, session, open_sig, set_open)
-	local self <const> = setmetatable(table_create(0, 10), SpellPanel)
+	local self <const> = setmetatable(table_create(0, 9), SpellPanel)
 	self._layout = layout
 	self._session = session
 	self.open_sig = open_sig
 	self._set_open = set_open
-	self._row_hits = table_create(MAX_ROWS, 0)
 	self._drag_acc = 0
 
 	local scroll_sig <const>, set_scroll <const> = S.signal(0)
@@ -216,17 +226,43 @@ function mod.new(layout, ctx, session, open_sig, set_open)
 	local modal_h <const> = S.memo(function()
 		return math_min(layout.compact() and 420 or 440, layout.vh_sig() - (layout.compact() and 20 or 56))
 	end)
+	local row_h_sig <const> = S.memo(function() return layout.compact() and 41 or 43 end)
+	local pin_w_sig <const> = S.memo(function() return layout.compact() and 48 or 54 end)
+	local cast_w_sig <const> = S.memo(function() return layout.compact() and 50 or 58 end)
 
 	local page <const> = S.memo(function()
 		local items <const> = session.spells_sig() or {}
 		local total <const> = #items
-		local row_h <const> = layout.compact() and 44 or 46
-		local vis <const> = math_max(2, math_min(MAX_ROWS, math_floor((modal_h() - 78) / row_h)))
+		local row_stride <const> = row_h_sig() + 3
+		local vis <const> = math_max(2, math_min(MAX_ROWS, math_floor((modal_h() - 78) / row_stride)))
 		local max_sc <const> = math_max(0, total - vis)
 		local sc <const> = math_max(0, math_min(max_sc, scroll_sig()))
 		return { items = items, total = total, scroll = sc, count = math_min(vis, total - sc), max_scroll = max_sc }
 	end)
 	self._page = page
+
+	local list_body_props <const> = {
+		id = "list_body",
+		width = "100%",
+		flex = 1,
+		padding = "0 10 0 0",
+		gap = 3,
+	}
+	for i = 1, MAX_ROWS do
+		local idx <const> = i
+		list_body_props[i] = Row {
+			id = ROW_IDS[i],
+			width = "100%",
+			height = row_h_sig,
+			padding = "0 4 0 6",
+			gap = 4,
+			alignItems = "center",
+			display = S.memo(function() return idx <= page().count and "flex" or "none" end),
+			Box { id = INFO_IDS[i], flex = 1, height = "100%" },
+			Box { id = PIN_IDS[i], width = pin_w_sig, height = 26 },
+			Box { id = CAST_IDS[i], width = cast_w_sig, height = 26 },
+		}
+	end
 
 	local view <const> = Column {
 		position = "absolute",
@@ -244,7 +280,7 @@ function mod.new(layout, ctx, session, open_sig, set_open)
 				Box { id = "mp_pill", width = 84, height = "100%" },
 				Box { id = "btn_close", width = 26, height = 26 },
 			},
-			Box { id = "list_body", width = "100%", flex = 1 },
+			Column(list_body_props),
 			Row {
 				width = "100%", height = 32, justify = "center", alignItems = "center",
 				display = S.memo(function() return page().total == 0 and "flex" or "none" end),

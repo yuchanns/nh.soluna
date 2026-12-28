@@ -1206,8 +1206,14 @@ static int ltoggle_pickup_type(lua_State *L) {
 #ifdef NH_DYNAMIC_CORE
 	if (!g_core_handle) { lua_pushboolean(L, 0); return 1; }
 #endif
-	const char *s = luaL_checkstring(L, 1);
-	lua_pushboolean(L, s[0] != '\0' && CORE_CALL(toggle_pickup_type)(s[0]) > 0);
+	char ch = '\0';
+	if (lua_isinteger(L, 1)) {
+		ch = (char)lua_tointeger(L, 1);
+	} else {
+		const char *s = luaL_checkstring(L, 1);
+		ch = s[0];
+	}
+	lua_pushboolean(L, ch != '\0' && CORE_CALL(toggle_pickup_type)(ch) > 0);
 	return 1;
 }
 

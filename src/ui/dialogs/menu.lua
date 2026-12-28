@@ -204,8 +204,8 @@ function MenuDialog:handle_click(x, y, prompt, session)
 	end
 	local fb <const> = self._footer_btns()
 	if fb.show_skip and pt_in(x, y, r.skip_btn) then
-		-- Endgame skip to tombstone: dismiss disclosure cleanly
-		session:send_menu(nil)
+		-- Endgame skip to tombstone: fast-forward remaining disclosure windows cleanly
+		session:skip_endgame_disclosure()
 		return true
 	end
 	if fb.show_confirm and pt_in(x, y, r.confirm) then

@@ -41,6 +41,9 @@ local ACTIONS <const> = {
 	{ key = "act.swap",    icon = "swap",     send_key = string_byte("x") },
 	{ key = "act.enhance", icon = "spell",    ext_cmd = "enhance" },
 	{ key = "act.look",    icon = "eye",      send_key = string_byte(";") },
+	{ key = "act.wipe",    icon = "potion",   ext_cmd = "wipe" },
+	{ key = "act.jump",    icon = "arrow_up", ext_cmd = "jump" },
+	{ key = "act.ride",    icon = "horse",    ext_cmd = "ride" },
 }
 
 local ActionsDrawer <const> = {}
@@ -122,9 +125,17 @@ function mod.new(layout, ctx, open_sig, set_open)
 	self._set_open = set_open
 
 	local rows <const> = {}
-	-- 6 rows x 3 cols = 18 tactical actions
-	for row_i = 1, 6 do
-		local rp = { width = "100%", height = 30, gap = 4 }
+	local row_h_sig <const> = S.memo(function()
+		local vh <const> = layout.vh_sig()
+		if vh < 340 then return 20 end
+		return layout.compact() and 25 or 28
+	end)
+	local gap_sig <const> = S.memo(function()
+		return layout.vh_sig() < 340 and 2 or 4
+	end)
+	-- 7 rows x 3 cols = 21 tactical actions
+	for row_i = 1, 7 do
+		local rp = { width = "100%", height = row_h_sig, gap = gap_sig }
 		for col_i = 1, 3 do
 			local idx <const> = (row_i - 1) * 3 + col_i
 			rp[col_i] = Box { id = "act_" .. idx, flex = 1, height = "100%" }
@@ -135,16 +146,16 @@ function mod.new(layout, ctx, open_sig, set_open)
 	local modal_children <const> = {
 		id = "modal",
 		width = S.memo(function() return math_min(layout.compact() and 366 or 460, layout.vw_sig() - 16) end),
-		padding = "8 10 10 10",
-		gap = 5,
+		padding = S.memo(function() return layout.vh_sig() < 340 and "5 8 6 8" or "8 10 10 10" end),
+		gap = gap_sig,
 		Row {
-			width = "100%", height = 26, gap = 6, alignItems = "center",
+			width = "100%", height = S.memo(function() return layout.vh_sig() < 340 and 22 or 26 end), gap = 6, alignItems = "center",
 			Box { id = "title", flex = 1, height = "100%" },
-			Box { id = "btn_close", width = 26, height = 26 },
+			Box { id = "btn_close", width = 24, height = 24 },
 		},
 	}
 	for i = 1, #rows do modal_children[#modal_children + 1] = rows[i] end
-	modal_children[#modal_children + 1] = Box { id = "btn_ext", width = "100%", height = 30, margin = "4 0 0 0" }
+	modal_children[#modal_children + 1] = Box { id = "btn_ext", width = "100%", height = S.memo(function() return layout.vh_sig() < 340 and 24 or 28 end), margin = "2 0 0 0" }
 
 	local view <const> = Column {
 		position = "absolute",

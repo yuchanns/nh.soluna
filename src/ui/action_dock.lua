@@ -101,7 +101,7 @@ function ActionDock:draw(batch, ctx, hover_x, hover_y, ui_font)
 	local active_drawer <const> = self._active_drawer_sig()
 
 	-- Drawer tabs: Bag / Spells / Actions (/ Sheet on desktop)
-	local compact_ico <const> = portrait or land_mob
+	local compact_ico <const> = portrait or land_mob or (self._layout.vw_sig() < 360)
 	if compact_ico then
 		pui.icon_btn(batch, r.btn_bag, "bag", false, pt_in(hover_x, hover_y, r.btn_bag), active_drawer == "bag", false)
 		pui.icon_btn(batch, r.btn_spell, "spell", false, pt_in(hover_x, hover_y, r.btn_spell), active_drawer == "spells", false)
@@ -126,7 +126,9 @@ function ActionDock:draw(batch, ctx, hover_x, hover_y, ui_font)
 			batch:add(quad(rs.w, rs.h, bg), rs.x, rs.y)
 			draw_mod.border(batch, rs.x, rs.y, rs.w, rs.h, rim)
 			if sl then
-				icons.draw(batch, sl.icon, rs.x, rs.y, rs.w, rs.h, 1, sl.enabled and nil or 0x60)
+				local sl_alpha = nil
+				if not sl.enabled then sl_alpha = 0x60 end
+				icons.draw(batch, sl.icon, rs.x, rs.y, rs.w, rs.h, 1, sl_alpha)
 				if sl.tag then
 					local tcol <const> = sl.is_mp and pui.CYAN or pui.GOLD_HI
 					pui.shadow_text(batch, ctx, ui_font, 9, sl.tag, rs.x + 2, rs.y + rs.h - 12, rs.w - 4, 11, tcol, pui.INK, ALIGN_RV)
@@ -243,7 +245,9 @@ function mod.new(layout, ctx, session, quickbar, active_drawer_sig)
 
 	local is_port <const> = layout.is_portrait
 	local is_land_mob <const> = layout.is_landscape_mobile
+	local is_tiny <const> = S.memo(function() return layout.vw_sig() < 360 end)
 	local qsz <const> = S.memo(function()
+		if is_tiny() then return 28 end
 		if is_port() then return 36 end
 		if is_land_mob() then return 32 end
 		return 40
@@ -274,27 +278,28 @@ function mod.new(layout, ctx, session, quickbar, active_drawer_sig)
 			Column {
 				id = "dock",
 			width = S.memo(function()
+				if is_tiny() then return math_max(280, layout.vw_sig() - 8) end
 				if is_port() then return math_min(374, layout.vw_sig() - 12) end
 				if is_land_mob() then return math_min(580, layout.vw_sig() - 24) end
 				return math_min(820, layout.vw_sig() - 32)
 			end),
-			padding = S.memo(function() return layout.compact() and "5 6 5 6" or "6 8 6 8" end),
-			gap = S.memo(function() return is_port() and 5 or 0 end),
+			padding = S.memo(function() return is_tiny() and "3 4 3 4" or (layout.compact() and "5 6 5 6" or "6 8 6 8") end),
+			gap = S.memo(function() return is_port() and (is_tiny() and 3 or 5) or 0 end),
 			-- Row 1 (Desktop: full single row; Mobile Portrait: Tier 1 quickslots + tabs; Mobile Landscape: full single row)
 			Row {
 				width = "100%",
-				height = S.memo(function() return is_port() and 36 or (is_land_mob() and 34 or 40) end),
+				height = S.memo(function() return is_tiny() and 28 or (is_port() and 36 or (is_land_mob() and 34 or 40)) end),
 				alignItems = "center",
 				justify = "space-between",
-				gap = 4,
+				gap = S.memo(function() return is_tiny() and 2 or 4 end),
 				-- Desktop/Landscape left tabs
 				Row {
-					gap = 4,
+					gap = S.memo(function() return is_tiny() and 2 or 4 end),
 					height = "100%",
 					alignItems = "center",
-					Box { id = "btn_bag", width = S.memo(function() return is_port() and 34 or (is_land_mob() and 32 or 62) end), height = "100%" },
-					Box { id = "btn_spell", width = S.memo(function() return is_port() and 34 or (is_land_mob() and 32 or 62) end), height = "100%" },
-					Box { id = "btn_act", width = S.memo(function() return is_port() and 34 or (is_land_mob() and 32 or 62) end), height = "100%" },
+					Box { id = "btn_bag", width = S.memo(function() return is_tiny() and 26 or (is_port() and 34 or (is_land_mob() and 32 or 62)) end), height = "100%" },
+					Box { id = "btn_spell", width = S.memo(function() return is_tiny() and 26 or (is_port() and 34 or (is_land_mob() and 32 or 62)) end), height = "100%" },
+					Box { id = "btn_act", width = S.memo(function() return is_tiny() and 26 or (is_port() and 34 or (is_land_mob() and 32 or 62)) end), height = "100%" },
 					Box {
 						id = "btn_sheet",
 						width = 62,
@@ -304,34 +309,34 @@ function mod.new(layout, ctx, session, quickbar, active_drawer_sig)
 				},
 				-- Quickslots + Edit
 				Row {
-					gap = 4,
+					gap = S.memo(function() return is_tiny() and 2 or 4 end),
 					height = "100%",
 					alignItems = "center",
 					qnodes[1], qnodes[2], qnodes[3], qnodes[4], qnodes[5],
-					Box { id = "btn_edit", width = S.memo(function() return is_port() and 28 or 26 end), height = "100%" },
+					Box { id = "btn_edit", width = S.memo(function() return is_tiny() and 22 or (is_port() and 28 or 26) end), height = "100%" },
 				},
 				-- Desktop/Landscape right tactical cluster (hidden here on Portrait, shown in Tier 2 below)
 				Row {
-					gap = 4,
+					gap = S.memo(function() return is_tiny() and 2 or 4 end),
 					height = "100%",
 					alignItems = "center",
-					display = S.memo(function() return is_port() and "none" or "flex" end),
+					display = S.memo(function() return (is_port() or is_tiny()) and "none" or "flex" end),
 					Box { id = "btn_swap", width = S.memo(function() return is_land_mob() and 32 or 0 end), height = "100%", display = S.memo(function() return is_land_mob() and "flex" or "none" end) },
 					Box { id = "btn_wait", width = S.memo(function() return is_land_mob() and 32 or 60 end), height = "100%" },
 					Box { id = "btn_search", width = S.memo(function() return is_land_mob() and 32 or 60 end), height = "100%" },
 					Box { id = "btn_primary", width = S.memo(function() return is_land_mob() and 96 or 106 end), height = "100%" },
 				},
 			},
-			-- Row 2 (Mobile Portrait ONLY: Tier 2 [Swap][Wait][Search][flex:1 Crimson Primary])
+			-- Row 2 (Mobile Portrait & Tiny <360px: Tier 2 [Swap][Wait][Search][flex:1 Crimson Primary])
 			Row {
 				width = "100%",
-				height = 36,
-				gap = 5,
+				height = S.memo(function() return is_tiny() and 28 or 36 end),
+				gap = S.memo(function() return is_tiny() and 3 or 5 end),
 				alignItems = "center",
-				display = S.memo(function() return is_port() and "flex" or "none" end),
-				Box { id = "m_swap", width = 40, height = "100%" },
-				Box { id = "m_wait", width = 44, height = "100%" },
-				Box { id = "m_search", width = 44, height = "100%" },
+				display = S.memo(function() return (is_port() or is_tiny()) and "flex" or "none" end),
+				Box { id = "m_swap", width = S.memo(function() return is_tiny() and 30 or 40 end), height = "100%" },
+				Box { id = "m_wait", width = S.memo(function() return is_tiny() and 34 or 44 end), height = "100%" },
+				Box { id = "m_search", width = S.memo(function() return is_tiny() and 34 or 44 end), height = "100%" },
 				Box { id = "m_primary", flex = 1, height = "100%" },
 			},
 		},
@@ -347,7 +352,7 @@ function mod.new(layout, ctx, session, quickbar, active_drawer_sig)
 	local raw_rects <const> = tree.rects
 	self._rects = setmetatable({}, {
 		__index = function(_, k)
-			if is_port() then
+			if is_port() or is_tiny() then
 				if k == "btn_swap" then return raw_rects.m_swap end
 				if k == "btn_wait" then return raw_rects.m_wait end
 				if k == "btn_search" then return raw_rects.m_search end

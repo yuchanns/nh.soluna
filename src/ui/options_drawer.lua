@@ -25,7 +25,7 @@ local ALIGN_LV <const> = draw_mod.ALIGN_LV
 local pt_in <const> = draw_mod.pt_in
 local quad <const> = matquad.quad
 
--- Option bit indices matching clibs/nhbridge/nh_runtime.h NHRT_OPT_*
+-- Option bit indices matching clibs/nhbridge/nh_runtime.h NHRT_OPT_* / NHRT_OPTID_* (0..9)
 local OPTS <const> = {
 	{ id = 0, key = "opt.autopickup" },
 	{ id = 1, key = "opt.autodig" },
@@ -36,7 +36,7 @@ local OPTS <const> = {
 	{ id = 6, key = "opt.lit_corridor" },
 	{ id = 7, key = "opt.showexp" },
 	{ id = 8, key = "opt.time" },
-	{ id = 9, key = "opt.clicklook" },
+	{ id = 9, key = "opt.paranoid_quit" },
 }
 
 -- pickup_types item class icons (strictly 16x16 pixel icons, ZERO raw ASCII symbols!)
@@ -88,7 +88,7 @@ function OptionsDrawer:handle_click(x, y, session)
 	end
 	for i = 1, #PICKUP_CLASSES do
 		if pt_in(x, y, r["pk_" .. i]) then
-			session:toggle_pickup_type(PICKUP_CLASSES[i].byte)
+			session:toggle_pickup_type(PICKUP_CLASSES[i].ch)
 			return true
 		end
 	end

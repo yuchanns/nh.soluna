@@ -30,7 +30,7 @@ local FLAG_HAS_LOC   <const> = 8
 local MAX_FLOATERS <const> = 10
 local FLOATER_TTL  <const> = 1.45
 local BUBBLE_TTL   <const> = 3.20
-local SUBTITLE_TTL <const> = 4.20
+local SUBTITLE_TTL <const> = 2.50
 
 local function classify_floater(raw)
 	if string_find(raw, "hits you", 1, true) or string_find(raw, "bites you", 1, true)
@@ -58,20 +58,53 @@ WorldFeedback.__index = WorldFeedback
 
 function WorldFeedback:reset()
 	self._last_seq = 0
+	self._last_lang = nil
+	self._last_touch = false
 	self._float_n = 0
 	self._bubble = nil
 	self._subtitle = nil
+	self._subtitle_raw = nil
 	self._subtitle_t = 0
 	self._subtitle_col = pui.TXT
 	self._engrave = nil
+	self._engrave_raw = nil
 	self._npc_dlg = nil
 end
 
 function WorldFeedback:dismiss_engrave()
 	self._engrave = nil
+	self._engrave_raw = nil
+end
+
+function WorldFeedback:_retranslate_if_needed(touch_ui)
+	local cur_l <const> = lang.current()
+	if cur_l == self._last_lang and touch_ui == self._last_touch then
+		return
+	end
+	self._last_lang = cur_l
+	self._last_touch = touch_ui
+	if self._subtitle_raw then
+		self._subtitle = L.message(self._subtitle_raw, touch_ui)
+	end
+	if self._engrave_raw then
+		self._engrave = L.message(self._engrave_raw, touch_ui)
+	end
+	if self._bubble and self._bubble.raw then
+		self._bubble.text = L.message(self._bubble.raw, touch_ui)
+		if self._bubble.spk_raw then
+			self._bubble.speaker = L.monster(self._bubble.spk_raw)
+		end
+	end
+	if self._npc_dlg and self._npc_dlg.raw then
+		self._npc_dlg.text = L.message(self._npc_dlg.raw, touch_ui)
+		if self._npc_dlg.spk_raw then
+			self._npc_dlg.speaker = L.monster(self._npc_dlg.spk_raw)
+		end
+	end
 end
 
 function WorldFeedback:sync(snap, touch_ui)
+	self:_retranslate_if_needed(touch_ui)
 	if not snap or not snap.messages or not snap.msg_meta then return end
 	local seq <const> = snap.msg_seq or 0
 	if seq == self._last_seq then return end
@@ -101,7 +134,8 @@ function WorldFeedback:sync(snap, touch_ui)
 			-- 1. Engraving / tutorial floor text -> compact warm parchment banner
 			if string_find(raw, "You read:", 1, true) or string_find(raw, "engraved here", 1, true) then
 				local inner = string_match(raw, '"(.+)"')
-				self._engrave = inner and L.message(inner, touch_ui) or tr
+				self._engrave_raw = inner or raw
+				self._engrave = L.message(self._engrave_raw, touch_ui)
 				self._engrave_x = hx
 				self._engrave_y = hy
 			-- 2. NPC speech (PLINE_VERBALIZE or `X says "..."`)
@@ -114,15 +148,16 @@ function WorldFeedback:sync(snap, touch_ui)
 					local spk_name <const> = L.monster(spk)
 					self._bubble = {
 						tx = loc_x, ty = loc_y,
+						raw = speech, spk_raw = spk,
 						text = tr_speech,
 						speaker = spk_name,
 						t = BUBBLE_TTL,
 					}
 					if #tr_speech > 36 then
-						self._npc_dlg = { speaker = spk_name, text = tr_speech, t = 5.5 }
+						self._npc_dlg = { raw = speech, spk_raw = spk, speaker = spk_name, text = tr_speech, t = 5.5 }
 					end
 				else
-					self._bubble = { tx = loc_x, ty = loc_y, text = tr, speaker = nil, t = BUBBLE_TTL }
+					self._bubble = { tx = loc_x, ty = loc_y, raw = raw, text = tr, speaker = nil, t = BUBBLE_TTL }
 				end
 			else
 				-- 3. Floating combat/loot text
@@ -141,6 +176,7 @@ function WorldFeedback:sync(snap, touch_ui)
 					}
 				end
 				-- 4. Frameless ambient subtitle (urgent crimson/amber or clean ivory)
+				self._subtitle_raw = raw
 				self._subtitle = tr
 				self._subtitle_t = SUBTITLE_TTL
 				self._subtitle_col = ((flags & FLAG_URGENT) ~= 0) and pui.AMBER or pui.TXT
@@ -192,6 +228,7 @@ end
 
 function WorldFeedback:draw(batch, ctx, world, vw, vh, dock_h, ui_font, suppress_bottom)
 	if not ui_font or ui_font <= 0 then return end
+	self:_retranslate_if_needed(self._last_touch)
 
 	-- 1. Floating overhead combat/loot popups
 	for i = 1, MAX_FLOATERS do

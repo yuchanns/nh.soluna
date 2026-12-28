@@ -35,37 +35,94 @@ local quad <const> = matquad.quad
 local MAP_W <const> = coords.MAP_W
 local MAP_H <const> = coords.MAP_H
 
--- Terrain color classification matching clibs/nhbridge/nh_runtime.h NHRT_T_*
-local function terrain_minimap_col(t, vis)
+-- Terrain color classification matching clibs/nhbridge/nh_runtime.h NHRT_TERRAIN_* (low byte of packed terrain)
+local function terrain_minimap_col(packed_t, vis)
 	if vis == 0 then return nil end
+	local t <const> = packed_t & 0xff
 	local bright <const> = (vis == 2)
-	if t == 1 then -- wall
-		return bright and 0xff627098 or 0xff343c54
-	elseif t == 2 then -- floor
+	if t == 0 then -- stone
+		return bright and 0xff161c30 or 0xff0f1424
+	elseif t == 1 then -- wall
+		return bright and 0xff6a79a4 or 0xff38415c
+	elseif t >= 2 and t <= 5 then -- room lit/dark, corridor, doorway
 		return bright and 0xff283454 or 0xff182034
-	elseif t == 3 or t == 4 then -- door
+	elseif t >= 6 and t <= 8 then -- open/closed/broken door
 		return bright and 0xffd49e48 or 0xff80602c
-	elseif t == 5 then -- stairs up
+	elseif t == 9 then -- stairs up
 		return 0xff62e0a8
-	elseif t == 6 then -- stairs down
+	elseif t == 10 then -- stairs down
 		return 0xffffa644
-	elseif t == 7 or t == 8 then -- water / lava
-		return t == 8 and 0xffe85038 or 0xff3b9ec4
-	elseif t == 9 or t == 10 then -- altar / fountain
-		return 0xff7ae8ff
+	elseif t >= 11 and t <= 14 then -- fountain / altar / sink / throne
+		return (t == 12 or t == 14) and 0xfff4ca5c or 0xff7ae8ff
+	elseif t == 15 or t == 17 then -- pool / ice
+		return t == 17 and 0xffa8e4ff or 0xff3b9ec4
+	elseif t == 16 then -- lava
+		return 0xffe85038
+	elseif t == 19 then -- tree
+		return bright and 0xff3e8858 or 0xff244e34
+	elseif t == 18 or t == 20 or t == 21 then -- grave / ironbars / drawbridge
+		return bright and 0xff8894b4 or 0xff4c546e
 	end
 	return bright and 0xff2c3858 or 0xff1a2236
 end
 
+-- Build/reuse compact horizontal terrain runs per (dnum, dlevel, terrain_ver, vis_ver)
+-- so desktop minimap & expanded floor map never rescan 80x21 cells on unchanged frames.
+local function sync_map_runs(cache, world)
+	local dnum <const> = world.dnum or 0
+	local dlvl <const> = world.dlevel or 0
+	local tver <const> = world.terrain_ver or -1
+	local vver <const> = world.vis_ver or -1
+	if cache.dnum == dnum and cache.dlvl == dlvl and cache.tver == tver and cache.vver == vver then
+		return cache.runs, cache.n
+	end
+	cache.dnum, cache.dlvl, cache.tver, cache.vver = dnum, dlvl, tver, vver
+	local terrain <const> = world.terrain
+	local vis <const> = world.vis
+	local runs <const> = cache.runs
+	local rn = 0
+	if terrain and vis then
+		for ty = 0, MAP_H - 1 do
+			local row_base <const> = ty * MAP_W
+			local tx = 0
+			while tx < MAP_W do
+				local idx <const> = row_base + tx + 1
+				local col <const> = terrain_minimap_col(terrain[idx] or 0, vis[idx] or 0)
+				if col then
+					local tx2 = tx + 1
+					while tx2 < MAP_W do
+						local idx2 <const> = row_base + tx2 + 1
+						if terrain_minimap_col(terrain[idx2] or 0, vis[idx2] or 0) ~= col then
+							break
+						end
+						tx2 = tx2 + 1
+					end
+					rn = rn + 1
+					local entry = runs[rn]
+					if not entry then
+						entry = { x = tx, y = ty, len = tx2 - tx, col = col }
+						runs[rn] = entry
+					else
+						entry.x, entry.y, entry.len, entry.col = tx, ty, tx2 - tx, col
+					end
+					tx = tx2
+				else
+					tx = tx + 1
+				end
+			end
+		end
+	end
+	cache.n = rn
+	return runs, rn
+end
+
 -- Draw live 80x21 NetHack floor map inside rect `r` with integer cell scaling.
 -- Returns (ox, oy, cw, ch) for click-to-travel mapping.
-local function draw_floor_map(batch, r, world)
+local function draw_floor_map(batch, r, world, run_cache)
 	if not r or r.w < 40 or r.h < 18 or not world or not world.ready then
 		return nil
 	end
-	local terrain <const> = world.terrain
-	local vis <const> = world.vis
-	if not terrain or not vis then return nil end
+	if not world.terrain or not world.vis then return nil end
 
 	batch:add(quad(r.w, r.h, 0xf0080b18), r.x, r.y)
 	draw_mod.border(batch, r.x, r.y, r.w, r.h, pui.TRIM)
@@ -79,29 +136,10 @@ local function draw_floor_map(batch, r, world)
 	local ox <const> = r.x + ((r.w - mw) // 2)
 	local oy <const> = r.y + ((r.h - mh) // 2)
 
-	-- Batch horizontal runs of identical terrain+vis to keep quad count tiny!
-	for ty = 0, MAP_H - 1 do
-		local row_base <const> = ty * MAP_W
-		local py <const> = oy + ty * ch
-		local tx = 0
-		while tx < MAP_W do
-			local idx <const> = row_base + tx + 1
-			local col <const> = terrain_minimap_col(terrain[idx] or 0, vis[idx] or 0)
-			if col then
-				local tx2 = tx + 1
-				while tx2 < MAP_W do
-					local idx2 <const> = row_base + tx2 + 1
-					if terrain_minimap_col(terrain[idx2] or 0, vis[idx2] or 0) ~= col then
-						break
-					end
-					tx2 = tx2 + 1
-				end
-				batch:add(quad((tx2 - tx) * cw, ch, col), ox + tx * cw, py)
-				tx = tx2
-			else
-				tx = tx + 1
-			end
-		end
+	local runs <const>, rn <const> = sync_map_runs(run_cache, world)
+	for i = 1, rn do
+		local e <const> = runs[i]
+		batch:add(quad(e.len * cw, ch, e.col), ox + e.x * cw, oy + e.y * ch)
 	end
 
 	-- Entities dots
@@ -229,7 +267,7 @@ function TopRightHud:hit_test(x, y, world)
 	if pt_in(x, y, r.btn_map) then self:toggle_map(); return "consume" end
 	if not self._layout.compact() then
 		if pt_in(x, y, r.btn_north) then return "reset_north" end
-		if pt_in(x, y, r.btn_center) then return "reset_north" end
+		if pt_in(x, y, r.btn_center) then return "center_hero" end
 		if pt_in(x, y, r.mini_canvas) then self:toggle_map(); return "consume" end
 	end
 	return "consume"
@@ -275,7 +313,7 @@ function TopRightHud:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 	if not vm.compact then
 		local snap <const> = self._session.snap
 		if r.mini_canvas and r.mini_canvas.w > 0 and snap and snap.world then
-			draw_floor_map(batch, r.mini_canvas, snap.world)
+			draw_floor_map(batch, r.mini_canvas, snap.world, self._map_cache)
 		end
 		if r.btn_north and r.btn_north.w > 0 then
 			pui.btn(batch, ctx, ui_font, 10, r.btn_north, vm.north_lbl, false, pt_in(hover_x, hover_y, r.btn_north))
@@ -323,7 +361,7 @@ function TopRightHud:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 		-- Live enlarged floor map
 		local snap <const> = self._session.snap
 		if r.map_canvas and r.map_canvas.w > 0 and snap and snap.world then
-			local ox, oy, cw, ch = draw_floor_map(batch, r.map_canvas, snap.world)
+			local ox, oy, cw, ch = draw_floor_map(batch, r.map_canvas, snap.world, self._map_cache)
 			self._big_map_ox, self._big_map_oy, self._big_map_cw, self._big_map_ch = ox, oy, cw, ch
 		end
 		if r.map_hint and r.map_hint.w > 0 then
@@ -335,10 +373,11 @@ end
 local mod <const> = {}
 
 function mod.new(layout, ctx, session, world)
-	local self <const> = setmetatable(table_create(0, 14), TopRightHud)
+	local self <const> = setmetatable(table_create(0, 15), TopRightHud)
 	self._layout = layout
 	self._session = session
 	self._world = world
+	self._map_cache = { dnum = -1, dlvl = -1, tver = -1, vver = -1, runs = table_create(128, 0), n = 0 }
 
 	local sys_open_sig <const>, set_sys_open <const> = S.signal(false)
 	local map_open_sig <const>, set_map_open <const> = S.signal(false)

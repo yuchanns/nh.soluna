@@ -41,16 +41,38 @@ end
 local SF_OCC_ACTIVE    <const> = 2048
 local SF_INCAPACITATED <const> = 4096
 
--- Condition severity palette: fatal (0..4), negative (5..9, 13..19, 29), positive/neutral (10..12, 20..28)
+-- Condition bit indices matching 3rd/nh/include/botl.h BL_MASK_* (bits 0..29)
+local BL_BIT_FOODPOIS <const> = 7
+local BL_BIT_INLAVA   <const> = 13
+local BL_BIT_SLIME    <const> = 18
+local BL_BIT_STONE    <const> = 20
+local BL_BIT_STRNGL   <const> = 21
+local BL_BIT_TERMILL  <const> = 24
+
+local BL_MASK_FOODPOIS <const> = 1 << BL_BIT_FOODPOIS
+local BL_MASK_INLAVA   <const> = 1 << BL_BIT_INLAVA
+local BL_MASK_SLIME    <const> = 1 << BL_BIT_SLIME
+local BL_MASK_STONE    <const> = 1 << BL_BIT_STONE
+local BL_MASK_STRNGL   <const> = 1 << BL_BIT_STRNGL
+local BL_MASK_TERMILL  <const> = 1 << BL_BIT_TERMILL
+
+-- Priority display order: fatal first, then incapacitating/negative, then positive buffs
+local COND_ORDER <const> = {
+	20, 21, 18, 24, 7, 13,
+	9, 11, 15, 17, 27, 1, 3, 22, 10, 4, 23, 26, 28, 12, 19, 25, 5, 0, 2,
+	6, 14, 16, 8, 29,
+}
+
+-- Condition severity palette aligned 1:1 with 3rd/nh/include/botl.h BL_MASK_*
 local function cond_style(bit)
-	if bit <= 4 then
+	if bit == 7 or bit == 13 or bit == 18 or bit == 20 or bit == 21 or bit == 24 then
 		return pui.RED_BG, pui.RED, 0xffffe6e8
-	elseif bit <= 9 or (bit >= 13 and bit <= 19) or bit == 29 then
-		return pui.AMBER_BG, pui.AMBER, 0xfffff0cc
-	elseif bit == 12 or bit == 21 then
+	elseif bit == 10 or bit == 15 or bit == 17 or bit == 27 then
 		return pui.VIOLET_BG, pui.VIOLET, 0xfff4e6ff
-	else
+	elseif bit == 6 or bit == 8 or bit == 14 or bit == 16 or bit == 29 then
 		return pui.JADE_BG, pui.JADE, 0xffd8fff0
+	else
+		return pui.AMBER_BG, pui.AMBER, 0xfffff0cc
 	end
 end
 
@@ -97,7 +119,11 @@ function HeroCard:hit_test(x, y)
 	for i = 1, vm.badge_n do
 		if pt_in(x, y, r[BADGE_IDS[i]]) then
 			local cur <const> = self._tip_idx()
-			self._set_tip_idx(cur == i and nil or i)
+			if cur == i then
+				self._set_tip_idx(nil)
+			else
+				self._set_tip_idx(i)
+			end
 			return "consume"
 		end
 	end
@@ -275,11 +301,12 @@ function mod.new(layout, ctx, session)
 		local stats_line <const> = string_format("%s%d  %s%d  $%d",
 			lang.t("hud.lv"), h.level, lang.t("hud.ac"), h.ac, h.gold)
 
-		-- Collect abnormal-only badges (all 30 BL_MASK bits + 6 hunger + 6 encumbrance)
+		-- Collect abnormal-only badges (all 30 botl.h BL_MASK bits + hunger + encumbrance)
 		local badges <const> = table_create(MAX_BADGES, 0)
 		local bn = 0
 		local cm <const> = h.cond_mask
-		for bit = 0, 29 do
+		for ci = 1, 30 do
+			local bit <const> = COND_ORDER[ci]
 			if (cm & (1 << bit)) ~= 0 and bn < MAX_BADGES then
 				local short <const>, tip <const> = split_badge_copy(lang.t("cond." .. bit))
 				local bg <const>, rim <const>, fg <const> = cond_style(bit)
@@ -321,13 +348,15 @@ function mod.new(layout, ctx, session)
 			end
 		end
 
-		-- Fatal banner precedence: Stoned > Strangled > Slime > Terminally Ill > FoodPois > Critical HP
+		-- Fatal banner precedence (exact 3rd/nh/include/botl.h BL_MASK_*):
+		-- Stoned > Strangled > Slime > Terminally Ill > FoodPois > InLava > Critical HP
 		local fatal_text = nil
-		if (cm & 1) ~= 0 then fatal_text = lang.t("hud.fatal_stone")
-		elseif (cm & 4) ~= 0 then fatal_text = lang.t("hud.fatal_strang")
-		elseif (cm & 2) ~= 0 then fatal_text = lang.t("hud.fatal_slime")
-		elseif (cm & 16) ~= 0 then fatal_text = lang.t("hud.fatal_ill")
-		elseif (cm & 8) ~= 0 then fatal_text = lang.t("hud.fatal_food")
+		if (cm & BL_MASK_STONE) ~= 0 then fatal_text = lang.t("hud.fatal_stone")
+		elseif (cm & BL_MASK_STRNGL) ~= 0 then fatal_text = lang.t("hud.fatal_strang")
+		elseif (cm & BL_MASK_SLIME) ~= 0 then fatal_text = lang.t("hud.fatal_slime")
+		elseif (cm & BL_MASK_TERMILL) ~= 0 then fatal_text = lang.t("hud.fatal_ill")
+		elseif (cm & BL_MASK_FOODPOIS) ~= 0 then fatal_text = lang.t("hud.fatal_food")
+		elseif (cm & BL_MASK_INLAVA) ~= 0 then fatal_text = lang.t("hud.fatal_lava")
 		elseif h.hp > 0 and h.hp <= math_max(3, math_floor(h.hpmax * 0.15)) then
 			fatal_text = lang.t("hud.fatal_hp")
 		end

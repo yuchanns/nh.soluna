@@ -276,7 +276,7 @@ function hud_mod.new(ui_layout, draw_ctx, session, prompt, world, modal_kind_sig
 		local tr <const> = top_right_mod.new(ui_layout, draw_ctx, session, world)
 		local ad <const> = action_dock_mod.new(ui_layout, draw_ctx, session, qb, active_drawer_sig)
 		local fb <const> = feedback_mod.new()
-		local wi <const> = interact_mod.new()
+		local wi <const> = interact_mod.new(ui_layout, draw_ctx)
 		local po <const> = prompt_ov_mod.new(ui_layout, draw_ctx, session, prompt, blink_sig, hc.fatal_h_sig, function()
 			return ad:dock_height()
 		end)
@@ -299,7 +299,7 @@ function hud_mod.new(ui_layout, draw_ctx, session, prompt, world, modal_kind_sig
 		self.feedback = fb
 		self.interact = wi
 		self.prompt_ov = po
-		self.inv_drawer = inv_mod.new(ui_layout, draw_ctx, session, is_bag, make_setter("bag"))
+		self.inv_drawer = inv_mod.new(ui_layout, draw_ctx, session, qb, is_bag, make_setter("bag"))
 		self.spell_panel = spell_mod.new(ui_layout, draw_ctx, session, is_spells, make_setter("spells"))
 		self.char_sheet = sheet_mod.new(ui_layout, draw_ctx, session, is_sheet, make_setter("sheet"))
 		self.actions_drawer = actions_mod.new(ui_layout, draw_ctx, is_actions, make_setter("actions"))

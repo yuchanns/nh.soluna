@@ -295,9 +295,11 @@ function PlayScreen:_handle_hud_action(id, a, b)
 		self.session:interrupt_occupation()
 	elseif id == "reset_north" then
 		self.world:reset_camera_angle()
+	elseif id == "center_hero" then
+		self.world:reset_camera_center()
 	elseif id == "travel_tile" and a and b then
 		self.inp:clear_hold()
-		self.session:do_tile_action(a, b, 8, 0) -- NHRT_TACT_TRAVEL
+		self.session:do_tile_action(a, b, 21, 0) -- NHRT_TACT_TRAVEL
 	elseif id == "open_bag" then
 		self.hud:open_drawer("bag", "all")
 	elseif id == "open_spells" then
@@ -478,6 +480,16 @@ function PlayScreen:on_key_down(keycode, was_down)
 			self.hud:on_scroll(5); return
 		end
 		if self.hud:has_overlay_open() then
+			local ctrl_b <const> = self.inp:ctrl_byte(keycode)
+			if ctrl_b and not was_down then
+				if (ctrl_b == 16 or ctrl_b == 24) and self.hud.active_drawer_sig() == "sheet" then
+					self._suppress_char = keycode
+					self.hud:close_overlays()
+				elseif ctrl_b == 15 and self.hud.top_right.map_open_sig() then
+					self._suppress_char = keycode
+					self.hud:close_overlays()
+				end
+			end
 			return
 		end
 	end
@@ -536,9 +548,17 @@ function PlayScreen:on_key_down(keycode, was_down)
 		local ctrl_b <const> = self.inp:ctrl_byte(keycode)
 		if ctrl_b then
 			self._suppress_char = keycode
-			if ctrl_b == 16 and self.prompt.command then -- ^P Chronicle drawer
-				self.hud:open_drawer("sheet", "log")
-				return
+			if self.prompt.command then
+				if ctrl_b == 16 then -- ^P Chronicle drawer
+					self.hud:open_drawer("sheet", "log")
+					return
+				elseif ctrl_b == 24 then -- ^X Attributes sheet
+					self.hud:open_drawer("sheet", "attr")
+					return
+				elseif ctrl_b == 15 then -- ^O Floor Map / Dungeon Overview
+					self.hud.top_right:toggle_map()
+					return
+				end
 			end
 			self.session:send_key(ctrl_b)
 			return

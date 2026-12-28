@@ -45,12 +45,15 @@ local PAL <const> = {
 	["t"] = 0xff92c864, -- leaf / apple green
 }
 
--- Compile a 2D ASCII pixel sprite into flat RLE runs: { x, y, len, col_argb, ... }
+-- Compile a 2D ASCII pixel sprite into flat RLE runs trimmed to its exact opaque bounding box
+-- so every icon centers geometrically to <=0.5px inside any button/slot!
 local function compile_sprite(rows, custom_pal)
 	local h <const> = #rows
 	local w <const> = h > 0 and #rows[1] or 0
 	local runs <const> = {}
 	local n = 0
+	local min_x, min_y = w, h
+	local max_x, max_y = -1, -1
 	local pal <const> = custom_pal or PAL
 	for y = 1, h do
 		local row <const> = rows[y]
@@ -63,9 +66,16 @@ local function compile_sprite(rows, custom_pal)
 				while x2 <= w and string_sub(row, x2, x2) == ch do
 					x2 = x2 + 1
 				end
-				runs[n + 1] = x - 1
-				runs[n + 2] = y - 1
-				runs[n + 3] = x2 - x
+				local rx <const> = x - 1
+				local ry <const> = y - 1
+				local rlen <const> = x2 - x
+				if rx < min_x then min_x = rx end
+				if rx + rlen - 1 > max_x then max_x = rx + rlen - 1 end
+				if ry < min_y then min_y = ry end
+				if ry > max_y then max_y = ry end
+				runs[n + 1] = rx
+				runs[n + 2] = ry
+				runs[n + 3] = rlen
 				runs[n + 4] = col
 				n = n + 4
 				x = x2
@@ -74,15 +84,24 @@ local function compile_sprite(rows, custom_pal)
 			end
 		end
 	end
-	return { w = w, h = h, runs = runs, n = n }
+	if n == 0 then
+		return { w = w, h = h, runs = runs, n = 0 }
+	end
+	for i = 1, n, 4 do
+		runs[i] = runs[i] - min_x
+		runs[i + 1] = runs[i + 1] - min_y
+	end
+	return { w = max_x - min_x + 1, h = max_y - min_y + 1, runs = runs, n = n }
 end
 
--- Compile a monochrome mask sprite (used for geometrically centered close 'x', arrows, glyphs).
+-- Compile a monochrome mask sprite trimmed to its exact opaque bounding box.
 local function compile_mask(rows)
 	local h <const> = #rows
 	local w <const> = h > 0 and #rows[1] or 0
 	local runs <const> = {}
 	local n = 0
+	local min_x, min_y = w, h
+	local max_x, max_y = -1, -1
 	for y = 1, h do
 		local row <const> = rows[y]
 		local x = 1
@@ -92,9 +111,16 @@ local function compile_mask(rows)
 				while x2 <= w and string_byte(row, x2) ~= 46 do
 					x2 = x2 + 1
 				end
-				runs[n + 1] = x - 1
-				runs[n + 2] = y - 1
-				runs[n + 3] = x2 - x
+				local rx <const> = x - 1
+				local ry <const> = y - 1
+				local rlen <const> = x2 - x
+				if rx < min_x then min_x = rx end
+				if rx + rlen - 1 > max_x then max_x = rx + rlen - 1 end
+				if ry < min_y then min_y = ry end
+				if ry > max_y then max_y = ry end
+				runs[n + 1] = rx
+				runs[n + 2] = ry
+				runs[n + 3] = rlen
 				n = n + 3
 				x = x2
 			else
@@ -102,7 +128,14 @@ local function compile_mask(rows)
 			end
 		end
 	end
-	return { w = w, h = h, runs = runs, n = n }
+	if n == 0 then
+		return { w = w, h = h, runs = runs, n = 0 }
+	end
+	for i = 1, n, 3 do
+		runs[i] = runs[i] - min_x
+		runs[i + 1] = runs[i + 1] - min_y
+	end
+	return { w = max_x - min_x + 1, h = max_y - min_y + 1, runs = runs, n = n }
 end
 
 -- ---------------------------------------------------------------------------

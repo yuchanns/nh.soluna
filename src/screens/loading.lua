@@ -166,12 +166,14 @@ function screens_mod.new(layout, tracker, draw_ctx)
 		self._h = rh
 		self._compact = compact
 		self._unsup_copy = S.memo(function()
+			local _ <const> = lang.current()
 			return {
 				title = lang.t("screen.unsupported_title"),
 				body = lang.t("screen.unsupported_body"),
 			}
 		end)
 		local title_vm <const> = S.memo(function()
+			local _ <const> = lang.current()
 			local title <const> = lang.t("loading.title")
 			local max_fs <const> = compact() and 22 or 26
 			local inner_w <const> = math_max(64, card_w() - 32)
@@ -191,6 +193,7 @@ function screens_mod.new(layout, tracker, draw_ctx)
 			return { title = title, title_fs = title_fs, title_h = title_h }
 		end)
 		local load_vm <const> = S.memo(function()
+			local _ <const> = lang.current()
 			local stage <const> = tracker and tracker.current_sig() or nil
 			local err <const> = stage and stage.error or nil
 			local label

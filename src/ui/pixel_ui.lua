@@ -392,6 +392,8 @@ function pui.btn(batch, ctx, font_id, font_sz, r, label, primary, hovered, activ
 			batch:add(quad(w - 4, 1, C_PRI_INNER), x + 2, y + 1)
 		end
 	end
+	local sh = C_INK
+	if disabled then sh = nil end
 	if icon_name and label and label ~= "" then
 		local ico_w <const> = 16
 		local gap <const> = 4
@@ -402,12 +404,12 @@ function pui.btn(batch, ctx, font_id, font_sz, r, label, primary, hovered, activ
 		local tx <const> = sx + ico_w + gap
 		local avail <const> = x + w - tx - 2
 		if avail > 4 then
-			pui.shadow_text(batch, ctx, font_id, font_sz, label, tx, y, avail, h, fg, disabled and nil or C_INK, draw_mod.ALIGN_LV)
+			pui.shadow_text(batch, ctx, font_id, font_sz, label, tx, y, avail, h, fg, sh, draw_mod.ALIGN_LV)
 		end
 	elseif icon_name then
 		icons.draw(batch, icon_name, x, y, w, h, 1, disabled and 0x70 or nil)
 	elseif label and label ~= "" then
-		pui.shadow_text(batch, ctx, font_id, font_sz, label, x + 2, y, w - 4, h, fg, disabled and nil or C_INK, ALIGN_CV)
+		pui.shadow_text(batch, ctx, font_id, font_sz, label, x + 2, y, w - 4, h, fg, sh, ALIGN_CV)
 	end
 end
 
@@ -424,7 +426,9 @@ function pui.icon_btn(batch, r, icon_name, is_mask, hovered, active, disabled, f
 	end
 	if is_mask then
 		local col <const> = fg_col or (disabled and C_DIM or (active and C_GOLD_HI or (hovered and C_GOLD_HI or C_TXT)))
-		icons.draw_mask(batch, icon_name, x, y, w, h, col, disabled and nil or C_INK, 1)
+		local msh = C_INK
+		if disabled then msh = nil end
+		icons.draw_mask(batch, icon_name, x, y, w, h, col, msh, 1)
 	else
 		icons.draw(batch, icon_name, x, y, w, h, 1, disabled and 0x70 or nil)
 	end
@@ -509,7 +513,7 @@ function pui.scrollbar(batch, x, y, w, h, scroll, count, total)
 end
 
 -- Warm parchment scroll frame with protruding wooden/gold rollers & vermilion seal.
-function pui.parchment_scroll(batch, ctx, font_id, r, seal_text)
+function pui.parchment_scroll(batch, ctx, font_id, r, seal_text, hide_seal)
 	if not r or r.w <= 16 or r.h <= 24 then return end
 	local x <const>, y <const>, w <const>, h <const> = r.x, r.y, r.w, r.h
 	local roller_h <const> = 10
@@ -541,8 +545,8 @@ function pui.parchment_scroll(batch, ctx, font_id, r, seal_text)
 		batch:add(quad(5, 2, C_GOLD_HI), rx + 1, ry + 1)
 		batch:add(quad(5, 2, C_GOLD_HI), rx + rw - 6, ry + 1)
 	end
-	-- Vermilion ink seal stamp bottom-left (Board 6B & 6C: cleanly clear of bottom-right Close CTA!)
-	if seal_text and seal_text ~= "" and w >= 180 and h >= 120 then
+	-- Vermilion ink seal stamp bottom-left (suppressed on narrow scrolls or when bottom-left pagination is shown)
+	if not hide_seal and seal_text and seal_text ~= "" and w >= 360 and h >= 180 then
 		local sw <const> = 54
 		local sh <const> = 18
 		local sx <const> = x + 16

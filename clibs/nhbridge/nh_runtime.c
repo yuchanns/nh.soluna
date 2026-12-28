@@ -239,6 +239,7 @@ struct nhrt_state {
 	char pickup_types[20];
 	char disp_file[64];
 	int32_t in_endgame;
+	int32_t endgame_how_hint;
 	int32_t outrip_seen;
 	int32_t outrip_how;
 	int32_t outrip_year;
@@ -768,6 +769,9 @@ static uint32_t obj_actions_mask_readonly(const struct obj *o) {
 	if (is_wep_slot) m |= 1u << NHRT_IACT_UNWIELD;
 	if (o == uwep && uswapwep) m |= 1u << NHRT_IACT_SWAP;
 	if (o == uswapwep) m |= 1u << NHRT_IACT_SWAP;
+	if ((o == uwep || o == uswapwep) && (u.twoweap || (uwep && uswapwep))) {
+		m |= 1u << NHRT_IACT_TWOWEAP;
+	}
 
 	switch (o->oclass) {
 	case WEAPON_CLASS:
@@ -775,6 +779,7 @@ static uint32_t obj_actions_mask_readonly(const struct obj *o) {
 		if (o != uquiver) m |= 1u << NHRT_IACT_QUIVER;
 		if (o == uquiver) m |= 1u << NHRT_IACT_FIRE;
 		if (!worn_arm) m |= 1u << NHRT_IACT_THROW;
+		m |= 1u << NHRT_IACT_ENGRAVE;
 		break;
 	case ARMOR_CLASS:
 		if (worn_arm) m |= 1u << NHRT_IACT_TAKEOFF;
@@ -941,6 +946,93 @@ static int64_t calc_score_readonly(void) {
 		sc += 50LL * (int64_t)(deepest - 1);
 	return sc;
 #endif
+}
+
+static uint32_t read_option_flags_readonly(void) {
+	uint32_t oflags = 0;
+	if (flags.pickup)       oflags |= NHRT_OPT_AUTOPICKUP;
+	if (flags.autodig)      oflags |= NHRT_OPT_AUTODIG;
+	if (flags.autoopen)     oflags |= NHRT_OPT_AUTOOPEN;
+	if (flags.confirm)      oflags |= NHRT_OPT_CONFIRM;
+	if (flags.safe_dog)     oflags |= NHRT_OPT_SAFE_PET;
+	if (flags.sparkle)      oflags |= NHRT_OPT_SPARKLE;
+	if (flags.lit_corridor) oflags |= NHRT_OPT_LIT_CORRIDOR;
+	if (flags.showexp)      oflags |= NHRT_OPT_SHOWEXP;
+	if (flags.time)         oflags |= NHRT_OPT_TIME;
+	if (ParanoidQuit)       oflags |= NHRT_OPT_PARANOID_QUIT;
+	return oflags;
+}
+
+static void sync_pickup_types_str_locked(void) {
+	char pbuf[MAXOCLASSES + 2];
+	pbuf[0] = '\0';
+	oc_to_str(flags.pickup_types, pbuf);
+	copy_str(G.pickup_types, sizeof(G.pickup_types), pbuf);
+}
+
+static int parse_endgame_how_from_line(const char *str) {
+	static const char *const k_ends[16] = {
+		"died.", "choked.", "were poisoned.",
+		"starved.", "drowned.", "burned.",
+		"dissolved in the lava.",
+		"were crushed.", "turned to stone.",
+		"turned into slime.", "were genocided.",
+		"panicked.", "were tricked.", "quit.",
+		"escaped.", "ascended."
+	};
+	if (!str) return -1;
+	const char *p = strstr(str, "when you ");
+	if (!p) return -1;
+	p += 9;
+	for (int i = 0; i < 16; i++) {
+		if (strcmp(p, k_ends[i]) == 0) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+static int infer_endgame_how_readonly(void) {
+	if (G.endgame_how_hint >= 0 && G.endgame_how_hint <= ASCENDED) {
+		return (int)G.endgame_how_hint;
+	}
+	for (int i = 0; i < N_ACH && u.uachieved[i]; i++) {
+		if (u.uachieved[i] == ACH_UWIN) return ASCENDED;
+	}
+	const char *k = svk.killer.name;
+	if (k && k[0]) {
+		if (strncmp(k, "ascended", 8) == 0) return ASCENDED;
+		if (strncmp(k, "escaped", 7) == 0) return ESCAPED;
+		if (strcmp(k, "quit") == 0) return QUIT;
+		if (strncmp(k, "trickery", 8) == 0) return TRICKED;
+		if (strncmp(k, "panic", 5) == 0) return PANICKED;
+		if (strstr(k, "genocid")) return GENOCIDED;
+		if (strstr(k, "turned into slime")) return TURNED_SLIME;
+		if (strstr(k, "turned to stone")) return STONING;
+		if (strstr(k, "crushed")) return CRUSHING;
+		if (strstr(k, "dissolving")) return DISSOLVED;
+		if (strstr(k, "burning")) return BURNING;
+		if (strstr(k, "drowning")) return DROWNING;
+		if (strstr(k, "starvation")) return STARVING;
+		if (strstr(k, "poisoned")) return POISONING;
+		if (strstr(k, "choked")) return CHOKING;
+	}
+	if (program_state.panicking) return PANICKED;
+	return DIED;
+}
+
+static void capture_endgame_outcome_locked(void) {
+	if (!program_state.gameover) return;
+	int how = infer_endgame_how_readonly();
+	G.outrip_seen = 1;
+	G.outrip_how = how;
+	G.outrip_year = getyear();
+	G.outrip_dlevel = (int32_t)depth(&u.uz);
+	G.outrip_score = (int64_t)u.urexp;
+	G.outrip_gold = (int64_t)gd.done_money;
+	copy_utf8_clean(G.outrip_killer, sizeof(G.outrip_killer), svk.killer.name);
+	G.in_endgame = 1;
+	G.generation++;
 }
 
 static uint32_t build_conducts_mask_readonly(void) {
@@ -1240,6 +1332,11 @@ static void capture_world_locked(void) {
 			inv_h = fnv_u32(inv_h, it->o_id);
 			inv_h = fnv_u32(inv_h, ((uint32_t)(uint8_t)it->invlet) | ((uint32_t)it->quan << 8));
 			inv_h = fnv_u32(inv_h, it->worn_mask ^ it->actions_mask ^ ((uint32_t)it->flags << 16));
+			inv_h = fnv_u32(inv_h, ((uint32_t)it->contained_count) | (((uint32_t)it->weight) << 16));
+			inv_h = fnv_u32(inv_h, ((uint32_t)(uint8_t)it->buc) | (((uint32_t)(uint16_t)it->spe) << 8)
+				| (((uint32_t)it->erode1) << 24) | (((uint32_t)it->erode2) << 28));
+			inv_h = fnv_u32(inv_h, ((uint32_t)it->known) | (((uint32_t)it->bknown) << 1)
+				| (((uint32_t)it->dknown) << 2) | (((uint32_t)it->recharged) << 8));
 			inv_h = fnv_str(inv_h, it->name);
 		}
 	}
@@ -1271,7 +1368,8 @@ static void capture_world_locked(void) {
 		sp->know = (int32_t)svs.spl_book[i].sp_know;
 		const char *sname = OBJ_NAME(objects[spid]);
 		copy_utf8_clean(sp->name, sizeof(sp->name), sname ? sname : "spell");
-		sp_h = fnv_u32(sp_h, (uint32_t)spid | ((uint32_t)sp->fail_pct << 16) | ((uint32_t)(sp->know / 200) << 24));
+		sp_h = fnv_u32(sp_h, (uint32_t)spid | ((uint32_t)sp->fail_pct << 16) | ((uint32_t)sp->cost << 24));
+		sp_h = fnv_u32(sp_h, ((uint32_t)(sp->know > 0 ? 1u : 0u)) | (((uint32_t)(sp->know / 200)) << 1) | (((uint32_t)(uint8_t)sp->letter) << 24));
 	}
 	G.spell_count = sp_n;
 	if (sp_h != G.last_spell_hash) {
@@ -1356,8 +1454,31 @@ static void capture_world_locked(void) {
 
 		uint32_t sh_h = fnv_u32(2166136261u, cs->resists_mask);
 		sh_h = fnv_u32(sh_h, cs->conducts_mask);
+		for (int a = 0; a < 6; a++) {
+			sh_h = fnv_u32(sh_h, ((uint32_t)(uint16_t)cs->stats[a]) | (((uint32_t)(uint16_t)cs->stats_max[a]) << 16));
+		}
+		sh_h = fnv_u32(sh_h, (uint32_t)cs->str_ex ^ ((uint32_t)cs->luck << 16));
+		sh_h = fnv_u32(sh_h, ((uint32_t)(uint16_t)cs->hp) | (((uint32_t)(uint16_t)cs->hpmax) << 16));
+		sh_h = fnv_u32(sh_h, ((uint32_t)(uint16_t)cs->pw) | (((uint32_t)(uint16_t)cs->pwmax) << 16));
+		sh_h = fnv_u32(sh_h, ((uint32_t)(uint16_t)cs->ac) | (((uint32_t)(uint16_t)cs->xl) << 16));
+		sh_h = fnv_u32(sh_h, (uint32_t)cs->exp ^ (uint32_t)cs->score ^ (uint32_t)cs->gold);
+		sh_h = fnv_u32(sh_h, ((uint32_t)(uint16_t)cs->align) | (((uint32_t)(uint16_t)cs->align_record) << 16));
 		sh_h = fnv_u32(sh_h, (uint32_t)total_v | ((uint32_t)gn << 16) | ((uint32_t)dn << 24));
 		sh_h = fnv_u32(sh_h, (uint32_t)can_enh | ((uint32_t)sk_n << 8));
+		for (int si_i = 0; si_i < sk_n; si_i++) {
+			sh_h = fnv_u32(sh_h, ((uint32_t)cs->skills[si_i].skill_id) | ((uint32_t)cs->skills[si_i].level << 16) | ((uint32_t)cs->skills[si_i].can_advance << 24));
+		}
+		for (int vi = 0; vi < vn; vi++) {
+			sh_h = fnv_u32(sh_h, ((uint32_t)cs->vanquished[vi].count) | (((uint32_t)cs->vanquished[vi].flags) << 24));
+			sh_h = fnv_str(sh_h, cs->vanquished[vi].name);
+		}
+		for (int gi_i = 0; gi_i < gn; gi_i++) {
+			sh_h = fnv_str(sh_h, cs->genocided[gi_i]);
+		}
+		for (int di = 0; di < dn; di++) {
+			sh_h = fnv_u32(sh_h, ((uint32_t)cs->discoveries[di].count) | (((uint32_t)cs->discoveries[di].flags) << 16));
+			sh_h = fnv_str(sh_h, cs->discoveries[di].name);
+		}
 		if (sh_h != G.last_sheet_hash) {
 			G.last_sheet_hash = sh_h;
 			w->sheet_ver++;
@@ -1407,14 +1528,8 @@ static void capture_world_locked(void) {
 		}
 	}
 
-	uint32_t oflags = 0;
-	if (flags.pickup) oflags |= NHRT_OPT_AUTOPICKUP;
-	if (ParanoidHit)  oflags |= NHRT_OPT_PARANOID_HIT;
-	if (ParanoidSwim) oflags |= NHRT_OPT_PARANOID_SWIM;
-	if (ParanoidQuit) oflags |= NHRT_OPT_PARANOID_QUIT;
-	if (ParanoidTrap) oflags |= NHRT_OPT_PARANOID_TRAP;
-	G.option_flags = oflags;
-	copy_str(G.pickup_types, sizeof(G.pickup_types), flags.pickup_types);
+	G.option_flags = read_option_flags_readonly();
+	sync_pickup_types_str_locked();
 	G.in_endgame = program_state.gameover ? 1 : 0;
 
 	uint32_t hflags = 0;
@@ -1933,6 +2048,9 @@ static void nhw_exit_nhwindows(const char *str) {
 	if (program_state.savefile_completed > 0) {
 		G.exit_saved = 1;
 	}
+	if (program_state.gameover) {
+		capture_endgame_outcome_locked();
+	}
 	nh_mutex_unlock(&G.mu);
 	/* Return cleanly so save.c / end.c proceeds into nh_terminate() to run
 	 * freedynamicdata(), dlb_cleanup(), and l_nhcore_done() before unwinding. */
@@ -2070,6 +2188,12 @@ static void nhw_putstr(winid w, int attr, const char *str) {
 	} else {
 		struct nh_window *win = get_win_locked(w);
 		if (win) {
+			if (program_state.gameover && str) {
+				int hint = parse_endgame_how_from_line(str);
+				if (hint >= 0) {
+					G.endgame_how_hint = hint;
+				}
+			}
 			win_append_line_locked(win, attr, str);
 			G.generation++;
 		}
@@ -2327,31 +2451,6 @@ static int dispatch_inv_action_worker(uint32_t o_id, int32_t action, int32_t cou
 	}
 	if (!otmp) return '\033';
 
-	if (count > 0 && count < (int32_t)otmp->quan &&
-		(action == NHRT_IACT_DROP || action == NHRT_IACT_SPLIT)) {
-		char cbuf[16];
-		int n = snprintf(cbuf, sizeof(cbuf), "%d", (int)count);
-		int pos = 0;
-		if (gc.Cmd.num_pad && gc.Cmd.spkeys[NHKF_COUNT]) {
-			G.canned_keys[pos++] = (uint8_t)gc.Cmd.spkeys[NHKF_COUNT];
-		}
-		for (int i = 0; i < n && pos < 14; i++) {
-			G.canned_keys[pos++] = (uint8_t)cbuf[i];
-		}
-		G.canned_key_len = pos;
-		G.canned_key_pos = 1;
-		int first_k = (int)G.canned_keys[0];
-		if (action == NHRT_IACT_DROP) {
-			G.canned_keys[G.canned_key_len++] = (uint8_t)cmd_from_func(dodrop);
-			cmdq_add_key(CQ_CANNED, otmp->invlet);
-		} else {
-			G.canned_ext_idx = find_extcmd_idx_by_name("altadjust");
-			G.canned_keys[G.canned_key_len++] = (uint8_t)cmd_from_func(doextcmd);
-			cmdq_add_key(CQ_CANNED, otmp->invlet);
-		}
-		return first_k;
-	}
-
 	switch (action) {
 	case NHRT_IACT_WIELD:
 		cmdq_add_key(CQ_CANNED, otmp->invlet);
@@ -2365,7 +2464,7 @@ static int dispatch_inv_action_worker(uint32_t o_id, int32_t action, int32_t cou
 			return (int)(unsigned char)cmd_from_func(dowieldquiver);
 		} else if (otmp == uswapwep) {
 			cmdq_add_key(CQ_CANNED, HANDS_SYM);
-			return dispatch_ext_by_name("altremarm_swapwep");
+			return dispatch_ext_by_name("altunwield");
 		}
 		return '\033';
 	case NHRT_IACT_SWAP:
@@ -2377,7 +2476,7 @@ static int dispatch_inv_action_worker(uint32_t o_id, int32_t action, int32_t cou
 		return (int)(unsigned char)cmd_from_func(dowear);
 	case NHRT_IACT_TAKEOFF:
 		cmdq_add_key(CQ_CANNED, otmp->invlet);
-		return dispatch_ext_by_name("altdotakeoff");
+		return dispatch_ext_by_name("alttakeoff");
 	case NHRT_IACT_PUTON:
 		cmdq_add_key(CQ_CANNED, otmp->invlet);
 		return (int)(unsigned char)cmd_from_func(doputon);
@@ -2413,6 +2512,9 @@ static int dispatch_inv_action_worker(uint32_t o_id, int32_t action, int32_t cou
 		cmdq_add_key(CQ_CANNED, otmp->invlet);
 		return dispatch_ext_by_name("altdip");
 	case NHRT_IACT_DROP:
+		if (count > 0 && count < (int32_t)otmp->quan) {
+			cmdq_add_int(CQ_CANNED, (int)count);
+		}
 		cmdq_add_key(CQ_CANNED, otmp->invlet);
 		return (int)(unsigned char)cmd_from_func(dodrop);
 	case NHRT_IACT_TIP:
@@ -2528,6 +2630,29 @@ static int dispatch_tile_action_worker(int32_t tx, int32_t ty, int32_t action, u
 				unsigned char wk = (unsigned char)cmd_from_dir(d, MV_WALK);
 				if (wk) return (int)wk;
 			}
+		}
+		return '\033';
+	case NHRT_TACT_TRAVEL:
+		if (!isok(tx, ty)) return '\033';
+		if (dx == 0 && dy == 0) return '\033';
+		if (next2u(tx, ty)) {
+			int d = xytodir(sdx, sdy);
+			if (d >= 0 && d < NHRT_N_DIRS) {
+				unsigned char wk = (unsigned char)cmd_from_dir(d, MV_WALK);
+				if (wk) return (int)wk;
+			}
+			return '\033';
+		}
+		if (flags.travelcmd && g_ec_retravel) {
+			iflags.getdir_click = 0;
+			gc.clicklook_cc.x = gc.clicklook_cc.y = -1;
+			iflags.travelcc.x = u.tx = (coordxy)tx;
+			iflags.travelcc.y = u.ty = (coordxy)ty;
+			unsigned char uk = (unsigned char)cmd_from_func(g_ec_retravel->ef_funct);
+			if (uk != 0 && uk != 0377 && uk != '\033') {
+				return (int)uk;
+			}
+			return dispatch_ext_by_name("retravel");
 		}
 		return '\033';
 	default:
@@ -2823,11 +2948,12 @@ static void nhw_status_update(int idx, genericptr_t ptr, int chg, int percent,
 
 static void nhw_outrip(winid w, int how, time_t endtime) {
 	nh_mutex_lock(&G.mu);
+	G.endgame_how_hint = how;
 	G.outrip_seen = 1;
 	G.outrip_how = how;
 	G.outrip_year = getyear();
 	G.outrip_dlevel = (int32_t)depth(&u.uz);
-	G.outrip_score = calc_score_readonly();
+	G.outrip_score = (int64_t)u.urexp;
 	G.outrip_gold = (int64_t)gd.done_money;
 	copy_utf8_clean(G.outrip_killer, sizeof(G.outrip_killer), svk.killer.name);
 	G.generation++;
@@ -2994,6 +3120,9 @@ static DWORD WINAPI nh_thread_entry(LPVOID unused) {
 		G.exit_saved = 1;
 		copy_str(G.save_file, sizeof(G.save_file), saved_file);
 	}
+	if (program_state.gameover && !G.outrip_seen) {
+		capture_endgame_outcome_locked();
+	}
 	if (!G.exit_msg[0]) {
 		copy_str(G.exit_msg, NHRT_LINE_BUF, "Game ended.");
 	}
@@ -3080,6 +3209,9 @@ static void *nh_thread_entry(void *unused) {
 	if (program_state.savefile_completed > 0) {
 		G.exit_saved = 1;
 		copy_str(G.save_file, sizeof(G.save_file), saved_file);
+	}
+	if (program_state.gameover && !G.outrip_seen) {
+		capture_endgame_outcome_locked();
 	}
 	if (!G.exit_msg[0]) {
 		copy_str(G.exit_msg, NHRT_LINE_BUF, "Game ended.");
@@ -3286,6 +3418,7 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 	G.pickup_types[0] = '\0';
 	G.disp_file[0] = '\0';
 	G.in_endgame = 0;
+	G.endgame_how_hint = -1;
 	G.outrip_seen = 0;
 	G.outrip_how = 0;
 	G.outrip_year = 0;
@@ -3966,61 +4099,105 @@ NHRT_API int nhrt_set_option_bool(int32_t opt_id, int32_t val) {
 		nh_mutex_unlock(&G.mu);
 		return 0;
 	}
-	int on = val ? 1 : 0;
+	boolean on = val ? TRUE : FALSE;
 	switch (opt_id) {
 	case NHRT_OPTID_AUTOPICKUP:
-		flags.pickup = on ? TRUE : FALSE;
+		flags.pickup = on;
 		break;
-	case NHRT_OPTID_PARANOID_HIT:
-		if (on) flags.paranoia_bits |= PARANOID_HIT;
-		else flags.paranoia_bits &= ~PARANOID_HIT;
+	case NHRT_OPTID_AUTODIG:
+		flags.autodig = on;
 		break;
-	case NHRT_OPTID_PARANOID_SWIM:
-		if (on) flags.paranoia_bits |= PARANOID_SWIM;
-		else flags.paranoia_bits &= ~PARANOID_SWIM;
+	case NHRT_OPTID_AUTOOPEN:
+		flags.autoopen = on;
+		break;
+	case NHRT_OPTID_CONFIRM:
+		flags.confirm = on;
+		break;
+	case NHRT_OPTID_SAFE_PET:
+		flags.safe_dog = on;
+		break;
+	case NHRT_OPTID_SPARKLE:
+		flags.sparkle = on;
+		break;
+	case NHRT_OPTID_LIT_CORRIDOR:
+		flags.lit_corridor = on;
+		break;
+	case NHRT_OPTID_SHOWEXP:
+		flags.showexp = on;
+		break;
+	case NHRT_OPTID_TIME:
+		flags.time = on;
 		break;
 	case NHRT_OPTID_PARANOID_QUIT:
 		if (on) flags.paranoia_bits |= PARANOID_QUIT;
 		else flags.paranoia_bits &= ~PARANOID_QUIT;
 		break;
-	case NHRT_OPTID_PARANOID_TRAP:
-		if (on) flags.paranoia_bits |= PARANOID_TRAP;
-		else flags.paranoia_bits &= ~PARANOID_TRAP;
-		break;
 	default:
 		nh_mutex_unlock(&G.mu);
 		return 0;
 	}
-	uint32_t oflags = 0;
-	if (flags.pickup) oflags |= NHRT_OPT_AUTOPICKUP;
-	if (ParanoidHit)  oflags |= NHRT_OPT_PARANOID_HIT;
-	if (ParanoidSwim) oflags |= NHRT_OPT_PARANOID_SWIM;
-	if (ParanoidQuit) oflags |= NHRT_OPT_PARANOID_QUIT;
-	if (ParanoidTrap) oflags |= NHRT_OPT_PARANOID_TRAP;
-	G.option_flags = oflags;
+	G.option_flags = read_option_flags_readonly();
 	G.generation++;
 	nh_mutex_unlock(&G.mu);
 	return 1;
 }
 
 NHRT_API int nhrt_toggle_pickup_type(char sym) {
+	static const char k_all_pickup_classes[12] = {
+		COIN_CLASS, SCROLL_CLASS, POTION_CLASS, WAND_CLASS,
+		RING_CLASS, AMULET_CLASS, SPBOOK_CLASS, FOOD_CLASS,
+		TOOL_CLASS, WEAPON_CLASS, ARMOR_CLASS, GEM_CLASS
+	};
 	if (!G_ptr || !G.initialized || sym == '\0') return -1;
 	nh_mutex_lock(&G.mu);
 	if (G.prompt_kind != NHRT_PROMPT_POSKEY || G.reply.ready || G.stopping) {
 		nh_mutex_unlock(&G.mu);
 		return 0;
 	}
-	char *p = strchr(flags.pickup_types, sym);
-	if (p) {
-		memmove(p, p + 1, strlen(p + 1) + 1);
+	int oc = def_char_to_objclass(sym);
+	if (oc <= 0 || oc >= MAXOCLASSES) {
+		nh_mutex_unlock(&G.mu);
+		return 0;
+	}
+	char oc_ch = (char)oc;
+	if (flags.pickup_types[0] == '\0') {
+		/* Currently "all": expand to all 12 standard pickup classes except the toggled one */
+		size_t out_n = 0;
+		for (size_t i = 0; i < sizeof(k_all_pickup_classes); i++) {
+			if (k_all_pickup_classes[i] != oc_ch && out_n + 1 < sizeof(flags.pickup_types)) {
+				flags.pickup_types[out_n++] = k_all_pickup_classes[i];
+			}
+		}
+		flags.pickup_types[out_n] = '\0';
 	} else {
-		size_t n = strlen(flags.pickup_types);
-		if (n + 1 < sizeof(flags.pickup_types)) {
-			flags.pickup_types[n] = sym;
-			flags.pickup_types[n + 1] = '\0';
+		char *p = strchr(flags.pickup_types, oc_ch);
+		if (p) {
+			memmove(p, p + 1, strlen(p + 1) + 1);
+			if (flags.pickup_types[0] == '\0') {
+				/* All individual classes unchecked -> disable autopickup rather than silently flipping back to "all" */
+				flags.pickup = FALSE;
+			}
+		} else {
+			size_t n = strlen(flags.pickup_types);
+			if (n + 1 < sizeof(flags.pickup_types)) {
+				flags.pickup_types[n] = oc_ch;
+				flags.pickup_types[n + 1] = '\0';
+			}
+			/* If all 12 standard classes are now enabled, normalize back to "" ("all") */
+			int all_present = 1;
+			for (size_t i = 0; i < sizeof(k_all_pickup_classes); i++) {
+				if (!strchr(flags.pickup_types, k_all_pickup_classes[i])) {
+					all_present = 0;
+					break;
+				}
+			}
+			if (all_present) {
+				flags.pickup_types[0] = '\0';
+			}
 		}
 	}
-	copy_str(G.pickup_types, sizeof(G.pickup_types), flags.pickup_types);
+	G.option_flags = read_option_flags_readonly();
+	sync_pickup_types_str_locked();
 	G.generation++;
 	nh_mutex_unlock(&G.mu);
 	return 1;

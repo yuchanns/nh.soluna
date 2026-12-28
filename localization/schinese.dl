@@ -72,7 +72,10 @@ schinese :
 	prompt.yes : "是"
 	prompt.no : "否"
 	prompt.all : "全部"
+	prompt.half : "半数"
 	prompt.none : "放弃"
+	prompt.left_hand : "左手"
+	prompt.right_hand : "右手"
 	prompt.pick_bag : "从行囊选"
 	prompt.confirm_risk : "确认执行"
 	prompt.engrave_ward : "填入守护真言"
@@ -194,16 +197,22 @@ schinese :
 	hud.fatal_slime : "粘液化危机！速行净化！"
 	hud.fatal_ill : "绝症缠身！速求医治！"
 	hud.fatal_food : "食物剧毒！速服解药！"
+	hud.fatal_lava : "坠入熔岩！危在旦夕！"
 	hud.fatal_hp : "气血垂危！"
 	hud.parchment_tag : "密卷"
 	hud.parchment_seal : "更始道印"
 	hud.scroll_close : "收卷"
 
 	# Tile context menu actions
+	tile.door_open : "敞开的门"
+	tile.door_closed : "关闭的门"
+	tile.door_locked : "上锁的门"
 	tile.open : "推门"
 	tile.close : "关门"
+	tile.unlock : "开锁"
 	tile.kick : "踹击"
 	tile.loot : "翻箱"
+	tile.force : "撬开"
 	tile.pickup : "拾取"
 	tile.drink : "饮用"
 	tile.dip : "浸蘸"
@@ -279,6 +288,15 @@ schinese :
 	inv.act.dip : "浸蘸"
 	inv.act.engrave : "刻字"
 	inv.act.name : "命名"
+	inv.act.call : "赐类"
+	inv.act.rub : "擦拭"
+	inv.act.invoke : "催动"
+	inv.act.pay : "结账"
+	inv.act.swap : "换兵"
+	inv.act.twoweap : "双持"
+	inv.act.offer : "献祭"
+	inv.act.whatis : "鉴识"
+	inv.act.split : "拆分"
 	inv.act.pin : "钉快捷"
 	inv.act.unpin : "取消钉"
 	inv.cursed_warn : "此物遭咒附身，无法直接卸下！"
@@ -331,6 +349,9 @@ schinese :
 	act.swap : "主副换兵"
 	act.enhance : "精进修为"
 	act.look : "观照四方"
+	act.wipe : "擦拭颜面"
+	act.jump : "纵身飞跃"
+	act.ride : "上马乘骑"
 	act.travel : "自动寻路"
 	act.extcmd : "全部 # 命令"
 	opt.title : "偏好设置"
@@ -344,7 +365,7 @@ schinese :
 	opt.lit_corridor : "廊道常亮视野"
 	opt.showexp : "显示修为经验"
 	opt.time : "显示历练回合"
-	opt.clicklook : "点击远格先察看"
+	opt.paranoid_quit : "退出前二次确认"
 
 	# Endgame 7-step disclosure chain
 	end.skip_tomb : "跳过直达墓碑"
@@ -353,6 +374,8 @@ schinese :
 	end.step_fmt : "第 ${i}/${n} 步"
 	end.tomb_rip : "道途陨落 · 勒石铭志"
 	end.tomb_asc : "白日飞升 · 证道成仙"
+	end.tomb_esc : "功成身退 · 平安脱险"
+	end.tomb_quit : "尘缘暂歇 · 封剑归山"
 	end.tomb_score : "功德 ${s}  ·  灵钱 ${g}  ·  止步第${d}层"
 	end.topten_title : "仙途英烈榜"
 	end.geno_title : "已灭绝妖族"
@@ -380,37 +403,37 @@ schinese :
 	nh.sk.master : "宗师"
 	nh.sk.grandmaster : "化境"
 
-	# Conditions (30 BL_MASK bits)
-	cond.0 : "石|正在石化！须即刻解除！"
-	cond.1 : "粘|正在化为绿泥！须即刻净化！"
-	cond.2 : "窒|咽喉受扼窒息！速卸颈饰！"
-	cond.3 : "毒|食物剧毒攻心！速服解药！"
-	cond.4 : "病|身染绝症！速求医治！"
-	cond.5 : "盲|双目失明，无法视物"
-	cond.6 : "聋|双耳失聪，无法听声"
-	cond.7 : "晕|晕眩踉跄，方向难稳"
-	cond.8 : "乱|神智混乱，行止失准"
-	cond.9 : "幻|幻象丛生，所见失真"
-	cond.10 : "浮|凌空悬浮，足不沾地"
-	cond.11 : "飞|御空飞行，行动自如"
-	cond.12 : "骑|正乘骑坐骑"
-	cond.13 : "缚|遭妖物紧缚，难以脱身"
-	cond.14 : "吞|已被巨兽吞入腹中"
-	cond.15 : "光|双掌灵光炽盛"
-	cond.16 : "昏|昏迷不醒"
-	cond.17 : "眠|沉睡中，无法行动"
-	cond.18 : "僵|周身麻痹僵直"
-	cond.19 : "缓|身法迟缓"
-	cond.20 : "疾|身法迅疾如风"
-	cond.21 : "变|已幻化异形"
-	cond.22 : "隐|身形隐匿不可见"
-	cond.23 : "察|灵目可破隐形"
-	cond.24 : "念|神念通感周围生灵"
-	cond.25 : "警|灵觉预警近处凶险"
-	cond.26 : "愈|气血急速自愈"
-	cond.27 : "护|物理伤害减半"
-	cond.28 : "佑|蒙受天道庇佑"
-	cond.29 : "潜|身处深水之中"
+	# Conditions (exact 30 botl.h BL_MASK bits 0..29)
+	cond.0 : "徒手|当前空手迎敌"
+	cond.1 : "盲|双目失明，无法视物"
+	cond.2 : "忙|正在持续执行当前动作"
+	cond.3 : "乱|神智混乱，行止失准"
+	cond.4 : "聋|双耳失聪，无法听声"
+	cond.5 : "铁灼|精灵体质畏惧铁器"
+	cond.6 : "飞|御空飞行，行动自如"
+	cond.7 : "毒|食物剧毒攻心！速服解药！"
+	cond.8 : "灵掌|双掌灵光炽盛"
+	cond.9 : "缚|遭妖物紧缚或吞噬"
+	cond.10 : "幻|幻象丛生，所见失真"
+	cond.11 : "困|受妖物牵制，难以脱身"
+	cond.12 : "滑冰|足踏寒冰，步履易滑"
+	cond.13 : "熔岩|正沉陷熔岩之中！"
+	cond.14 : "浮|凌空悬浮，足不沾地"
+	cond.15 : "僵|周身麻痹僵直，动弹不得"
+	cond.16 : "骑|正乘骑坐骑"
+	cond.17 : "眠|沉睡之中，无法行动"
+	cond.18 : "粘|正在化为绿泥！速行净化！"
+	cond.19 : "滑手|指掌湿滑，难握器物"
+	cond.20 : "石|正在石化！须即刻解除！"
+	cond.21 : "窒|咽喉受扼窒息！速卸颈饰！"
+	cond.22 : "晕|晕眩踉跄，方向难稳"
+	cond.23 : "潜|身处深水之中"
+	cond.24 : "病|身染绝症！速求医治！"
+	cond.25 : "锁链|身系铁球锁链"
+	cond.26 : "受困|身陷机关陷阱"
+	cond.27 : "昏|昏迷不醒"
+	cond.28 : "腿伤|双腿受创，举步维艰"
+	cond.29 : "钳制|正紧锁压制妖物"
 
 	# Hunger & Encumbrance
 	hung.0 : "饱|腹中饱胀，切忌再食"
@@ -418,13 +441,14 @@ schinese :
 	hung.3 : "虚|饥饿乏力，气力受损"
 	hung.4 : "晕饥|极度饥饿，随时昏厥"
 	hung.5 : "饥厥|饥饿过度昏倒"
+	hung.6 : "饿毙|粮绝饿死"
 	enc.1 : "负重|行囊偏重，步履微缓"
 	enc.2 : "沉重|行囊沉重，行动受拖"
 	enc.3 : "吃力|负重吃力，宜弃杂物"
 	enc.4 : "超载|不堪重负，举步维艰"
 	enc.5 : "压垮|负重超限，寸步难行"
 
-	# Resists & Conducts
+	# Resists (20 bits matching nh_runtime.c) & Conducts (13 bits matching nh_runtime.c)
 	res.0 : "抗火"
 	res.1 : "抗寒"
 	res.2 : "抗眠"
@@ -432,15 +456,19 @@ schinese :
 	res.4 : "抗雷"
 	res.5 : "抗毒"
 	res.6 : "抗酸"
-	res.7 : "抗石"
+	res.7 : "抗汲"
 	res.8 : "抗魔"
-	res.9 : "破隐"
-	res.10 : "神念"
-	res.11 : "迅捷"
+	res.9 : "神念"
+	res.10 : "破隐"
+	res.11 : "热视"
 	res.12 : "潜行"
-	res.13 : "预警"
-	res.14 : "自愈"
-	res.15 : "寻隐"
+	res.13 : "寻隐"
+	res.14 : "迅捷"
+	res.15 : "瞬移"
+	res.16 : "控移"
+	res.17 : "预警"
+	res.18 : "护佑"
+	res.19 : "抗幻"
 	cnd.0 : "辟谷"
 	cnd.1 : "纯素"
 	cnd.2 : "茹素"
@@ -452,7 +480,8 @@ schinese :
 	cnd.8 : "不变身"
 	cnd.9 : "不许愿"
 	cnd.10 : "不愿神器"
-	cnd.11 : "不灭族"
+	cnd.11 : "无宠"
+	cnd.12 : "不灭族"
 
 	# Formatted engine string templates
 	nh.tag.unpaid_cost : "（未付 ${n} 钱）"
@@ -516,22 +545,61 @@ schinese :
 	nh.prompt.eat_here : "脚下有${item}，要直接食用吗？"
 	nh.prompt.eat_item : "确定要食用${item}吗？"
 	nh.prompt.pay_gold : "是否支付 ${n} 枚灵钱结账？"
+	nh.death.died : "道途陨落于秘境之中"
+	nh.death.choked : "暴食噎毙于秘境"
+	nh.death.poisoned : "剧毒攻心，身陨秘境"
 	nh.death.killed_by : "殒命于${killer}之手"
 	nh.death.quit : "中途隐退，暂别秘境"
 	nh.death.ascended : "功德圆满，证道飞升"
 	nh.death.escaped : "全身而退，离开秘境"
 	nh.death.starved : "粮绝饥毙于秘境"
 	nh.death.drowned : "溺毙于深渊寒潭"
+	nh.death.burned : "焚身化灰于烈焰"
+	nh.death.dissolved : "沉没熔岩，灰飞烟灭"
+	nh.death.crushed : "遭巨力碾压而亡"
 	nh.death.petrified : "化为石像，永封地宫"
+	nh.death.slimed : "浑身化作绿泥而亡"
+	nh.death.genocided : "遭灭族咒术波及而陨"
+	nh.death.panicked : "天地异变，局势中止"
+	nh.death.tricked : "误中秘境诡计而终"
+	nh.death.with_amulet : "（携炎陀护符）"
+	nh.death.fake_amulet : "（携赝品护符）"
+	nh.death.disgrace : "（触怒天庭）"
+	nh.help.optmenu_row : "使用 ${cmd} 指令调整游戏偏好说明。"
+	nh.help.port_row : "${port} 平台专属帮助与指令说明。"
+	nh.insight.demigod : "飞升真仙"
+	nh.insight.attr_title : "${name}（${role}）修行命格属性："
+	nh.insight.goodbye : "别了，${name}（${role}）…"
+	nh.insight.contents_of : "${item}内藏之物："
+	nh.insight.stat_val : "${stat}：${val}"
+	nh.insight.hp_line : "气血：${cur} / ${max}"
+	nh.insight.pw_line : "灵力：${cur} / ${max}"
+	nh.insight.xp_line : "累计修为经验：${n}"
+	nh.insight.ac_line : "当前护甲值（AC）：${n}"
+	nh.insight.wallet_gold : "囊中灵钱：${n} 枚"
+	nh.insight.wallet_empty : "囊中空无一文。"
+	nh.insight.on_level : "身处${dgn}第 ${d} 层。"
+	nh.insight.overview_lvl : "第 ${d} 层：${desc}"
+	nh.end.asc_pts : "功成圆满证道飞升，最终道评 ${pts} 分，"
+	nh.end.esc_pts : "平安离开幽冥秘境，最终道评 ${pts} 分，"
 	nh.scroll.opening_lore : "《太初道典》有载：\n\n太初开天之后，邪魔摩洛背叛造物圣尊，盗走众神至宝「炎陀护符」，遁入幽冥深渊深处潜伏待时。\n\n宗门古训昭示：唯夺回护符献祭于天坛，方能重定乾坤秩序。\n\n你乃初出茅庐的${role}，身负天命，受命深入九幽秘境寻回至宝。此行吉凶难测，唯愿道心坚定、步步为营——启程吧！"
-	nh.scroll.help_body : "【更始道 · 秘境修行指南】\n\n· 移动与战斗：点击任意地面自动前往；撞向敌人即可攻击；拖拽画面可360度旋转视角。\n· 交互与检视：点选门扉、宝箱、泉水、祭坛、灵宠或商贩弹出情景菜单；下方朱红主钮自动感应脚下器物与阶梯。\n· 行囊与法术：点击底栏「行囊」管理14格佩装与器物动作；点击「法术」施放法诀或钉至快捷栏。\n· 随时暂停：顶部按钮或空格键可暂停回合，从容思索破局之策。"
-	nh.scroll.cmdhelp_body : "【常用指令总览】\n\n· 移动：方向键 / WASD / hjkl / 点击地图\n· 背包：i 行囊 · e 食用 · q 饮药 · r 研读 · w 持兵 · W 穿甲 · T 卸甲\n· 施法：Z 施放法术 · z 挥动法杖 · a 使用器具 · t 投掷 · f 发射\n· 探索：s 搜寻暗门与机关 · . 调息一回合 · , 拾取 · d 丢弃 · o 开门 · c 关门 · ^D 踹门\n· 杂项：# 扩展命令 · O 偏好设置 · ^P 历练手札 · \\ 见闻录 · S 保存退出"
+	nh.scroll.help_body : "【更始道 · 秘境修行指南】\n\n· 移动与战斗：点击任意地面自动前往；撞向敌人即可攻击；拖拽画面可360度旋转视角。\n· 交互与检视：点选门扉、宝箱、泉水、祭坛、灵宠或商贩弹出情景菜单；下方朱红主钮自动感应脚下器物与阶梯。\n· 行囊与法术：点击底栏「行囊」管理14格佩装与28项器物动作；点击「法术」施放法诀或钉至快捷栏。\n· 随时暂停：顶部按钮或空格键可暂停回合，从容思索破局之策。"
+	nh.scroll.cmdhelp_body : "【常用指令总览】\n\n· 移动：方向键 / WASD / hjkl / 点击地图\n· 背包：i 行囊 · e 食用 · q 饮药 · r 研读 · w 持兵 · W 穿甲 · T 卸甲\n· 施法：Z 施放法术 · z 挥动法杖 · a 使用器具 · t 投掷 · f 发射\n· 探索：s 搜寻暗门与机关 · . 调息一回合 · , 拾取 · d 丢弃 · o 开门 · c 关门 · ^D 踹门\n· 杂项：# 扩展命令 · O 偏好设置 · ^X 命格属性 · ^P 历练手札 · ^O 堪舆图 · \\ 见闻录 · S 保存退出"
+	nh.scroll.history_body : "【NetHack 秘境源流】\n\nNetHack 源自上世纪八十年代的经典 Roguelike 迷宫探索名作 Rogue 与 Hack，经数十载开源社区匠心雕琢，演化为内容最为深邃丰富的传统地下城冒险典范。\n\n《更始道》基于 NetHack 5.0 完整引擎内核，融合 2.5D 体素光影与全触控交互界面，保留原汁原味的硬核策略机制与万千奇遇。"
+	nh.scroll.opthelp_body : "【游戏偏好设置说明】\n\n点击系统菜单「设置」或按 O 键即可开关以下常用选项：\n· 自动拾取：走过地面器物时自动收入行囊，可在下方图标栏逐类筛选拾取类别。\n· 自动挖掘：手持鹤嘴锄撞墙时自动开凿。\n· 撞门自动开启：朝关闭门扉移动时自动推开。\n· 攻击和平生物前确认 / 防止误伤灵宠：避免误击 NPC 与随行灵兽。\n· 退出前二次确认：防止误触放弃本局冒险。"
+	nh.scroll.optmenu_body : "【使用偏好设置面板】\n\n按 O 键或从右上系统菜单进入「偏好设置」后，直接点击开关即可实时生效，无需重启对局。\n下方的12枚器物类别图标可分别控制自动拾取范围（默认全部开启）。"
+	nh.scroll.version_body : "【版本与引擎信息】\n\n核心引擎：NetHack 5.0 开源迷宫内核\n视觉与交互：更始道（nh.soluna）Soluna 2.5D 渲染与全语种本地化界面\n\n完整保留 NetHack 全部职业、种族、物品交互、法术体系与终局飞升流程。"
+	nh.scroll.menucontrols_body : "【菜单与列表操作指南】\n\n· 鼠标 / 触控：直接点选条目或复选框；上下滑动或点击翻页钮滚动列表。\n· 键盘：上下方向键 / PageUp / PageDown 翻页；空格或回车确认；Esc 取消返回。\n· 多选菜单：点选或按对应字母勾选多项后，点击「确认」提交。"
+	nh.scroll.license_body : "【NetHack 开源许可协议】\n\nNetHack 采用 NetHack General Public License（NGPL）开源协议发布：允许自由使用、复制与分发，但须保留原始版权声明，不得以商业封闭方式限制他人获取源码。"
+	nh.scroll.contact_body : "【支持与反馈】\n\nNetHack 官方社区与文档：https://www.nethack.org/\n更始道（nh.soluna）项目问题与建议欢迎在 GitHub 仓库提交反馈。"
+	nh.scroll.usage_body : "【运行方式说明】\n\n本版本已内嵌完整图形启动界面，创建角色、选择入门试炼或继续旧档均可直接在主界面完成，无需额外命令行参数。"
+	nh.scroll.wizhelp_body : "【调试模式常用指令】\n\n按 F3 或右上菜单「调试」打开调试工具箱，也可直接输入：\n· ^W 许愿任意器物（支持英文物品名）\n· ^I 一键鉴定行囊全部器物\n· ^F 显露整层地图\n· ^G 召唤指定怪物\n· ^V 跨层传送（输入层数或 home）\n· ^E 探查周边隐秘"
 
 	sheet.stat.1 : "力量"
-	sheet.stat.2 : "敏捷"
-	sheet.stat.3 : "体质"
-	sheet.stat.4 : "悟性"
-	sheet.stat.5 : "灵识"
+	sheet.stat.2 : "悟性"
+	sheet.stat.3 : "灵识"
+	sheet.stat.4 : "敏捷"
+	sheet.stat.5 : "体质"
 	sheet.stat.6 : "魅力"
 	sheet.xp : "修为"
 	sheet.score : "道评"
@@ -1470,6 +1538,13 @@ schinese :
 			you_kick_at_empty_space : "你朝空气踢了一脚。"
 			there_s_nothing_here_to_loot : "此处并无可翻找的箱柜。"
 			it_s_a_wall : "眼前是一堵石壁。"
+			you_can_t_see_any_more : "你眼前一黑，再也看不见任何东西。"
+			you_can_see_again : "你重见光明，恢复了视力。"
+			no_previous_messages : "暂无历史消息。"
+			no_creatures_vanquished : "尚未斩杀任何妖物。"
+			no_species_genocided : "尚未灭绝任何妖族。"
+			not_wearing_any_armor_or_accessories : "你身上并未穿戴任何甲胄或饰物。"
+			not_wearing_any_accessories_or_armor : "你身上并未佩戴任何饰物或甲胄。"
 		msg_sub :
 			{ "You can't reach", "距离太远，够不到。" }
 			{ "welded to your hand", "兵刃遭咒粘附手中，无法更换！" }
@@ -1492,6 +1567,20 @@ schinese :
 			{ "Since you were in wizard mode", "由于处于调试模式，本局战绩不计入道榜。" }
 		prompt :
 			{ "What do you want to write with?", "要使用何物刻字？" }
+			{ "What do you want to write on?", "要在哪张白纸符卷或空白秘笈上书写？" }
+			{ "Select one item:", "请选择要查阅的项目：" }
+			{ "Split off how many?", "要拆出多少件？" }
+			{ "Adjust letter to what?", "要调整到哪个栏位字母？" }
+			{ "What do you want to sacrifice?", "要献祭哪件物品？" }
+			{ "What do you want to rub?", "要擦拭哪件物品？" }
+			{ "What do you want to invoke?", "要催动哪件宝物？" }
+			{ "What do you want to tip?", "要倾倒哪个容器？" }
+			{ "Specify what?", "要检视哪种符号或对象？" }
+			{ "What key?", "请按任意键查询其功能：" }
+			{ "Really quit without saving?", "确定不保存直接放弃本局冒险吗？" }
+			{ "Switch from the tutorial back to regular play?", "要离开入门试炼并进入正式秘境吗？" }
+			{ "Die?", "调试模式：确定要就此身陨吗？" }
+			{ "Dump core?", "调试模式：是否生成核心转储？" }
 			{ "Really save?", "确定保存当前进度并退隐吗？" }
 			{ "Really quit?", "确定放弃本局冒险并结束吗？" }
 			{ "Do you want to keep the save file?", "调试模式：是否保留原存档文件？" }
@@ -1541,6 +1630,19 @@ schinese :
 			{ "Set what options?", "偏好设置" }
 			{ "Choose a spell to cast", "选择要施放的法术" }
 			{ "Currently known spells", "已铭记的法术" }
+			{ "Drop what type of items?", "选择要批量丢弃的物品类别：" }
+			{ "What would you like to drop?", "请选择要丢弃的物品：" }
+			{ "Drop which items?", "请选择要丢弃的物品：" }
+			{ "Current skills", "当前武技与法脉修为" }
+			{ "Pick a skill to advance:", "选择一项可精进的修为：" }
+			{ "Pick a skill to advance", "选择一项可精进的修为：" }
+			{ "Choose a skill to enhance", "选择一项可精进的修为：" }
+			{ "You cannot enhance any skills right now.", "当前尚无任何修为可精进。" }
+			{ "Do you want to see an overview of the dungeon?", "是否查看诸界足迹总览？" }
+			{ "Do you want to see what creatures were vanquished?", "是否查看本局降妖名录？" }
+			{ "Do you want to see your conducts?", "是否查看本局清规戒律？" }
+			{ "What do you want to name", "要为哪件器物或生灵命名？" }
+			{ "Call a ", "为该类器物命名：" }
 			{ "Weapons", "兵刃" }
 			{ "Armor", "甲胄" }
 			{ "Rings", "灵戒" }
@@ -1574,8 +1676,143 @@ schinese :
 			genocided_species : "已灭绝妖族"
 			dungeon_overview : "诸界足迹总览"
 			known_items : "已鉴器物见闻"
+			base_attributes : "基础命格属性"
+			characteristics : "六维根骨"
+			final_characteristics : "终局六维根骨"
+			select_one_item : "请选择要查阅的项目："
+			your_inventory : "当前行囊器物"
+			discoveries : "器物见闻录"
+			fighting_skills : "搏击与战斗技"
+			weapon_skills : "兵刃武技"
+			spellcasting_skills : "法脉术法"
+			basic_skills : "基础修为"
+			current_skills : "当前修为"
+			drop_what_type_of_items : "选择要批量丢弃的类别"
+			items_to_drop : "待丢弃物品"
+			your_possessions : "遗留行囊器物"
+			attributes : "命格属性"
+			background : "出身背景："
+			skills : "武技与法脉："
+			ignored_unless_some_other_choices_are_also_picked : "（须同时勾选下方至少一项类别方才生效）"
 		menu_row :
+			all_types : "全部类别"
+			auto_select_every_relevant_item : "自动勾选全部符合条件的物品"
+			ignored_unless_some_other_choices_are_also_picked : "（须同时勾选下方至少一项类别方才生效）"
+			items_known_to_be_blessed : "已鉴受祝福物品"
+			items_known_to_be_uncursed : "已鉴寻常未咒物品"
+			items_known_to_be_cursed : "已鉴遭诅咒物品"
+			items_of_unknown_type : "未知种类物品"
+			items_with_a_name : "已命名物品"
+			background : "出身背景："
+			unpaid_items : "未付款项"
+			b_u_c_status : "按祝福/诅咒状态筛选"
+			select_individual_items : "逐件挑选物品"
+			menu_of_items_to_drop : "展开列表逐件挑选"
+			all_unpaid_items : "全部未付款物品"
+			blessed_items : "受祝福物品"
+			uncursed_items : "寻常未咒物品"
+			cursed_items : "遭诅咒物品"
+			items_of_unknown_b_u_c_status : "祝咒未知物品"
 			take_something_out : "取出器物"
 			put_something_in : "放入器物"
 			look_inside : "查看内部"
 			nothing : "无"
+			about_nethack_version_information : "关于 NetHack（版本与引擎信息）"
+			long_description_of_the_game_and_commands : "秘境玩法与指令详述"
+			list_of_game_commands : "常用游戏指令一览"
+			concise_history_of_nethack : "NetHack 简史与源流"
+			info_on_a_character_in_the_game_display : "查询地图符号与生物图鉴"
+			info_on_what_a_given_key_does : "查询单个按键对应功能"
+			list_of_game_options : "当前游戏选项清单"
+			longer_explanation_of_game_options : "游戏偏好选项详细说明"
+			full_list_of_keyboard_commands : "全部键盘操作指令表"
+			list_of_extended_commands : "全部 # 扩展指令表"
+			list_menu_control_keys : "菜单与列表控制键说明"
+			description_of_nethack_s_command_line : "命令行启动参数说明"
+			the_nethack_license : "NetHack 开源许可协议"
+			support_information : "支持与社区反馈信息"
+			list_of_wizard_mode_commands : "调试（巫师）模式指令列表"
+		insight_sub :
+			{ "You are running in debug mode", "当前处于调试模式。" }
+			{ "You are running in explore mode", "当前处于探索模式。" }
+			{ "You have just started your adventure", "你的秘境修行之旅刚刚启程。" }
+			{ "You have been foodless", "戒律：全程辟谷未进食。" }
+			{ "You have followed a strict vegan diet", "戒律：全程严守纯素。" }
+			{ "You have been a vegetarian", "戒律：全程茹素。" }
+			{ "You were an atheist", "戒律：从未向神明祈祷。" }
+			{ "You never hit with a wielded weapon", "戒律：从未持兵刃伤敌。" }
+			{ "You were a pacifist", "戒律：戒杀未曾伤生。" }
+			{ "You were illiterate", "戒律：未曾研读符卷秘笈。" }
+			{ "You never genocided any monsters", "戒律：从未灭绝任何妖族。" }
+			{ "You never polymorphed an object", "戒律：从未转化器物。" }
+			{ "You never changed form", "戒律：从未幻化异形。" }
+			{ "You used no wishes", "戒律：未曾向天道许愿。" }
+			{ "You did not wish for any artifacts", "戒律：未曾许愿神器。" }
+			{ "You had no pets", "戒律：孤身独行未携灵宠。" }
+			{ "You are fire resistant", "抗性：火焰抗性。" }
+			{ "You are cold resistant", "抗性：寒冰抗性。" }
+			{ "You are sleep resistant", "抗性：昏睡抗性。" }
+			{ "You are disintegration-resistant", "抗性：湮灭抗性。" }
+			{ "You are shock resistant", "抗性：雷电抗性。" }
+			{ "You are poison resistant", "抗性：毒素抗性。" }
+			{ "You are acid resistant", "抗性：酸液抗性。" }
+			{ "You are magic-protected", "抗性：法术护佑抗魔。" }
+			{ "You are telepathic", "灵觉：神念通感。" }
+			{ "You can see invisible", "灵觉：破隐灵目。" }
+			{ "You have infravision", "灵觉：暗夜热视。" }
+			{ "You are stealthy", "特性：悄声潜行。" }
+			{ "You are fast", "特性：身法迅疾。" }
+			{ "You are very fast", "特性：身法极速。" }
+			{ "You are lucky", "气运：吉星高照。" }
+			{ "You are unlucky", "气运：时运不济。" }
+			{ "You are extra lucky", "气运：鸿运当头。" }
+			{ "Good luck does not time out for you", "气运：好运常驻不消。" }
+			{ "Bad luck does not time out for you", "气运：厄运缠身难散。" }
+			{ "You are right-handed", "惯用手：右手。" }
+			{ "You are left-handed", "惯用手：左手。" }
+			{ "You are ambidextrous", "惯用手：左右兼善。" }
+			{ "You are on a mission for", "身负宗门天命，誓寻炎陀护符。" }
+			{ "You started out", "初始道统阵营如初。" }
+			{ "No creatures vanquished", "尚未斩杀任何妖物。" }
+			{ "No species genocided", "尚未灭绝任何妖族。" }
+			{ "You survived after being killed", "曾蒙天道庇佑起死回生。" }
+			{ "You are blind", "当前双目失明。" }
+			{ "You are confused", "当前神智混乱。" }
+			{ "You are stunned", "当前晕眩踉跄。" }
+			{ "You are hallucinating", "当前正陷入幻觉。" }
+			{ "You are levitating", "当前正凌空悬浮。" }
+			{ "You are flying", "当前正御空飞行。" }
+			{ "You are invisible", "当前正处于隐身状态。" }
+			{ "You are turning to stone", "危急：正在石化！" }
+			{ "You are turning into slime", "危急：正在化为绿泥！" }
+			{ "You are being strangled", "危急：咽喉受扼窒息！" }
+			{ "You are protected", "蒙受神明护甲庇佑。" }
+			{ "You are piously aligned", "道心虔诚，深受神明眷顾。" }
+			{ "You are neutrally aligned", "心境平和，阵营中立。" }
+			{ "You are lawfully aligned", "秉持正道秩序阵营。" }
+			{ "You are chaotically aligned", "行事不羁，属混沌阵营。" }
+			{ "You didn't beat your previous score", "本次功德未能超越历史最佳纪录。" }
+			{ "You made the top ten", "恭喜名列仙途英烈榜前十！" }
+			{ "No one has played", "暂无历代英烈记录。" }
+			{ "You cannot enhance any skills", "当前尚无任何修为可精进。" }
+			{ "You can enhance", "有可精进的武技或法脉！" }
+			{ "You are not carrying any", "行囊中并无此类器物。" }
+			{ "It was nighttime", "时值夜深人静之际。" }
+			{ "It is nighttime", "时值夜深人静之际。" }
+			{ "It was daytime", "时值白昼晴明之际。" }
+			{ "It is daytime", "时值白昼晴明之际。" }
+			{ "It is the midnight hour", "时值子夜时分。" }
+			{ "The moon was full", "其时皓月当空（满月）。" }
+			{ "The moon is full", "此刻皓月当空（满月）。" }
+			{ "The moon was new", "其时朔月无光（新月）。" }
+			{ "The moon is new", "此刻朔月无光（新月）。" }
+	nh.topten.hdr : "排名  功德     修行者与结局"
+	nh.topten.row : "${no}  ${pts}分  ${name}（${role}）· ${outcome}"
+	nh.insight.branch_range : "${dgn}：第${lo}至第${hi}层"
+	nh.insight.you_are_here : "← 当前所在层"
+	nh.insight.you_were_here : "← 终局所在层"
+	nh.insight.bio_line : "境 ${lv} · ${gend} · ${race} · ${role}"
+	nh.insight.mission_for : "阵营：${align}，奉 ${deity} 之命踏入秘境"
+	nh.insight.opposed_by : "敌对神明：${g1}（${a1}）与 ${g2}（${a2}）"
+	nh.insight.entered_turns : "入世探险已历 ${n} 回合。"
+	nh.insight.midnight_hour : "时值子夜时分。"
