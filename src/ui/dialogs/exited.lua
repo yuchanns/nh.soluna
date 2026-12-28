@@ -1,17 +1,19 @@
--- Session ended dialog (death / quit / ascension): returns cleanly to CreateScreen.
--- Laid out via a declarative reactive Yoga tree (ui.view + ui.signal) with cached integer rects.
+-- Endgame Tombstone Stele / Imperial Gold Ascension Plaque (Board 10):
+-- Carved stone stele on death/quit or imperial gold plaque on Ascension with hero name,
+-- localized cause of death, score/gold/dlevel epitaph, genocided species pills, and Return CTA.
 local math_max <const> = math.max
 local math_min <const> = math.min
 local require <const> = require
 local setmetatable <const> = setmetatable
 local table_create <const> = table.create
 
-local matclip <const> = require "soluna.material.clip"
 local matquad <const> = require "soluna.material.quad"
 local lang <const> = require "core.language"
+local L <const> = require "nh.localize"
 local input_mod <const> = require "nh.input"
-local theme <const> = require "ui.theme"
 local draw_mod <const> = require "ui.draw"
+local pui <const> = require "ui.pixel_ui"
+local icons <const> = require "ui.pixel_icons"
 local S <const> = require "ui.signal"
 local V <const> = require "ui.view"
 
@@ -19,12 +21,8 @@ global <const> none
 
 local Box <const> = V.Box
 local Column <const> = V.Column
-local Row <const> = V.Row
 
-local UI <const> = theme
 local ALIGN_CV <const> = draw_mod.ALIGN_CV
-local ALIGN_LV <const> = draw_mod.ALIGN_LV
-local draw_border <const> = draw_mod.border
 local pt_in <const> = draw_mod.pt_in
 
 local ExitedDialog <const> = {
@@ -42,24 +40,16 @@ local function ExitedView(vw, vh, m)
 			id = "modal",
 			width = m.modal_w,
 			height = m.modal_h,
-			Row {
-				id = "header",
-				width = "100%",
-				height = m.hdr_h,
-				padding = "0 12 0 12",
-				alignItems = "center",
-				Box { id = "title", flex = 1, height = m.hdr_h },
-			},
-			Column {
-				id = "content",
-				width = "100%",
-				flex = 1,
-				padding = m.content_pad,
-				alignItems = "center",
-				gap = 8,
-				Box { id = "body", width = "100%", flex = 1 },
-				Box { id = "btn", width = m.btn_w, height = m.btn_h },
-			},
+			padding = "26 20 18 20",
+			alignItems = "center",
+			justify = "space-between",
+			gap = 6,
+			Box { id = "emblem", width = 32, height = 32 },
+			Box { id = "banner", width = "100%", height = 22 },
+			Box { id = "hero_name", width = "100%", height = 22 },
+			Box { id = "cause", width = "100%", height = 38 },
+			Box { id = "stats", width = "100%", height = 20 },
+			Box { id = "btn", width = m.btn_w, height = m.btn_h },
 		},
 	}
 end
@@ -72,9 +62,7 @@ function ExitedDialog:on_key(keycode, _prompt, _session, on_return_to_create, is
 		or keycode == input_mod.K_ENTER
 		or keycode == input_mod.K_KP_ENTER
 		or keycode == input_mod.K_SPACE then
-		if on_return_to_create then
-			on_return_to_create()
-		end
+		if on_return_to_create then on_return_to_create() end
 		return true, (keycode == input_mod.K_SPACE) and 32 or nil
 	end
 	return true, nil
@@ -83,91 +71,82 @@ end
 function ExitedDialog:handle_click(x, y, _prompt, _session, _on_cycle_tod, on_return_to_create)
 	local r_btn <const> = self._rects and self._rects.btn
 	if r_btn and r_btn.w > 0 and pt_in(x, y, r_btn) then
-		if on_return_to_create then
-			on_return_to_create()
-		end
+		if on_return_to_create then on_return_to_create() end
 		return true
 	end
-	return false
+	return true
 end
 
 function ExitedDialog:draw(batch, ctx, hover_x, hover_y, _mono_font, ui_font)
 	local r <const> = self._rects
 	local r_mod <const> = r.modal
-	local r_hdr <const> = r.header
-	local r_title <const> = r.title
-	local r_body <const> = r.body
-	local r_btn <const> = r.btn
-	if not r_mod or r_mod.w <= 0 then
-		return
-	end
-	local w <const> = self._vw()
-	local h <const> = self._vh()
-	local compact <const> = self._compact()
-	local copy <const> = self._copy()
+	if not r_mod or r_mod.w <= 0 then return end
+	local w <const>, h <const> = self._vw(), self._vh()
+	local vm <const> = self._vm()
 
-	batch:add(matquad.quad(w, h, UI.modal_dim), 0, 0)
-	batch:add(matquad.quad(r_mod.w, r_mod.h, UI.modal_bg), r_mod.x, r_mod.y)
-	draw_border(batch, r_mod.x, r_mod.y, r_mod.w, r_mod.h, UI.accent)
+	batch:add(matquad.quad(w, h, 0xc8040610), 0, 0)
+	pui.tombstone_stele(batch, r_mod.x, r_mod.y, r_mod.w, r_mod.h, vm.ascended)
 
-	batch:add(matquad.quad(r_hdr.w - 2, r_hdr.h, UI.panel), r_hdr.x + 1, r_hdr.y + 1)
-	batch:add(matquad.quad(r_hdr.w - 2, 1, UI.panel_border), r_hdr.x + 1, r_hdr.y + r_hdr.h)
-	local title_fs <const> = r_mod.h < 260 and 14 or 16
-	batch:add(matclip.rect(r_title.w, r_title.h), r_title.x, r_title.y)
-	batch:add(ctx:make_text(ui_font, title_fs, UI.accent, ALIGN_LV, copy.title, r_title.w, r_title.h), r_title.x, r_title.y)
-	batch:add(matclip.rect())
+	icons.draw(batch, vm.ascended and "trophy" or "skull", r.emblem.x, r.emblem.y, r.emblem.w, r.emblem.h, 2)
+	pui.shadow_text(batch, ctx, ui_font, 14, vm.banner, r.banner.x, r.banner.y, r.banner.w, r.banner.h,
+		vm.ascended and pui.GOLD_HI or pui.SUB, pui.INK, ALIGN_CV)
+	pui.shadow_text(batch, ctx, ui_font, 14, vm.hero_name, r.hero_name.x, r.hero_name.y, r.hero_name.w, r.hero_name.h,
+		pui.GOLD_HI, pui.INK, ALIGN_CV)
+	pui.shadow_text(batch, ctx, ui_font, 12, vm.cause, r.cause.x, r.cause.y, r.cause.w, r.cause.h,
+		pui.TXT, pui.INK, ALIGN_CV)
+	pui.shadow_text(batch, ctx, ui_font, 11, vm.stats, r.stats.x, r.stats.y, r.stats.w, r.stats.h,
+		pui.GOLD, pui.INK, ALIGN_CV)
 
-	local body_fs <const> = compact and 13 or 14
-	local h_blk <const> = ctx:block(ui_font, body_fs, UI.text, ALIGN_CV)
-	batch:add(h_blk(ctx:esc(copy.hint), r_body.w, r_body.h), r_body.x, r_body.y)
-
-	local bfs <const> = compact and 12 or 13
-	ctx:button(batch, r_btn, copy.btn, hover_x, hover_y, ui_font, bfs)
+	pui.btn(batch, ctx, ui_font, 12, r.btn, vm.btn, true, pt_in(hover_x, hover_y, r.btn))
 end
 
 local exited_mod <const> = {}
 
-function exited_mod.new(layout, ctx, is_active)
-	local self <const> = setmetatable(table_create(0, 5), ExitedDialog)
+function exited_mod.new(layout, ctx, session, is_active)
+	local self <const> = setmetatable(table_create(0, 6), ExitedDialog)
 	local vw <const> = layout.vw_sig
 	local vh <const> = layout.vh_sig
 	local ui_font <const> = ctx.ui_font
 
-	local compact <const> = S.memo(function() return vw() < 640 or vh() < 420 end)
-	local copy <const> = S.memo(function()
+	local compact <const> = S.memo(function() return vw() < 560 or vh() < 400 end)
+	local vm <const> = S.memo(function()
+		local _ <const> = lang.current()
+		local snap <const> = session.snap_sig()
+		local rip <const> = snap and snap.outrip
+		local w <const> = snap and snap.world
+		local h <const> = w and w.hero
+		local ascended <const> = (rip and rip.how == 1) == true
+		local killer <const> = rip and rip.killer or ""
+		local score <const> = (rip and rip.score) or (h and h.score) or 0
+		local gold <const> = (rip and rip.gold) or (h and h.gold) or 0
+		local dlvl <const> = (rip and rip.dlevel and rip.dlevel > 0 and rip.dlevel) or (w and w.dlevel) or 1
+		local cause_txt <const> = (killer ~= "") and L.death_cause(killer) or lang.t("exit.hint")
 		return {
-			title = lang.t("exit.title"),
-			hint = lang.t("exit.hint"),
+			ascended = ascended,
+			banner = lang.t(ascended and "end.tomb_asc" or "end.tomb_rip"),
+			hero_name = session:hero_display_name(),
+			cause = cause_txt,
+			stats = lang.t("end.tomb_score", { s = score, g = gold, d = dlvl }),
 			btn = lang.t("exit.return_btn"),
 		}
 	end)
+
 	local ready <const> = S.memo(function()
 		return is_active() and vw() > 0 and vh() > 0 and ui_font() > 0
 	end)
 	local m <const> = {
-		modal_w = S.memo(function()
-			local pad <const> = compact() and 16 or 48
-			return math_max(180, math_min(480, vw() - pad))
-		end),
-		modal_h = S.memo(function()
-			local pad <const> = compact() and 24 or 64
-			return math_max(120, math_min(196, vh() - pad))
-		end),
-		hdr_h = S.memo(function() return compact() and 28 or 34 end),
-		content_pad = S.memo(function() return compact() and "6 12 10 12" or "8 14 14 14" end),
-		btn_h = S.memo(function() return compact() and 26 or 30 end),
+		modal_w = S.memo(function() return math_max(240, math_min(360, vw() - 28)) end),
+		modal_h = S.memo(function() return math_max(220, math_min(310, vh() - 32)) end),
+		btn_h = S.memo(function() return compact() and 30 or 32 end),
 		btn_w = S.memo(function()
-			local min_w <const> = compact() and 92 or 116
-			local bfs <const> = compact() and 12 or 13
-			local tw <const> = ctx:ui_text_width(copy().btn, bfs)
-			return tw > 0 and math_max(min_w, tw + 18) or min_w
+			local tw <const> = ctx:ui_text_width(vm().btn, 12)
+			return math_max(120, tw + 28)
 		end),
 	}
 
 	local tree <const> = V.mount(ExitedView(vw, vh, m), { ready = ready })
 	self._rects = tree.rects
-	self._compact = compact
-	self._copy = copy
+	self._vm = vm
 	self._vw = vw
 	self._vh = vh
 	return self

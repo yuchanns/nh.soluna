@@ -565,4 +565,13 @@ function lang.t(key, args)
 	return localization.convert(key, args)
 end
 
+function lang.section(name)
+	local cur <const> = current_sig()
+	local cat <const> = DATA[cur]
+	if cat and type(cat[name]) == "table" then
+		return cat[name]
+	end
+	return nil
+end
+
 return lang

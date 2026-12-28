@@ -7,6 +7,7 @@ local require <const> = require
 
 local matquad <const> = require "soluna.material.quad"
 local draw_mod <const> = require "ui.draw"
+local icons <const> = require "ui.pixel_icons"
 
 global <const> none
 
@@ -41,16 +42,64 @@ local C_GEND_ON   <const> = 0xff2e3e7a
 local C_GEND_DIS  <const> = 0xb0101424
 local C_GEND_DIS_F <const> = 0x80465278
 
+local C_DIM       <const> = 0xff7c8db8
+local C_BACKDROP  <const> = 0xb8060812
+local C_JADE      <const> = 0xff62e0a8
+local C_JADE_BG   <const> = 0xff163a2e
+local C_CYAN      <const> = 0xff7ae8ff
+local C_CYAN_BG   <const> = 0xff143046
+local C_AMBER     <const> = 0xffffb84d
+local C_AMBER_BG  <const> = 0xff3b2812
+local C_RED       <const> = 0xfff0646c
+local C_RED_BG    <const> = 0xff461620
+local C_VIOLET    <const> = 0xffc888ff
+local C_VIOLET_BG <const> = 0xff2c1a48
+
+local C_PARCH_HI  <const> = 0xffefe1be
+local C_PARCH_LO  <const> = 0xffe7d4a8
+local C_PARCH_RIM <const> = 0xffb89658
+local C_PARCH_INK <const> = 0xff261a10
+local C_PARCH_SUB <const> = 0xff6b5234
+local C_WOOD_HI   <const> = 0xff7a4e28
+local C_WOOD_LO   <const> = 0xff4c2e16
+local C_SEAL      <const> = 0xffb82428
+
 local pui <const> = {
 	INK = C_INK,
+	BODY = C_BODY,
+	BODY_LO = C_BODY_LO,
 	GOLD = C_GOLD,
 	GOLD_HI = C_GOLD_HI,
 	GOLD_DK = C_GOLD_DK,
 	TXT = C_TXT,
 	SUB = C_SUB,
+	DIM = C_DIM,
 	FLANK = C_FLANK,
 	TRIM = C_TRIM,
 	TROUGH = C_TROUGH,
+	BACKDROP = C_BACKDROP,
+	PRI_FILL = C_PRI_FILL,
+	PRI_HOV = C_PRI_HOV,
+	PRI_TXT = C_PRI_TXT,
+	SEC_FILL = C_SEC_FILL,
+	SEC_HOV = C_SEC_HOV,
+	SEC_RIM = C_SEC_RIM,
+	JADE = C_JADE,
+	JADE_BG = C_JADE_BG,
+	CYAN = C_CYAN,
+	CYAN_BG = C_CYAN_BG,
+	AMBER = C_AMBER,
+	AMBER_BG = C_AMBER_BG,
+	RED = C_RED,
+	RED_BG = C_RED_BG,
+	VIOLET = C_VIOLET,
+	VIOLET_BG = C_VIOLET_BG,
+	PARCH_HI = C_PARCH_HI,
+	PARCH_LO = C_PARCH_LO,
+	PARCH_RIM = C_PARCH_RIM,
+	PARCH_INK = C_PARCH_INK,
+	PARCH_SUB = C_PARCH_SUB,
+	SEAL = C_SEAL,
 }
 
 local function rect_fill(batch, x, y, w, h, col)
@@ -310,6 +359,233 @@ function pui.outlined_text(batch, ctx, font_id, size, text, x, y, w, h, fg, outl
 	batch:add(oobj, x, y - 1)
 	batch:add(oobj, x, y + 1)
 	batch:add(ctx:make_text(font_id, size, fg, a, text, w, h), x, y)
+end
+
+-- Unified Style C button with optional pixel icon and calibrated text centering.
+function pui.btn(batch, ctx, font_id, font_sz, r, label, primary, hovered, active, disabled, icon_name)
+	if not r or r.w <= 0 or r.h <= 0 then return end
+	local x <const>, y <const>, w <const>, h <const> = r.x, r.y, r.w, r.h
+	local fill, rim, sh, fg
+	if disabled then
+		fill, rim, sh, fg = 0xd0121628, 0xa03b4668, C_INK, C_DIM
+	elseif primary then
+		fill = hovered and C_PRI_HOV or C_PRI_FILL
+		rim = hovered and C_GOLD_HI or C_GOLD
+		sh = C_GOLD_DK
+		fg = C_PRI_TXT
+	elseif active then
+		fill = hovered and 0xff324486 or C_GEND_ON
+		rim = C_GOLD_HI
+		sh = C_GOLD_DK
+		fg = C_GOLD_HI
+	else
+		fill = hovered and C_SEC_HOV or C_SEC_FILL
+		rim = hovered and C_GOLD_HI or C_SEC_RIM
+		sh = C_SEC_SH
+		fg = C_TXT
+	end
+	rect_fill(batch, x, y, w, h, fill)
+	rect_outline(batch, x, y, w, h, rim)
+	if w > 4 and h > 4 then
+		batch:add(quad(w - 2, 1, sh), x + 1, y + h - 2)
+		if primary or active then
+			batch:add(quad(w - 4, 1, C_PRI_INNER), x + 2, y + 1)
+		end
+	end
+	if icon_name and label and label ~= "" then
+		local ico_w <const> = 16
+		local gap <const> = 4
+		local tw <const> = ctx:measure_width(font_id, font_sz, label)
+		local tot <const> = math_min(w - 6, ico_w + gap + tw)
+		local sx <const> = x + ((w - tot) // 2)
+		icons.draw(batch, icon_name, sx, y, ico_w, h, 1, disabled and 0x70 or nil)
+		local tx <const> = sx + ico_w + gap
+		local avail <const> = x + w - tx - 2
+		if avail > 4 then
+			pui.shadow_text(batch, ctx, font_id, font_sz, label, tx, y, avail, h, fg, disabled and nil or C_INK, draw_mod.ALIGN_LV)
+		end
+	elseif icon_name then
+		icons.draw(batch, icon_name, x, y, w, h, 1, disabled and 0x70 or nil)
+	elseif label and label ~= "" then
+		pui.shadow_text(batch, ctx, font_id, font_sz, label, x + 2, y, w - 4, h, fg, disabled and nil or C_INK, ALIGN_CV)
+	end
+end
+
+-- Geometrically pixel-centered icon-only button (mask or full-color sprite).
+function pui.icon_btn(batch, r, icon_name, is_mask, hovered, active, disabled, fg_col)
+	if not r or r.w <= 0 or r.h <= 0 then return end
+	local x <const>, y <const>, w <const>, h <const> = r.x, r.y, r.w, r.h
+	local fill = disabled and 0xd0121628 or (active and C_GEND_ON or (hovered and C_SEC_HOV or C_SEC_FILL))
+	local rim = disabled and 0xa03b4668 or (active and C_GOLD_HI or (hovered and C_GOLD_HI or C_TRIM))
+	rect_fill(batch, x, y, w, h, fill)
+	rect_outline(batch, x, y, w, h, rim)
+	if w > 4 and h > 4 then
+		batch:add(quad(w - 2, 1, C_SEC_SH), x + 1, y + h - 2)
+	end
+	if is_mask then
+		local col <const> = fg_col or (disabled and C_DIM or (active and C_GOLD_HI or (hovered and C_GOLD_HI or C_TXT)))
+		icons.draw_mask(batch, icon_name, x, y, w, h, col, disabled and nil or C_INK, 1)
+	else
+		icons.draw(batch, icon_name, x, y, w, h, 1, disabled and 0x70 or nil)
+	end
+end
+
+-- Geometrically pixel-centered close ('x') button — zero font baseline drift.
+function pui.icon_close(batch, r, hovered, on_parchment)
+	if not r or r.w <= 0 or r.h <= 0 then return end
+	local x <const>, y <const>, w <const>, h <const> = r.x, r.y, r.w, r.h
+	local fill, rim, fg, sh
+	if on_parchment then
+		fill = hovered and 0xffc69a62 or 0xffd8be8e
+		rim = hovered and C_SEAL or C_PARCH_RIM
+		fg = hovered and C_PRI_TXT or C_PARCH_INK
+		sh = nil
+	else
+		fill = hovered and C_PRI_HOV or 0xff222a4e
+		rim = hovered and C_GOLD_HI or C_GOLD_DK
+		fg = hovered and C_PRI_TXT or C_GOLD_HI
+		sh = C_INK
+	end
+	rect_fill(batch, x, y, w, h, fill)
+	rect_outline(batch, x, y, w, h, rim)
+	local mask_name <const> = (w >= 26 and h >= 26) and "close" or "close_sm"
+	icons.draw_mask(batch, mask_name, x, y, w, h, fg, sh, 1)
+end
+
+-- Crisp Style C progress bar (HP / MP / Carry / Decay).
+function pui.bar(batch, x, y, w, h, frac, fill_col, bg_col, rim_col)
+	if w <= 2 or h <= 2 then return end
+	rect_fill(batch, x, y, w, h, bg_col or C_TROUGH)
+	rect_outline(batch, x, y, w, h, rim_col or C_TRIM)
+	local f = frac or 0
+	if f < 0 then f = 0 elseif f > 1 then f = 1 end
+	local fw <const> = math_floor((w - 2) * f + 0.5)
+	if fw > 0 then
+		rect_fill(batch, x + 1, y + 1, fw, h - 2, fill_col)
+		if h >= 5 then
+			-- Crisp 1px top highlight gleam
+			rect_fill(batch, x + 1, y + 1, fw, 1, 0x38ffffff)
+		end
+	end
+end
+
+-- Compact status/tag badge pill.
+function pui.badge(batch, ctx, font_id, font_sz, x, y, w, h, label, bg, rim, fg)
+	if w <= 2 or h <= 2 then return end
+	rect_fill(batch, x, y, w, h, bg or C_TROUGH)
+	rect_outline(batch, x, y, w, h, rim or C_TRIM)
+	if label and label ~= "" then
+		pui.shadow_text(batch, ctx, font_id, font_sz, label, x + 1, y, w - 2, h, fg or C_TXT, C_INK, ALIGN_CV)
+	end
+end
+
+-- Visual ON/OFF toggle pill (for Options menu).
+function pui.toggle(batch, x, y, w, h, on, hovered)
+	if w < 18 or h < 10 then return end
+	local bg <const> = on and C_JADE_BG or C_TROUGH
+	local rim <const> = hovered and C_GOLD_HI or (on and C_JADE or C_TRIM)
+	rect_fill(batch, x, y, w, h, bg)
+	rect_outline(batch, x, y, w, h, rim)
+	local knob_w <const> = math_floor(h - 4)
+	local kx <const> = on and (x + w - knob_w - 2) or (x + 2)
+	rect_fill(batch, kx, y + 2, knob_w, h - 4, on and C_JADE or C_SUB)
+	rect_outline(batch, kx, y + 2, knob_w, h - 4, C_INK)
+end
+
+-- Imperial gold vertical scrollbar.
+function pui.scrollbar(batch, x, y, w, h, scroll, count, total)
+	if not total or total <= 0 or count >= total or h < 12 then return end
+	rect_fill(batch, x, y, w, h, 0xc00a0e1e)
+	rect_outline(batch, x, y, w, h, 0xb048567c)
+	local thumb_h <const> = math_floor(h * count / total)
+	local th <const> = thumb_h < 14 and 14 or (thumb_h > h - 2 and (h - 2) or thumb_h)
+	local max_sc <const> = total - count
+	local frac <const> = max_sc > 0 and (scroll / max_sc) or 0
+	local ty <const> = y + 1 + math_floor((h - 2 - th) * frac + 0.5)
+	rect_fill(batch, x + 1, ty, w - 2, th, C_GOLD)
+	if w >= 4 then
+		rect_fill(batch, x + 1, ty, 1, th, C_GOLD_HI)
+	end
+end
+
+-- Warm parchment scroll frame with protruding wooden/gold rollers & vermilion seal.
+function pui.parchment_scroll(batch, ctx, font_id, r, seal_text)
+	if not r or r.w <= 16 or r.h <= 24 then return end
+	local x <const>, y <const>, w <const>, h <const> = r.x, r.y, r.w, r.h
+	local roller_h <const> = 10
+	local overhang <const> = 10
+	-- Drop shadow behind scroll
+	rect_fill(batch, x + 3, y + 4, w, h, 0x7004060c)
+	-- Warm uniform parchment body with subtle aged top/bottom inner vignette (no harsh 55% split!)
+	rect_fill(batch, x, y + roller_h - 2, w, h - (roller_h - 2) * 2, C_PARCH_HI)
+	rect_fill(batch, x + 1, y + roller_h, w - 2, 10, 0x30c8a468)
+	rect_fill(batch, x + 1, y + h - roller_h - 10, w - 2, 10, 0x38b89050)
+	rect_outline(batch, x, y + roller_h - 2, w, h - (roller_h - 2) * 2, C_PARCH_RIM)
+	if w > 12 and h > 32 then
+		rect_outline(batch, x + 5, y + roller_h + 3, w - 10, h - (roller_h + 3) * 2, 0x70b89658)
+	end
+	-- Top & bottom wooden rollers with gold end caps
+	for k = 1, 2 do
+		local ry <const> = (k == 1) and y or (y + h - roller_h)
+		local rx <const> = x - overhang
+		local rw <const> = w + overhang * 2
+		rect_fill(batch, rx - 1, ry - 1, rw + 2, roller_h + 2, C_INK)
+		rect_fill(batch, rx, ry, rw, roller_h // 2, C_WOOD_HI)
+		rect_fill(batch, rx, ry + roller_h // 2, rw, roller_h - roller_h // 2, C_WOOD_LO)
+		rect_fill(batch, rx, ry + 1, rw, 1, 0x40ffe8b0)
+		-- Gold end caps
+		rect_fill(batch, rx, ry, 7, roller_h, C_GOLD)
+		rect_fill(batch, rx + rw - 7, ry, 7, roller_h, C_GOLD)
+		rect_outline(batch, rx, ry, 7, roller_h, C_GOLD_DK)
+		rect_outline(batch, rx + rw - 7, ry, 7, roller_h, C_GOLD_DK)
+		batch:add(quad(5, 2, C_GOLD_HI), rx + 1, ry + 1)
+		batch:add(quad(5, 2, C_GOLD_HI), rx + rw - 6, ry + 1)
+	end
+	-- Vermilion ink seal stamp bottom-left (Board 6B & 6C: cleanly clear of bottom-right Close CTA!)
+	if seal_text and seal_text ~= "" and w >= 180 and h >= 120 then
+		local sw <const> = 54
+		local sh <const> = 18
+		local sx <const> = x + 16
+		local sy <const> = y + h - roller_h - sh - 9
+		rect_fill(batch, sx, sy, sw, sh, 0x1cb82428)
+		rect_outline(batch, sx, sy, sw, sh, C_SEAL)
+		if font_id and font_id > 0 then
+			batch:add(ctx:make_text(font_id, 10, C_SEAL, ALIGN_CV, seal_text, sw - 2, sh), sx + 1, sy)
+		end
+	end
+end
+
+-- Carved stone tombstone stele (death) or imperial gold ascension plaque (victory).
+function pui.tombstone_stele(batch, x, y, w, h, is_ascended)
+	if w < 40 or h < 40 then return end
+	local arch <const> = math_min(22, w // 6)
+	local body_hi <const> = is_ascended and 0xff3c2e14 or 0xff3b4358
+	local body_lo <const> = is_ascended and 0xff261d0c or 0xff252b3b
+	local rim <const> = is_ascended and C_GOLD_HI or 0xff94a2be
+	local rim_dk <const> = is_ascended and C_GOLD_DK or 0xff161a26
+	for row = 0, arch - 1 do
+		local frac <const> = (arch - row) / arch
+		local inset <const> = math_floor(arch * frac * frac)
+		local rw <const> = w - inset * 2
+		if rw > 4 then
+			batch:add(quad(rw + 2, 1, C_INK), x + inset - 1, y + row)
+			batch:add(quad(rw, 1, row == 0 and rim or body_hi), x + inset, y + row)
+			batch:add(quad(2, 1, rim), x + inset, y + row)
+			batch:add(quad(2, 1, rim_dk), x + inset + rw - 2, y + row)
+		end
+	end
+	local by <const> = y + arch
+	local bh <const> = h - arch
+	local split <const> = math_floor(bh * 0.5)
+	rect_fill(batch, x - 1, by, w + 2, bh + 1, C_INK)
+	rect_fill(batch, x, by, w, split, body_hi)
+	rect_fill(batch, x, by + split, w, bh - split, body_lo)
+	batch:add(quad(2, bh, rim), x, by)
+	batch:add(quad(2, bh, rim_dk), x + w - 2, by)
+	batch:add(quad(w, 2, rim_dk), x, y + h - 2)
+	-- Base plinth
+	rect_fill(batch, x - 6, y + h - 6, w + 12, 8, rim_dk)
+	rect_outline(batch, x - 6, y + h - 6, w + 12, 8, rim)
 end
 
 return pui

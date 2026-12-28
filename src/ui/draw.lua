@@ -17,9 +17,14 @@ local matquad <const> = require "soluna.material.quad"
 local mattext <const> = require "soluna.material.text"
 local lang <const> = require "core.language"
 local S <const> = require "ui.signal"
-local theme <const> = require "ui.theme"
 
 global <const> none
+
+local C_TEXT <const> = 0xfff8faff
+local C_BTN_BG <const> = 0xff26325c
+local C_BTN_HOV <const> = 0xff324276
+local C_BTN_RIM <const> = 0xff90a6e0
+local C_GOLD_HI <const> = 0xffffeca2
 
 local MISSING_GLYPH <const> = "\xE2\x96\xA1" -- U+25A1 WHITE SQUARE (verified in Latin, ZhHans, and Ja fonts)
 local STYLE_TAGS <const> = { "[s0]", "[s1]", "[s2]", "[s3]", "[s4]", "[s5]", "[s6]", "[s7]" }
@@ -247,7 +252,7 @@ function DrawCtx:_layout_fn(c, font_id, size)
 	local bkey <const> = (font_id * 64 + size) * 4 + ALIGN_LT
 	local lfn = c.layout[bkey]
 	if not lfn then
-		local _, layout_fn = mattext.block(self._fontcobj, font_id, size, theme.text, "LT")
+		local _, layout_fn = mattext.block(self._fontcobj, font_id, size, C_TEXT, "LT")
 		lfn = layout_fn
 		c.layout[bkey] = lfn
 	end
@@ -267,7 +272,7 @@ function DrawCtx:_multi_layout_fn(c, font_id, size)
 	local bkey <const> = (font_id * 64 + size) * 4 + ALIGN_LT
 	local lfn = c.mlayout[bkey]
 	if not lfn then
-		local _, layout_fn = mattext.block(self:_make_styles(c, font_id, size, theme.text), "LT")
+		local _, layout_fn = mattext.block(self:_make_styles(c, font_id, size, C_TEXT), "LT")
 		lfn = layout_fn
 		c.mlayout[bkey] = lfn
 	end
@@ -379,11 +384,27 @@ end
 
 function DrawCtx:button(batch, rect, label, hover_x, hover_y, ui_font, font_sz, active_bg, active_fg)
 	local hovered <const> = pt_in(hover_x, hover_y, rect)
-	local bg <const> = active_bg or (hovered and theme.btn_hover or theme.btn_bg)
-	local fg <const> = active_fg or theme.btn_fg
+	local bg <const> = active_bg or (hovered and C_BTN_HOV or C_BTN_BG)
+	local fg <const> = active_fg or C_TEXT
 	batch:add(matquad.quad(rect.w, rect.h, bg), rect.x, rect.y)
-	draw_border(batch, rect.x, rect.y, rect.w, rect.h, hovered and theme.cursor_frame or theme.hud_border)
+	draw_border(batch, rect.x, rect.y, rect.w, rect.h, hovered and C_GOLD_HI or C_BTN_RIM)
 	batch:add(self:make_text(ui_font, font_sz, fg, ALIGN_CV, label, rect.w, rect.h), rect.x, rect.y)
+end
+
+-- Convert vertical touch drag delta (pixels) into integer scroll steps for modals/drawers.
+local function step_touch_drag(acc, dy, step_px)
+	local sp <const> = step_px or 24
+	local next_acc = (acc or 0) + (dy or 0)
+	local steps = 0
+	while next_acc <= -sp do
+		steps = steps + 1
+		next_acc = next_acc + sp
+	end
+	while next_acc >= sp do
+		steps = steps - 1
+		next_acc = next_acc - sp
+	end
+	return steps, next_acc
 end
 
 -- Pure tail-to-visible page layout helper for variable-height scrollable lists.
@@ -428,6 +449,7 @@ local draw_mod <const> = {
 	pt_in = pt_in,
 	border = draw_border,
 	measure_page = measure_page,
+	step_touch_drag = step_touch_drag,
 }
 
 function draw_mod.new()

@@ -499,8 +499,62 @@ function Renderer:cycle_tod()
 	if not self._tod_data then
 		return self.hour
 	end
+	self._tod_manual = true
 	self.hour = tod_mod.cycle(self._tod_data, self.hour)
 	return self.hour
+end
+
+function Renderer:sync_calendar_tod(cal_hour, cal_min)
+	if self._tod_manual or not cal_hour then
+		return
+	end
+	local target <const> = cal_hour + (cal_min or 0) / 60.0
+	if math_abs(target - (self.hour or 14.0)) > 0.08 then
+		self.hour = target
+	end
+end
+
+function Renderer:set_hover_tile(tx, ty)
+	self._hover_tx = tx
+	self._hover_ty = ty
+end
+
+function Renderer:tile_to_screen(tx, ty, z)
+	if not self.ready or self.unsupported or not self._scene then
+		return nil, nil
+	end
+	local pv <const> = self._play_view
+	local su <const>, sv <const> = project_rot(tx, ty, z or 0.0, pv.vw, pv.vh, pv.cam_wx, pv.cam_wy, pv.ca, pv.sa, pv.proj_scale or 1.0)
+	return pv.sx + math_floor(su * pv.scale + 0.5), pv.sy + math_floor(sv * pv.scale + 0.5)
+end
+
+-- Draw cached front-facing hero bust portrait inside a clipped frame (matching SaveList).
+function Renderer:draw_hero_portrait(batch, x, y, size)
+	if not self.ready or not self._sheets or size <= 4 then
+		return
+	end
+	local sprs = self._portrait_sprs
+	if not sprs then
+		local pairs_buf <const> = table_create(12, 0)
+		local ln <const> = stage_mod.collect_char_layers(self._sheets, 1, 1, pairs_buf)
+		sprs = table_create(ln, 0)
+		for i = 1, ln do
+			sprs[i] = pairs_buf[i][1]
+		end
+		self._portrait_sprs = sprs
+		self._portrait_n = ln
+	end
+	local ln <const> = self._portrait_n or 0
+	if ln == 0 then return end
+	local cx <const> = x + (size // 2)
+	local foot_y <const> = y + size + (size >= 44 and 18 or (size >= 34 and 12 or 14))
+	batch:add(matclip.rect(size - 2, size - 2), x + 1, y + 1)
+	batch:depth(1.0)
+	for i = 1, ln do
+		batch:add(sprs[i], cx, foot_y)
+	end
+	batch:depth()
+	batch:add(matclip.rect())
 end
 
 function Renderer:tod_preset_count()
@@ -1562,7 +1616,7 @@ function Renderer:draw(batch, snap, dt, clock, key_held, want_run)
 	local cy1 <const> = math_min(self.win_h, pv.sy + math_ceil(vh * pv.scale - 1e-6))
 	if cx1 > cx0 and cy1 > cy0 then
 		batch:add(matclip.rect(cx1 - cx0, cy1 - cy0), cx0, cy0)
-		self._entities:draw(batch, snap.world, pv, curs_tx, curs_ty, self._fog.vis)
+		self._entities:draw(batch, snap.world, pv, curs_tx, curs_ty, self._fog.vis, self._hover_tx, self._hover_ty)
 		batch:add(matclip.rect())
 	end
 	return true
@@ -1598,6 +1652,9 @@ local function init_play_state(self)
 	self._cam_moving = false
 	self._scene_cache_valid = false
 	self._sc_scene = nil
+	self._hover_tx = nil
+	self._hover_ty = nil
+	self._tod_manual = false
 end
 
 function Renderer:reset_play_state()

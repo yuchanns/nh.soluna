@@ -129,7 +129,7 @@ function Session:start_new(loader, tracker, cfg)
 		.. ",name:" .. target_player
 	self.player_name = target_player
 	local run_meta <const> = {
-		name = self.debug and "wizard" or display_name,
+		name = display_name,
 		nh_player = target_player,
 		role = cfg.role_code or "Wiz",
 		race = cfg.race_code or "Hum",
@@ -206,9 +206,17 @@ function Session:finalize_exit(loader)
 	self._pending_ext_cmd = nil
 	self._ext_all = nil
 	self.active_run = nil
+	self._inv_ver = -1
+	self._spell_ver = -1
+	self._hist_ver = -1
+	self._sheet_ver = -1
 	S.begin_batch()
 	self._set_snap(nil)
 	self._set_paused(false)
+	self._set_inv(nil)
+	self._set_spells(nil)
+	self._set_history(nil)
+	self._set_sheet(nil)
 	S.end_batch()
 	return captured, consumed_id
 end
@@ -278,7 +286,28 @@ function Session:refresh(force)
 	if self._on_snapshot then
 		self._on_snapshot(self.snap)
 	end
+	S.begin_batch()
 	self._set_snap(self.snap)
+	local w <const> = snap and snap.world
+	if w and w.ready and self._nh then
+		if w.inv_ver ~= self._inv_ver and self._nh.inventory then
+			self._inv_ver = w.inv_ver
+			self._set_inv(self._nh.inventory())
+		end
+		if w.spell_ver ~= self._spell_ver and self._nh.spells then
+			self._spell_ver = w.spell_ver
+			self._set_spells(self._nh.spells())
+		end
+		if w.sheet_ver ~= self._sheet_ver and self._nh.char_sheet then
+			self._sheet_ver = w.sheet_ver
+			self._set_sheet(self._nh.char_sheet())
+		end
+	end
+	if snap and snap.hist_ver ~= self._hist_ver and self._nh and self._nh.history then
+		self._hist_ver = snap.hist_ver
+		self._set_history(self._nh.history())
+	end
+	S.end_batch()
 	return true
 end
 
@@ -357,6 +386,77 @@ function Session:send_line(text)
 	return ok
 end
 
+function Session:hero_display_name()
+	local run <const> = self.active_run
+	if run and run.name and run.name ~= "" and run.name ~= "wizard" then
+		return run.name
+	end
+	return lang.t("cc.default_name")
+end
+
+function Session:do_inv_action(o_id, action, count)
+	if not self.started or not self._nh or not self._nh.do_inv_action then return false end
+	self.idle_acc = 0
+	if self._nh.do_inv_action(o_id, action, count or 0) then
+		self:refresh(false)
+		return true
+	end
+	return false
+end
+
+function Session:cast_spell(spell_idx)
+	if not self.started or not self._nh or not self._nh.cast_spell then return false end
+	self.idle_acc = 0
+	if self._nh.cast_spell(spell_idx) then
+		self:refresh(false)
+		return true
+	end
+	return false
+end
+
+function Session:do_tile_action(tx, ty, action, o_id)
+	if not self.started or not self._nh or not self._nh.do_tile_action then return false end
+	self.idle_acc = 0
+	if self._nh.do_tile_action(tx, ty, action, o_id or 0) then
+		self:refresh(false)
+		return true
+	end
+	return false
+end
+
+function Session:inspect_tile(tx, ty)
+	if not self.started or not self._nh or not self._nh.inspect_tile then return nil end
+	return self._nh.inspect_tile(tx, ty)
+end
+
+function Session:interrupt_occupation()
+	if not self.started or not self._nh or not self._nh.interrupt_occupation then return false end
+	self.idle_acc = 0
+	local ok <const> = self._nh.interrupt_occupation()
+	if ok then
+		self:refresh(false)
+	end
+	return ok
+end
+
+function Session:set_option_bool(opt_id, value)
+	if not self.started or not self._nh or not self._nh.set_option_bool then return false end
+	if self._nh.set_option_bool(opt_id, value == true) then
+		self:refresh(true)
+		return true
+	end
+	return false
+end
+
+function Session:toggle_pickup_type(ch_byte)
+	if not self.started or not self._nh or not self._nh.toggle_pickup_type then return false end
+	if self._nh.toggle_pickup_type(ch_byte) then
+		self:refresh(true)
+		return true
+	end
+	return false
+end
+
 function Session:send_ext_cmd(index)
 	if not self.started then return false end
 	self.idle_acc = 0
@@ -416,7 +516,7 @@ end
 local session_mod <const> = {}
 
 function session_mod.new(is_debug, player_name, on_snapshot)
-	local self <const> = setmetatable(table_create(0, 13), Session)
+	local self <const> = setmetatable(table_create(0, 25), Session)
 	local name <const> = is_debug and "wizard" or tostring(player_name or "Player")
 	self.debug = is_debug == true
 	self.player_name = name
@@ -424,6 +524,10 @@ function session_mod.new(is_debug, player_name, on_snapshot)
 	self.start_error = nil
 	self.snap = nil
 	self.last_gen = -1
+	self._inv_ver = -1
+	self._spell_ver = -1
+	self._hist_ver = -1
+	self._sheet_ver = -1
 	self.paused = false
 	self.idle_acc = 0
 	self.active_run = nil
@@ -433,10 +537,22 @@ function session_mod.new(is_debug, player_name, on_snapshot)
 	self._on_snapshot = on_snapshot
 	local snap_sig <const>, set_snap <const> = S.signal(nil)
 	local paused_sig <const>, set_paused <const> = S.signal(false)
+	local inv_sig <const>, set_inv <const> = S.signal(nil)
+	local spells_sig <const>, set_spells <const> = S.signal(nil)
+	local history_sig <const>, set_history <const> = S.signal(nil)
+	local sheet_sig <const>, set_sheet <const> = S.signal(nil)
 	self.snap_sig = snap_sig
 	self.paused_sig = paused_sig
+	self.inv_sig = inv_sig
+	self.spells_sig = spells_sig
+	self.history_sig = history_sig
+	self.sheet_sig = sheet_sig
 	self._set_snap = set_snap
 	self._set_paused = set_paused
+	self._set_inv = set_inv
+	self._set_spells = set_spells
+	self._set_history = set_history
+	self._set_sheet = set_sheet
 	return self
 end
 

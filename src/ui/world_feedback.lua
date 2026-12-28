@@ -1,0 +1,303 @@
+-- WorldFeedback: floating overhead combat/loot popups, NPC overhead speech bubbles
+-- (PLINE_VERBALIZE + msg_loc), frameless dark-outlined ambient subtitle (NO gray box!),
+-- compact parchment tutorial engraving banner, and portrait-less wide bottom RPG dialogue box.
+local math_floor <const> = math.floor
+local math_max <const> = math.max
+local math_min <const> = math.min
+local require <const> = require
+local setmetatable <const> = setmetatable
+local string_find <const> = string.find
+local string_match <const> = string.match
+local table_create <const> = table.create
+
+local matclip <const> = require "soluna.material.clip"
+local matquad <const> = require "soluna.material.quad"
+local lang <const> = require "core.language"
+local L <const> = require "nh.localize"
+local draw_mod <const> = require "ui.draw"
+local pui <const> = require "ui.pixel_ui"
+
+global <const> none
+
+local ALIGN_CV <const> = draw_mod.ALIGN_CV
+local ALIGN_LV <const> = draw_mod.ALIGN_LV
+local quad <const> = matquad.quad
+
+local FLAG_URGENT    <const> = 1
+local FLAG_VERBALIZE <const> = 2
+local FLAG_HAS_LOC   <const> = 8
+
+local MAX_FLOATERS <const> = 10
+local FLOATER_TTL  <const> = 1.45
+local BUBBLE_TTL   <const> = 3.20
+local SUBTITLE_TTL <const> = 4.20
+
+local function classify_floater(raw)
+	if string_find(raw, "hits you", 1, true) or string_find(raw, "bites you", 1, true)
+		or string_find(raw, "scratches you", 1, true) or string_find(raw, "fall into a pit", 1, true) then
+		return pui.RED, true
+	end
+	if string_find(raw, "You kill", 1, true) or string_find(raw, "You destroy", 1, true) then
+		return pui.GOLD_HI, false
+	end
+	if string_find(raw, "You hit", 1, true) then
+		return pui.AMBER, false
+	end
+	if string_find(raw, "Welcome to experience level", 1, true) or string_find(raw, "feel more confident", 1, true) then
+		return pui.CYAN, false
+	end
+	if string_find(raw, "gold piece", 1, true) or string_find(raw, "feel better", 1, true)
+		or string_find(raw, "feel healthier", 1, true) or string_find(raw, "You find", 1, true) then
+		return pui.JADE, false
+	end
+	return nil, false
+end
+
+local WorldFeedback <const> = {}
+WorldFeedback.__index = WorldFeedback
+
+function WorldFeedback:reset()
+	self._last_seq = 0
+	self._float_n = 0
+	self._bubble = nil
+	self._subtitle = nil
+	self._subtitle_t = 0
+	self._subtitle_col = pui.TXT
+	self._engrave = nil
+	self._npc_dlg = nil
+end
+
+function WorldFeedback:dismiss_engrave()
+	self._engrave = nil
+end
+
+function WorldFeedback:sync(snap, touch_ui)
+	if not snap or not snap.messages or not snap.msg_meta then return end
+	local seq <const> = snap.msg_seq or 0
+	if seq == self._last_seq then return end
+	local prev_seq <const> = self._last_seq
+	self._last_seq = seq
+
+	local msgs <const> = snap.messages
+	local meta <const> = snap.msg_meta
+	local hero <const> = snap.world and snap.world.hero
+	local hx <const> = hero and hero.x or 0
+	local hy <const> = hero and hero.y or 0
+
+	-- Clear engraving banner once hero moves to a new tile
+	if self._engrave and (self._engrave_x ~= hx or self._engrave_y ~= hy) then
+		self._engrave = nil
+	end
+
+	local count <const> = #msgs
+	for i = 1, count do
+		local mm <const> = meta[i]
+		local mseq <const> = mm and mm.seq or 0
+		if mseq > prev_seq then
+			local raw <const> = msgs[i] or ""
+			local flags <const> = mm and mm.flags or 0
+			local tr <const> = L.message(raw, touch_ui)
+
+			-- 1. Engraving / tutorial floor text -> compact warm parchment banner
+			if string_find(raw, "You read:", 1, true) or string_find(raw, "engraved here", 1, true) then
+				local inner = string_match(raw, '"(.+)"')
+				self._engrave = inner and L.message(inner, touch_ui) or tr
+				self._engrave_x = hx
+				self._engrave_y = hy
+			-- 2. NPC speech (PLINE_VERBALIZE or `X says "..."`)
+			elseif (flags & FLAG_VERBALIZE) ~= 0 or string_find(raw, ' says', 1, true) or string_find(raw, ' says,', 1, true) then
+				local spk, speech = string_match(raw, '^(.+) says?,?%s*"(.+)"$')
+				local loc_x <const> = ((flags & FLAG_HAS_LOC) ~= 0 and mm.x > 0) and mm.x or hx
+				local loc_y <const> = ((flags & FLAG_HAS_LOC) ~= 0 and mm.y > 0) and mm.y or hy
+				if speech then
+					local tr_speech <const> = L.message(speech, touch_ui)
+					local spk_name <const> = L.monster(spk)
+					self._bubble = {
+						tx = loc_x, ty = loc_y,
+						text = tr_speech,
+						speaker = spk_name,
+						t = BUBBLE_TTL,
+					}
+					if #tr_speech > 36 then
+						self._npc_dlg = { speaker = spk_name, text = tr_speech, t = 5.5 }
+					end
+				else
+					self._bubble = { tx = loc_x, ty = loc_y, text = tr, speaker = nil, t = BUBBLE_TTL }
+				end
+			else
+				-- 3. Floating combat/loot text
+				local fcol <const>, is_hurt <const> = classify_floater(raw)
+				if fcol then
+					local fx <const> = ((flags & FLAG_HAS_LOC) ~= 0 and mm.x > 0) and mm.x or hx
+					local fy <const> = ((flags & FLAG_HAS_LOC) ~= 0 and mm.y > 0) and mm.y or hy
+					local idx <const> = (self._float_n % MAX_FLOATERS) + 1
+					self._float_n = idx
+					self._floaters[idx] = {
+						tx = fx, ty = fy,
+						text = tr,
+						col = fcol,
+						t = FLOATER_TTL,
+						yoff = is_hurt and 0 or -10,
+					}
+				end
+				-- 4. Frameless ambient subtitle (urgent crimson/amber or clean ivory)
+				self._subtitle = tr
+				self._subtitle_t = SUBTITLE_TTL
+				self._subtitle_col = ((flags & FLAG_URGENT) ~= 0) and pui.AMBER or pui.TXT
+			end
+		end
+	end
+end
+
+function WorldFeedback:update(dt)
+	for i = 1, MAX_FLOATERS do
+		local f <const> = self._floaters[i]
+		if f and f.t > 0 then
+			f.t = f.t - dt
+		end
+	end
+	if self._bubble and self._bubble.t > 0 then
+		self._bubble.t = self._bubble.t - dt
+		if self._bubble.t <= 0 then self._bubble = nil end
+	end
+	if self._subtitle_t > 0 then
+		self._subtitle_t = self._subtitle_t - dt
+		if self._subtitle_t <= 0 then self._subtitle = nil end
+	end
+	if self._npc_dlg and self._npc_dlg.t > 0 then
+		self._npc_dlg.t = self._npc_dlg.t - dt
+		if self._npc_dlg.t <= 0 then self._npc_dlg = nil end
+	end
+end
+
+function WorldFeedback:is_animating()
+	for i = 1, MAX_FLOATERS do
+		local f <const> = self._floaters[i]
+		if f and f.t > 0 then return true end
+	end
+	return false
+end
+
+function WorldFeedback:hit_test(x, y)
+	if self._npc_dlg and self._npc_rect and draw_mod.pt_in(x, y, self._npc_rect) then
+		self._npc_dlg = nil
+		return "consume"
+	end
+	if self._engrave and self._eng_rect and draw_mod.pt_in(x, y, self._eng_rect) then
+		self._engrave = nil
+		return "consume"
+	end
+	return nil
+end
+
+function WorldFeedback:draw(batch, ctx, world, vw, vh, dock_h, ui_font, suppress_bottom)
+	if not ui_font or ui_font <= 0 then return end
+
+	-- 1. Floating overhead combat/loot popups
+	for i = 1, MAX_FLOATERS do
+		local f <const> = self._floaters[i]
+		if f and f.t > 0 then
+			local sx, sy = world:tile_to_screen(f.tx, f.ty, 0.85)
+			if sx and sy then
+				local prog <const> = 1.0 - (f.t / FLOATER_TTL)
+				local dy <const> = math_floor(prog * 28) + (f.yoff or 0)
+				local alpha <const> = (f.t < 0.35) and math_floor(255 * (f.t / 0.35)) or 255
+				local col <const> = (f.col & 0x00ffffff) | (alpha << 24)
+				local out_c <const> = (0x080a14) | (alpha << 24)
+				local tw <const> = math_min(240, ctx:ui_text_width(f.text, 12) + 8)
+				pui.outlined_text(batch, ctx, ui_font, 12, f.text, sx - (tw // 2), sy - 24 - dy, tw, 16, col, out_c, ALIGN_CV)
+			end
+		end
+	end
+
+	-- 2. NPC overhead speech bubble (PLINE_VERBALIZE)
+	local bub <const> = self._bubble
+	if bub and bub.t > 0 then
+		local sx, sy = world:tile_to_screen(bub.tx, bub.ty, 1.0)
+		if sx and sy then
+			local bw <const> = math_min(220, math_max(84, ctx:ui_text_width(bub.text, 11) + 18))
+			local bh <const> = math_max(24, ctx:measure_height(ui_font, 11, bub.text, bw - 14, 64) + 10)
+			local bx <const> = math_max(8, math_min(vw - bw - 8, sx - (bw // 2)))
+			local by <const> = math_max(44, sy - bh - 26)
+			batch:add(quad(bw + 2, bh + 2, pui.INK), bx - 1, by - 1)
+			batch:add(quad(bw, bh, pui.PARCH_HI), bx, by)
+			draw_mod.border(batch, bx, by, bw, bh, pui.PARCH_RIM)
+			-- Little tail pointer toward speaker
+			local tx <const> = math_max(bx + 8, math_min(bx + bw - 12, sx - 3))
+			batch:add(quad(6, 4, pui.PARCH_HI), tx, by + bh)
+			batch:add(quad(6, 1, pui.INK), tx, by + bh + 4)
+			batch:add(ctx:make_text(ui_font, 11, pui.PARCH_INK, ALIGN_CV, bub.text, bw - 12, bh - 4), bx + 6, by + 2)
+		end
+	end
+
+	if suppress_bottom then return end
+
+	local base_y = vh - dock_h - 8
+
+	-- 3. Portrait-less wide bottom RPG NPC dialogue box (Board 04)
+	if self._npc_dlg then
+		local d <const> = self._npc_dlg
+		local dw <const> = math_min(600, vw - 24)
+		local dh <const> = math_max(54, ctx:measure_height(ui_font, 12, d.text, dw - 24, 90) + 22)
+		local dx <const> = (vw - dw) // 2
+		local dy <const> = base_y - dh
+		self._npc_rect = { x = dx, y = dy, w = dw, h = dh }
+		pui.indigo_panel(batch, dx, dy, dw, dh, true, false)
+		-- Floating gold real speaker nameplate (NO portrait!)
+		if d.speaker and d.speaker ~= "" then
+			local nw <const> = math_min(180, ctx:ui_text_width(d.speaker, 11) + 18)
+			local nx <const> = dx + 14
+			local ny <const> = dy - 13
+			batch:add(quad(nw + 2, 20, pui.INK), nx - 1, ny - 1)
+			batch:add(quad(nw, 18, 0xff222d5a), nx, ny)
+			draw_mod.border(batch, nx, ny, nw, 18, pui.GOLD_HI)
+			pui.shadow_text(batch, ctx, ui_font, 11, d.speaker, nx + 4, ny, nw - 8, 18, pui.GOLD_HI, pui.INK, ALIGN_CV)
+		end
+		pui.shadow_text(batch, ctx, ui_font, 12, d.text, dx + 12, dy + 10, dw - 24, dh - 18, pui.TXT, pui.INK, ALIGN_LV)
+		base_y = dy - 16
+	else
+		self._npc_rect = nil
+	end
+
+	-- 4. Compact warm parchment tutorial engraving banner
+	if self._engrave then
+		local ew <const> = math_min(460, vw - 24)
+		local eh <const> = math_max(28, ctx:measure_height(ui_font, 11, self._engrave, ew - 24, 56) + 12)
+		local ex <const> = (vw - ew) // 2
+		local ey <const> = base_y - eh
+		self._eng_rect = { x = ex, y = ey, w = ew, h = eh }
+		batch:add(quad(ew + 2, eh + 2, pui.INK), ex - 1, ey - 1)
+		batch:add(quad(ew, eh, pui.PARCH_HI), ex, ey)
+		draw_mod.border(batch, ex, ey, ew, eh, pui.PARCH_RIM)
+		batch:add(quad(ew - 4, 2, 0x60b89658), ex + 2, ey + eh - 3)
+		batch:add(ctx:make_text(ui_font, 11, pui.PARCH_INK, ALIGN_CV, self._engrave, ew - 18, eh - 4), ex + 9, ey + 2)
+		base_y = ey - 6
+	else
+		self._eng_rect = nil
+	end
+
+	-- 5. Frameless dark-outlined ambient subtitle (STRICTLY NO gray/black backdrop box!)
+	if self._subtitle and self._subtitle_t > 0 then
+		local alpha <const> = (self._subtitle_t < 0.8) and math_floor(255 * (self._subtitle_t / 0.8)) or 255
+		local fg <const> = (self._subtitle_col & 0x00ffffff) | (alpha << 24)
+		local out <const> = (0x080a14) | (alpha << 24)
+		local sw <const> = math_min(vw - 24, 540)
+		local sh <const> = 20
+		local sx <const> = (vw - sw) // 2
+		local sy <const> = base_y - sh
+		batch:add(matclip.rect(sw, sh), sx, sy)
+		pui.outlined_text(batch, ctx, ui_font, 12, self._subtitle, sx, sy, sw, sh, fg, out, ALIGN_CV)
+		batch:add(matclip.rect())
+	end
+end
+
+local mod <const> = {}
+
+function mod.new()
+	local self <const> = setmetatable(table_create(0, 10), WorldFeedback)
+	self._floaters = table_create(MAX_FLOATERS, 0)
+	self:reset()
+	return self
+end
+
+return mod

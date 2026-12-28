@@ -437,9 +437,32 @@ function app_mod.new(args)
 		return "create"
 	end
 
+	local loading_hx, loading_hy = -1, -1
+	local function retry_loading()
+		if active_gate and active_gate.failed_required then
+			loader.error = nil
+			session.start_error = nil
+			active_gate.failed_required = false
+			active_gate.started = false
+			loading_frames = 0
+		end
+	end
+
 	-- Explicit top-level states: each owns its own frame & input methods exclusively.
 	local states <const> = {
 		loading = {
+			mouse_move = function(x, y)
+				loading_hx, loading_hy = x or -1, y or -1
+			end,
+			mouse_button = function(btn, pressed)
+				if btn == 0 and pressed == 1 then
+					loading_screen:handle_loading_click(loading_hx, loading_hy, retry_loading)
+				end
+			end,
+			touch_begin = function(x, y)
+				loading_hx, loading_hy = x or -1, y or -1
+				loading_screen:handle_loading_click(loading_hx, loading_hy, retry_loading)
+			end,
 			frame = function()
 				if active_gate and not active_gate.started then
 					if loading_frames >= 1 then
@@ -451,7 +474,7 @@ function app_mod.new(args)
 						loading_frames = loading_frames + 1
 					end
 				end
-				loading_screen:draw_loading(batch, draw_ctx)
+				loading_screen:draw_loading(batch, draw_ctx, loading_hx, loading_hy)
 			end,
 		},
 		create = {

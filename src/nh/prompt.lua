@@ -14,6 +14,56 @@ local S <const> = require "ui.signal"
 
 global <const> none
 
+local function detect_paranoid(q, resp, k)
+	if k == "line" then
+		if string_find(q, "Really quit", 1, true) or string_find(q, "Really attack", 1, true)
+			or string_find(q, "Really pray", 1, true) or string_find(q, "type the word", 1, true) then
+			return true
+		end
+	elseif k == "yn" then
+		if string_find(q, "Really quit", 1, true) or string_find(q, "Really attack", 1, true)
+			or string_find(q, "Are you sure you want to pray", 1, true)
+			or string_find(q, "Really save", 1, true)
+			or string_find(q, "leave the tutorial", 1, true)
+			or string_find(q, "Really ", 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local function detect_line_mode(q)
+	if string_find(q, "engrave", 1, true) or string_find(q, "write in the dust", 1, true)
+		or string_find(q, "write on the", 1, true) then
+		return "engrave"
+	end
+	if string_find(q, "What do you want to call", 1, true) or string_find(q, "Name a ", 1, true)
+		or string_find(q, "What do you want to name", 1, true) then
+		return "name"
+	end
+	if string_find(q, "To what level", 1, true) then
+		return "levelport"
+	end
+	if string_find(q, "For what do you wish", 1, true) then
+		return "wish"
+	end
+	if string_find(q, "What monster", 1, true) then
+		return "monster"
+	end
+	return "generic"
+end
+
+local function detect_item_yn(q, resp)
+	if string_find(q, "?", 1, true) and (string_find(q, "?*", 1, true) or string_find(q, "[*]", 1, true)
+		or string_find(q, "What do you want to ", 1, true)) then
+		return true
+	end
+	if resp and #resp > 0 and (string_find(resp, "?", 1, true) or string_find(resp, "*", 1, true)) then
+		return true
+	end
+	return false
+end
+
 local KEY_PAD <const> = {
 	{ label = "NW", dir = 2 },
 	{ label = "N",  dir = 3 },
@@ -166,8 +216,16 @@ local function publish_state(self)
 		command = self.command,
 		prefix = self.prefix,
 		targeting = self.targeting,
+		is_dir = self.is_dir,
 		is_inline = self:is_inline(),
+		paranoid = self.paranoid,
+		line_mode = self.line_mode,
+		item_yn = self.item_yn,
+		engrave_add = self.engrave_add,
 		query = self.query,
+		resp = self.resp,
+		def = self.def,
+		parsed_def = self.parsed_def,
 		items = self.items,
 		lines = self.lines,
 		options = opts_copy,
@@ -233,6 +291,10 @@ function Prompt:sync(snap, inp)
 	self.resp = presp
 	self.def = pdef
 	self.line_buf = ""
+	self.paranoid = detect_paranoid(pquery, presp, pkind)
+	self.line_mode = (pkind == "line") and detect_line_mode(pquery) or nil
+	self.item_yn = (pkind == "yn" and not pdir) and detect_item_yn(pquery, presp) or false
+	self.engrave_add = (pkind == "yn") and (string_find(pquery, "add to the current engraving", 1, true) ~= nil) or false
 
 	-- Keep held movement armed across transient command poskey -> none -> command poskey transitions;
 	-- stop immediately on getpos targeting, non-command prompts, or dialogs.
@@ -243,6 +305,11 @@ function Prompt:sync(snap, inp)
 	self:_rebuild_inline_options(inp)
 	publish_state(self)
 	return true
+end
+
+function Prompt:set_line_text(text)
+	self.line_buf = text or ""
+	self._set_line_buf(self.line_buf)
 end
 
 function Prompt:on_button(action, byte_val, session)
@@ -365,6 +432,10 @@ local function init_prompt_state(self)
 	self.lines = nil
 	self.line_buf = ""
 	self.is_dir = false
+	self.paranoid = false
+	self.line_mode = nil
+	self.item_yn = false
+	self.engrave_add = false
 	self.option_count = 0
 end
 

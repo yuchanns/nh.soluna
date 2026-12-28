@@ -48,6 +48,11 @@ struct nh_core_api {
 	int32_t (*visit_modal_text)(int32_t, nhrt_text_line_cb, void *);
 	int32_t (*visit_modal_menu)(int32_t, nhrt_menu_item_cb, void *);
 	int32_t (*visit_ext_cmds)(nhrt_ext_cmd_cb, void *);
+	int32_t (*visit_inventory)(nhrt_inv_cb, void *);
+	int32_t (*visit_spells)(nhrt_spell_cb, void *);
+	int32_t (*visit_history)(nhrt_history_cb, void *);
+	void (*get_char_sheet)(struct nhrt_char_sheet *);
+	void (*inspect_tile)(int32_t, int32_t, struct nhrt_tile_info *);
 	void (*get_creation_info)(struct nhrt_creation_info *);
 	int32_t (*validate_player_name)(const char *);
 	int (*send_key)(int32_t);
@@ -55,6 +60,12 @@ struct nh_core_api {
 	int (*send_line)(const char *, int32_t);
 	int (*send_menu)(int32_t, int32_t, const int32_t *, const int64_t *);
 	int (*send_ext_cmd)(int32_t);
+	int (*do_inv_action)(uint32_t, int32_t, int32_t);
+	int (*cast_spell)(int32_t);
+	int (*do_tile_action)(int32_t, int32_t, int32_t, uint32_t);
+	int (*interrupt_occupation)(void);
+	int (*set_option_bool)(int32_t, int32_t);
+	int (*toggle_pickup_type)(char);
 };
 
 #ifdef _WIN32
@@ -145,6 +156,11 @@ static int ensure_core(lua_State *L) {
 	LOAD_SYM(visit_modal_text, "nhrt_visit_modal_text");
 	LOAD_SYM(visit_modal_menu, "nhrt_visit_modal_menu");
 	LOAD_SYM(visit_ext_cmds, "nhrt_visit_ext_cmds");
+	LOAD_SYM(visit_inventory, "nhrt_visit_inventory");
+	LOAD_SYM(visit_spells, "nhrt_visit_spells");
+	LOAD_SYM(visit_history, "nhrt_visit_history");
+	LOAD_SYM(get_char_sheet, "nhrt_get_char_sheet");
+	LOAD_SYM(inspect_tile, "nhrt_inspect_tile");
 	LOAD_SYM(get_creation_info, "nhrt_get_creation_info");
 	LOAD_SYM(validate_player_name, "nhrt_validate_player_name");
 	LOAD_SYM(send_key, "nhrt_send_key");
@@ -152,6 +168,12 @@ static int ensure_core(lua_State *L) {
 	LOAD_SYM(send_line, "nhrt_send_line");
 	LOAD_SYM(send_menu, "nhrt_send_menu");
 	LOAD_SYM(send_ext_cmd, "nhrt_send_ext_cmd");
+	LOAD_SYM(do_inv_action, "nhrt_do_inv_action");
+	LOAD_SYM(cast_spell, "nhrt_cast_spell");
+	LOAD_SYM(do_tile_action, "nhrt_do_tile_action");
+	LOAD_SYM(interrupt_occupation, "nhrt_interrupt_occupation");
+	LOAD_SYM(set_option_bool, "nhrt_set_option_bool");
+	LOAD_SYM(toggle_pickup_type, "nhrt_toggle_pickup_type");
 #undef LOAD_SYM
 	g_core_handle = h;
 	return 1;
@@ -420,7 +442,7 @@ static int lsnapshot(lua_State *L) {
 	}
 	lua_setfield(L, -2, "status");
 
-	/* Messages */
+	/* Messages + rich per-message metadata */
 	lua_createtable(L, snap->message_count, 0);
 	for (int i = 0; i < snap->message_count; i++) {
 		lua_pushstring(L, snap->messages[i]);
@@ -428,10 +450,40 @@ static int lsnapshot(lua_State *L) {
 	}
 	lua_setfield(L, -2, "messages");
 
+	lua_createtable(L, snap->message_count, 0);
+	for (int i = 0; i < snap->message_count; i++) {
+		lua_createtable(L, 0, 5);
+		lua_pushinteger(L, (lua_Integer)snap->msg_seqs[i]); lua_setfield(L, -2, "seq");
+		lua_pushinteger(L, (lua_Integer)snap->msg_flags[i]); lua_setfield(L, -2, "flags");
+		lua_pushinteger(L, snap->msg_x[i]); lua_setfield(L, -2, "x");
+		lua_pushinteger(L, snap->msg_y[i]); lua_setfield(L, -2, "y");
+		lua_pushinteger(L, snap->msg_turn[i]); lua_setfield(L, -2, "turn");
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "msg_meta");
+	lua_pushinteger(L, (lua_Integer)snap->msg_seq); lua_setfield(L, -2, "msg_seq");
+	lua_pushinteger(L, (lua_Integer)snap->hist_ver); lua_setfield(L, -2, "hist_ver");
+	lua_pushinteger(L, (lua_Integer)snap->option_flags); lua_setfield(L, -2, "option_flags");
+	lua_pushstring(L, snap->pickup_types); lua_setfield(L, -2, "pickup_types");
+	if (snap->disp_file[0]) {
+		lua_pushstring(L, snap->disp_file); lua_setfield(L, -2, "display_file");
+	}
+	lua_pushboolean(L, snap->in_endgame != 0); lua_setfield(L, -2, "in_endgame");
+	if (snap->outrip_seen) {
+		lua_createtable(L, 0, 7);
+		lua_pushinteger(L, snap->outrip_how); lua_setfield(L, -2, "how");
+		lua_pushinteger(L, snap->outrip_year); lua_setfield(L, -2, "year");
+		lua_pushinteger(L, snap->outrip_dlevel); lua_setfield(L, -2, "dlevel");
+		lua_pushinteger(L, (lua_Integer)snap->outrip_score); lua_setfield(L, -2, "score");
+		lua_pushinteger(L, (lua_Integer)snap->outrip_gold); lua_setfield(L, -2, "gold");
+		lua_pushstring(L, snap->outrip_killer); lua_setfield(L, -2, "killer");
+		lua_setfield(L, -2, "outrip");
+	}
+
 	/* Structured read-only world snapshot (when level is active) */
 	if (snap->world.ready) {
 		const struct nhrt_world *w = &snap->world;
-		lua_createtable(L, 0, 11);
+		lua_createtable(L, 0, 16);
 		int world_idx = lua_gettop(L);
 		lua_pushboolean(L, 1);
 		lua_setfield(L, world_idx, "ready");
@@ -441,15 +493,27 @@ static int lsnapshot(lua_State *L) {
 		lua_setfield(L, world_idx, "terrain_ver");
 		lua_pushinteger(L, (lua_Integer)w->vis_ver);
 		lua_setfield(L, world_idx, "vis_ver");
+		lua_pushinteger(L, (lua_Integer)w->inv_ver);
+		lua_setfield(L, world_idx, "inv_ver");
+		lua_pushinteger(L, (lua_Integer)w->spell_ver);
+		lua_setfield(L, world_idx, "spell_ver");
+		lua_pushinteger(L, (lua_Integer)w->sheet_ver);
+		lua_setfield(L, world_idx, "sheet_ver");
 		lua_pushinteger(L, (lua_Integer)w->level_seed);
 		lua_setfield(L, world_idx, "seed");
 		lua_pushinteger(L, (lua_Integer)w->dnum);
 		lua_setfield(L, world_idx, "dnum");
 		lua_pushinteger(L, (lua_Integer)w->dlevel);
 		lua_setfield(L, world_idx, "dlevel");
+		lua_pushstring(L, w->level_desc);
+		lua_setfield(L, world_idx, "level_desc");
+		lua_pushinteger(L, w->cal_hour);
+		lua_setfield(L, world_idx, "cal_hour");
+		lua_pushinteger(L, w->cal_min);
+		lua_setfield(L, world_idx, "cal_min");
 
 		/* Hero state */
-		lua_createtable(L, 0, 16);
+		lua_createtable(L, 0, 36);
 		int hero_idx = lua_gettop(L);
 		int step_vis_idx = 0;
 		int last_str_idx = 0;
@@ -466,7 +530,29 @@ static int lsnapshot(lua_State *L) {
 		lua_pushinteger(L, w->gold); lua_setfield(L, hero_idx, "gold");
 		lua_pushinteger(L, w->moves); lua_setfield(L, hero_idx, "moves");
 		lua_pushinteger(L, w->hungry); lua_setfield(L, hero_idx, "hungry");
+		lua_pushinteger(L, w->encumb); lua_setfield(L, hero_idx, "encumb");
+		lua_pushinteger(L, w->carry_wt); lua_setfield(L, hero_idx, "carry_wt");
+		lua_pushinteger(L, w->carry_max); lua_setfield(L, hero_idx, "carry_max");
+		lua_pushinteger(L, w->exp); lua_setfield(L, hero_idx, "exp");
+		lua_pushinteger(L, w->score); lua_setfield(L, hero_idx, "score");
+		lua_pushinteger(L, w->align); lua_setfield(L, hero_idx, "align");
 		lua_pushinteger(L, (lua_Integer)w->hero_flags); lua_setfield(L, hero_idx, "flags");
+		lua_pushinteger(L, (lua_Integer)w->cond_mask); lua_setfield(L, hero_idx, "cond_mask");
+		lua_pushinteger(L, (lua_Integer)w->state_flags); lua_setfield(L, hero_idx, "state_flags");
+		lua_pushstring(L, w->role_code); lua_setfield(L, hero_idx, "role_code");
+		lua_pushstring(L, w->main_wep); lua_setfield(L, hero_idx, "main_wep");
+		lua_pushstring(L, w->swap_wep); lua_setfield(L, hero_idx, "swap_wep");
+		lua_pushstring(L, w->occ_text); lua_setfield(L, hero_idx, "occ_text");
+		if (w->poly_name[0]) { lua_pushstring(L, w->poly_name); lua_setfield(L, hero_idx, "poly_name"); }
+		if (w->steed_name[0]) {
+			lua_pushstring(L, w->steed_name); lua_setfield(L, hero_idx, "steed_name");
+			lua_pushinteger(L, w->steed_hp); lua_setfield(L, hero_idx, "steed_hp");
+			lua_pushinteger(L, w->steed_hpmax); lua_setfield(L, hero_idx, "steed_hpmax");
+		}
+		if (w->stuck_name[0]) { lua_pushstring(L, w->stuck_name); lua_setfield(L, hero_idx, "stuck_name"); }
+		lua_pushinteger(L, w->underfoot_kind); lua_setfield(L, hero_idx, "uf_kind");
+		lua_pushinteger(L, w->underfoot_count); lua_setfield(L, hero_idx, "uf_count");
+		lua_pushstring(L, w->underfoot_label); lua_setfield(L, hero_idx, "uf_label");
 		if (w->hero_snap_seq != ud->last_snap_seq || w->hero_step_seq < ud->last_step_seq) {
 			ud->last_snap_seq = w->hero_snap_seq;
 			ud->last_step_seq = w->hero_step_seq;
@@ -555,16 +641,19 @@ static int lsnapshot(lua_State *L) {
 		lua_setfield(L, world_idx, "terrain");
 		lua_settop(L, world_idx);
 
-		/* Visible/remembered entities (monsters, pets, items) */
+		/* Visible/remembered entities (monsters, pets, NPCs, items, traps) */
 		lua_createtable(L, w->entity_count, 0);
 		for (int i = 0; i < w->entity_count; i++) {
 			const struct nhrt_entity *e = &w->entities[i];
-			lua_createtable(L, 0, 5);
+			lua_createtable(L, 0, 8);
 			lua_pushinteger(L, e->x); lua_setfield(L, -2, "x");
 			lua_pushinteger(L, e->y); lua_setfield(L, -2, "y");
 			lua_pushinteger(L, e->kind); lua_setfield(L, -2, "kind");
 			lua_pushinteger(L, e->ch); lua_setfield(L, -2, "ch");
 			lua_pushinteger(L, e->color); lua_setfield(L, -2, "color");
+			lua_pushinteger(L, e->oclass); lua_setfield(L, -2, "oclass");
+			lua_pushinteger(L, e->flags); lua_setfield(L, -2, "flags");
+			lua_pushinteger(L, e->count); lua_setfield(L, -2, "count");
 			lua_rawseti(L, -2, i + 1);
 		}
 		lua_setfield(L, -2, "entities");
@@ -849,6 +938,279 @@ static int lsend_ext_cmd(lua_State *L) {
 	return 1;
 }
 
+static void push_inv_item_cb(const struct nhrt_inv_item *it, void *ud) {
+	struct ext_cb_ctx *ctx = (struct ext_cb_ctx *)ud;
+	lua_State *L = ctx->L;
+	ctx->count++;
+	lua_createtable(L, 0, 20);
+	lua_pushinteger(L, (lua_Integer)it->o_id); lua_setfield(L, -2, "o_id");
+	if (it->invlet) lua_pushlstring(L, &it->invlet, 1); else lua_pushliteral(L, "");
+	lua_setfield(L, -2, "letter");
+	lua_pushinteger(L, it->oclass); lua_setfield(L, -2, "oclass");
+	lua_pushinteger(L, it->armcat); lua_setfield(L, -2, "armcat");
+	lua_pushinteger(L, it->color); lua_setfield(L, -2, "color");
+	lua_pushinteger(L, it->otyp); lua_setfield(L, -2, "otyp");
+	lua_pushinteger(L, it->spe); lua_setfield(L, -2, "spe");
+	lua_pushinteger(L, it->quan); lua_setfield(L, -2, "quan");
+	lua_pushinteger(L, it->buc); lua_setfield(L, -2, "buc");
+	lua_pushboolean(L, it->known != 0); lua_setfield(L, -2, "known");
+	lua_pushboolean(L, it->dknown != 0); lua_setfield(L, -2, "dknown");
+	lua_pushboolean(L, it->bknown != 0); lua_setfield(L, -2, "bknown");
+	lua_pushinteger(L, it->erode1); lua_setfield(L, -2, "erode1");
+	lua_pushinteger(L, it->erode2); lua_setfield(L, -2, "erode2");
+	lua_pushinteger(L, it->flags); lua_setfield(L, -2, "flags");
+	lua_pushinteger(L, it->recharged); lua_setfield(L, -2, "recharged");
+	lua_pushinteger(L, it->contained_count); lua_setfield(L, -2, "contained_count");
+	lua_pushinteger(L, it->weight); lua_setfield(L, -2, "weight");
+	lua_pushinteger(L, (lua_Integer)it->worn_mask); lua_setfield(L, -2, "worn_mask");
+	lua_pushinteger(L, (lua_Integer)it->actions_mask); lua_setfield(L, -2, "actions_mask");
+	lua_pushstring(L, it->name); lua_setfield(L, -2, "name");
+	lua_pushstring(L, it->raw_base); lua_setfield(L, -2, "raw_base");
+	lua_rawseti(L, ctx->tbl_idx, ctx->count);
+}
+
+static int linventory(lua_State *L) {
+#ifdef NH_DYNAMIC_CORE
+	if (!g_core_handle) { lua_newtable(L); return 1; }
+#endif
+	lua_newtable(L);
+	struct ext_cb_ctx ctx = { L, lua_gettop(L), 0 };
+	CORE_CALL(visit_inventory)(push_inv_item_cb, &ctx);
+	return 1;
+}
+
+static void push_spell_cb(const struct nhrt_spell_info *sp, void *ud) {
+	struct ext_cb_ctx *ctx = (struct ext_cb_ctx *)ud;
+	lua_State *L = ctx->L;
+	ctx->count++;
+	lua_createtable(L, 0, 10);
+	lua_pushinteger(L, sp->idx); lua_setfield(L, -2, "idx");
+	lua_pushinteger(L, sp->sp_id); lua_setfield(L, -2, "sp_id");
+	lua_pushlstring(L, &sp->letter, 1); lua_setfield(L, -2, "letter");
+	lua_pushinteger(L, sp->level); lua_setfield(L, -2, "level");
+	lua_pushinteger(L, sp->cost); lua_setfield(L, -2, "cost");
+	lua_pushinteger(L, sp->fail_pct); lua_setfield(L, -2, "fail_pct");
+	lua_pushinteger(L, sp->dir_type); lua_setfield(L, -2, "dir_type");
+	lua_pushinteger(L, sp->school); lua_setfield(L, -2, "school");
+	lua_pushinteger(L, sp->know); lua_setfield(L, -2, "know");
+	lua_pushstring(L, sp->name); lua_setfield(L, -2, "name");
+	lua_rawseti(L, ctx->tbl_idx, ctx->count);
+}
+
+static int lspells(lua_State *L) {
+#ifdef NH_DYNAMIC_CORE
+	if (!g_core_handle) { lua_newtable(L); return 1; }
+#endif
+	lua_newtable(L);
+	struct ext_cb_ctx ctx = { L, lua_gettop(L), 0 };
+	CORE_CALL(visit_spells)(push_spell_cb, &ctx);
+	return 1;
+}
+
+static void push_history_cb(const struct nhrt_history_item *h, void *ud) {
+	struct ext_cb_ctx *ctx = (struct ext_cb_ctx *)ud;
+	lua_State *L = ctx->L;
+	ctx->count++;
+	lua_createtable(L, 0, 3);
+	lua_pushinteger(L, h->turn); lua_setfield(L, -2, "turn");
+	lua_pushinteger(L, (lua_Integer)h->flags); lua_setfield(L, -2, "flags");
+	lua_pushstring(L, h->text); lua_setfield(L, -2, "text");
+	lua_rawseti(L, ctx->tbl_idx, ctx->count);
+}
+
+static int lhistory(lua_State *L) {
+#ifdef NH_DYNAMIC_CORE
+	if (!g_core_handle) { lua_newtable(L); return 1; }
+#endif
+	lua_newtable(L);
+	struct ext_cb_ctx ctx = { L, lua_gettop(L), 0 };
+	CORE_CALL(visit_history)(push_history_cb, &ctx);
+	return 1;
+}
+
+static int lchar_sheet(lua_State *L) {
+#ifdef NH_DYNAMIC_CORE
+	if (!g_core_handle) { lua_pushnil(L); return 1; }
+#endif
+	struct nhrt_char_sheet *cs = (struct nhrt_char_sheet *)calloc(1, sizeof(*cs));
+	if (!cs) return luaL_error(L, "out of memory");
+	CORE_CALL(get_char_sheet)(cs);
+	if (!cs->ready) {
+		free(cs);
+		lua_pushnil(L);
+		return 1;
+	}
+	lua_createtable(L, 0, 22);
+	lua_createtable(L, 6, 0);
+	for (int i = 0; i < 6; i++) { lua_pushinteger(L, cs->stats[i]); lua_rawseti(L, -2, i + 1); }
+	lua_setfield(L, -2, "stats");
+	lua_createtable(L, 6, 0);
+	for (int i = 0; i < 6; i++) { lua_pushinteger(L, cs->stats_max[i]); lua_rawseti(L, -2, i + 1); }
+	lua_setfield(L, -2, "stats_max");
+	lua_pushinteger(L, cs->str_ex); lua_setfield(L, -2, "str_ex");
+	lua_pushinteger(L, cs->hp); lua_setfield(L, -2, "hp");
+	lua_pushinteger(L, cs->hpmax); lua_setfield(L, -2, "hpmax");
+	lua_pushinteger(L, cs->pw); lua_setfield(L, -2, "pw");
+	lua_pushinteger(L, cs->pwmax); lua_setfield(L, -2, "pwmax");
+	lua_pushinteger(L, cs->ac); lua_setfield(L, -2, "ac");
+	lua_pushinteger(L, cs->xl); lua_setfield(L, -2, "xl");
+	lua_pushinteger(L, cs->exp); lua_setfield(L, -2, "exp");
+	lua_pushinteger(L, cs->score); lua_setfield(L, -2, "score");
+	lua_pushinteger(L, cs->gold); lua_setfield(L, -2, "gold");
+	lua_pushinteger(L, cs->align); lua_setfield(L, -2, "align");
+	lua_pushinteger(L, cs->align_record); lua_setfield(L, -2, "align_record");
+	lua_pushinteger(L, cs->luck); lua_setfield(L, -2, "luck");
+	lua_pushinteger(L, cs->moves); lua_setfield(L, -2, "moves");
+	lua_pushinteger(L, (lua_Integer)cs->resists_mask); lua_setfield(L, -2, "resists_mask");
+	lua_pushinteger(L, (lua_Integer)cs->conducts_mask); lua_setfield(L, -2, "conducts_mask");
+	lua_pushinteger(L, cs->can_enhance_count); lua_setfield(L, -2, "can_enhance_count");
+	lua_pushinteger(L, cs->total_vanquished); lua_setfield(L, -2, "total_vanquished");
+
+	lua_createtable(L, cs->skill_count, 0);
+	for (int i = 0; i < cs->skill_count; i++) {
+		lua_createtable(L, 0, 5);
+		lua_pushinteger(L, cs->skills[i].skill_id); lua_setfield(L, -2, "id");
+		lua_pushinteger(L, cs->skills[i].level); lua_setfield(L, -2, "level");
+		lua_pushinteger(L, cs->skills[i].max_level); lua_setfield(L, -2, "max_level");
+		lua_pushboolean(L, cs->skills[i].can_advance != 0); lua_setfield(L, -2, "can_advance");
+		lua_pushstring(L, cs->skills[i].name); lua_setfield(L, -2, "name");
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "skills");
+
+	lua_createtable(L, cs->vanq_count, 0);
+	for (int i = 0; i < cs->vanq_count; i++) {
+		lua_createtable(L, 0, 3);
+		lua_pushinteger(L, cs->vanquished[i].count); lua_setfield(L, -2, "count");
+		lua_pushboolean(L, cs->vanquished[i].flags != 0); lua_setfield(L, -2, "genocided");
+		lua_pushstring(L, cs->vanquished[i].name); lua_setfield(L, -2, "name");
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "vanquished");
+
+	lua_createtable(L, cs->geno_count, 0);
+	for (int i = 0; i < cs->geno_count; i++) {
+		lua_pushstring(L, cs->genocided[i]);
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "genocided");
+
+	lua_createtable(L, cs->disc_count, 0);
+	for (int i = 0; i < cs->disc_count; i++) {
+		lua_createtable(L, 0, 3);
+		lua_pushinteger(L, cs->discoveries[i].count); lua_setfield(L, -2, "oclass");
+		lua_pushboolean(L, cs->discoveries[i].flags != 0); lua_setfield(L, -2, "known");
+		lua_pushstring(L, cs->discoveries[i].name); lua_setfield(L, -2, "name");
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "discoveries");
+	free(cs);
+	return 1;
+}
+
+static int linspect_tile(lua_State *L) {
+#ifdef NH_DYNAMIC_CORE
+	if (!g_core_handle) { lua_pushnil(L); return 1; }
+#endif
+	int32_t x = (int32_t)luaL_checkinteger(L, 1);
+	int32_t y = (int32_t)luaL_checkinteger(L, 2);
+	struct nhrt_tile_info ti;
+	CORE_CALL(inspect_tile)(x, y, &ti);
+	if (!ti.valid) { lua_pushnil(L); return 1; }
+	lua_createtable(L, 0, 18);
+	lua_pushinteger(L, ti.x); lua_setfield(L, -2, "x");
+	lua_pushinteger(L, ti.y); lua_setfield(L, -2, "y");
+	lua_pushinteger(L, ti.vis); lua_setfield(L, -2, "vis");
+	lua_pushinteger(L, ti.terrain); lua_setfield(L, -2, "terrain");
+	lua_pushinteger(L, ti.door_state); lua_setfield(L, -2, "door_state");
+	lua_pushboolean(L, ti.trap_known != 0); lua_setfield(L, -2, "trap_known");
+	if (ti.trap_known) { lua_pushstring(L, ti.trap_name); lua_setfield(L, -2, "trap_name"); }
+	lua_pushboolean(L, ti.has_mon != 0); lua_setfield(L, -2, "has_mon");
+	if (ti.has_mon) {
+		lua_pushstring(L, ti.mon_name); lua_setfield(L, -2, "mon_name");
+		lua_pushboolean(L, ti.mon_peaceful != 0); lua_setfield(L, -2, "mon_peaceful");
+		lua_pushboolean(L, ti.mon_tame != 0); lua_setfield(L, -2, "mon_tame");
+		lua_pushboolean(L, ti.mon_shk != 0); lua_setfield(L, -2, "mon_shk");
+		lua_pushboolean(L, ti.mon_priest != 0); lua_setfield(L, -2, "mon_priest");
+		lua_pushboolean(L, ti.mon_can_ride != 0); lua_setfield(L, -2, "mon_can_ride");
+		lua_pushinteger(L, ti.mon_hp); lua_setfield(L, -2, "mon_hp");
+		lua_pushinteger(L, ti.mon_hpmax); lua_setfield(L, -2, "mon_hpmax");
+	}
+	lua_pushboolean(L, ti.has_container != 0); lua_setfield(L, -2, "has_container");
+	lua_pushboolean(L, ti.has_key_tool != 0); lua_setfield(L, -2, "has_key_tool");
+	lua_pushinteger(L, (lua_Integer)ti.key_o_id); lua_setfield(L, -2, "key_o_id");
+	lua_pushinteger(L, ti.obj_total); lua_setfield(L, -2, "obj_total");
+	lua_createtable(L, ti.obj_shown, 0);
+	for (int i = 0; i < ti.obj_shown; i++) {
+		lua_createtable(L, 0, 3);
+		lua_pushstring(L, ti.obj_names[i]); lua_setfield(L, -2, "name");
+		lua_pushinteger(L, ti.obj_counts[i]); lua_setfield(L, -2, "count");
+		lua_pushinteger(L, ti.obj_classes[i]); lua_setfield(L, -2, "oclass");
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "objs");
+	return 1;
+}
+
+static int ldo_inv_action(lua_State *L) {
+#ifdef NH_DYNAMIC_CORE
+	if (!g_core_handle) { lua_pushboolean(L, 0); return 1; }
+#endif
+	uint32_t oid = (uint32_t)luaL_checkinteger(L, 1);
+	int32_t act = (int32_t)luaL_checkinteger(L, 2);
+	int32_t cnt = (int32_t)luaL_optinteger(L, 3, 0);
+	lua_pushboolean(L, CORE_CALL(do_inv_action)(oid, act, cnt) > 0);
+	return 1;
+}
+
+static int lcast_spell(lua_State *L) {
+#ifdef NH_DYNAMIC_CORE
+	if (!g_core_handle) { lua_pushboolean(L, 0); return 1; }
+#endif
+	int32_t idx = (int32_t)luaL_checkinteger(L, 1);
+	lua_pushboolean(L, CORE_CALL(cast_spell)(idx) > 0);
+	return 1;
+}
+
+static int ldo_tile_action(lua_State *L) {
+#ifdef NH_DYNAMIC_CORE
+	if (!g_core_handle) { lua_pushboolean(L, 0); return 1; }
+#endif
+	int32_t x = (int32_t)luaL_checkinteger(L, 1);
+	int32_t y = (int32_t)luaL_checkinteger(L, 2);
+	int32_t act = (int32_t)luaL_checkinteger(L, 3);
+	uint32_t oid = (uint32_t)luaL_optinteger(L, 4, 0);
+	lua_pushboolean(L, CORE_CALL(do_tile_action)(x, y, act, oid) > 0);
+	return 1;
+}
+
+static int linterrupt_occupation(lua_State *L) {
+#ifdef NH_DYNAMIC_CORE
+	if (!g_core_handle) { lua_pushboolean(L, 0); return 1; }
+#endif
+	lua_pushboolean(L, CORE_CALL(interrupt_occupation)() > 0);
+	return 1;
+}
+
+static int lset_option_bool(lua_State *L) {
+#ifdef NH_DYNAMIC_CORE
+	if (!g_core_handle) { lua_pushboolean(L, 0); return 1; }
+#endif
+	int32_t id = (int32_t)luaL_checkinteger(L, 1);
+	int32_t val = lua_toboolean(L, 2);
+	lua_pushboolean(L, CORE_CALL(set_option_bool)(id, val) > 0);
+	return 1;
+}
+
+static int ltoggle_pickup_type(lua_State *L) {
+#ifdef NH_DYNAMIC_CORE
+	if (!g_core_handle) { lua_pushboolean(L, 0); return 1; }
+#endif
+	const char *s = luaL_checkstring(L, 1);
+	lua_pushboolean(L, s[0] != '\0' && CORE_CALL(toggle_pickup_type)(s[0]) > 0);
+	return 1;
+}
+
 static int luaopen_ext_nh(lua_State *L) {
 	luaL_checkversion(L);
 	luaL_Reg l[] = {
@@ -857,6 +1219,11 @@ static int luaopen_ext_nh(lua_State *L) {
 		{ "init_snapshot", linit_snapshot },
 		{ "generation", lgeneration },
 		{ "ext_cmds", lext_cmds },
+		{ "inventory", linventory },
+		{ "spells", lspells },
+		{ "history", lhistory },
+		{ "char_sheet", lchar_sheet },
+		{ "inspect_tile", linspect_tile },
 		{ "creation_info", lcreation_info },
 		{ "validate_name", lvalidate_name },
 		{ "remove_dir", lremove_dir },
@@ -866,6 +1233,12 @@ static int luaopen_ext_nh(lua_State *L) {
 		{ "send_line", lsend_line },
 		{ "send_menu", lsend_menu },
 		{ "send_ext_cmd", lsend_ext_cmd },
+		{ "do_inv_action", ldo_inv_action },
+		{ "cast_spell", lcast_spell },
+		{ "do_tile_action", ldo_tile_action },
+		{ "interrupt_occupation", linterrupt_occupation },
+		{ "set_option_bool", lset_option_bool },
+		{ "toggle_pickup_type", ltoggle_pickup_type },
 		{ NULL, NULL },
 	};
 	luaL_newlib(L, l);
