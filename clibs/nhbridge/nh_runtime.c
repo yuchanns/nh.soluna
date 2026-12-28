@@ -832,22 +832,28 @@ static int tile_in_shop_room_readonly(coordxy x, coordxy y, schar rmno) {
 	return 0;
 }
 
-/* Strictly read-only shop debt query replacing doinvbill(0) > 0.
+/* Strictly read-only shopkeeper lookup shared by bill/buy checks.
  * Never calls shop_keeper() (which invokes rile_shk() and mutates surcharge/bill prices
  * when the shopkeeper is angry) and never calls in_rooms() (static buffer). */
-static int shop_has_unpaid_bill_readonly(char rmno) {
-	if (rmno < ROOMOFFSET) return 0;
+static const struct eshk *shop_keeper_in_room_readonly(char rmno) {
+	if (rmno < ROOMOFFSET) return NULL;
 	int ridx = (int)(unsigned char)rmno - ROOMOFFSET;
-	if (ridx < 0 || ridx >= (int)SIZE(svr.rooms)) return 0;
+	if (ridx < 0 || ridx >= (int)SIZE(svr.rooms)) return NULL;
 	struct monst *shkp = svr.rooms[ridx].resident;
-	if (!shkp || DEADMONSTER(shkp) || !has_eshk(shkp)) return 0;
+	if (!shkp || DEADMONSTER(shkp) || !has_eshk(shkp)) return NULL;
 	const struct eshk *eshkp = ESHK(shkp);
 	if (eshkp->shoplevel.dnum != u.uz.dnum || eshkp->shoplevel.dlevel != u.uz.dlevel) {
-		return 0;
+		return NULL;
 	}
 	if (!tile_in_shop_room_readonly(shkp->mx, shkp->my, eshkp->shoproom)) {
-		return 0;
+		return NULL;
 	}
+	return eshkp;
+}
+
+static int shop_has_unpaid_bill_readonly(char rmno) {
+	const struct eshk *eshkp = shop_keeper_in_room_readonly(rmno);
+	if (!eshkp) return 0;
 	if (eshkp->debit > 0L || eshkp->loan > 0L) {
 		return 1;
 	}
@@ -865,16 +871,7 @@ static int shop_has_unpaid_bill_readonly(char rmno) {
 }
 
 static int shop_keeper_present_readonly(char rmno) {
-	if (rmno < ROOMOFFSET) return 0;
-	int ridx = (int)(unsigned char)rmno - ROOMOFFSET;
-	if (ridx < 0 || ridx >= (int)SIZE(svr.rooms)) return 0;
-	struct monst *shkp = svr.rooms[ridx].resident;
-	if (!shkp || DEADMONSTER(shkp) || !has_eshk(shkp)) return 0;
-	const struct eshk *eshkp = ESHK(shkp);
-	if (eshkp->shoplevel.dnum != u.uz.dnum || eshkp->shoplevel.dlevel != u.uz.dlevel) {
-		return 0;
-	}
-	return tile_in_shop_room_readonly(shkp->mx, shkp->my, eshkp->shoproom);
+	return shop_keeper_in_room_readonly(rmno) != NULL;
 }
 
 static uint32_t fnv1a_bytes(uint32_t h, const void *data, size_t len) {
@@ -898,24 +895,10 @@ static uint8_t inv_category_of(const struct obj *obj) {
 }
 
 static uint8_t oclass_glyph_char(int oclass) {
-	switch (oclass) {
-	case WEAPON_CLASS: return ')';
-	case ARMOR_CLASS:  return '[';
-	case RING_CLASS:   return '=';
-	case AMULET_CLASS: return '"';
-	case TOOL_CLASS:   return '(';
-	case FOOD_CLASS:   return '%';
-	case POTION_CLASS: return '!';
-	case SCROLL_CLASS: return '?';
-	case SPBOOK_CLASS: return '+';
-	case WAND_CLASS:   return '/';
-	case COIN_CLASS:   return '$';
-	case GEM_CLASS:    return '*';
-	case ROCK_CLASS:   return '`';
-	case BALL_CLASS:   return '0';
-	case CHAIN_CLASS:  return '_';
-	default:           return '*';
+	if (oclass > 0 && oclass < MAXOCLASSES && def_oc_syms[oclass].sym) {
+		return (uint8_t)def_oc_syms[oclass].sym;
 	}
+	return (uint8_t)'*';
 }
 
 static void format_inv_name_readonly(const struct obj *obj, char *out, size_t out_sz) {
@@ -1124,14 +1107,17 @@ static void capture_inventory_locked(struct nhrt_world *w) {
 	memset(&tmp, 0, sizeof(tmp));
 	int shk_here = u.ushops[0] ? shop_keeper_present_readonly(u.ushops[0]) : 0;
 	int on_altar = (!u.uswallow && isok(u.ux, u.uy) && IS_ALTAR(levl[u.ux][u.uy].typ)) ? 1 : 0;
+	int show_tot_wt = wizard ? 1 : 0;
+	int show_item_wt = (wizard && iflags.wizweight) ? 1 : 0;
 	int32_t total_wt = 0;
 	int32_t count = 0;
 
 	for (const struct obj *otmp = gi.invent; otmp; otmp = otmp->nobj) {
-		if (otmp->oclass == COIN_CLASS) {
-			total_wt += (int32_t)(((long)otmp->quan + 50L) / 100L);
-		} else if (otmp->otyp != BOULDER || !throws_rocks(gy.youmonst.data)) {
-			total_wt += (int32_t)otmp->owt;
+		int32_t item_wt = (otmp->oclass == COIN_CLASS)
+			? (int32_t)(((long)otmp->quan + 50L) / 100L)
+			: (int32_t)otmp->owt;
+		if (show_tot_wt && (otmp->oclass == COIN_CLASS || otmp->otyp != BOULDER || !throws_rocks(gy.youmonst.data))) {
+			total_wt += item_wt;
 		}
 		if (count >= NHRT_MAX_INV) continue;
 
@@ -1143,9 +1129,8 @@ static void capture_inventory_locked(struct nhrt_world *w) {
 		it->ch = oclass_glyph_char(otmp->oclass);
 		it->color = Hallucination ? (uint8_t)NO_COLOR : (uint8_t)objects[otmp->otyp].oc_color;
 		it->quan = (int32_t)otmp->quan;
-		it->weight = (otmp->oclass == COIN_CLASS)
-			? (int32_t)(((long)otmp->quan + 50L) / 100L)
-			: (int32_t)otmp->owt;
+		/* Match upstream objnam.c:1707: individual item weight is strictly wizard+wizweight only. */
+		it->weight = show_item_wt ? item_wt : -1;
 
 		if (otmp->bknown) {
 			it->buc = otmp->blessed ? 1 : (otmp->cursed ? 3 : 2);
@@ -1198,15 +1183,19 @@ static void capture_inventory_locked(struct nhrt_world *w) {
 		format_inv_name_readonly(otmp, it->name, sizeof(it->name));
 	}
 
-	int32_t wcap = (gw.wc > 0) ? (int32_t)gw.wc : 1000;
+	int32_t wcap = show_tot_wt ? ((gw.wc > 0) ? (int32_t)gw.wc : 1000) : 0;
 	tmp.count = count;
-	tmp.total_weight = total_wt;
+	tmp.total_weight = show_tot_wt ? total_wt : 0;
 	tmp.weight_cap = wcap;
+	tmp.weight_known = (uint8_t)show_tot_wt;
+	tmp.item_weight_known = (uint8_t)show_item_wt;
 
 	uint32_t h = 2166136261u;
 	h = fnv1a_bytes(h, &tmp.count, sizeof(tmp.count));
 	h = fnv1a_bytes(h, &tmp.total_weight, sizeof(tmp.total_weight));
 	h = fnv1a_bytes(h, &tmp.weight_cap, sizeof(tmp.weight_cap));
+	h = fnv1a_bytes(h, &tmp.weight_known, sizeof(tmp.weight_known));
+	h = fnv1a_bytes(h, &tmp.item_weight_known, sizeof(tmp.item_weight_known));
 	if (count > 0) {
 		h = fnv1a_bytes(h, tmp.items, (size_t)count * sizeof(tmp.items[0]));
 	}
@@ -1216,8 +1205,9 @@ static void capture_inventory_locked(struct nhrt_world *w) {
 		G.inv_list = tmp;
 	}
 	w->inv_ver = G.inv_list.ver;
-	w->inv_weight = total_wt;
-	w->inv_cap = wcap;
+	w->inv_weight = tmp.total_weight;
+	w->inv_cap = tmp.weight_cap;
+	w->weight_known = tmp.weight_known;
 	w->quiver_letter = uquiver ? uquiver->invlet : '\0';
 	w->quiver_label[0] = '\0';
 	if (uquiver) {
@@ -1323,6 +1313,7 @@ static void capture_spells_locked(struct nhrt_world *w) {
 		int spid = spellid(i);
 		if (spid <= STRANGE_OBJECT || spid >= NUM_OBJECTS) continue;
 		struct nhrt_spell_entry *e = &tmp.spells[count++];
+		e->sp_id = (int32_t)spid;
 		e->letter = (char)((i < 26) ? ('a' + i) : ('A' + i - 26));
 		e->level = (uint8_t)svs.spl_book[i].sp_lev;
 		e->cost = (uint8_t)SPELL_LEV_PW(svs.spl_book[i].sp_lev);
@@ -1371,6 +1362,27 @@ static void push_sheet_item(struct nhrt_sheet_item *arr, int32_t *cnt, int32_t m
 	copy_utf8_clean(it->text, sizeof(it->text), text);
 }
 
+/* Strictly read-only mirror of do_wear.c:stuck_ring() + wield.c:will_weld()
+ * without calling welded() (which mutates obj->bknown via set_bknown()). */
+static int is_ring_stuck_readonly(const struct obj *ring, int otyp) {
+	if (!ring || ring->otyp != otyp) return 0;
+	if (nolimbs(gy.youmonst.data) && uamul
+		&& uamul->otyp == AMULET_OF_UNCHANGING && uamul->cursed) {
+		return 1;
+	}
+	if (uwep && uwep->cursed
+		&& (uwep->oclass == WEAPON_CLASS || is_weptool(uwep)
+			|| uwep->otyp == HEAVY_IRON_BALL || uwep->otyp == IRON_CHAIN
+			|| uwep->otyp == TIN_OPENER)
+		&& ((ring == RING_ON_PRIMARY) || bimanual(uwep))) {
+		return 1;
+	}
+	if (uarmg && uarmg->cursed) return 1;
+	if (ring->cursed) return 1;
+	if (uarmg && Glib) return 1;
+	return 0;
+}
+
 static void capture_char_sheet_locked(struct nhrt_world *w) {
 	struct nhrt_char_sheet tmp;
 	memset(&tmp, 0, sizeof(tmp));
@@ -1378,8 +1390,7 @@ static void capture_char_sheet_locked(struct nhrt_world *w) {
 	int magic = (wizard || discover) ? 1 : 0;
 	tmp.magic_enlight = (uint8_t)magic;
 	tmp.wizard_mode = wizard ? 1 : 0;
-	tmp.poly = Upolyd ? 1 : 0;
-	tmp.has_amulet = u.uhave.amulet ? 1 : 0;
+	tmp.weight_known = w->weight_known;
 
 	copy_utf8_clean(tmp.name, sizeof(tmp.name), svp.plname);
 	copy_str(tmp.role_code, sizeof(tmp.role_code), gu.urole.filecode ? gu.urole.filecode : "");
@@ -1396,7 +1407,6 @@ static void capture_char_sheet_locked(struct nhrt_world *w) {
 	/* Strictly use align_gname() (never u_gname()/halu_gname() which invokes rn2() under Hallucination). */
 	copy_utf8_clean(tmp.deity, sizeof(tmp.deity), align_gname(u.ualign.type));
 	copy_utf8_clean(tmp.location, sizeof(tmp.location), w->level_desc);
-	copy_str(tmp.handed, sizeof(tmp.handed), URIGHTY ? "right" : "left");
 
 	tmp.hp = w->hp;
 	tmp.hpmax = w->hpmax;
@@ -1413,13 +1423,12 @@ static void capture_char_sheet_locked(struct nhrt_world *w) {
 	tmp.weight_cap = w->inv_cap;
 	tmp.exp = (int64_t)u.uexp;
 	tmp.exp_next = (u.ulevel < 30 && wizard) ? (int64_t)(newuexp((int)u.ulevel) - u.uexp) : -1;
-	tmp.luck = magic ? (int32_t)Luck : 0;
-	tmp.align_record = wizard ? (int32_t)u.ualign.record : 0;
 
 	/* 6 Characteristics strictly obeying insight.c one_characteristic() hide_innate_value rules */
 	static const int k_attrs[6] = { A_STR, A_DEX, A_CON, A_INT, A_WIS, A_CHA };
 	int ring_fixed = (Fixed_abil
-		&& (stuck_ring(uleft, RIN_SUSTAIN_ABILITY) || stuck_ring(uright, RIN_SUSTAIN_ABILITY))) ? 1 : 0;
+		&& (is_ring_stuck_readonly(uleft, RIN_SUSTAIN_ABILITY)
+			|| is_ring_stuck_readonly(uright, RIN_SUSTAIN_ABILITY))) ? 1 : 0;
 	for (int i = 0; i < 6; i++) {
 		int a = k_attrs[i];
 		struct nhrt_stat_entry *st = &tmp.stats[i];
@@ -1601,10 +1610,6 @@ static void capture_char_sheet_locked(struct nhrt_world *w) {
 		}
 		if (u.ugangr) {
 			push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 3, "Deity is angry");
-		} else {
-			push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2,
-				can_pray(FALSE) ? 1 : 2,
-				can_pray(FALSE) ? "Can safely pray" : "Cannot safely pray yet");
 		}
 	}
 
@@ -1681,7 +1686,18 @@ static void capture_char_sheet_locked(struct nhrt_world *w) {
 		push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS, 5, 4, "Nighttime");
 	}
 
-	uint32_t h = fnv1a_bytes(2166136261u, &tmp.ready, sizeof(tmp) - offsetof(struct nhrt_char_sheet, ready));
+	/* Hash only header + 6 stats + populated item slices (skip unused array tails). */
+	uint32_t h = fnv1a_bytes(2166136261u, &tmp.ready,
+		offsetof(struct nhrt_char_sheet, statuses) - offsetof(struct nhrt_char_sheet, ready));
+	if (tmp.status_count > 0) {
+		h = fnv1a_bytes(h, tmp.statuses, (size_t)tmp.status_count * sizeof(tmp.statuses[0]));
+	}
+	if (tmp.magic_count > 0) {
+		h = fnv1a_bytes(h, tmp.magics, (size_t)tmp.magic_count * sizeof(tmp.magics[0]));
+	}
+	if (tmp.conduct_count > 0) {
+		h = fnv1a_bytes(h, tmp.conducts, (size_t)tmp.conduct_count * sizeof(tmp.conducts[0]));
+	}
 	if (h != G.last_sheet_hash || G.char_sheet.ver == 0) {
 		G.last_sheet_hash = h;
 		tmp.ver = G.char_sheet.ver + 1;
@@ -2951,6 +2967,29 @@ static struct obj *find_inv_obj_by_letter(char invlet) {
 	return NULL;
 }
 
+static int is_valid_top_cmd_key(unsigned char k) {
+	return k != 0 && k != 0377 && k != '\033' && k != '\b' && k != '\177'
+		&& k != (unsigned char)gc.Cmd.spkeys[NHKF_ESC]
+		&& (gc.Cmd.num_pad || !digit(k))
+		&& (!gc.Cmd.num_pad || k != (unsigned char)gc.Cmd.spkeys[NHKF_COUNT]);
+}
+
+static int has_reqmenu_floor_conflict(int32_t act) {
+	if (!isok(u.ux, u.uy)) return 0;
+	if (act == NHRT_IACT_QUAFF) {
+		return (IS_FOUNTAIN(levl[u.ux][u.uy].typ) || IS_SINK(levl[u.ux][u.uy].typ)) ? 1 : 0;
+	}
+	if (act == NHRT_IACT_EAT) {
+		return svl.level.objects[u.ux][u.uy] != NULL ? 1 : 0;
+	}
+	if (act == NHRT_IACT_TIP) {
+		for (struct obj *fo = svl.level.objects[u.ux][u.uy]; fo; fo = fo->nexthere) {
+			if (Is_container(fo)) return 1;
+		}
+	}
+	return 0;
+}
+
 static int dispatch_inv_action(int32_t act, char invlet, int32_t count) {
 	struct obj *otmp = find_inv_obj_by_letter(invlet);
 	if (!otmp) return 0;
@@ -3100,27 +3139,39 @@ static int dispatch_inv_action(int32_t act, char invlet, int32_t count) {
 	int ext_idx = find_ext_cmd_by_fn(target_fn);
 	if (ext_idx < 0) return 0;
 
-	unsigned char ek = (unsigned char)cmd_from_func(doextcmd);
-	if (ek == 0 || ek == 0377) ek = '#';
-
 	cmdq_clear(CQ_CANNED);
-	if (set_whatis) G.in_whatis_lookup = 1;
+	G.auto_ext_plus1 = 0;
+	G.in_whatis_lookup = 0;
 
 	int can_queue = (!u.uburied || (extcmdlist[ext_idx].flags & IFBURIED) != 0);
-	if (need_reqmenu) {
-		int req_idx = find_ext_cmd_by_fn(do_reqmenu);
-		if (req_idx >= 0 && can_queue) {
-			/* Mirrors iactions.c: run do_reqmenu prefix first so floor food/fountains/containers are skipped. */
+	int skip_key1 = 0;
+	if (need_reqmenu && can_queue && !u.uburied) {
+		/* Return the real m-prefix key directly so cmd.c:3785 sees func == do_reqmenu and sets
+		 * was_m_prefix = TRUE (forwarding do_reqmenu through '#' breaks CMD_M_PREFIX).
+		 * cmd_from_func() walks live gc.Cmd.cmdbinds and returns 0 if unbound. */
+		unsigned char mk = (unsigned char)cmd_from_func(do_reqmenu);
+		if (is_valid_top_cmd_key(mk)) {
 			cmdq_add_ec(CQ_CANNED, target_fn);
 			if (key1) cmdq_add_key(CQ_CANNED, key1);
-			G.auto_ext_plus1 = req_idx + 1;
-			return (int)ek;
+			if (set_whatis) G.in_whatis_lookup = 1;
+			return (int)mk;
 		}
+		/* do_reqmenu unbound or unusable: if floor prompt could intercept before getobj(),
+		 * omit pre-queued key1 so cancelling or accepting the floor prompt never leaves a
+		 * stale key in CQ_CANNED. */
+		skip_key1 = has_reqmenu_floor_conflict(act);
 	}
+
+	unsigned char ek = (unsigned char)cmd_from_func(doextcmd);
+	if (!is_valid_top_cmd_key(ek)) {
+		cmdq_clear(CQ_CANNED);
+		return 0;
+	}
+	if (set_whatis) G.in_whatis_lookup = 1;
 	if (can_queue) {
 		if (push_count > 0) cmdq_add_int(CQ_CANNED, push_count);
-		if (key1) cmdq_add_key(CQ_CANNED, key1);
-		if (key2) cmdq_add_key(CQ_CANNED, key2);
+		if (key1 && !skip_key1) cmdq_add_key(CQ_CANNED, key1);
+		if (key2 && !skip_key1) cmdq_add_key(CQ_CANNED, key2);
 	}
 	G.auto_ext_plus1 = ext_idx + 1;
 	return (int)ek;
@@ -3135,9 +3186,10 @@ static int dispatch_cast_spell(char letter) {
 	int ext_idx = find_ext_cmd_by_fn(docast);
 	if (ext_idx < 0) return 0;
 
-	unsigned char ek = (unsigned char)cmd_from_func(doextcmd);
-	if (ek == 0 || ek == 0377) ek = '#';
 	cmdq_clear(CQ_CANNED);
+	G.auto_ext_plus1 = 0;
+	unsigned char ek = (unsigned char)cmd_from_func(doextcmd);
+	if (!is_valid_top_cmd_key(ek)) return 0;
 	if (!u.uburied || (extcmdlist[ext_idx].flags & IFBURIED) != 0) {
 		cmdq_add_key(CQ_CANNED, letter);
 	}

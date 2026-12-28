@@ -285,6 +285,7 @@ struct nhrt_world {
 	int32_t encumbrance;
 	int32_t inv_weight;
 	int32_t inv_cap;
+	uint8_t weight_known;
 	uint32_t hero_flags;
 	uint32_t cond_mask;
 	uint8_t twoweap;
@@ -360,10 +361,13 @@ struct nhrt_inv_list {
 	int32_t count;
 	int32_t total_weight;
 	int32_t weight_cap;
+	uint8_t weight_known;
+	uint8_t item_weight_known;
 	struct nhrt_inv_item items[NHRT_MAX_INV];
 };
 
 struct nhrt_spell_entry {
+	int32_t sp_id;
 	char letter;
 	uint8_t level;
 	uint8_t cost;
@@ -413,7 +417,6 @@ struct nhrt_char_sheet {
 	char orig_align[16];
 	char deity[48];
 	char location[96];
-	char handed[24];
 	char wep_summary[96];
 	char wep_skill[64];
 	char armor_note[96];
@@ -432,18 +435,15 @@ struct nhrt_char_sheet {
 	int32_t weight_cap;
 	int64_t exp;
 	int64_t exp_next;
-	int32_t luck;
-	int32_t align_record;
+	uint8_t weight_known;
 	uint8_t magic_enlight;
 	uint8_t wizard_mode;
-	uint8_t poly;
-	uint8_t has_amulet;
 	struct nhrt_stat_entry stats[6];
 	int32_t status_count;
-	struct nhrt_sheet_item statuses[NHRT_MAX_TRAITS];
 	int32_t magic_count;
-	struct nhrt_sheet_item magics[NHRT_MAX_TRAITS];
 	int32_t conduct_count;
+	struct nhrt_sheet_item statuses[NHRT_MAX_TRAITS];
+	struct nhrt_sheet_item magics[NHRT_MAX_TRAITS];
 	struct nhrt_sheet_item conducts[NHRT_MAX_CONDUCTS];
 };
 

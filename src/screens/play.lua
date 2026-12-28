@@ -464,6 +464,8 @@ function PlayScreen:_dispatch_panel_action(sub)
 		self.hud.quickbar:toggle_pin_spell(sub.spell)
 	elseif k == "qb_edit" then
 		self.hud.quickbar:toggle_edit()
+	elseif k == "qb_page" then
+		self.hud.quickbar:step_page(sub.delta)
 	elseif k == "qb_unpin" then
 		self.hud.quickbar:remove_pin_index(sub.pin_idx)
 	elseif k == "qb_add" then
@@ -522,7 +524,11 @@ function PlayScreen:on_pointer_down(x, y)
 				self:_dispatch_panel_action(sub)
 			end
 		elseif hit.kind == "prompt_btn" then
-			self.prompt:on_button(hit.action, hit.byte, self.session)
+			if hit.action == "slot_page" then
+				self.hud.prompt_overlay:step_slot_page(hit.byte)
+			else
+				self.prompt:on_button(hit.action, hit.byte, self.session)
+			end
 		elseif hit.kind == "bubble_act" then
 			self.hud.interact:close()
 			if self.prompt.kind == "none" then

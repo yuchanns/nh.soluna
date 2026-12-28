@@ -1,6 +1,7 @@
 -- Customizable Bottom Style C Quickbar (stacked cleanly above ActionDock).
--- Binds high-frequency spells, wands, potions, scrolls, food, tools, and live quivered ammo (f)
--- for 1-tap use or 1-tap targeting compass. Auto-hides whenever ActionDock hides or viewport is ultra-short.
+-- Binds high-frequency spells (strictly by stable sp_id), items (strictly by stable o_id),
+-- and live quivered ammo (f) for 1-tap use or targeting compass. Paginates cleanly on narrow
+-- mobile portrait viewports so all pinned slots remain reachable and editable.
 -- NEVER steals NetHack 1..5 count keys; hides ALL keyboard shortcuts on touch_ui.
 local math_max <const> = math.max
 local math_min <const> = math.min
@@ -34,7 +35,6 @@ for i = 1, MAX_SLOTS do SLOT_IDS[i] = "qslot_" .. i end
 
 local function short_name(s, max_bytes)
 	if not s then return "" end
-	-- Strip common verbose prefixes so slots stay concise and readable
 	local t = s
 	if string_sub(t, 1, 10) == "potion of " then
 		t = string_sub(t, 11)
@@ -51,29 +51,29 @@ local function short_name(s, max_bytes)
 	return t
 end
 
-local function clone_pins(src)
-	local out <const> = table_create(#src, 0)
-	for i = 1, #src do
-		out[i] = src[i]
-	end
-	return out
-end
-
 local Quickbar <const> = {}
 Quickbar.__index = Quickbar
 
 function Quickbar:reset()
 	S.begin_batch()
 	self._seeded = false
+	self._last_prune_inv_ver = -1
+	self._last_prune_sp_ver = -1
 	self._set_pins({})
 	self._set_edit_mode(false)
+	self._set_page(0)
 	S.end_batch()
 end
 
-function Quickbar:is_spell_pinned(letter)
+function Quickbar:is_full()
+	return #self._pins_sig() >= MAX_SLOTS
+end
+
+function Quickbar:is_spell_pinned(sp_id)
+	if not sp_id then return false end
 	local pins <const> = self._pins_sig()
 	for i = 1, #pins do
-		if pins[i].kind == "spell" and pins[i].letter == letter then
+		if pins[i].kind == "spell" and pins[i].sp_id == sp_id then
 			return true
 		end
 	end
@@ -81,11 +81,11 @@ function Quickbar:is_spell_pinned(letter)
 end
 
 function Quickbar:is_item_pinned(item)
-	if not item then return false end
+	if not item or item.id == nil then return false end
 	local pins <const> = self._pins_sig()
 	for i = 1, #pins do
 		local p <const> = pins[i]
-		if p.kind == "item" and ((p.o_id ~= nil and p.o_id == item.id) or p.letter == item.letter) then
+		if p.kind == "item" and p.o_id == item.id then
 			return true
 		end
 	end
@@ -93,12 +93,12 @@ function Quickbar:is_item_pinned(item)
 end
 
 function Quickbar:toggle_pin_spell(sp)
-	if not sp or not sp.letter then return end
+	if not sp or sp.id == nil then return false end
 	local cur <const> = self._pins_sig()
-	local nxt <const> = {}
+	local nxt <const> = table_create(#cur + 1, 0)
 	local removed = false
 	for i = 1, #cur do
-		if cur[i].kind == "spell" and cur[i].letter == sp.letter then
+		if cur[i].kind == "spell" and cur[i].sp_id == sp.id then
 			removed = true
 		else
 			nxt[#nxt + 1] = cur[i]
@@ -106,26 +106,31 @@ function Quickbar:toggle_pin_spell(sp)
 	end
 	if not removed then
 		if #nxt >= MAX_SLOTS then
-			nxt[#nxt] = nil
+			return false
 		end
 		nxt[#nxt + 1] = {
 			kind = "spell",
-			letter = sp.letter,
-			label = sp.name or sp.letter,
+			sp_id = sp.id,
 		}
 	end
 	self._seeded = true
+	S.begin_batch()
 	self._set_pins(nxt)
+	if not removed then
+		self._set_page(99)
+	end
+	S.end_batch()
+	return true
 end
 
 function Quickbar:toggle_pin_item(item)
-	if not item or not item.letter or not item.primary or item.primary == "" then return end
+	if not item or item.id == nil or not item.primary or item.primary == "" then return false end
 	local cur <const> = self._pins_sig()
-	local nxt <const> = {}
+	local nxt <const> = table_create(#cur + 1, 0)
 	local removed = false
 	for i = 1, #cur do
 		local p <const> = cur[i]
-		if p.kind == "item" and ((p.o_id ~= nil and p.o_id == item.id) or p.letter == item.letter) then
+		if p.kind == "item" and p.o_id == item.id then
 			removed = true
 		else
 			nxt[#nxt + 1] = p
@@ -133,35 +138,51 @@ function Quickbar:toggle_pin_item(item)
 	end
 	if not removed then
 		if #nxt >= MAX_SLOTS then
-			nxt[#nxt] = nil
+			return false
 		end
 		nxt[#nxt + 1] = {
 			kind = "item",
 			o_id = item.id,
-			letter = item.letter,
 			act = item.primary,
-			glyph = item.glyph or "*",
-			cat = item.cat or 7,
-			label = item.name or item.letter,
 		}
 	end
 	self._seeded = true
+	S.begin_batch()
 	self._set_pins(nxt)
+	if not removed then
+		self._set_page(99)
+	end
+	S.end_batch()
+	return true
 end
 
 function Quickbar:remove_pin_index(pin_idx)
 	local cur <const> = self._pins_sig()
 	if not pin_idx or pin_idx < 1 or pin_idx > #cur then return end
-	local nxt <const> = {}
+	local nxt <const> = table_create(#cur - 1, 0)
 	for i = 1, #cur do
 		if i ~= pin_idx then
 			nxt[#nxt + 1] = cur[i]
 		end
 	end
 	self._seeded = true
+	S.begin_batch()
 	self._set_pins(nxt)
 	if #nxt == 0 then
 		self._set_edit_mode(false)
+		self._set_page(0)
+	end
+	S.end_batch()
+end
+
+function Quickbar:step_page(delta)
+	local vm <const> = self._vm()
+	if not vm.visible or vm.page_count <= 1 then
+		return
+	end
+	local nxt <const> = math_max(0, math_min(vm.page_count - 1, vm.page + delta))
+	if nxt ~= vm.page then
+		self._set_page(nxt)
 	end
 end
 
@@ -175,12 +196,9 @@ function Quickbar:close_edit()
 	end
 end
 
--- Smart one-time starter auto-seed when a fresh game starts so Quickbar is immediately useful
--- without forcing manual setup (player can freely unpin or pin anything afterward).
+-- Smart one-time starter auto-seed when a fresh game starts, plus automatic pruning of
+-- vanished item/spell pins whenever inventory/spellbook versions advance.
 function Quickbar:sync_snapshot(snap)
-	if self._seeded then
-		return
-	end
 	local w <const> = snap and snap.world or nil
 	if not w or not w.ready then
 		return
@@ -189,46 +207,87 @@ function Quickbar:sync_snapshot(snap)
 	local sp <const> = S.untrack(self._session.spells_sig)
 	local items <const> = inv and inv.items or nil
 	local spells <const> = sp and sp.spells or nil
-	if not items and not spells then
-		return
-	end
-	self._seeded = true
-	local seed <const> = {}
-	-- 1. Up to 2 memorized starter spells
-	if spells then
-		for i = 1, math_min(2, #spells) do
-			seed[#seed + 1] = {
-				kind = "spell",
-				letter = spells[i].letter,
-				label = spells[i].name or spells[i].letter,
-			}
+
+	if not self._seeded then
+		if not items and not spells then
+			return
 		end
-	end
-	-- 2. Useful consumables/wands (1 wand, 1 potion, 1 food ration) up to 4 total starter slots
-	if items then
-		local wanted_cats <const> = { 5, 3, 6 } -- wand, potion, food
-		for ci = 1, #wanted_cats do
-			if #seed >= 4 then break end
-			local wc <const> = wanted_cats[ci]
-			for i = 1, #items do
-				local it <const> = items[i]
-				if it.cat == wc and it.qb_ok and it.primary and it.primary ~= "" then
+		self._seeded = true
+		self._last_prune_inv_ver = inv and inv.ver or -1
+		self._last_prune_sp_ver = sp and sp.ver or -1
+		local seed <const> = table_create(4, 0)
+		-- 1. Up to 2 memorized starter spells (bound strictly by stable sp_id)
+		if spells then
+			for i = 1, math_min(2, #spells) do
+				if spells[i].id ~= nil then
 					seed[#seed + 1] = {
-						kind = "item",
-						o_id = it.id,
-						letter = it.letter,
-						act = it.primary,
-						glyph = it.glyph or "*",
-						cat = it.cat,
-						label = it.name or it.letter,
+						kind = "spell",
+						sp_id = spells[i].id,
 					}
-					break
 				end
 			end
 		end
+		-- 2. Useful consumables/wands (1 wand, 1 potion, 1 food ration) up to 4 total starter slots
+		if items then
+			local wanted_cats <const> = { 5, 3, 6 }
+			for ci = 1, #wanted_cats do
+				if #seed >= 4 then break end
+				local wc <const> = wanted_cats[ci]
+				for i = 1, #items do
+					local it <const> = items[i]
+					if it.cat == wc and it.qb_ok and it.id ~= nil and it.primary and it.primary ~= "" then
+						seed[#seed + 1] = {
+							kind = "item",
+							o_id = it.id,
+							act = it.primary,
+						}
+						break
+					end
+				end
+			end
+		end
+		if #seed > 0 then
+			self._set_pins(seed)
+		end
+		return
 	end
-	if #seed > 0 then
-		self._set_pins(clone_pins(seed))
+
+	-- Prune vanished pins strictly by stable o_id / sp_id when inventory or spells change
+	local iv <const> = inv and inv.ver or -1
+	local sv <const> = sp and sp.ver or -1
+	if iv == self._last_prune_inv_ver and sv == self._last_prune_sp_ver then
+		return
+	end
+	self._last_prune_inv_ver = iv
+	self._last_prune_sp_ver = sv
+	local cur <const> = S.untrack(self._pins_sig)
+	if #cur == 0 then
+		return
+	end
+	local inv_idx <const> = S.untrack(self._inv_index_sig)
+	local sp_idx <const> = S.untrack(self._sp_index_sig)
+	local kept = nil
+	for i = 1, #cur do
+		local p <const> = cur[i]
+		local alive <const> = (p.kind == "spell" and p.sp_id ~= nil and sp_idx.by_id[p.sp_id] ~= nil)
+			or (p.kind == "item" and p.o_id ~= nil and inv_idx.by_id[p.o_id] ~= nil)
+		if not alive then
+			if not kept then
+				kept = table_create(#cur - 1, 0)
+				for j = 1, i - 1 do kept[j] = cur[j] end
+			end
+		elseif kept then
+			kept[#kept + 1] = p
+		end
+	end
+	if kept then
+		S.begin_batch()
+		self._set_pins(kept)
+		if #kept == 0 then
+			self._set_edit_mode(false)
+			self._set_page(0)
+		end
+		S.end_batch()
 	end
 end
 
@@ -252,6 +311,12 @@ function Quickbar:hit_test(x, y)
 	local r <const> = self._rects
 	if not pt_in(x, y, r.bar) then
 		return nil
+	end
+	if vm.show_prev_btn and pt_in(x, y, r.btn_prev) then
+		return { kind = "qb_page", delta = -1 }
+	end
+	if vm.show_next_btn and pt_in(x, y, r.btn_next) then
+		return { kind = "qb_page", delta = 1 }
 	end
 	if vm.show_edit_btn and pt_in(x, y, r.btn_edit) then
 		return { kind = "qb_edit" }
@@ -295,6 +360,10 @@ function Quickbar:draw(batch, ctx, hover_x, hover_y, ui_font)
 	pui.fill_rect(batch, rb.x + 1, rb.y + 1, rb.w - 2, rb.h - 2, 0xe4101630)
 	pui.outline_rect(batch, rb.x, rb.y, rb.w, rb.h, vm.edit_mode and pui.GOLD_HI or pui.GOLD_DK)
 
+	if vm.show_prev_btn then
+		pui.btn(batch, ctx, r.btn_prev, "◀", hover_x, hover_y, ui_font, 10, "subtle", vm.page > 0, nil)
+	end
+
 	local edit <const> = vm.edit_mode
 	local can_cmd <const> = vm.can_cmd
 	for i = 1, vm.slot_count do
@@ -312,14 +381,11 @@ function Quickbar:draw(batch, ctx, hover_x, hover_y, ui_font)
 			pui.fill_rect(batch, rs.x + 1, rs.y + 1, rs.w - 2, rs.h - 2, fill)
 			pui.outline_rect(batch, rs.x, rs.y, rs.w, rs.h, rim)
 
-			-- Left icon / glyph badge
 			pui.shadow_text(batch, ctx, ui_font, 11, s.badge, rs.x + 3, rs.y, 14, rs.h, en and s.badge_col or pui.MUTED, pui.INK, ALIGN_CV)
 
-			-- Right meta tag (count / MP / charges / × in edit mode)
 			local rmeta <const> = (edit and s.pin_idx) and "×" or s.meta
-			local meta_w = 0
-			if rmeta and rmeta ~= "" then
-				meta_w = ctx:ui_text_width(rmeta, 10) + 5
+			local meta_w <const> = (edit and s.pin_idx) and 14 or s.meta_w
+			if rmeta and rmeta ~= "" and meta_w > 0 then
 				local mcol <const> = (edit and s.pin_idx) and pui.CRIMSON or (en and s.meta_col or pui.MUTED)
 				pui.shadow_text(batch, ctx, ui_font, 10, rmeta, rs.x + rs.w - meta_w - 2, rs.y, meta_w, rs.h, mcol, pui.INK, ALIGN_RV)
 			end
@@ -332,6 +398,9 @@ function Quickbar:draw(batch, ctx, hover_x, hover_y, ui_font)
 		end
 	end
 
+	if vm.show_next_btn then
+		pui.btn(batch, ctx, r.btn_next, "▶", hover_x, hover_y, ui_font, 10, "subtle", vm.page + 1 < vm.page_count, nil)
+	end
 	if vm.show_add_btn then
 		pui.btn(batch, ctx, r.btn_add, "+", hover_x, hover_y, ui_font, 12, "subtle", true, nil)
 	end
@@ -346,8 +415,8 @@ end
 
 local mod <const> = {}
 
-function mod.new(layout, ctx, session, prompt, modal_kind_sig, map_open_sig, dock_top_y_sig)
-	local self <const> = setmetatable(table_create(0, 10), Quickbar)
+function mod.new(layout, ctx, session, prompt, modal_kind_sig, hide_sig, dock_top_y_sig)
+	local self <const> = setmetatable(table_create(0, 14), Quickbar)
 	local vw <const> = layout.vw_sig
 	local vh <const> = layout.vh_sig
 	local mobile_portrait <const> = layout.mobile_portrait
@@ -356,12 +425,50 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, map_open_sig, doc
 
 	local pins_sig <const>, set_pins <const> = S.signal({})
 	local edit_mode_sig <const>, set_edit_mode <const> = S.signal(false)
+	local page_sig <const>, set_page <const> = S.signal(0)
+
+	-- Dedicated index memos decoupled from snap_sig so unrelated turns/pan ticks never rebuild indices.
+	local inv_index_sig <const> = S.memo(function()
+		local inv <const> = session.inv_sig()
+		local items <const> = (inv and inv.items) or nil
+		local n <const> = items and #items or 0
+		local by_id <const> = table_create(0, n)
+		local by_let <const> = table_create(0, n)
+		for i = 1, n do
+			local it <const> = items[i]
+			if it.id ~= nil then
+				by_id[it.id] = it
+			end
+			by_let[it.letter] = it
+		end
+		return { by_id = by_id, by_let = by_let }
+	end)
+
+	local sp_index_sig <const> = S.memo(function()
+		local sp_data <const> = session.spells_sig()
+		local spells <const> = (sp_data and sp_data.spells) or nil
+		local n <const> = spells and #spells or 0
+		local by_id <const> = table_create(0, n)
+		for i = 1, n do
+			local sp <const> = spells[i]
+			if sp.id ~= nil then
+				by_id[sp.id] = sp
+			end
+		end
+		return { by_id = by_id }
+	end)
+
 	self._session = session
 	self._seeded = false
+	self._last_prune_inv_ver = -1
+	self._last_prune_sp_ver = -1
 	self._pins_sig = pins_sig
 	self._set_pins = set_pins
 	self._edit_mode_sig = edit_mode_sig
 	self._set_edit_mode = set_edit_mode
+	self._set_page = set_page
+	self._inv_index_sig = inv_index_sig
+	self._sp_index_sig = sp_index_sig
 
 	local vm <const> = S.memo(function()
 		local cur_vw <const> = vw()
@@ -370,7 +477,7 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, map_open_sig, doc
 		local ps <const> = prompt.state_sig()
 		local mk <const> = modal_kind_sig()
 		local base_vis <const> = (mk == nil)
-			and (not map_open_sig())
+			and (not hide_sig())
 			and (dock_y ~= nil)
 			and (cur_vh >= 290)
 			and (not (ps and (ps.is_inline or ps.targeting or ps.kind == "exited")))
@@ -386,62 +493,48 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, map_open_sig, doc
 				visible = false, edit_mode = false, can_cmd = false,
 				slot_count = 0, slots = {}, slot_h = 26, fs = 11,
 				outer_pad = "0 8 60 8", show_edit_btn = false, show_add_btn = false,
+				show_prev_btn = false, show_next_btn = false, page = 0, page_count = 1,
 			}
 		end
 
 		local snap <const> = session.snap_sig()
 		local w <const> = snap and snap.world or nil
 		local hero <const> = w and w.ready and w.hero or nil
-		local inv <const> = session.inv_sig()
-		local sp_data <const> = session.spells_sig()
-		local items <const> = (inv and inv.items) or {}
-		local spells <const> = (sp_data and sp_data.spells) or {}
+		local inv_idx <const> = inv_index_sig()
+		local sp_idx <const> = sp_index_sig()
 		local pw <const> = (hero and hero.pw) or 0
-		local max_vis_slots <const> = (cur_vw < 440) and 3 or MAX_SLOTS
-
-		-- Index live items and spells for O(1) resolution
-		local inv_by_id <const> = {}
-		local inv_by_let <const> = {}
-		for i = 1, #items do
-			local it <const> = items[i]
-			inv_by_id[it.id] = it
-			inv_by_let[it.letter] = it
-		end
-		local sp_by_let <const> = {}
-		for i = 1, #spells do
-			sp_by_let[spells[i].letter] = spells[i]
-		end
-
-		local slots <const> = table_create(MAX_SLOTS, 0)
-		local sn = 0
 		local pins <const> = pins_sig()
-		local quiver_let <const> = (hero and hero.quiver_letter and hero.quiver_letter ~= "") and hero.quiver_letter or nil
-		local quiver_already_pinned = false
+		local all_slots <const> = table_create(MAX_SLOTS + 1, 0)
+		local total_sn = 0
 
-		-- Auto-slot 1: live Quiver / Fire if hero has quivered ammo and it isn't manually pinned
-		if quiver_let then
+		local quiver_let <const> = (hero and hero.quiver_letter and hero.quiver_letter ~= "") and hero.quiver_letter or nil
+		local qit <const> = quiver_let and inv_idx.by_let[quiver_let] or nil
+
+		-- Auto-slot 1: live Quiver / Fire if hero has quivered ammo and that exact o_id isn't manually pinned
+		if qit then
+			local quiver_already_pinned = false
 			for i = 1, #pins do
-				if pins[i].kind == "item" and pins[i].letter == quiver_let then
+				if pins[i].kind == "item" and pins[i].o_id == qit.id then
 					quiver_already_pinned = true
 					break
 				end
 			end
-			if not quiver_already_pinned and sn < max_vis_slots then
-				local qit <const> = inv_by_let[quiver_let]
-				local qcnt <const> = qit and qit.quan or 1
+			if not quiver_already_pinned then
+				local qcnt <const> = qit.quan or 1
 				local qmeta <const> = (not touch and not mp)
 					and string_format("×%d f", qcnt)
 					or string_format("×%d", qcnt)
-				sn = sn + 1
-				slots[sn] = {
+				total_sn = total_sn + 1
+				all_slots[total_sn] = {
 					kind = "quiver",
-					letter = quiver_let,
+					letter = qit.letter,
 					act = "fire",
-					usable = qit ~= nil,
+					usable = true,
 					badge = "»",
 					badge_col = pui.CYAN,
 					title = short_name(hero.quiver_label ~= "" and hero.quiver_label or lang.t("inv.act.fire"), mp and 10 or 16),
 					meta = qmeta,
+					meta_w = ctx:ui_text_width(qmeta, 10) + 5,
 					meta_col = pui.GOLD_HI,
 					bg = 0xeb172a46,
 					rim = pui.CYAN_RIM,
@@ -450,31 +543,32 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, map_open_sig, doc
 			end
 		end
 
-		-- Resolve user-pinned slots against live inventory & spells
+		-- Resolve user-pinned slots strictly by stable sp_id / o_id (ZERO stale-letter fallback!)
 		for i = 1, #pins do
-			if sn >= max_vis_slots then break end
 			local p <const> = pins[i]
-			if p.kind == "spell" then
-				local live <const> = sp_by_let[p.letter]
+			if p.kind == "spell" and p.sp_id ~= nil then
+				local live <const> = sp_idx.by_id[p.sp_id]
 				if live then
 					local afford <const> = (not live.gone) and (pw >= live.cost)
-					sn = sn + 1
-					slots[sn] = {
+					local m <const> = live.gone and "0" or string_format("%dMP", live.cost)
+					total_sn = total_sn + 1
+					all_slots[total_sn] = {
 						kind = "spell",
 						letter = live.letter,
 						usable = not live.gone,
 						badge = "◆",
 						badge_col = pui.VIOLET,
 						title = short_name(live.name, mp and 10 or 16),
-						meta = live.gone and "0" or string_format("%dMP", live.cost),
+						meta = m,
+						meta_w = ctx:ui_text_width(m, 10) + 5,
 						meta_col = afford and pui.CYAN or pui.CRIMSON,
 						bg = 0xeb201a48,
 						rim = afford and pui.VIOLET_RIM or pui.TRIM,
 						pin_idx = i,
 					}
 				end
-			elseif p.kind == "item" then
-				local live <const> = (p.o_id and inv_by_id[p.o_id]) or inv_by_let[p.letter]
+			elseif p.kind == "item" and p.o_id ~= nil then
+				local live <const> = inv_idx.by_id[p.o_id]
 				if live then
 					local meta = ""
 					local meta_col = pui.FLANK
@@ -485,16 +579,17 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, map_open_sig, doc
 						meta = string_format("×%d", live.quan)
 					end
 					local act <const> = (live.primary and live.primary ~= "") and live.primary or p.act
-					sn = sn + 1
-					slots[sn] = {
+					total_sn = total_sn + 1
+					all_slots[total_sn] = {
 						kind = "item",
 						letter = live.letter,
 						act = act,
 						usable = (act ~= nil and act ~= ""),
-						badge = live.glyph or p.glyph or "*",
+						badge = live.glyph or "*",
 						badge_col = (live.cat == 5) and pui.VIOLET or ((live.cat == 3) and pui.CYAN or ((live.cat == 6) and pui.JADE or pui.GOLD_HI)),
 						title = short_name(live.name, mp and 10 or 16),
 						meta = meta,
+						meta_w = (meta ~= "") and (ctx:ui_text_width(meta, 10) + 5) or 0,
 						meta_col = meta_col,
 						bg = 0xeb1c264a,
 						rim = pui.TRIM,
@@ -504,26 +599,44 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, map_open_sig, doc
 			end
 		end
 
-		if sn == 0 and not edit then
+		if total_sn == 0 and not edit then
 			return {
 				visible = false, edit_mode = false, can_cmd = can_cmd,
 				slot_count = 0, slots = {}, slot_h = 26, fs = 11,
 				outer_pad = "0 8 60 8", show_edit_btn = false, show_add_btn = false,
+				show_prev_btn = false, show_next_btn = false, page = 0, page_count = 1,
 			}
+		end
+
+		-- Paginate cleanly on narrow viewports (< 440px) so all 6 pins remain reachable & editable
+		local narrow_cap <const> = (cur_vw < 440) and (total_sn > 3 and 2 or 3) or MAX_SLOTS
+		local page_count <const> = (total_sn > narrow_cap) and ((total_sn + narrow_cap - 1) // narrow_cap) or 1
+		local page <const> = math_max(0, math_min(page_count - 1, page_sig()))
+		local start_i <const> = page * narrow_cap + 1
+		local end_i <const> = math_min(total_sn, start_i + narrow_cap - 1)
+		local sn <const> = math_max(0, end_i - start_i + 1)
+		local slots <const> = table_create(sn, 0)
+		for i = 1, sn do
+			slots[i] = all_slots[start_i + i - 1]
 		end
 
 		local fs <const> = (mp or ch) and 10 or 11
 		local slot_h <const> = ch and 24 or (mp and 28 or 26)
+		local show_prev_btn <const> = page_count > 1
+		local show_next_btn <const> = page_count > 1
 		local show_edit_btn <const> = (#pins > 0) or edit
-		local show_add_btn <const> = edit and (sn < max_vis_slots)
-		local extra_w <const> = (show_edit_btn and 28 or 0) + (show_add_btn and 28 or 0)
-		local avail_w <const> = math_max(200, cur_vw - 24 - 12 - extra_w)
+		local show_add_btn <const> = edit and (#pins < MAX_SLOTS)
+		local extra_w <const> = (show_prev_btn and 24 or 0)
+			+ (show_next_btn and 24 or 0)
+			+ (show_edit_btn and 28 or 0)
+			+ (show_add_btn and 28 or 0)
+		local avail_w <const> = math_max(160, cur_vw - 24 - 12 - extra_w)
 		local gap <const> = 4
 		local total_w = 0
 		for i = 1, sn do
 			local s <const> = slots[i]
-			local mw <const> = (s.meta and s.meta ~= "") and (ctx:ui_text_width(s.meta, 10) + 6) or 0
-			local sw <const> = math_max(mp and 82 or 86, math_min(mp and 112 or 152, 26 + ctx:ui_text_width(s.title, fs) + mw))
+			local mw <const> = s.meta_w > 0 and (s.meta_w + 2) or 0
+			local sw <const> = math_max(mp and 88 or 86, math_min(mp and 126 or 152, 26 + ctx:ui_text_width(s.title, fs) + mw))
 			s.w = sw
 			total_w = total_w + sw + (i > 1 and gap or 0)
 		end
@@ -546,8 +659,12 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, map_open_sig, doc
 			slot_h = slot_h,
 			fs = fs,
 			outer_pad = outer_pad,
+			show_prev_btn = show_prev_btn,
+			show_next_btn = show_next_btn,
 			show_edit_btn = show_edit_btn,
 			show_add_btn = show_add_btn,
+			page = page,
+			page_count = page_count,
 		}
 	end)
 
@@ -562,9 +679,15 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, map_open_sig, doc
 		alignItems = "center",
 		display = S.memo(function() return vm().visible and "flex" or "none" end),
 	}
+	bar_children[#bar_children + 1] = Box {
+		id = "btn_prev",
+		width = 20,
+		height = S.memo(function() return vm().slot_h end),
+		display = S.memo(function() return (vm().visible and vm().show_prev_btn) and "flex" or "none" end),
+	}
 	for i = 1, MAX_SLOTS do
 		local idx <const> = i
-		bar_children[i] = Box {
+		bar_children[#bar_children + 1] = Box {
 			id = SLOT_IDS[i],
 			width = S.memo(function()
 				local v <const> = vm()
@@ -574,6 +697,12 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, map_open_sig, doc
 			display = S.memo(function() return idx <= vm().slot_count and "flex" or "none" end),
 		}
 	end
+	bar_children[#bar_children + 1] = Box {
+		id = "btn_next",
+		width = 20,
+		height = S.memo(function() return vm().slot_h end),
+		display = S.memo(function() return (vm().visible and vm().show_next_btn) and "flex" or "none" end),
+	}
 	bar_children[#bar_children + 1] = Box {
 		id = "btn_add",
 		width = 24,

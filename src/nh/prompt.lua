@@ -4,6 +4,7 @@
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_byte <const> = string.byte
+local string_char <const> = string.char
 local string_find <const> = string.find
 local string_match <const> = string.match
 local string_sub <const> = string.sub
@@ -46,6 +47,44 @@ local function push_dir_pad(out, n, inp)
 	for i = 1, #KEY_PAD do
 		local d <const> = KEY_PAD[i]
 		n = push_opt(out, n, d.label, nil, "key", inp:dir_slot_byte(d.dir, false), false, "dir")
+	end
+	return n
+end
+
+local function same_range_class(a, b)
+	return (a >= 97 and b <= 122) or (a >= 65 and b <= 90) or (a >= 48 and b <= 57)
+end
+
+local function push_slot_ranges(out, n, spec)
+	local seen <const> = table_create(0, 64)
+	local len <const> = #spec
+	local i = 1
+	while i <= len do
+		local a <const> = string_byte(spec, i)
+		if i + 2 <= len and string_byte(spec, i + 1) == 45 then
+			local b <const> = string_byte(spec, i + 2)
+			if a <= b and same_range_class(a, b) then
+				for c = a, b do
+					if not seen[c] then
+						seen[c] = true
+						n = push_opt(out, n, string_char(c), nil, "key", c, false, "slot")
+					end
+				end
+				i = i + 3
+			else
+				if a >= 33 and a <= 126 and not seen[a] then
+					seen[a] = true
+					n = push_opt(out, n, string_char(a), nil, "key", a, false, "slot")
+				end
+				i = i + 1
+			end
+		else
+			if a >= 33 and a <= 126 and a ~= 45 and not seen[a] then
+				seen[a] = true
+				n = push_opt(out, n, string_char(a), nil, "key", a, false, "slot")
+			end
+			i = i + 1
+		end
 	end
 	return n
 end
@@ -99,17 +138,39 @@ function Prompt:_rebuild_inline_options(inp)
 			local q <const> = self.query
 			local resp = self.resp
 			local def = self.def
+			local range_handled = false
 			if #resp == 0 and #q > 0 then
-				resp = string_match(q, "%[([A-Za-z0-9]+)%]%s*$")
-					or string_match(q, "%[([A-Za-z0-9]+)%]%s*%([A-Za-z0-9]%)")
-					or ""
-				if #def == 0 then
-					def = string_match(q, "%(([A-Za-z0-9])%)%s*$") or ""
+				local rspec <const> = string_match(q, "%[([A-Za-z0-9%-]+)%]")
+				local is_slot_prompt <const> = rspec ~= nil and (
+					string_find(rspec, "-", 1, true) ~= nil
+					or string_find(q, "to what [", 1, true) ~= nil
+					or string_find(q, "(? see used letters)", 1, true) ~= nil
+				)
+				if is_slot_prompt then
+					n = push_slot_ranges(out, n, rspec)
+					if string_find(q, "(?", 1, true) or string_find(q, "?*", 1, true) then
+						n = push_opt(out, n, "?", "prompt.used_slots", "key", 63, false, "action")
+					end
+					range_handled = true
+				elseif string_find(q, "Split off how many?", 1, true) then
+					for c = 49, 57 do
+						n = push_opt(out, n, string_char(c), nil, "key", c, false, "slot")
+					end
+					range_handled = true
+				else
+					resp = string_match(q, "%[([A-Za-z0-9]+)%]%s*$")
+						or string_match(q, "%[([A-Za-z0-9]+)%]%s*%([A-Za-z0-9]%)")
+						or ""
+					if #def == 0 then
+						def = string_match(q, "%(([A-Za-z0-9])%)%s*$") or ""
+					end
 				end
 			end
 			self.parsed_def = def
 
-			if #resp > 0 then
+			if range_handled then
+				-- Slot letters (+ optional Used list button) already populated above.
+			elseif #resp > 0 then
 				local seen <const> = table_create(0, #resp)
 				for i = 1, #resp do
 					local b <const> = string_byte(resp, i)

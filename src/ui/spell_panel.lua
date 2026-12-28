@@ -40,13 +40,13 @@ for i = 1, MAX_ROWS do
 end
 
 local SCHOOL_COLOR <const> = {
-	[1] = pui.CRIMSON, -- attack
-	[2] = pui.JADE,    -- healing
-	[3] = pui.CYAN,    -- divination
-	[4] = pui.VIOLET,  -- enchantment
-	[5] = pui.GOLD_HI, -- clerical
-	[6] = pui.AMBER,   -- escape
-	[7] = pui.SUB,     -- matter
+	[1] = pui.CRIMSON,
+	[2] = pui.JADE,
+	[3] = pui.CYAN,
+	[4] = pui.VIOLET,
+	[5] = pui.GOLD_HI,
+	[6] = pui.AMBER,
+	[7] = pui.SUB,
 }
 
 local SCHOOL_KEY <const> = {
@@ -161,7 +161,10 @@ function SpellPanel:hit_test(x, y)
 	for i = 1, vm.row_count do
 		local sp <const> = vm.rows[i]
 		if pt_in(x, y, r[PIN_IDS[i]]) then
-			return { kind = "pin_spell", spell = sp }
+			if sp.pin_enabled then
+				return { kind = "pin_spell", spell = sp }
+			end
+			return { kind = "consume" }
 		end
 		if pt_in(x, y, r[CAST_IDS[i]]) or pt_in(x, y, r[ROW_IDS[i]]) then
 			return { kind = "cast_spell", letter = sp.letter }
@@ -197,7 +200,6 @@ function SpellPanel:draw(batch, ctx, hover_x, hover_y, ui_font)
 	pui.fill_rect(batch, 0, 0, self._vw(), self._vh(), 0x70060812)
 	pui.indigo_panel(batch, rp.x, rp.y, rp.w, rp.h, true, false)
 
-	-- Header: title + MP bar + close
 	local rt <const> = r.hdr_title
 	if rt and rt.w > 0 then
 		pui.shadow_text(batch, ctx, ui_font, vm.title_fs, vm.title_str, rt.x, rt.y, rt.w, rt.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
@@ -221,6 +223,7 @@ function SpellPanel:draw(batch, ctx, hover_x, hover_y, ui_font)
 		else
 			local can_cmd <const> = vm.can_cmd
 			local two_line <const> = vm.two_line
+			local cast_lbl <const> = vm.cast_lbl
 			for i = 1, vm.row_count do
 				local sp <const> = vm.rows[i]
 				local rr <const> = r[ROW_IDS[i]]
@@ -234,78 +237,57 @@ function SpellPanel:draw(batch, ctx, hover_x, hover_y, ui_font)
 						pui.outline_rect(batch, rr.x, rr.y, rr.w, rr.h, 0x40586898)
 					end
 
-					local afford <const> = (not sp.gone) and (vm.pw >= sp.cost)
-					local sch_col <const> = SCHOOL_COLOR[sp.cat] or pui.SUB
-					local sch_lbl <const> = lang.t(SCHOOL_KEY[sp.cat] or "spell.school.magic")
-					local suc_col <const> = sp.gone and pui.CRIMSON or (sp.success >= 80 and pui.JADE or (sp.success >= 40 and pui.AMBER or pui.CRIMSON))
-					local cost_col <const> = (vm.pw >= sp.cost) and pui.CYAN or pui.CRIMSON
-					local ret_col <const> = sp.gone and pui.CRIMSON or pui.SUB
-
 					local rc_btn <const> = r[CAST_IDS[i]]
 					local rp_btn <const> = r[PIN_IDS[i]]
 					local right_edge <const> = (rp_btn and rp_btn.x or (rr.x + rr.w)) - 6
 
-					-- Letter badge
 					local lx <const> = rr.x + 5
 					local ly <const> = two_line and (rr.y + 6) or (rr.y + ((rr.h - 20) // 2))
-					pui.fill_rect(batch, lx, ly, 20, 20, afford and 0xff28386e or 0xff161c34)
-					pui.outline_rect(batch, lx, ly, 20, 20, afford and pui.GOLD or pui.TRIM)
-					pui.shadow_text(batch, ctx, ui_font, 11, sp.letter, lx, ly, 20, 20, afford and pui.GOLD_HI or pui.MUTED, pui.INK, ALIGN_CV)
+					pui.fill_rect(batch, lx, ly, 20, 20, sp.afford and 0xff28386e or 0xff161c34)
+					pui.outline_rect(batch, lx, ly, 20, 20, sp.afford and pui.GOLD or pui.TRIM)
+					pui.shadow_text(batch, ctx, ui_font, 11, sp.letter, lx, ly, 20, 20, sp.afford and pui.GOLD_HI or pui.MUTED, pui.INK, ALIGN_CV)
 
 					local tx <const> = lx + 25
 					local tw <const> = math_max(40, right_edge - tx)
 					if two_line then
-						-- Line 1: spell name
 						batch:add(matclip.rect(tw, 20), tx, rr.y + 5)
 						pui.shadow_text(batch, ctx, ui_font, vm.name_fs, sp.name, tx, rr.y + 5, 600, 20, sp.gone and pui.MUTED or pui.TXT, pui.INK, ALIGN_LV)
 						batch:add(matclip.rect())
-						-- Line 2: Lv · School · Cost · Success% · Retention
 						local meta_y <const> = rr.y + 26
-						local m1 <const> = string_format("Lv%d · %s", sp.level, sch_lbl)
-						local m2 <const> = string_format("%dMP", sp.cost)
-						local m3 <const> = string_format("%d%%", sp.success)
-						local m4 <const> = sp.retention or ""
 						local mx = tx
-						local meta_lim <const> = right_edge
-						local w1 <const> = ctx:ui_text_width(m1, 10) + 6
-						pui.shadow_text(batch, ctx, ui_font, 10, m1, mx, meta_y, w1, 16, sch_col, pui.INK, ALIGN_LV)
-						mx = mx + w1 + 2
-						local w2 <const> = ctx:ui_text_width(m2, 10) + 6
-						pui.shadow_text(batch, ctx, ui_font, 10, m2, mx, meta_y, w2, 16, cost_col, pui.INK, ALIGN_LV)
-						mx = mx + w2 + 2
-						local w3 <const> = ctx:ui_text_width(m3, 10) + 6
-						pui.shadow_text(batch, ctx, ui_font, 10, m3, mx, meta_y, w3, 16, suc_col, pui.INK, ALIGN_LV)
-						mx = mx + w3 + 2
-						if mx < meta_lim - 4 then
-							local rw <const> = meta_lim - mx
+						pui.shadow_text(batch, ctx, ui_font, 10, sp.m1, mx, meta_y, sp.w1, 16, sp.sch_col, pui.INK, ALIGN_LV)
+						mx = mx + sp.w1 + 2
+						pui.shadow_text(batch, ctx, ui_font, 10, sp.m2, mx, meta_y, sp.w2, 16, sp.cost_col, pui.INK, ALIGN_LV)
+						mx = mx + sp.w2 + 2
+						pui.shadow_text(batch, ctx, ui_font, 10, sp.m3, mx, meta_y, sp.w3, 16, sp.suc_col, pui.INK, ALIGN_LV)
+						mx = mx + sp.w3 + 2
+						if mx < right_edge - 4 then
+							local rw <const> = right_edge - mx
 							batch:add(matclip.rect(rw, 16), mx, meta_y)
-							pui.shadow_text(batch, ctx, ui_font, 10, m4, mx, meta_y, 120, 16, ret_col, pui.INK, ALIGN_LV)
+							pui.shadow_text(batch, ctx, ui_font, 10, sp.retention, mx, meta_y, 120, 16, sp.ret_col, pui.INK, ALIGN_LV)
 							batch:add(matclip.rect())
 						end
 					else
-						-- Wide single-card layout: Name + school sub on left, MP / Success / Retention columns on right
 						local stats_w <const> = 148
 						local name_w <const> = math_max(60, tw - stats_w - 6)
 						batch:add(matclip.rect(name_w, 18), tx, rr.y + 3)
 						pui.shadow_text(batch, ctx, ui_font, vm.name_fs, sp.name, tx, rr.y + 3, 600, 18, sp.gone and pui.MUTED or pui.TXT, pui.INK, ALIGN_LV)
 						batch:add(matclip.rect())
-						local sub <const> = string_format("Lv.%d · %s", sp.level, sch_lbl)
-						pui.shadow_text(batch, ctx, ui_font, 10, sub, tx, rr.y + 20, name_w, 15, sch_col, pui.INK, ALIGN_LV)
+						pui.shadow_text(batch, ctx, ui_font, 10, sp.sub_str, tx, rr.y + 20, name_w, 15, sp.sch_col, pui.INK, ALIGN_LV)
 
 						local sx <const> = tx + name_w + 4
-						pui.shadow_text(batch, ctx, ui_font, 11, string_format("%d MP", sp.cost), sx, rr.y, 44, rr.h, cost_col, pui.INK, ALIGN_RV)
-						pui.shadow_text(batch, ctx, ui_font, 11, string_format("%d%%", sp.success), sx + 48, rr.y, 38, rr.h, suc_col, pui.INK, ALIGN_RV)
-						pui.shadow_text(batch, ctx, ui_font, 10, sp.retention or "", sx + 90, rr.y, 56, rr.h, ret_col, pui.INK, ALIGN_RV)
+						pui.shadow_text(batch, ctx, ui_font, 11, sp.cost_wide, sx, rr.y, 44, rr.h, sp.cost_col, pui.INK, ALIGN_RV)
+						pui.shadow_text(batch, ctx, ui_font, 11, sp.m3, sx + 48, rr.y, 38, rr.h, sp.suc_col, pui.INK, ALIGN_RV)
+						pui.shadow_text(batch, ctx, ui_font, 10, sp.retention, sx + 90, rr.y, 56, rr.h, sp.ret_col, pui.INK, ALIGN_RV)
 					end
 
-					pui.btn(batch, ctx, rp_btn, sp.pinned and "★" or "☆", hover_x, hover_y, ui_font, 12, sp.pinned and "gold" or "subtle", true, nil)
-					pui.btn(batch, ctx, rc_btn, lang.t("spell.cast"), hover_x, hover_y, ui_font, 11, afford and "primary" or "subtle", can_cmd, nil)
+					pui.btn(batch, ctx, rp_btn, sp.pinned and "★" or "☆", hover_x, hover_y, ui_font, 12, sp.pinned and "gold" or "subtle", sp.pin_enabled, nil)
+					pui.btn(batch, ctx, rc_btn, cast_lbl, hover_x, hover_y, ui_font, 11, sp.afford and "primary" or "subtle", can_cmd, nil)
 				end
 			end
 		end
 	end
 
-	-- Footer hint + scroll controls
 	local rf <const> = r.ftr_hint
 	if rf and rf.w > 20 then
 		batch:add(matclip.rect(rf.w, rf.h), rf.x, rf.y)
@@ -321,7 +303,7 @@ end
 local mod <const> = {}
 
 function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar)
-	local self <const> = setmetatable(table_create(0, 8), SpellPanel)
+	local self <const> = setmetatable(table_create(0, 10), SpellPanel)
 	local vw <const> = layout.vw_sig
 	local vh <const> = layout.vh_sig
 	local compact_h <const> = layout.compact_h
@@ -345,7 +327,7 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar)
 			return {
 				visible = false,
 				panel_w = panel_w, panel_h = panel_h, two_line = two_line,
-				hdr_h = 28, row_h = 38, cast_w = 56, pin_w = 26,
+				hdr_h = 28, row_h = 38, cast_w = 56, pin_w = 26, cast_lbl = "",
 				title_fs = 13, name_fs = 12,
 				title_str = "", mp_str = "", footer_hint = "",
 				pw = 0, pwmax = 0, total = 0, vis_rows = 4, scroll = 0, has_scroll = false,
@@ -362,6 +344,7 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar)
 		local pwmax <const> = (hero and hero.pwmax) or (sp_data and sp_data.pwmax) or 0
 		local can_cmd <const> = prompt.ui_cmd_sig()
 		local total <const> = #raw_spells
+		local qb_full <const> = quickbar and quickbar:is_full() or false
 
 		local has_book = false
 		if total == 0 then
@@ -369,7 +352,7 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar)
 			local items <const> = inv and inv.items or nil
 			if items then
 				for i = 1, #items do
-					if items[i].glyph == "+" then -- SPBOOK_CLASS
+					if items[i].glyph == "+" then
 						has_book = true
 						break
 					end
@@ -388,21 +371,37 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar)
 		local rc = math_min(vis_rows, total - scroll)
 		if rc < 0 then rc = 0 end
 
+		-- Pre-format visible row display strings & widths inside memo (zero string.format in draw)
 		local rows <const> = table_create(rc, 0)
 		for i = 1, rc do
 			local sp <const> = raw_spells[scroll + i]
-			local pinned <const> = quickbar and quickbar:is_spell_pinned(sp.letter) or false
+			local pinned <const> = quickbar and quickbar:is_spell_pinned(sp.id) or false
+			local afford <const> = (not sp.gone) and (pw >= sp.cost)
+			local sch_lbl <const> = lang.t(SCHOOL_KEY[sp.cat] or "spell.school.magic")
+			local m1 <const> = string_format("Lv%d · %s", sp.level, sch_lbl)
+			local m2 <const> = string_format("%dMP", sp.cost)
+			local m3 <const> = string_format("%d%%", sp.success)
 			rows[i] = {
+				id = sp.id,
 				letter = sp.letter,
 				name = sp.name,
-				level = sp.level,
-				cost = sp.cost,
-				success = sp.success,
-				cat = sp.cat,
-				school = sp.school,
-				retention = sp.retention,
 				gone = sp.gone,
+				afford = afford,
 				pinned = pinned,
+				pin_enabled = pinned or not qb_full,
+				sch_col = SCHOOL_COLOR[sp.cat] or pui.SUB,
+				cost_col = (pw >= sp.cost) and pui.CYAN or pui.CRIMSON,
+				suc_col = sp.gone and pui.CRIMSON or (sp.success >= 80 and pui.JADE or (sp.success >= 40 and pui.AMBER or pui.CRIMSON)),
+				ret_col = sp.gone and pui.CRIMSON or pui.SUB,
+				retention = sp.retention or "",
+				m1 = m1,
+				m2 = m2,
+				m3 = m3,
+				w1 = two_line and (ctx:ui_text_width(m1, 10) + 6) or 0,
+				w2 = two_line and (ctx:ui_text_width(m2, 10) + 6) or 0,
+				w3 = two_line and (ctx:ui_text_width(m3, 10) + 6) or 0,
+				sub_str = two_line and "" or string_format("Lv.%d · %s", sp.level, sch_lbl),
+				cost_wide = two_line and "" or string_format("%d MP", sp.cost),
 			}
 		end
 
@@ -418,6 +417,7 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar)
 			row_h = row_h,
 			cast_w = cast_w,
 			pin_w = 26,
+			cast_lbl = cast_lbl,
 			title_fs = tiny and 12 or 14,
 			name_fs = tiny and 11 or 12,
 			title_str = string_format("%s (%d)", lang.t("spell.title"), total),

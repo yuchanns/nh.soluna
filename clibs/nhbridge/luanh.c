@@ -233,73 +233,54 @@ static int32_t parse_tile_action(const char *name) {
 	return NHRT_TACT_NONE;
 }
 
+static const char *const k_inv_act_names[NHRT_IACT_WHATIS + 1] = {
+	[NHRT_IACT_NONE]      = "",
+	[NHRT_IACT_UNWIELD]   = "unwield",
+	[NHRT_IACT_APPLY]     = "apply",
+	[NHRT_IACT_DIP]       = "dip",
+	[NHRT_IACT_NAME_ITEM] = "name_item",
+	[NHRT_IACT_NAME_TYPE] = "name_type",
+	[NHRT_IACT_DROP]      = "drop",
+	[NHRT_IACT_EAT]       = "eat",
+	[NHRT_IACT_ENGRAVE]   = "engrave",
+	[NHRT_IACT_FIRE]      = "fire",
+	[NHRT_IACT_ADJUST]    = "adjust",
+	[NHRT_IACT_SPLIT]     = "split",
+	[NHRT_IACT_OFFER]     = "offer",
+	[NHRT_IACT_BUY]       = "buy",
+	[NHRT_IACT_PUTON]     = "puton",
+	[NHRT_IACT_QUAFF]     = "quaff",
+	[NHRT_IACT_QUIVER]    = "quiver",
+	[NHRT_IACT_READ]      = "read",
+	[NHRT_IACT_REMOVE]    = "remove",
+	[NHRT_IACT_RUB]       = "rub",
+	[NHRT_IACT_TAKEOFF]   = "takeoff",
+	[NHRT_IACT_THROW]     = "throw",
+	[NHRT_IACT_TIP]       = "tip",
+	[NHRT_IACT_INVOKE]    = "invoke",
+	[NHRT_IACT_WIELD]     = "wield",
+	[NHRT_IACT_WEAR]      = "wear",
+	[NHRT_IACT_SWAPWEP]   = "swapwep",
+	[NHRT_IACT_TWOWEP]    = "twowep",
+	[NHRT_IACT_ZAP]       = "zap",
+	[NHRT_IACT_WHATIS]    = "whatis",
+};
+
 static int32_t parse_inv_action(const char *name) {
-	if (!name) return NHRT_IACT_NONE;
-	if (strcmp(name, "unwield") == 0) return NHRT_IACT_UNWIELD;
-	if (strcmp(name, "apply") == 0) return NHRT_IACT_APPLY;
-	if (strcmp(name, "dip") == 0) return NHRT_IACT_DIP;
-	if (strcmp(name, "name_item") == 0) return NHRT_IACT_NAME_ITEM;
-	if (strcmp(name, "name_type") == 0) return NHRT_IACT_NAME_TYPE;
-	if (strcmp(name, "drop") == 0) return NHRT_IACT_DROP;
-	if (strcmp(name, "eat") == 0) return NHRT_IACT_EAT;
-	if (strcmp(name, "engrave") == 0) return NHRT_IACT_ENGRAVE;
-	if (strcmp(name, "fire") == 0) return NHRT_IACT_FIRE;
-	if (strcmp(name, "adjust") == 0) return NHRT_IACT_ADJUST;
-	if (strcmp(name, "split") == 0) return NHRT_IACT_SPLIT;
-	if (strcmp(name, "offer") == 0) return NHRT_IACT_OFFER;
-	if (strcmp(name, "buy") == 0) return NHRT_IACT_BUY;
-	if (strcmp(name, "puton") == 0) return NHRT_IACT_PUTON;
-	if (strcmp(name, "quaff") == 0) return NHRT_IACT_QUAFF;
-	if (strcmp(name, "quiver") == 0) return NHRT_IACT_QUIVER;
-	if (strcmp(name, "read") == 0) return NHRT_IACT_READ;
-	if (strcmp(name, "remove") == 0) return NHRT_IACT_REMOVE;
-	if (strcmp(name, "rub") == 0) return NHRT_IACT_RUB;
-	if (strcmp(name, "takeoff") == 0) return NHRT_IACT_TAKEOFF;
-	if (strcmp(name, "throw") == 0) return NHRT_IACT_THROW;
-	if (strcmp(name, "tip") == 0) return NHRT_IACT_TIP;
-	if (strcmp(name, "invoke") == 0) return NHRT_IACT_INVOKE;
-	if (strcmp(name, "wield") == 0) return NHRT_IACT_WIELD;
-	if (strcmp(name, "wear") == 0) return NHRT_IACT_WEAR;
-	if (strcmp(name, "swapwep") == 0) return NHRT_IACT_SWAPWEP;
-	if (strcmp(name, "twowep") == 0) return NHRT_IACT_TWOWEP;
-	if (strcmp(name, "zap") == 0) return NHRT_IACT_ZAP;
-	if (strcmp(name, "whatis") == 0) return NHRT_IACT_WHATIS;
+	if (!name || !*name) return NHRT_IACT_NONE;
+	for (int32_t i = NHRT_IACT_UNWIELD; i <= NHRT_IACT_WHATIS; i++) {
+		if (k_inv_act_names[i] && strcmp(name, k_inv_act_names[i]) == 0) {
+			return i;
+		}
+	}
 	return NHRT_IACT_NONE;
 }
 
 static const char *inv_action_name(uint8_t act) {
-	switch (act) {
-	case NHRT_IACT_UNWIELD:   return "unwield";
-	case NHRT_IACT_APPLY:     return "apply";
-	case NHRT_IACT_DIP:       return "dip";
-	case NHRT_IACT_NAME_ITEM: return "name_item";
-	case NHRT_IACT_NAME_TYPE: return "name_type";
-	case NHRT_IACT_DROP:      return "drop";
-	case NHRT_IACT_EAT:       return "eat";
-	case NHRT_IACT_ENGRAVE:   return "engrave";
-	case NHRT_IACT_FIRE:      return "fire";
-	case NHRT_IACT_ADJUST:    return "adjust";
-	case NHRT_IACT_SPLIT:     return "split";
-	case NHRT_IACT_OFFER:     return "offer";
-	case NHRT_IACT_BUY:       return "buy";
-	case NHRT_IACT_PUTON:     return "puton";
-	case NHRT_IACT_QUAFF:     return "quaff";
-	case NHRT_IACT_QUIVER:    return "quiver";
-	case NHRT_IACT_READ:      return "read";
-	case NHRT_IACT_REMOVE:    return "remove";
-	case NHRT_IACT_RUB:       return "rub";
-	case NHRT_IACT_TAKEOFF:   return "takeoff";
-	case NHRT_IACT_THROW:     return "throw";
-	case NHRT_IACT_TIP:       return "tip";
-	case NHRT_IACT_INVOKE:    return "invoke";
-	case NHRT_IACT_WIELD:     return "wield";
-	case NHRT_IACT_WEAR:      return "wear";
-	case NHRT_IACT_SWAPWEP:   return "swapwep";
-	case NHRT_IACT_TWOWEP:    return "twowep";
-	case NHRT_IACT_ZAP:       return "zap";
-	case NHRT_IACT_WHATIS:    return "whatis";
-	default:                  return "";
+	if (act <= NHRT_IACT_WHATIS && k_inv_act_names[act]) {
+		return k_inv_act_names[act];
 	}
+	return "";
 }
 
 static const char *underfoot_kind_name(uint8_t kind) {
@@ -320,6 +301,9 @@ static const char *underfoot_kind_name(uint8_t kind) {
 
 struct lsnap_ud {
 	struct nhrt_snapshot snap;
+	struct nhrt_inv_list inv_buf;
+	struct nhrt_spell_list sp_buf;
+	struct nhrt_char_sheet cs_buf;
 	uint32_t last_step_seq;
 	uint32_t last_snap_seq;
 	uint32_t overflow_snaps;
@@ -633,7 +617,7 @@ static int lsnapshot(lua_State *L) {
 		lua_setfield(L, world_idx, "underfoot_label");
 
 		/* Hero state */
-		lua_createtable(L, 0, 27);
+		lua_createtable(L, 0, 28);
 		int hero_idx = lua_gettop(L);
 		int step_vis_idx = 0;
 		int last_str_idx = 0;
@@ -653,6 +637,7 @@ static int lsnapshot(lua_State *L) {
 		lua_pushinteger(L, w->encumbrance); lua_setfield(L, hero_idx, "encumbrance");
 		lua_pushinteger(L, w->inv_weight); lua_setfield(L, hero_idx, "inv_weight");
 		lua_pushinteger(L, w->inv_cap); lua_setfield(L, hero_idx, "inv_cap");
+		lua_pushboolean(L, w->weight_known != 0); lua_setfield(L, hero_idx, "weight_known");
 		lua_pushinteger(L, (lua_Integer)w->hero_flags); lua_setfield(L, hero_idx, "flags");
 		lua_pushinteger(L, (lua_Integer)w->cond_mask); lua_setfield(L, hero_idx, "cond_mask");
 		lua_pushboolean(L, w->twoweap != 0); lua_setfield(L, hero_idx, "twoweap");
@@ -1100,8 +1085,9 @@ static int lcast_spell(lua_State *L) {
 }
 
 static int linventory(lua_State *L) {
-	struct nhrt_inv_list *inv = (struct nhrt_inv_list *)malloc(sizeof(*inv));
-	if (!inv) return luaL_error(L, "out of memory");
+	struct lsnap_ud *ud = (struct lsnap_ud *)lua_touserdata(L, lua_upvalueindex(1));
+	if (!ud) return luaL_error(L, "inventory buffer unavailable");
+	struct nhrt_inv_list *inv = &ud->inv_buf;
 #ifdef NH_DYNAMIC_CORE
 	if (!g_core_handle) {
 		memset(inv, 0, sizeof(*inv));
@@ -1111,10 +1097,12 @@ static int linventory(lua_State *L) {
 #else
 	CORE_CALL(get_inventory)(inv);
 #endif
-	lua_createtable(L, 0, 4);
+	lua_createtable(L, 0, 6);
 	lua_pushinteger(L, (lua_Integer)inv->ver); lua_setfield(L, -2, "ver");
 	lua_pushinteger(L, inv->total_weight); lua_setfield(L, -2, "weight");
 	lua_pushinteger(L, inv->weight_cap); lua_setfield(L, -2, "cap");
+	lua_pushboolean(L, inv->weight_known != 0); lua_setfield(L, -2, "weight_known");
+	lua_pushboolean(L, inv->item_weight_known != 0); lua_setfield(L, -2, "item_weight_known");
 	lua_createtable(L, inv->count, 0);
 	for (int32_t i = 0; i < inv->count; i++) {
 		const struct nhrt_inv_item *it = &inv->items[i];
@@ -1141,13 +1129,13 @@ static int linventory(lua_State *L) {
 		lua_rawseti(L, -2, i + 1);
 	}
 	lua_setfield(L, -2, "items");
-	free(inv);
 	return 1;
 }
 
 static int lspells(lua_State *L) {
-	struct nhrt_spell_list *sp = (struct nhrt_spell_list *)malloc(sizeof(*sp));
-	if (!sp) return luaL_error(L, "out of memory");
+	struct lsnap_ud *ud = (struct lsnap_ud *)lua_touserdata(L, lua_upvalueindex(1));
+	if (!ud) return luaL_error(L, "spells buffer unavailable");
+	struct nhrt_spell_list *sp = &ud->sp_buf;
 #ifdef NH_DYNAMIC_CORE
 	if (!g_core_handle) {
 		memset(sp, 0, sizeof(*sp));
@@ -1164,7 +1152,8 @@ static int lspells(lua_State *L) {
 	lua_createtable(L, sp->count, 0);
 	for (int32_t i = 0; i < sp->count; i++) {
 		const struct nhrt_spell_entry *e = &sp->spells[i];
-		lua_createtable(L, 0, 9);
+		lua_createtable(L, 0, 10);
+		lua_pushinteger(L, e->sp_id); lua_setfield(L, -2, "id");
 		lua_pushlstring(L, &e->letter, 1); lua_setfield(L, -2, "letter");
 		lua_pushinteger(L, e->level); lua_setfield(L, -2, "level");
 		lua_pushinteger(L, e->cost); lua_setfield(L, -2, "cost");
@@ -1177,7 +1166,6 @@ static int lspells(lua_State *L) {
 		lua_rawseti(L, -2, i + 1);
 	}
 	lua_setfield(L, -2, "spells");
-	free(sp);
 	return 1;
 }
 
@@ -1193,8 +1181,9 @@ static void push_sheet_items(lua_State *L, const struct nhrt_sheet_item *items, 
 }
 
 static int lchar_sheet(lua_State *L) {
-	struct nhrt_char_sheet *cs = (struct nhrt_char_sheet *)malloc(sizeof(*cs));
-	if (!cs) return luaL_error(L, "out of memory");
+	struct lsnap_ud *ud = (struct lsnap_ud *)lua_touserdata(L, lua_upvalueindex(1));
+	if (!ud) return luaL_error(L, "char_sheet buffer unavailable");
+	struct nhrt_char_sheet *cs = &ud->cs_buf;
 #ifdef NH_DYNAMIC_CORE
 	if (!g_core_handle) {
 		memset(cs, 0, sizeof(*cs));
@@ -1204,7 +1193,7 @@ static int lchar_sheet(lua_State *L) {
 #else
 	CORE_CALL(get_char_sheet)(cs);
 #endif
-	lua_createtable(L, 0, 36);
+	lua_createtable(L, 0, 32);
 	lua_pushinteger(L, (lua_Integer)cs->ver); lua_setfield(L, -2, "ver");
 	lua_pushboolean(L, cs->ready != 0); lua_setfield(L, -2, "ready");
 	lua_pushstring(L, cs->name); lua_setfield(L, -2, "name");
@@ -1216,7 +1205,6 @@ static int lchar_sheet(lua_State *L) {
 	lua_pushstring(L, cs->orig_align); lua_setfield(L, -2, "orig_align");
 	lua_pushstring(L, cs->deity); lua_setfield(L, -2, "deity");
 	lua_pushstring(L, cs->location); lua_setfield(L, -2, "location");
-	lua_pushstring(L, cs->handed); lua_setfield(L, -2, "handed");
 	lua_pushstring(L, cs->wep_summary); lua_setfield(L, -2, "wep_summary");
 	lua_pushstring(L, cs->wep_skill); lua_setfield(L, -2, "wep_skill");
 	lua_pushstring(L, cs->armor_note); lua_setfield(L, -2, "armor_note");
@@ -1233,14 +1221,11 @@ static int lchar_sheet(lua_State *L) {
 	lua_pushinteger(L, cs->encumbrance); lua_setfield(L, -2, "encumbrance");
 	lua_pushinteger(L, cs->inv_weight); lua_setfield(L, -2, "inv_weight");
 	lua_pushinteger(L, cs->weight_cap); lua_setfield(L, -2, "weight_cap");
+	lua_pushboolean(L, cs->weight_known != 0); lua_setfield(L, -2, "weight_known");
 	lua_pushinteger(L, (lua_Integer)cs->exp); lua_setfield(L, -2, "exp");
 	lua_pushinteger(L, (lua_Integer)cs->exp_next); lua_setfield(L, -2, "exp_next");
-	lua_pushinteger(L, cs->luck); lua_setfield(L, -2, "luck");
-	lua_pushinteger(L, cs->align_record); lua_setfield(L, -2, "align_record");
 	lua_pushboolean(L, cs->magic_enlight != 0); lua_setfield(L, -2, "magic_enlight");
 	lua_pushboolean(L, cs->wizard_mode != 0); lua_setfield(L, -2, "wizard_mode");
-	lua_pushboolean(L, cs->poly != 0); lua_setfield(L, -2, "poly");
-	lua_pushboolean(L, cs->has_amulet != 0); lua_setfield(L, -2, "has_amulet");
 
 	lua_createtable(L, 6, 0);
 	for (int i = 0; i < 6; i++) {
@@ -1265,8 +1250,6 @@ static int lchar_sheet(lua_State *L) {
 	lua_setfield(L, -2, "magics");
 	push_sheet_items(L, cs->conducts, cs->conduct_count);
 	lua_setfield(L, -2, "conducts");
-
-	free(cs);
 	return 1;
 }
 
@@ -1290,9 +1273,6 @@ static int luaopen_ext_nh(lua_State *L) {
 		{ "send_tile_action", lsend_tile_action },
 		{ "send_inv_action", lsend_inv_action },
 		{ "cast_spell", lcast_spell },
-		{ "inventory", linventory },
-		{ "spells", lspells },
-		{ "char_sheet", lchar_sheet },
 		{ NULL, NULL },
 	};
 	luaL_newlib(L, l);
@@ -1301,6 +1281,15 @@ static int luaopen_ext_nh(lua_State *L) {
 	lua_pushvalue(L, -1);
 	lua_pushcclosure(L, lsnapshot, 1);
 	lua_setfield(L, -3, "snapshot");
+	lua_pushvalue(L, -1);
+	lua_pushcclosure(L, linventory, 1);
+	lua_setfield(L, -3, "inventory");
+	lua_pushvalue(L, -1);
+	lua_pushcclosure(L, lspells, 1);
+	lua_setfield(L, -3, "spells");
+	lua_pushvalue(L, -1);
+	lua_pushcclosure(L, lchar_sheet, 1);
+	lua_setfield(L, -3, "char_sheet");
 	lua_pushcclosure(L, lreset, 1);
 	lua_setfield(L, -2, "reset");
 	lua_pushinteger(L, NHRT_COLS);

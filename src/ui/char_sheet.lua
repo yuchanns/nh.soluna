@@ -30,7 +30,17 @@ local Row <const> = V.Row
 local ALIGN_LV <const> = draw_mod.ALIGN_LV
 local ALIGN_CV <const> = draw_mod.ALIGN_CV
 local ALIGN_RV <const> = draw_mod.ALIGN_RV
+local ALIGN_LT <const> = draw_mod.ALIGN_LT
 local pt_in <const> = draw_mod.pt_in
+
+local ENC_KEYS <const> = {
+	[0] = "inv.enc.0",
+	[1] = "inv.enc.1",
+	[2] = "inv.enc.2",
+	[3] = "inv.enc.3",
+	[4] = "inv.enc.4",
+	[5] = "inv.enc.5",
+}
 
 local EMPTY_PORTRAIT <const> = { sprites = {}, n = 0 }
 local MAX_LINES <const> = 14
@@ -292,7 +302,9 @@ function CharSheet:draw(batch, ctx, hover_x, hover_y, ui_font)
 				elseif ln.kind == "lock" then
 					pui.fill_rect(batch, rl.x, rl.y + 1, rl.w, rl.h - 2, pui.AMBER_BG)
 					pui.outline_rect(batch, rl.x, rl.y + 1, rl.w, rl.h - 2, pui.AMBER_RIM)
-					pui.shadow_text(batch, ctx, ui_font, 11, ln.text, rl.x + 6, rl.y, rl.w - 12, rl.h, pui.AMBER, pui.INK, ALIGN_CV)
+					batch:add(matclip.rect(rl.w - 10, rl.h - 4), rl.x + 5, rl.y + 2)
+					pui.shadow_text(batch, ctx, ui_font, ln.fs or 11, ln.text, rl.x + 5, rl.y + 2, rl.w - 10, rl.h - 4, pui.AMBER, pui.INK, ln.multiline and ALIGN_LT or ALIGN_CV)
+					batch:add(matclip.rect())
 				else
 					local bg <const>, rim <const>, fg <const> = tone_colors(ln.tone)
 					pui.fill_rect(batch, rl.x, rl.y + 1, rl.w, rl.h - 2, bg)
@@ -431,15 +443,26 @@ function mod.new(layout, ctx, session, world, modal_kind_sig)
 		end
 
 		-- Build scrollable body rows per active tab
+		local inner_w <const> = modal_w - 28
+		local line_h <const> = tiny and 20 or (ch and 21 or 24)
+		local ufid <const> = ctx.ui_font()
 		local all_lines <const> = {}
 		local function add_hdr(txt)
-			all_lines[#all_lines + 1] = { kind = "hdr", text = txt }
+			all_lines[#all_lines + 1] = { kind = "hdr", text = txt, h = line_h }
 		end
 		local function add_kv(k, v, col)
-			all_lines[#all_lines + 1] = { kind = "kv", k = k, v = v, col = col }
+			all_lines[#all_lines + 1] = { kind = "kv", k = k, v = v, col = col, h = line_h }
 		end
 		local function add_item(txt, tone)
-			all_lines[#all_lines + 1] = { kind = "item", text = txt, tone = tone or 0 }
+			all_lines[#all_lines + 1] = { kind = "item", text = txt, tone = tone or 0, h = line_h }
+		end
+		local function add_lock(txt)
+			local lfs <const> = tiny and 10 or 11
+			local tw <const> = math_max(60, inner_w - 12)
+			local mh <const> = (ufid > 0) and ctx:measure_height(ufid, lfs, txt, tw, 64) or lfs
+			local multi <const> = mh > (lfs + 4)
+			local lh <const> = math_max(line_h, mh + 10)
+			all_lines[#all_lines + 1] = { kind = "lock", text = txt, h = lh, fs = lfs, multiline = multi }
 		end
 
 		if tab == 1 then
@@ -451,7 +474,12 @@ function mod.new(layout, ctx, session, world, modal_kind_sig)
 			local gold_v <const> = (cs.hidden_gold and cs.hidden_gold > 0)
 				and string_format("$%d (+$%d)", cs.gold or 0, cs.hidden_gold)
 				or string_format("$%d", cs.gold or 0)
-			add_kv(lang.t("sheet.gold_wt"), string_format("%s  ·  %d / %d", gold_v, cs.inv_weight or 0, cs.weight_cap or 1000), pui.FLANK)
+			-- Match upstream insight.c:1236/1246: exact carry weight is strictly wizard-only;
+			-- normal play displays qualitative encumbrance level only.
+			local load_v <const> = cs.weight_known
+				and string_format("%d / %d", cs.inv_weight or 0, cs.weight_cap or 1000)
+				or lang.t(ENC_KEYS[math_max(0, math_min(5, cs.encumbrance or 0))])
+			add_kv(lang.t("sheet.gold_wt"), string_format("%s  ·  %s", gold_v, load_v), pui.FLANK)
 			add_kv(lang.t("sheet.weapon"), cs.wep_summary or "", pui.TXT)
 			if cs.wep_skill and cs.wep_skill ~= "" then
 				add_kv(lang.t("sheet.skill"), cs.wep_skill, pui.CYAN)
@@ -483,7 +511,7 @@ function mod.new(layout, ctx, session, world, modal_kind_sig)
 					end
 				end
 			else
-				all_lines[#all_lines + 1] = { kind = "lock", text = lang.t("sheet.hidden_intrinsics") }
+				add_lock(lang.t("sheet.hidden_intrinsics"))
 			end
 		else
 			add_hdr(lang.t("sheet.sec.conducts"))
@@ -495,22 +523,44 @@ function mod.new(layout, ctx, session, world, modal_kind_sig)
 			end
 		end
 
-		local inner_w <const> = modal_w - 28
 		local stat_cols <const> = 3
 		local stat_w <const> = math_max(68, (inner_w - (stat_cols - 1) * 5) // stat_cols)
 		local stat_h <const> = tiny and 28 or (ch and 32 or 38)
 		local stats_block_h <const> = (tab == 1) and (stat_h * 2 + 11) or 0
 
 		local ftr_h <const> = 24
-		local line_h <const> = tiny and 20 or (ch and 21 or 24)
-		local avail_h <const> = math_max(line_h * 2, modal_h - hdr_h - tab_h - ftr_h - stats_block_h - 40)
-		local vis_lines <const> = math_max(2, math_min(MAX_LINES, math_floor((avail_h - 4) / (line_h + 2))))
+		local avail_h <const> = math_max(line_h * 2, modal_h - hdr_h - tab_h - ftr_h - stats_block_h - 42)
 		local total_lines <const> = #all_lines
-		local has_scroll <const> = total_lines > vis_lines
-		local max_sc <const> = math_max(0, total_lines - vis_lines)
+		-- Height-budget line fit so multiline banners never overflow the body trough
+		local function fit_from(start_idx)
+			local used = 0
+			local cnt = 0
+			for k = start_idx, total_lines do
+				local h <const> = all_lines[k].h + (cnt > 0 and 2 or 0)
+				if cnt > 0 and used + h > avail_h then
+					break
+				end
+				used = used + h
+				cnt = cnt + 1
+				if cnt >= MAX_LINES then break end
+			end
+			return cnt
+		end
+		local base_fit <const> = fit_from(1)
+		local has_scroll <const> = base_fit < total_lines
+		local max_sc = 0
+		if has_scroll then
+			max_sc = math_max(0, total_lines - 1)
+			while max_sc > 0 and (max_sc + fit_from(max_sc + 1)) >= total_lines do
+				if (max_sc - 1 + fit_from(max_sc)) < total_lines then
+					break
+				end
+				max_sc = max_sc - 1
+			end
+		end
 		local scroll <const> = math_max(0, math_min(max_sc, scroll_sig()))
-		local lc = math_min(vis_lines, total_lines - scroll)
-		if lc < 0 then lc = 0 end
+		local lc <const> = fit_from(scroll + 1)
+		local vis_lines <const> = math_max(1, lc)
 		local lines <const> = table_create(lc, 0)
 		for i = 1, lc do
 			lines[i] = all_lines[scroll + i]
@@ -582,7 +632,11 @@ function mod.new(layout, ctx, session, world, modal_kind_sig)
 		line_nodes[i] = Box {
 			id = LINE_IDS[i],
 			width = "100%",
-			height = S.memo(function() return vm().line_h end),
+			height = S.memo(function()
+				local v <const> = vm()
+				local ln <const> = idx <= v.line_count and v.lines[idx] or nil
+				return (ln and ln.h) or v.line_h
+			end),
 			display = S.memo(function() return idx <= vm().line_count and "flex" or "none" end),
 		}
 	end
