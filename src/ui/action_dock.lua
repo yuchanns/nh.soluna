@@ -148,18 +148,34 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, map_open_sig)
 	local compact_h <const> = layout.compact_h
 	local touch_ui <const> = layout.touch_ui
 
-	local vm <const> = S.memo(function()
+	-- Decouple ActionDock from raw snap_sig & prompt.state_sig so idle/orbit 2 Hz ticks
+	-- never rebuild button widths or trigger Yoga prop checks when underfoot state is unchanged.
+	local prompt_blocks_sig <const> = S.memo(function()
 		local ps <const> = prompt.state_sig()
+		return (ps ~= nil and (ps.is_inline or ps.targeting or ps.kind == "exited")) and true or false
+	end)
+	local dock_world_sig <const> = S.memo(function()
+		local snap <const> = session.snap_sig()
+		local w <const> = snap and snap.world or nil
+		if not w or not w.ready then
+			return ""
+		end
+		local hs <const> = (w.hero and w.hero.has_spells == true) and 1 or 0
+		return string_format("%s|%d|%s|%d", w.underfoot_kind or "none", w.underfoot_count or 0, w.underfoot_label or "", hs)
+	end)
+
+	local vm <const> = S.memo(function()
 		local mk <const> = modal_kind_sig()
 		local visible <const> = (mk == nil)
 			and (not map_open_sig())
-			and (not (ps and (ps.is_inline or ps.targeting or ps.kind == "exited")))
+			and (not prompt_blocks_sig())
 
 		local mp <const> = mobile_portrait()
 		local ch <const> = compact_h()
 		local touch <const> = touch_ui()
 		local ui_cmd <const> = prompt.ui_cmd_sig()
-		local snap <const> = session.snap_sig()
+		local _ <const> = dock_world_sig()
+		local snap <const> = S.untrack(session.snap_sig)
 		local w <const> = snap and snap.world or nil
 		local hero <const> = w and w.ready and w.hero or nil
 		local has_spells <const> = hero and hero.has_spells == true

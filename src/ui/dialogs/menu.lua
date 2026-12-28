@@ -7,12 +7,10 @@ local require <const> = require
 local setmetatable <const> = setmetatable
 local table_create <const> = table.create
 
-local matquad <const> = require "soluna.material.quad"
 local matclip <const> = require "soluna.material.clip"
 local lang <const> = require "core.language"
 local input_mod <const> = require "nh.input"
 local palette <const> = require "nh.palette"
-local theme <const> = require "ui.theme"
 local draw_mod <const> = require "ui.draw"
 local pui <const> = require "ui.pixel_ui"
 local S <const> = require "ui.signal"
@@ -23,12 +21,15 @@ global <const> none
 local Box <const> = V.Box
 local Row <const> = V.Row
 
-local UI <const> = theme
 local PICK_NONE <const> = palette.PICK_NONE
 local PICK_ONE <const> = palette.PICK_ONE
 local PICK_ANY <const> = palette.PICK_ANY
 local ALIGN_LT <const> = draw_mod.ALIGN_LT
 local pt_in <const> = draw_mod.pt_in
+
+local COL_ROW_SEL <const> = 0xf028386e
+local COL_ROW_HOV <const> = 0xd81f2c58
+local COL_ROW_ALT <const> = 0x38162042
 
 local MAX_ROWS <const> = 28
 local SPEC <const> = {
@@ -37,9 +38,9 @@ local SPEC <const> = {
 	row_h = 26,
 	compact_row_h = 22,
 	extra_top = 0,
-	body_pad = "6 10 6 10",
-	body_pad_x = 20,
-	body_pad_y = 12,
+	body_pad = "8 14 8 14",
+	body_pad_x = 28,
+	body_pad_y = 16,
 }
 
 local ROW_IDS <const> = table_create(MAX_ROWS, 0)
@@ -76,7 +77,12 @@ end
 
 function MenuDialog:on_scroll(delta)
 	local p <const> = self._page()
-	self._set_scroll(math_max(0, math_min(p.max_scroll, p.scroll + delta)))
+	local nxt <const> = math_max(0, math_min(p.max_scroll, p.scroll + delta))
+	if nxt == p.scroll then
+		return false
+	end
+	self._set_scroll(nxt)
+	return true
 end
 
 function MenuDialog:_first_selected(items)
@@ -253,10 +259,12 @@ function MenuDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 	local r_body <const> = r.body
 	local fs <const> = m.fs()
 	local d <const> = self._dims()
+	local has_sc <const> = self._scroll_ui.has_scroll()
 
-	batch:add(matclip.rect(r_body.w, r_body.h), r_body.x, r_body.y)
+	shared.draw_body_trough(batch, r_body, pui.TRIM, nil, has_sc and p or nil)
+
+	batch:add(matclip.rect(math_max(0, r_body.w - 20), math_max(0, r_body.h - 8)), r_body.x + 10, r_body.y + 4)
 	if items and p.count > 0 then
-		local k_blk <const> = (not d.checkbox and d.pfx_w > 0) and ctx:block(mono_font, fs, UI.accent, ALIGN_LT) or nil
 		for i = 1, p.count do
 			local item <const> = items[p.scroll + i]
 			if not item then break end
@@ -267,16 +275,22 @@ function MenuDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 			local is_sel <const> = sel_map[item.index] == true
 
 			if is_sel then
-				batch:add(matquad.quad(rr.w, rr.h - 1, UI.row_selected), rr.x, rr.y)
+				pui.fill_rect(batch, rr.x, rr.y, rr.w, rr.h - 1, COL_ROW_SEL)
+				pui.outline_rect(batch, rr.x, rr.y, rr.w, rr.h - 1, pui.GOLD_HI)
 			elseif hovered then
-				batch:add(matquad.quad(rr.w, rr.h - 1, UI.row_hover), rr.x, rr.y)
+				pui.fill_rect(batch, rr.x, rr.y, rr.w, rr.h - 1, COL_ROW_HOV)
+				pui.outline_rect(batch, rr.x, rr.y, rr.w, rr.h - 1, pui.GOLD)
+			elseif item.selectable and (i % 2) == 0 then
+				pui.fill_rect(batch, rr.x, rr.y, rr.w, rr.h - 1, COL_ROW_ALT)
+			elseif not item.selectable and item.text and item.text ~= "" then
+				pui.fill_rect(batch, rr.x + 2, rr.y + rr.h - 2, rr.w - 4, 1, pui.GOLD_DK)
 			end
 
-			local fg = UI.text
+			local fg = pui.TXT
 			if not item.selectable then
-				fg = UI.accent
+				fg = pui.GOLD_HI
 			elseif is_sel then
-				fg = UI.cursor_frame
+				fg = pui.GOLD_HI
 			end
 
 			if item.selectable and rp.w > 0 then
@@ -288,22 +302,24 @@ function MenuDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 					if is_sel then
 						pui.fill_rect(batch, cx + 3, cy + 3, 6, 6, pui.GOLD_HI)
 					end
-				elseif k_blk and item.ch and item.ch ~= "" then
-					batch:add(k_blk(self:_prefix(item.ch, is_sel), rp.w + 2, rp.h), rp.x, rp.y)
+				elseif d.pfx_w > 0 and item.ch and item.ch ~= "" then
+					pui.shadow_text(batch, ctx, mono_font, fs, self:_prefix(item.ch, is_sel), rp.x, rp.y, rp.w + 2, rp.h, is_sel and pui.GOLD_HI or pui.GOLD, pui.INK, ALIGN_LT)
 				end
 			end
-			batch:add(ctx:make_text(mono_font, fs, fg, ALIGN_LT, item.text or "", rt.w, rt.h), rt.x, rt.y)
+			pui.shadow_text(batch, ctx, mono_font, fs, item.text or "", rt.x, rt.y, rt.w, rt.h, fg, pui.INK, ALIGN_LT)
 		end
 	end
 	batch:add(matclip.rect())
 
 	local fb <const> = self._footer_btns()
 	local bfs <const> = m.bfs()
-	shared.draw_footer_chrome(batch, ctx, r, hover_x, hover_y, self._scroll_ui.has_scroll(), self._scroll_ui.scroll_info(), mono_font, ui_font)
+	shared.draw_footer_chrome(batch, ctx, r, hover_x, hover_y, has_sc, self._scroll_ui.scroll_info(), mono_font, ui_font, p.scroll > 0, p.scroll < p.max_scroll)
 	if fb.show_confirm then
-		ctx:button(batch, r.confirm, fb.confirm_lbl, hover_x, hover_y, ui_font, bfs, UI.live_bg, UI.live_fg)
+		pui.btn(batch, ctx, r.confirm, fb.confirm_lbl, hover_x, hover_y, ui_font, bfs, "primary", true, nil)
+		pui.btn(batch, ctx, r.cancel, fb.close_lbl, hover_x, hover_y, ui_font, bfs, "subtle", true, nil)
+	else
+		pui.btn(batch, ctx, r.cancel, fb.close_lbl, hover_x, hover_y, ui_font, bfs, fb.is_none and "primary" or "subtle", true, nil)
 	end
-	ctx:button(batch, r.cancel, fb.close_lbl, hover_x, hover_y, ui_font, bfs)
 end
 
 local mod <const> = {}
@@ -464,6 +480,7 @@ function mod.new(layout, ctx, prompt, shared, is_active)
 			confirm_w = math_max(60, ctx:ui_text_width(confirm_lbl, bfs) + 14)
 		end
 		return {
+			is_none = is_none,
 			show_confirm = show_confirm,
 			confirm_lbl = confirm_lbl,
 			confirm_w = confirm_w,

@@ -1,17 +1,19 @@
 -- Independent reactive modal dialog host (sibling to ui.hud and world.renderer).
 -- Single S.root mounting all 5 dialogs via ui.signal + ui.view (Yoga) with shared frame/scroll
 -- primitives and direct cached-rect hit-testing (zero per-frame hit tables or manual sync).
+local math_floor <const> = math.floor
 local math_max <const> = math.max
 local math_min <const> = math.min
 local require <const> = require
 local setmetatable <const> = setmetatable
 local table_create <const> = table.create
+local type <const> = type
 
 local matquad <const> = require "soluna.material.quad"
 local matclip <const> = require "soluna.material.clip"
 local lang <const> = require "core.language"
-local theme <const> = require "ui.theme"
 local draw_mod <const> = require "ui.draw"
+local pui <const> = require "ui.pixel_ui"
 local S <const> = require "ui.signal"
 local V <const> = require "ui.view"
 
@@ -27,10 +29,13 @@ local Box <const> = V.Box
 local Column <const> = V.Column
 local Row <const> = V.Row
 
-local UI <const> = theme
 local ALIGN_LV <const> = draw_mod.ALIGN_LV
 local pt_in <const> = draw_mod.pt_in
-local draw_border <const> = draw_mod.border
+local step_touch_drag <const> = draw_mod.step_touch_drag
+
+local COL_DIM   <const> = 0xb4060914
+local COL_WELL  <const> = 0xeb0d1328
+local COL_TRACK <const> = 0x90080c1a
 
 local shared <const> = {}
 
@@ -53,11 +58,13 @@ function shared.make_frame_metrics(layout, spec)
 	local fs <const> = S.memo(function() return compact() and 12 or 14 end)
 	local row_h <const> = S.memo(function() return compact() and spec.compact_row_h or spec.row_h end)
 	local pbtn_w <const> = S.memo(function() return compact() and 24 or 30 end)
-	local extra_top <const> = spec.extra_top or 0
-	local pad_x <const> = spec.body_pad_x or 24
-	local pad_y <const> = spec.body_pad_y or 12
+	local extra_top_fn <const> = type(spec.extra_top) == "function" and spec.extra_top or nil
+	local extra_top_num <const> = extra_top_fn and 0 or (spec.extra_top or 0)
+	local pad_x <const> = spec.body_pad_x or 28
+	local pad_y <const> = spec.body_pad_y or 16
 	local body_h <const> = S.memo(function()
-		return math_max(row_h(), modal_h() - hdr_h() - ftr_h() - extra_top - pad_y)
+		local et <const> = extra_top_fn and extra_top_fn() or extra_top_num
+		return math_max(row_h(), modal_h() - hdr_h() - ftr_h() - et - pad_y)
 	end)
 	local list_w <const> = S.memo(function()
 		return math_max(60, modal_w() - pad_x)
@@ -183,36 +190,58 @@ function shared.build_modal_view(m, body_children, footer_right, scroll_disp, ex
 	}
 end
 
-function shared.draw_frame(batch, ctx, vw, vh, r, title, title_fs, ui_font)
+function shared.draw_frame(batch, ctx, vw, vh, r, title, title_fs, ui_font, accent_col)
 	local rm <const> = r.modal
 	local rh <const> = r.header
 	local rt <const> = r.title
-	batch:add(matquad.quad(vw, vh, UI.modal_dim), 0, 0)
-	batch:add(matquad.quad(rm.w, rm.h, UI.modal_bg), rm.x, rm.y)
-	draw_border(batch, rm.x, rm.y, rm.w, rm.h, UI.accent)
+	batch:add(matquad.quad(vw, vh, COL_DIM), 0, 0)
+	pui.indigo_panel(batch, rm.x, rm.y, rm.w, rm.h, true, false)
 
-	batch:add(matquad.quad(rh.w - 2, rh.h, UI.panel), rh.x + 1, rh.y + 1)
-	batch:add(matquad.quad(rh.w - 2, 1, UI.panel_border), rh.x + 1, rh.y + rh.h)
-
+	pui.divider_h(batch, rh.x + 10, rh.x + rh.w - 10, rh.y + rh.h - 1)
 	batch:add(matclip.rect(rt.w, rt.h), rt.x, rt.y)
-	batch:add(ctx:make_text(ui_font, title_fs, UI.accent, ALIGN_LV, title, rt.w, rt.h), rt.x, rt.y)
+	pui.shadow_text(batch, ctx, ui_font, title_fs, title, rt.x, rt.y, rt.w, rt.h, accent_col or pui.GOLD_HI, pui.INK, ALIGN_LV)
 	batch:add(matclip.rect())
 end
 
-function shared.draw_footer_chrome(batch, ctx, r, hover_x, hover_y, has_scroll, scroll_info, mono_font, ui_font)
+-- Recessed Style C reading/list trough inside r.body with optional golden scrollbar indicator.
+function shared.draw_body_trough(batch, r_body, rim_col, fill_col, scroll_page)
+	local tx <const> = r_body.x + 8
+	local ty <const> = r_body.y + 3
+	local tw <const> = r_body.w - 16
+	local th <const> = r_body.h - 6
+	if tw <= 4 or th <= 4 then
+		return
+	end
+	pui.fill_rect(batch, tx, ty, tw, th, fill_col or COL_WELL)
+	pui.outline_rect(batch, tx, ty, tw, th, rim_col or pui.TRIM)
+
+	if scroll_page and scroll_page.total > 0 and (scroll_page.scroll > 0 or scroll_page.count < scroll_page.total) then
+		local track_h <const> = th - 6
+		if track_h >= 16 then
+			local track_x <const> = tx + tw - 5
+			local track_y <const> = ty + 3
+			pui.fill_rect(batch, track_x, track_y, 3, track_h, COL_TRACK)
+			local thumb_h <const> = math_max(12, math_min(track_h, math_floor(track_h * scroll_page.count / scroll_page.total)))
+			local max_sc <const> = math_max(1, scroll_page.max_scroll or (scroll_page.total - scroll_page.count))
+			local thumb_y <const> = track_y + math_floor(((track_h - thumb_h) * scroll_page.scroll) / max_sc + 0.5)
+			pui.fill_rect(batch, track_x, thumb_y, 3, thumb_h, pui.GOLD)
+		end
+	end
+end
+
+function shared.draw_footer_chrome(batch, ctx, r, hover_x, hover_y, has_scroll, scroll_info, mono_font, ui_font, can_up, can_down)
 	local rf <const> = r.footer
-	batch:add(matquad.quad(rf.w - 2, 1, UI.panel_border), rf.x + 1, rf.y)
+	pui.divider_h(batch, rf.x + 10, rf.x + rf.w - 10, rf.y)
 	if not has_scroll then
 		return
 	end
-	ctx:button(batch, r.page_up, "▲", hover_x, hover_y, mono_font, 11)
-	ctx:button(batch, r.page_down, "▼", hover_x, hover_y, mono_font, 11)
+	pui.btn(batch, ctx, r.page_up, "▲", hover_x, hover_y, mono_font, 11, "subtle", can_up ~= false, nil)
+	pui.btn(batch, ctx, r.page_down, "▼", hover_x, hover_y, mono_font, 11, "subtle", can_down ~= false, nil)
 	if scroll_info then
 		local rs <const> = r.scroll_info
 		if rs and rs.w >= 34 then
-			local s_blk <const> = ctx:block(ui_font, 11, UI.text_dim, ALIGN_LV)
 			batch:add(matclip.rect(rs.w, rs.h), rs.x, rs.y)
-			batch:add(s_blk(ctx:esc(scroll_info), rs.w, rs.h), rs.x, rs.y)
+			pui.shadow_text(batch, ctx, ui_font, 11, scroll_info, rs.x, rs.y, rs.w, rs.h, pui.SUB, pui.INK, ALIGN_LV)
 			batch:add(matclip.rect())
 		end
 	end
@@ -272,20 +301,18 @@ end
 
 function Host:on_touch_drag(dy_px)
 	local dlg <const> = self:active()
-	if dlg and dlg.on_touch_drag then
+	if not dlg or not dy_px or dy_px == 0 then
+		return
+	end
+	if dlg.on_touch_drag then
 		dlg:on_touch_drag(dy_px)
-	elseif dlg and dlg.on_scroll and dy_px then
-		-- Fallback vertical drag scroll for Menu/ExtCmd dialogs
-		local acc = (self._drag_accum or 0) + dy_px
-		while acc <= -22 do
-			acc = acc + 22
-			dlg:on_scroll(1)
+	elseif dlg.on_scroll then
+		local step_px <const> = dlg._m and math_max(16, dlg._m.row_h()) or 22
+		local next_acc <const>, delta <const> = step_touch_drag(self._drag_accum, dy_px, step_px)
+		self._drag_accum = next_acc
+		if delta ~= 0 and dlg:on_scroll(delta) == false then
+			self._drag_accum = 0
 		end
-		while acc >= 22 do
-			acc = acc - 22
-			dlg:on_scroll(-1)
-		end
-		self._drag_accum = acc
 	end
 end
 

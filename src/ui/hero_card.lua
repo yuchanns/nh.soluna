@@ -197,10 +197,12 @@ function HeroCard:draw(batch, ctx, hover_x, hover_y, ui_font)
 			pui.shadow_text(batch, ctx, ui_font, vm.name_fs, vm.title_prefix, rn.x, rn.y, 600, rn.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
 			batch:add(matclip.rect())
 		end
-	else
+	elseif vm.title_tw > rn.w then
 		batch:add(matclip.rect(rn.w, rn.h), rn.x, rn.y)
 		pui.shadow_text(batch, ctx, ui_font, vm.name_fs, vm.title_str, rn.x, rn.y, 600, rn.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
 		batch:add(matclip.rect())
+	else
+		pui.shadow_text(batch, ctx, ui_font, vm.name_fs, vm.title_str, rn.x, rn.y, rn.w + 2, rn.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
 	end
 
 	local rhp <const> = r.hp_bar
@@ -221,19 +223,29 @@ function HeroCard:draw(batch, ctx, hover_x, hover_y, ui_font)
 	)
 
 	local rs <const> = r.stats
-	batch:add(matclip.rect(rs.w, rs.h), rs.x, rs.y)
-	pui.shadow_text(batch, ctx, ui_font, vm.sub_fs, vm.stats_str, rs.x, rs.y, 600, rs.h, pui.FLANK, pui.INK, ALIGN_LV)
-	batch:add(matclip.rect())
+	if vm.stats_tw > rs.w then
+		batch:add(matclip.rect(rs.w, rs.h), rs.x, rs.y)
+		pui.shadow_text(batch, ctx, ui_font, vm.sub_fs, vm.stats_str, rs.x, rs.y, 600, rs.h, pui.FLANK, pui.INK, ALIGN_LV)
+		batch:add(matclip.rect())
+	else
+		pui.shadow_text(batch, ctx, ui_font, vm.sub_fs, vm.stats_str, rs.x, rs.y, rs.w + 2, rs.h, pui.FLANK, pui.INK, ALIGN_LV)
+	end
 
 	local rw <const> = r.weapon
 	if rw and rw.w > 10 then
 		local whov <const> = pt_in(hover_x, hover_y, rw)
 		pui.fill_rect(batch, rw.x, rw.y, rw.w, rw.h, whov and 0xe8243260 or pui.TROUGH)
 		pui.outline_rect(batch, rw.x, rw.y, rw.w, rw.h, whov and pui.GOLD_HI or pui.TRIM)
-		batch:add(matclip.rect(rw.w - 4, rw.h), rw.x + 2, rw.y)
-		local wstr <const> = (vm.wep_str_hk and vm.wep_hk_w <= rw.w - 6) and vm.wep_str_hk or vm.wep_str
-		pui.shadow_text(batch, ctx, ui_font, vm.sub_fs, wstr, rw.x + 3, rw.y, 600, rw.h, whov and pui.GOLD_HI or pui.SUB, pui.INK, ALIGN_LV)
-		batch:add(matclip.rect())
+		local use_hk <const> = vm.wep_str_hk and vm.wep_hk_w <= rw.w - 6
+		local wstr <const> = use_hk and vm.wep_str_hk or vm.wep_str
+		local wtw <const> = use_hk and vm.wep_hk_w or vm.wep_tw
+		if wtw > rw.w - 6 then
+			batch:add(matclip.rect(rw.w - 4, rw.h), rw.x + 2, rw.y)
+			pui.shadow_text(batch, ctx, ui_font, vm.sub_fs, wstr, rw.x + 3, rw.y, 600, rw.h, whov and pui.GOLD_HI or pui.SUB, pui.INK, ALIGN_LV)
+			batch:add(matclip.rect())
+		else
+			pui.shadow_text(batch, ctx, ui_font, vm.sub_fs, wstr, rw.x + 3, rw.y, rw.w - 4, rw.h, whov and pui.GOLD_HI or pui.SUB, pui.INK, ALIGN_LV)
+		end
 	end
 
 	-- 2. Reactive Abnormal Condition / Hunger / Encumbrance Badges
@@ -286,8 +298,28 @@ function mod.new(layout, ctx, session, world, feedback, top_right_obstacles_sig,
 		return { sprites = sprs, n = ln }
 	end)
 
-	local vm <const> = S.memo(function()
+	-- Primitive signature memos decoupled from snap_sig & prompt.state_sig so idle/orbit
+	-- 2 Hz wait ticks never rebuild HeroCard, condition badges, or top-center obstacle layouts.
+	local hero_key_sig <const> = S.memo(function()
 		local snap <const> = session.snap_sig()
+		local w <const> = snap and snap.world or nil
+		local h <const> = w and w.ready and w.hero or nil
+		if not h then
+			return false
+		end
+		return string_format("%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%s|%d",
+			h.hp or 0, h.hpmax or 1, h.pw or 0, h.pwmax or 0, h.ac or 10, h.xl or 1,
+			h.gold or 0, h.hungry or 1, h.encumbrance or 0, h.cond_mask or 0, h.flags or 0,
+			h.name or "", h.role or "", h.wep_name or "", h.twoweap and 1 or 0)
+	end)
+	local is_inline_sig <const> = S.memo(function()
+		local ps <const> = prompt and prompt.state_sig() or nil
+		return (ps ~= nil and ps.is_inline == true) and true or false
+	end)
+
+	local vm <const> = S.memo(function()
+		local hkey <const> = hero_key_sig()
+		local snap <const> = hkey and S.untrack(session.snap_sig) or nil
 		local w <const> = snap and snap.world or nil
 		local hero <const> = w and w.ready and w.hero or nil
 		local nw <const> = narrow_w()
@@ -295,8 +327,7 @@ function mod.new(layout, ctx, session, world, feedback, top_right_obstacles_sig,
 		local touch <const> = touch_ui()
 		local cur_vw <const> = vw()
 		local cur_vh <const> = vh()
-		local ps <const> = prompt and prompt.state_sig() or nil
-		local suppress_sub <const> = (ps ~= nil and ps.is_inline == true and cur_vh > 0 and cur_vh < 300)
+		local suppress_sub <const> = is_inline_sig() and cur_vh > 0 and cur_vh < 300
 
 		local compact <const> = nw or ch
 		local card_w <const> = nw and math_max(162, math_min(204, cur_vw - 178))
@@ -364,8 +395,9 @@ function mod.new(layout, ctx, session, world, feedback, top_right_obstacles_sig,
 		local lv_s <const> = lang.t("hud.lv", { n = xl })
 		local title_prefix <const> = nw and hname or string_format("%s · %s", hname, role_s)
 		local title_str <const> = string_format("%s %s", title_prefix, lv_s)
+		local title_tw <const> = ctx:ui_text_width(title_str, name_fs)
 		local lv_str, lv_w = nil, 0
-		if ctx:ui_text_width(title_str, name_fs) + 2 > info_w then
+		if title_tw + 2 > info_w then
 			lv_str = lv_s
 			lv_w = ctx:ui_text_width(lv_s, name_fs)
 		end
@@ -402,6 +434,7 @@ function mod.new(layout, ctx, session, world, feedback, top_right_obstacles_sig,
 
 		local raw_wep <const> = (hero.wep_name and hero.wep_name ~= "") and hero.wep_name or lang.t("hud.bare_hand")
 		local wep_label <const> = hero.twoweap and (lang.t("hud.dual_wield") .. " " .. raw_wep) or raw_wep
+		local wep_tw <const> = ctx:ui_text_width(wep_label, sub_fs)
 		local wep_str_hk <const> = (not touch and not nw) and (wep_label .. " (x)") or nil
 		local wep_hk_w <const> = wep_str_hk and ctx:ui_text_width(wep_str_hk, sub_fs) or 0
 
@@ -485,14 +518,17 @@ function mod.new(layout, ctx, session, world, feedback, top_right_obstacles_sig,
 			pw = pw, pwmax = pwmax,
 			low_hp = low_hp,
 			title_str = title_str,
+			title_tw = title_tw,
 			title_prefix = title_prefix,
 			lv_str = lv_str,
 			lv_w = lv_w,
 			hp_str = hp_str,
 			mp_str = mp_str,
 			stats_str = stats_str,
+			stats_tw = stats_tw,
 			stats_w = stats_w,
 			wep_str = wep_label,
+			wep_tw = wep_tw,
 			wep_str_hk = wep_str_hk,
 			wep_hk_w = wep_hk_w,
 			badge_count = suppress_sub and 0 or bn,

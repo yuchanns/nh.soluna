@@ -10,8 +10,8 @@ local matclip <const> = require "soluna.material.clip"
 local matquad <const> = require "soluna.material.quad"
 local lang <const> = require "core.language"
 local input_mod <const> = require "nh.input"
-local theme <const> = require "ui.theme"
 local draw_mod <const> = require "ui.draw"
+local pui <const> = require "ui.pixel_ui"
 local S <const> = require "ui.signal"
 local V <const> = require "ui.view"
 
@@ -21,11 +21,11 @@ local Box <const> = V.Box
 local Column <const> = V.Column
 local Row <const> = V.Row
 
-local UI <const> = theme
 local ALIGN_CV <const> = draw_mod.ALIGN_CV
 local ALIGN_LV <const> = draw_mod.ALIGN_LV
-local draw_border <const> = draw_mod.border
 local pt_in <const> = draw_mod.pt_in
+
+local COL_DIM <const> = 0xb4060914
 
 local ExitedDialog <const> = {}
 ExitedDialog.__index = ExitedDialog
@@ -104,23 +104,25 @@ function ExitedDialog:draw(batch, ctx, hover_x, hover_y, _mono_font, ui_font)
 	local compact <const> = self._compact()
 	local copy <const> = self._copy()
 
-	batch:add(matquad.quad(w, h, UI.modal_dim), 0, 0)
-	batch:add(matquad.quad(r_mod.w, r_mod.h, UI.modal_bg), r_mod.x, r_mod.y)
-	draw_border(batch, r_mod.x, r_mod.y, r_mod.w, r_mod.h, UI.accent)
+	batch:add(matquad.quad(w, h, COL_DIM), 0, 0)
+	pui.indigo_panel(batch, r_mod.x, r_mod.y, r_mod.w, r_mod.h, true, false)
 
-	batch:add(matquad.quad(r_hdr.w - 2, r_hdr.h, UI.panel), r_hdr.x + 1, r_hdr.y + 1)
-	batch:add(matquad.quad(r_hdr.w - 2, 1, UI.panel_border), r_hdr.x + 1, r_hdr.y + r_hdr.h)
+	pui.divider_h(batch, r_hdr.x + 10, r_hdr.x + r_hdr.w - 10, r_hdr.y + r_hdr.h - 1)
 	local title_fs <const> = r_mod.h < 260 and 14 or 16
 	batch:add(matclip.rect(r_title.w, r_title.h), r_title.x, r_title.y)
-	batch:add(ctx:make_text(ui_font, title_fs, UI.accent, ALIGN_LV, copy.title, r_title.w, r_title.h), r_title.x, r_title.y)
+	pui.shadow_text(batch, ctx, ui_font, title_fs, copy.title, r_title.x, r_title.y, r_title.w, r_title.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
 	batch:add(matclip.rect())
 
-	local body_fs <const> = compact and 13 or 14
-	local h_blk <const> = ctx:block(ui_font, body_fs, UI.text, ALIGN_CV)
-	batch:add(h_blk(ctx:esc(copy.hint), r_body.w, r_body.h), r_body.x, r_body.y)
+	if r_body and r_body.w > 8 and r_body.h > 8 then
+		pui.trough(batch, r_body.x, r_body.y, r_body.w, r_body.h, false, false)
+		local body_fs <const> = compact and 12 or 14
+		batch:add(matclip.rect(math_max(0, r_body.w - 12), math_max(0, r_body.h - 6)), r_body.x + 6, r_body.y + 3)
+		pui.shadow_text(batch, ctx, ui_font, body_fs, copy.hint, r_body.x + 8, r_body.y + 4, r_body.w - 16, r_body.h - 8, pui.FLANK, pui.INK, ALIGN_CV)
+		batch:add(matclip.rect())
+	end
 
 	local bfs <const> = compact and 12 or 13
-	ctx:button(batch, r_btn, copy.btn, hover_x, hover_y, ui_font, bfs)
+	pui.btn(batch, ctx, r_btn, copy.btn, hover_x, hover_y, ui_font, bfs, "primary", true, nil)
 end
 
 local exited_mod <const> = {}

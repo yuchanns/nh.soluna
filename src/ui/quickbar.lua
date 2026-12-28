@@ -400,9 +400,13 @@ function Quickbar:draw(batch, ctx, hover_x, hover_y, ui_font)
 
 			local tx <const> = rs.x + 18
 			local tw <const> = math_max(12, rs.w - 24 - meta_w)
-			batch:add(matclip.rect(tw, rs.h), tx, rs.y)
-			pui.shadow_text(batch, ctx, ui_font, vm.fs, s.title, tx, rs.y, 260, rs.h, en and pui.TXT or pui.MUTED, pui.INK, ALIGN_LV)
-			batch:add(matclip.rect())
+			if s.title_w > tw then
+				batch:add(matclip.rect(tw, rs.h), tx, rs.y)
+				pui.shadow_text(batch, ctx, ui_font, vm.fs, s.title, tx, rs.y, 260, rs.h, en and pui.TXT or pui.MUTED, pui.INK, ALIGN_LV)
+				batch:add(matclip.rect())
+			else
+				pui.shadow_text(batch, ctx, ui_font, vm.fs, s.title, tx, rs.y, tw + 2, rs.h, en and pui.TXT or pui.MUTED, pui.INK, ALIGN_LV)
+			end
 		end
 	end
 
@@ -671,7 +675,9 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, hide_sig, dock_to
 		for i = 1, sn do
 			local s <const> = slots[i]
 			local mw <const> = s.meta_w > 0 and (s.meta_w + 2) or 0
-			local sw <const> = math_max(mp and 88 or 86, math_min(mp and 126 or 152, 26 + ctx:ui_text_width(s.title, fs) + mw))
+			local tw <const> = ctx:ui_text_width(s.title, fs)
+			local sw <const> = math_max(mp and 88 or 86, math_min(mp and 126 or 152, 26 + tw + mw))
+			s.title_w = tw
 			s.w = sw
 			total_w = total_w + sw + (i > 1 and gap or 0)
 		end

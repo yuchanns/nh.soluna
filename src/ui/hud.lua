@@ -9,7 +9,6 @@ local table_create <const> = table.create
 
 local matquad <const> = require "soluna.material.quad"
 local input_mod <const> = require "nh.input"
-local theme <const> = require "ui.theme"
 local S <const> = require "ui.signal"
 local feedback_mod <const> = require "ui.world_feedback"
 local hero_card_mod <const> = require "ui.hero_card"
@@ -24,7 +23,7 @@ local prompt_overlay_mod <const> = require "ui.prompt_overlay"
 
 global <const> none
 
-local UI <const> = theme
+local COL_BG <const> = 0xff080b18
 
 local Hud <const> = {}
 Hud.__index = Hud
@@ -344,7 +343,7 @@ end
 function Hud:draw(batch, ctx, world_drawn, mono_font, ui_font)
 	local vw <const>, vh <const> = self._vw(), self._vh()
 	if not world_drawn then
-		batch:add(matquad.quad(vw, vh, UI.bg), 0, 0)
+		batch:add(matquad.quad(vw, vh, COL_BG), 0, 0)
 	end
 	local hx <const>, hy <const> = self.hover_x, self.hover_y
 	local hide_sub <const> = (self._modal_kind() ~= nil)

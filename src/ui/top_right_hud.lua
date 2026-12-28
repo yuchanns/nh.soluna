@@ -378,19 +378,31 @@ function TopRightHud:draw(batch, ctx, hover_x, hover_y, ui_font)
 			if vm.top_turns then
 				local lw <const> = tw - vm.top_turns_w - 4
 				if lw > 4 then
-					batch:add(matclip.rect(lw, rt.h), tx, rt.y)
-					pui.shadow_text(batch, ctx, ui_font, vm.time_fs, vm.time_str, tx, y1, 400, 13, pui.GOLD_HI, pui.INK, ALIGN_LV)
-					batch:add(matclip.rect())
+					if vm.tw1_base > lw then
+						batch:add(matclip.rect(lw, rt.h), tx, rt.y)
+						pui.shadow_text(batch, ctx, ui_font, vm.time_fs, vm.time_str, tx, y1, 400, 13, pui.GOLD_HI, pui.INK, ALIGN_LV)
+						batch:add(matclip.rect())
+					else
+						pui.shadow_text(batch, ctx, ui_font, vm.time_fs, vm.time_str, tx, y1, lw + 2, 13, pui.GOLD_HI, pui.INK, ALIGN_LV)
+					end
 				end
-				batch:add(matclip.rect(tw, rt.h), tx, rt.y)
-				pui.shadow_text(batch, ctx, ui_font, 10, vm.top_turns, tx, y1, tw, 13, pui.SUB, pui.INK, ALIGN_RV)
-				pui.shadow_text(batch, ctx, ui_font, 10, vm.sub_str, tx, y1 + 13, 400, 13, pui.SUB, pui.INK, ALIGN_LV)
-				batch:add(matclip.rect())
-			else
+				if vm.tw2 > tw then
+					batch:add(matclip.rect(tw, rt.h), tx, rt.y)
+					pui.shadow_text(batch, ctx, ui_font, 10, vm.top_turns, tx, y1, tw, 13, pui.SUB, pui.INK, ALIGN_RV)
+					pui.shadow_text(batch, ctx, ui_font, 10, vm.sub_str, tx, y1 + 13, 400, 13, pui.SUB, pui.INK, ALIGN_LV)
+					batch:add(matclip.rect())
+				else
+					pui.shadow_text(batch, ctx, ui_font, 10, vm.top_turns, tx, y1, tw, 13, pui.SUB, pui.INK, ALIGN_RV)
+					pui.shadow_text(batch, ctx, ui_font, 10, vm.sub_str, tx, y1 + 13, tw + 2, 13, pui.SUB, pui.INK, ALIGN_LV)
+				end
+			elseif vm.tw1_base > tw or vm.tw2 > tw then
 				batch:add(matclip.rect(tw, rt.h), tx, rt.y)
 				pui.shadow_text(batch, ctx, ui_font, vm.time_fs, vm.time_str, tx, y1, 400, 13, pui.GOLD_HI, pui.INK, ALIGN_LV)
 				pui.shadow_text(batch, ctx, ui_font, 10, vm.sub_str, tx, y1 + 13, 400, 13, pui.SUB, pui.INK, ALIGN_LV)
 				batch:add(matclip.rect())
+			else
+				pui.shadow_text(batch, ctx, ui_font, vm.time_fs, vm.time_str, tx, y1, tw + 2, 13, pui.GOLD_HI, pui.INK, ALIGN_LV)
+				pui.shadow_text(batch, ctx, ui_font, 10, vm.sub_str, tx, y1 + 13, tw + 2, 13, pui.SUB, pui.INK, ALIGN_LV)
 			end
 		end
 	end
@@ -658,6 +670,7 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 		local sub_str = string_format("%s · %s", floor_s, turns_s)
 		local top_turns, top_turns_w = nil, 0
 		local tw1 = ctx:ui_text_width(time_str, time_fs)
+		local tw1_base = tw1
 		local tw2 = ctx:ui_text_width(sub_str, 10)
 		if tw2 > text_cap then
 			sub_str = floor_s
@@ -672,10 +685,12 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 				time_fs = 10
 				tw1 = ctx:ui_text_width(time_str, time_fs)
 			end
+			tw1_base = tw1
 			tw1 = tw1 + 4 + top_turns_w
 		elseif (not nw) and tw1 > text_cap then
 			time_str = shichen
 			tw1 = ctx:ui_text_width(time_str, time_fs)
+			tw1_base = tw1
 		end
 
 		local plaque_min <const> = nw and 86 or math_min(116, non_nw_cap)
@@ -687,6 +702,7 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 		return {
 			nw = nw, ch = ch, fs = fs, time_fs = time_fs, top_h = top_h, outer_pad = outer_pad,
 			hour = hour, time_str = time_str, sub_str = sub_str,
+			tw1_base = tw1_base, tw2 = tw2,
 			top_turns = top_turns, top_turns_w = top_turns_w, plaque_w = plaque_w,
 			paused = paused, can_pause = can_pause, can_menu = can_menu, can_map = can_map, can_travel = can_travel,
 			pause_lbl = pause_lbl, pause_w = pause_w,
@@ -702,7 +718,21 @@ function mod.new(layout, ctx, session, prompt, world, modal_kind_sig)
 		}
 	end)
 
+	local HIDDEN_MENU_VM <const> = {
+		items = {},
+		count = 0,
+		w = 196,
+		row_h = 26,
+		fs = 12,
+		gap = 2,
+		pop_pad = "46 12 0 0",
+		box_pad = "6 6 6 6",
+	}
+
 	local menu_vm <const> = S.memo(function()
+		if not menu_open_sig() then
+			return HIDDEN_MENU_VM
+		end
 		local snap <const> = session.snap_sig()
 		local w <const> = snap and snap.world or nil
 		local hero <const> = w and w.ready and w.hero or nil

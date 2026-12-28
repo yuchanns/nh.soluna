@@ -2,6 +2,7 @@
 -- cross-font glyph fallback via mattext.styles, bracket escaper, and button helper
 -- (zero steady-frame allocations, domain-agnostic).
 local math_max <const> = math.max
+local math_min <const> = math.min
 local pcall <const> = pcall
 local require <const> = require
 local setmetatable <const> = setmetatable
@@ -17,7 +18,6 @@ local matquad <const> = require "soluna.material.quad"
 local mattext <const> = require "soluna.material.text"
 local lang <const> = require "core.language"
 local S <const> = require "ui.signal"
-local theme <const> = require "ui.theme"
 
 global <const> none
 
@@ -279,7 +279,7 @@ function DrawCtx:_layout_fn(c, font_id, size)
 	local bkey <const> = (font_id * 64 + size) * 4 + ALIGN_LT
 	local lfn = c.layout[bkey]
 	if not lfn then
-		local _, layout_fn = mattext.block(self._fontcobj, font_id, size, theme.text, "LT")
+		local _, layout_fn = mattext.block(self._fontcobj, font_id, size, 0xffffffff, "LT")
 		lfn = layout_fn
 		c.layout[bkey] = lfn
 	end
@@ -299,7 +299,7 @@ function DrawCtx:_multi_layout_fn(c, font_id, size)
 	local bkey <const> = (font_id * 64 + size) * 4 + ALIGN_LT
 	local lfn = c.mlayout[bkey]
 	if not lfn then
-		local _, layout_fn = mattext.block(self:_make_styles(c, font_id, size, theme.text), "LT")
+		local _, layout_fn = mattext.block(self:_make_styles(c, font_id, size, 0xffffffff), "LT")
 		lfn = layout_fn
 		c.mlayout[bkey] = lfn
 	end
@@ -409,15 +409,6 @@ function DrawCtx:make_text(font_id, size, color, align_code, text, w, h)
 	return blk(resolved, w, h)
 end
 
-function DrawCtx:button(batch, rect, label, hover_x, hover_y, ui_font, font_sz, active_bg, active_fg)
-	local hovered <const> = pt_in(hover_x, hover_y, rect)
-	local bg <const> = active_bg or (hovered and theme.btn_hover or theme.btn_bg)
-	local fg <const> = active_fg or theme.btn_fg
-	batch:add(matquad.quad(rect.w, rect.h, bg), rect.x, rect.y)
-	draw_border(batch, rect.x, rect.y, rect.w, rect.h, hovered and theme.cursor_frame or theme.hud_border)
-	batch:add(self:make_text(ui_font, font_sz, fg, ALIGN_CV, label, rect.w, rect.h), rect.x, rect.y)
-end
-
 -- Pure tail-to-visible page layout helper for variable-height scrollable lists.
 -- Intended strictly for reactive S.memo computations (never called in draw()).
 local function measure_page(scroll, total, body_h, row_hs, items, height_fn, ctx, mono_font, fs, min_row_h, extra)
@@ -452,6 +443,27 @@ local function measure_page(scroll, total, body_h, row_hs, items, height_fn, ctx
 	return scroll, count, max_scroll
 end
 
+-- Symmetric threshold accumulator for smooth vertical touch-drag scrolling
+-- (avoids negative math.floor single-pixel jump jitter across all modals and HUD panels).
+local function step_touch_drag(acc, dy_px, step_px)
+	if not dy_px or dy_px == 0 then
+		return acc or 0, 0
+	end
+	local s <const> = math_max(12, step_px or 22)
+	local a = (acc or 0) + dy_px
+	local delta = 0
+	-- Dragging finger upward (dy < 0) advances scroll (+1); downward (dy > 0) scrolls back (-1).
+	while a <= -s do
+		a = a + s
+		delta = delta + 1
+	end
+	while a >= s do
+		a = a - s
+		delta = delta - 1
+	end
+	return a, delta
+end
+
 local draw_mod <const> = {
 	ALIGN_LT = ALIGN_LT,
 	ALIGN_LV = ALIGN_LV,
@@ -461,6 +473,7 @@ local draw_mod <const> = {
 	resolve_top_center_y = resolve_top_center_y,
 	border = draw_border,
 	measure_page = measure_page,
+	step_touch_drag = step_touch_drag,
 }
 
 function draw_mod.new()

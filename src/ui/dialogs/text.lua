@@ -16,7 +16,6 @@ local matquad <const> = require "soluna.material.quad"
 local matclip <const> = require "soluna.material.clip"
 local lang <const> = require "core.language"
 local input_mod <const> = require "nh.input"
-local theme <const> = require "ui.theme"
 local draw_mod <const> = require "ui.draw"
 local pui <const> = require "ui.pixel_ui"
 local S <const> = require "ui.signal"
@@ -27,11 +26,11 @@ global <const> none
 local quad <const> = matquad.quad
 local Box <const> = V.Box
 
-local UI <const> = theme
 local ALIGN_LT <const> = draw_mod.ALIGN_LT
 local ALIGN_LV <const> = draw_mod.ALIGN_LV
 local pt_in <const> = draw_mod.pt_in
 
+local COL_DIM         <const> = 0xb4060914
 local COL_SCROLL_WELL <const> = 0xeb10162c
 local COL_SCROLL_INK  <const> = 0xfff4ecd8
 local COL_STONE_WELL  <const> = 0xf4161b28
@@ -229,29 +228,12 @@ TextDialog.__index = TextDialog
 
 function TextDialog:on_scroll(delta)
 	local p <const> = self._page()
-	self._set_scroll(math_max(0, math_min(p.max_scroll, p.scroll + delta)))
-end
-
-function TextDialog:reset_touch_drag()
-	self._drag_accum = 0
-end
-
-function TextDialog:on_touch_drag(dy_px)
-	if not dy_px or dy_px == 0 then
-		return
+	local nxt <const> = math_max(0, math_min(p.max_scroll, p.scroll + delta))
+	if nxt == p.scroll then
+		return false
 	end
-	local step_px <const> = math_max(14, self._m.row_h())
-	local acc = (self._drag_accum or 0) + dy_px
-	-- Dragging finger upward (dy < 0) scrolls content downward (+delta).
-	while acc <= -step_px do
-		acc = acc + step_px
-		self:on_scroll(1)
-	end
-	while acc >= step_px do
-		acc = acc - step_px
-		self:on_scroll(-1)
-	end
-	self._drag_accum = acc
+	self._set_scroll(nxt)
+	return true
 end
 
 function TextDialog:on_key(keycode, _prompt, session, _on_quit, is_repeat)
@@ -309,44 +291,44 @@ function TextDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 	local rm <const> = r.modal
 	local rh <const> = r.header
 	local rt <const> = r.title
-	local rf <const> = r.footer
 	local r_body <const> = r.body
 	local mode_info <const> = self._mode()
 	local mode <const> = mode_info.mode
 	local vw <const>, vh <const> = m.vw(), m.vh()
+	local p <const> = self._page()
+	local has_sc <const> = self._scroll_ui.has_scroll()
+	local shared <const> = self._shared
 
 	-- Style C Modal Frame tailored to Scroll / Tombstone / Chronicle / Codex
-	batch:add(quad(vw, vh, UI.modal_dim), 0, 0)
+	batch:add(quad(vw, vh, COL_DIM), 0, 0)
 	pui.indigo_panel(batch, rm.x, rm.y, rm.w, rm.h, true, false)
 
+	local well_bg, well_rim
 	if mode == "scroll" then
 		draw_scroll_rod(batch, rm.x, rm.y - 3, rm.w, vw)
 		draw_scroll_rod(batch, rm.x, rm.y + rm.h - 3, rm.w, vw)
-		batch:add(quad(r_body.w - 8, r_body.h - 4, COL_SCROLL_WELL), r_body.x + 4, r_body.y + 2)
-		pui.outline_rect(batch, r_body.x + 4, r_body.y + 2, r_body.w - 8, r_body.h - 4, pui.GOLD_DK)
+		well_bg, well_rim = COL_SCROLL_WELL, pui.GOLD_DK
 	elseif mode == "tombstone" then
-		batch:add(quad(r_body.w - 8, r_body.h - 4, COL_STONE_WELL), r_body.x + 4, r_body.y + 2)
-		pui.outline_rect(batch, r_body.x + 4, r_body.y + 2, r_body.w - 8, r_body.h - 4, COL_STONE_RIM)
+		well_bg, well_rim = COL_STONE_WELL, COL_STONE_RIM
 	else
-		-- Uniform deep indigo reading well for History / Help / Codex (no mid-body seam)
-		batch:add(quad(r_body.w - 8, r_body.h - 4, COL_SCROLL_WELL), r_body.x + 4, r_body.y + 2)
-		pui.outline_rect(batch, r_body.x + 4, r_body.y + 2, r_body.w - 8, r_body.h - 4, pui.TRIM)
+		-- Uniform deep indigo reading well for History / Help / Codex
+		well_bg, well_rim = COL_SCROLL_WELL, pui.TRIM
 	end
+	shared.draw_body_trough(batch, r_body, well_rim, well_bg, has_sc and p or nil)
 
 	-- Ornate header separator + title
-	batch:add(quad(rh.w - 16, 1, pui.GOLD_DK), rh.x + 8, rh.y + rh.h - 1)
+	pui.divider_h(batch, rh.x + 10, rh.x + rh.w - 10, rh.y + rh.h - 1)
 	batch:add(matclip.rect(rt.w, rt.h), rt.x, rt.y)
 	pui.shadow_text(batch, ctx, ui_font, m.title_fs(), self._title(), rt.x, rt.y, rt.w, rt.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
 	batch:add(matclip.rect())
 
-	local p <const> = self._page()
 	local lines <const> = p.lines
 	local fs <const> = p.is_tomb and math_min(m.fs(), 12) or m.fs()
 	local base_col <const> = (mode == "scroll") and COL_SCROLL_INK
 		or (mode == "tombstone") and COL_STONE_INK
-		or UI.text
+		or pui.TXT
 
-	batch:add(matclip.rect(r_body.w, r_body.h), r_body.x, r_body.y)
+	batch:add(matclip.rect(math_max(0, r_body.w - 20), math_max(0, r_body.h - 8)), r_body.x + 10, r_body.y + 4)
 	if lines and p.count > 0 then
 		for i = 1, p.count do
 			local entry <const> = lines[p.scroll + i]
@@ -364,22 +346,8 @@ function TextDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 	end
 	batch:add(matclip.rect())
 
-	-- Style C footer divider + controls
-	batch:add(quad(rf.w - 16, 1, pui.GOLD_DK), rf.x + 8, rf.y)
-	local has_sc <const> = self._scroll_ui.has_scroll()
-	if has_sc then
-		pui.btn(batch, ctx, r.page_up, "▲", hover_x, hover_y, mono_font, 11, "indigo", true, nil)
-		pui.btn(batch, ctx, r.page_down, "▼", hover_x, hover_y, mono_font, 11, "indigo", true, nil)
-		local sc_info <const> = self._scroll_ui.scroll_info()
-		if sc_info then
-			local rs <const> = r.scroll_info
-			if rs and rs.w >= 34 then
-				batch:add(matclip.rect(rs.w, rs.h), rs.x, rs.y)
-				pui.shadow_text(batch, ctx, ui_font, 11, sc_info, rs.x, rs.y, rs.w, rs.h, pui.SUB, pui.INK, ALIGN_LV)
-				batch:add(matclip.rect())
-			end
-		end
-	end
+	-- Shared Style C footer divider + scroll buttons + close action
+	shared.draw_footer_chrome(batch, ctx, r, hover_x, hover_y, has_sc, self._scroll_ui.scroll_info(), mono_font, ui_font, p.scroll > 0, p.scroll < p.max_scroll)
 	local btn <const> = self._close_btn()
 	pui.btn(batch, ctx, r.cancel, btn.label, hover_x, hover_y, ui_font, m.bfs(), "primary", true, nil)
 end
@@ -391,7 +359,6 @@ function mod.new(layout, ctx, prompt, shared, is_active)
 	local scroll_sig <const>, set_scroll <const> = S.signal(0)
 	self._set_scroll = set_scroll
 	self._shared = shared
-	self._drag_accum = 0
 
 	local m <const> = shared.make_frame_metrics(layout, SPEC)
 
@@ -402,13 +369,11 @@ function mod.new(layout, ctx, prompt, shared, is_active)
 		if not ps or ps.kind ~= "text" then
 			last_lines = nil
 			last_win = -1
-			self._drag_accum = 0
 			return
 		end
 		if ps.lines ~= last_lines or ps.win ~= last_win then
 			last_lines = ps.lines
 			last_win = ps.win
-			self._drag_accum = 0
 			-- Auto-scroll to bottom when opening ^P message history so latest entries show immediately.
 			set_scroll(ps.text_kind == "history" and -1 or 0)
 		end

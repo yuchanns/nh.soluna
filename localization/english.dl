@@ -159,7 +159,7 @@ english :
 	hud.menu.extcmd : "All Commands"
 	hud.menu.options : "Options"
 	hud.menu.help : "Help"
-	hud.menu.lang : "Language: 中文"
+	hud.menu.lang : "Language: Chinese"
 	hud.menu.debug : "Debug Menu"
 	hud.menu.quit : "Abandon Run"
 	hud.map.title : "Floor Map"

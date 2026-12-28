@@ -8,12 +8,11 @@ local setmetatable <const> = setmetatable
 local string_gsub <const> = string.gsub
 local table_create <const> = table.create
 
-local matquad <const> = require "soluna.material.quad"
 local matclip <const> = require "soluna.material.clip"
 local lang <const> = require "core.language"
 local input_mod <const> = require "nh.input"
-local theme <const> = require "ui.theme"
 local draw_mod <const> = require "ui.draw"
+local pui <const> = require "ui.pixel_ui"
 local S <const> = require "ui.signal"
 local V <const> = require "ui.view"
 
@@ -22,9 +21,11 @@ global <const> none
 local Box <const> = V.Box
 local Row <const> = V.Row
 
-local UI <const> = theme
 local ALIGN_LV <const> = draw_mod.ALIGN_LV
 local pt_in <const> = draw_mod.pt_in
+
+local COL_DBG_HOV <const> = 0xd82a1c4c
+local COL_DBG_ALT <const> = 0x38162042
 
 local SPEC <const> = {
 	max_w = 500,
@@ -32,9 +33,9 @@ local SPEC <const> = {
 	row_h = 26,
 	compact_row_h = 22,
 	extra_top = 0,
-	body_pad = "6 12 6 12",
-	body_pad_x = 24,
-	body_pad_y = 12,
+	body_pad = "8 14 8 14",
+	body_pad_x = 28,
+	body_pad_y = 16,
 }
 
 local ACTIONS <const> = {
@@ -108,7 +109,12 @@ end
 
 function DebugDialog:on_scroll(delta)
 	local p <const> = self._page()
-	self._set_scroll(math_max(0, math_min(p.max_scroll, p.scroll + delta)))
+	local nxt <const> = math_max(0, math_min(p.max_scroll, p.scroll + delta))
+	if nxt == p.scroll then
+		return false
+	end
+	self._set_scroll(nxt)
+	return true
 end
 
 function DebugDialog:on_key(keycode, _prompt, _session, _on_quit, is_repeat)
@@ -172,19 +178,18 @@ function DebugDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 	local m <const> = self._m
 	local copy <const> = self._copy()
 	local shared <const> = self._shared
-	shared.draw_frame(batch, ctx, m.vw(), m.vh(), r, copy.title, m.title_fs(), ui_font)
+	shared.draw_frame(batch, ctx, m.vw(), m.vh(), r, copy.title, m.title_fs(), ui_font, pui.VIOLET)
 
 	local p <const> = self._page()
 	local r_body <const> = r.body
 	local fs <const> = m.fs()
 	local wiz_ok <const> = self._can_wiz()
-	local k_blk <const> = ctx:block(mono_font, fs, UI.debug_fg, ALIGN_LV)
-	local l_blk <const> = ctx:block(ui_font, fs, UI.text, ALIGN_LV)
-	local dim_k_blk <const> = not wiz_ok and ctx:block(mono_font, fs, UI.text_muted, ALIGN_LV) or nil
-	local dim_l_blk <const> = not wiz_ok and ctx:block(ui_font, fs, UI.text_muted, ALIGN_LV) or nil
 	local labels <const> = copy.labels
+	local has_sc <const> = self._scroll_ui.has_scroll()
 
-	batch:add(matclip.rect(r_body.w, r_body.h), r_body.x, r_body.y)
+	shared.draw_body_trough(batch, r_body, pui.VIOLET_RIM, nil, has_sc and p or nil)
+
+	batch:add(matclip.rect(math_max(0, r_body.w - 20), math_max(0, r_body.h - 8)), r_body.x + 10, r_body.y + 4)
 	local show_keys <const> = not m.touch_ui()
 	for i = 1, p.count do
 		local idx <const> = p.scroll + i
@@ -194,19 +199,23 @@ function DebugDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 		local rk <const> = r[KEY_IDS[i]]
 		local rl <const> = r[LBL_IDS[i]]
 		local enabled <const> = act.cycle_tod == true or wiz_ok
-		if enabled and pt_in(hover_x, hover_y, rr) then
-			batch:add(matquad.quad(rr.w, rr.h - 1, UI.row_hover), rr.x, rr.y)
+		local hovered <const> = enabled and pt_in(hover_x, hover_y, rr)
+		if hovered then
+			pui.fill_rect(batch, rr.x, rr.y, rr.w, rr.h - 1, COL_DBG_HOV)
+			pui.outline_rect(batch, rr.x, rr.y, rr.w, rr.h - 1, pui.VIOLET_RIM)
+		elseif (i % 2) == 0 then
+			pui.fill_rect(batch, rr.x, rr.y, rr.w, rr.h - 1, COL_DBG_ALT)
 		end
 		if show_keys and rk and rk.w > 0 then
-			batch:add((enabled and k_blk or dim_k_blk)(act.key_label, rk.w, rk.h), rk.x, rk.y)
+			pui.shadow_text(batch, ctx, mono_font, fs, act.key_label, rk.x, rk.y, rk.w, rk.h, enabled and pui.VIOLET or pui.MUTED, enabled and pui.INK or nil, ALIGN_LV)
 		end
-		batch:add((enabled and l_blk or dim_l_blk)(ctx:esc(labels[idx]), rl.w, rl.h), rl.x, rl.y)
+		pui.shadow_text(batch, ctx, ui_font, fs, labels[idx], rl.x, rl.y, rl.w, rl.h, enabled and (hovered and pui.GOLD_HI or pui.TXT) or pui.MUTED, enabled and pui.INK or nil, ALIGN_LV)
 	end
 	batch:add(matclip.rect())
 
 	local btn <const> = self._cancel_btn()
-	shared.draw_footer_chrome(batch, ctx, r, hover_x, hover_y, self._scroll_ui.has_scroll(), self._scroll_ui.scroll_info(), mono_font, ui_font)
-	ctx:button(batch, r.cancel, btn.label, hover_x, hover_y, ui_font, m.bfs())
+	shared.draw_footer_chrome(batch, ctx, r, hover_x, hover_y, has_sc, self._scroll_ui.scroll_info(), mono_font, ui_font, p.scroll > 0, p.scroll < p.max_scroll)
+	pui.btn(batch, ctx, r.cancel, btn.label, hover_x, hover_y, ui_font, m.bfs(), "subtle", true, nil)
 end
 
 local mod <const> = {}

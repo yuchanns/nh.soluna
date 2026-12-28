@@ -10,12 +10,11 @@ local string_lower <const> = string.lower
 local string_sub <const> = string.sub
 local table_create <const> = table.create
 
-local matquad <const> = require "soluna.material.quad"
 local matclip <const> = require "soluna.material.clip"
 local lang <const> = require "core.language"
 local input_mod <const> = require "nh.input"
-local theme <const> = require "ui.theme"
 local draw_mod <const> = require "ui.draw"
+local pui <const> = require "ui.pixel_ui"
 local S <const> = require "ui.signal"
 local V <const> = require "ui.view"
 
@@ -24,23 +23,24 @@ global <const> none
 local Box <const> = V.Box
 local Row <const> = V.Row
 
-local UI <const> = theme
 local ALIGN_LT <const> = draw_mod.ALIGN_LT
 local ALIGN_LV <const> = draw_mod.ALIGN_LV
 local ALIGN_CV <const> = draw_mod.ALIGN_CV
 local pt_in <const> = draw_mod.pt_in
-local draw_border <const> = draw_mod.border
+
+local COL_ROW_SEL <const> = 0xf028386e
+local COL_ROW_HOV <const> = 0xd81f2c58
+local COL_ROW_ALT <const> = 0x38162042
 
 local MAX_ROWS <const> = 24
-local SPEC <const> = {
+local SPEC_BASE <const> = {
 	max_w = 560,
 	max_h = 460,
 	row_h = 26,
 	compact_row_h = 22,
-	extra_top = 36,
-	body_pad = "6 12 6 12",
-	body_pad_x = 24,
-	body_pad_y = 12,
+	body_pad = "8 14 8 14",
+	body_pad_x = 28,
+	body_pad_y = 16,
 }
 
 local ROW_IDS <const> = table_create(MAX_ROWS, 0)
@@ -99,7 +99,12 @@ end
 
 function ExtCmdDialog:on_scroll(delta)
 	local p <const> = self._page()
-	self._set_scroll(math_max(0, math_min(p.max_scroll, p.scroll + delta)))
+	local nxt <const> = math_max(0, math_min(p.max_scroll, p.scroll + delta))
+	if nxt == p.scroll then
+		return false
+	end
+	self._set_scroll(nxt)
+	return true
 end
 
 function ExtCmdDialog:on_key(keycode, _prompt, session, _on_quit, is_repeat)
@@ -200,26 +205,31 @@ function ExtCmdDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 	local m <const> = self._m
 	local copy <const> = self._copy()
 	local shared <const> = self._shared
+	local touch <const> = m.touch_ui()
 	shared.draw_frame(batch, ctx, m.vw(), m.vh(), r, copy.title, m.title_fs(), ui_font)
 
-	local r_in <const> = r.input_box
-	batch:add(matquad.quad(r_in.w, r_in.h, UI.map_bg), r_in.x, r_in.y)
-	draw_border(batch, r_in.x, r_in.y, r_in.w, r_in.h, UI.cursor_frame)
-	local in_blk <const> = ctx:block(mono_font, 14, UI.accent, ALIGN_LV)
-	batch:add(in_blk(self._query_text(), r_in.w - 14, r_in.h), r_in.x + 8, r_in.y)
+	if not touch then
+		local r_in <const> = r.input_box
+		if r_in and r_in.w > 0 and r_in.h > 0 then
+			pui.trough(batch, r_in.x, r_in.y, r_in.w, r_in.h, true, false)
+			batch:add(matclip.rect(math_max(0, r_in.w - 14), r_in.h), r_in.x + 8, r_in.y)
+			pui.shadow_text(batch, ctx, mono_font, 14, self._query_text(), r_in.x + 8, r_in.y, r_in.w - 14, r_in.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
+			batch:add(matclip.rect())
+		end
+	end
 
 	local p <const> = self._page()
 	local r_body <const> = r.body
-	batch:add(matclip.rect(r_body.w, r_body.h), r_body.x, r_body.y)
+	local has_sc <const> = self._scroll_ui.has_scroll()
+	shared.draw_body_trough(batch, r_body, pui.TRIM, nil, has_sc and p or nil)
+
+	batch:add(matclip.rect(math_max(0, r_body.w - 20), math_max(0, r_body.h - 8)), r_body.x + 10, r_body.y + 4)
 	if p.total == 0 then
 		local re <const> = r.empty_msg
-		local e_blk <const> = ctx:block(ui_font, 13, UI.text_dim, ALIGN_CV)
-		batch:add(e_blk(ctx:esc(copy.empty), re.w, re.h), re.x, re.y)
+		pui.shadow_text(batch, ctx, ui_font, 13, copy.empty, re.x, re.y, re.w, re.h, pui.SUB, pui.INK, ALIGN_CV)
 	else
 		local fs <const> = m.fs()
-		local cur_sel <const> = self._selected()
-		local n_blk <const> = ctx:block(mono_font, fs, UI.accent, ALIGN_LT)
-		local d_blk <const> = ctx:block(mono_font, fs - 1, UI.text_dim, ALIGN_LT)
+		local cur_sel <const> = not touch and self._selected() or 0
 		for i = 1, p.count do
 			local idx <const> = p.scroll + i
 			local cmd <const> = p.items[idx]
@@ -227,20 +237,26 @@ function ExtCmdDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 			local rr <const> = r[ROW_IDS[i]]
 			local rn <const> = r[NAME_IDS[i]]
 			local rd <const> = r[DESC_IDS[i]]
-			if idx == cur_sel then
-				batch:add(matquad.quad(rr.w, rr.h - 1, UI.row_selected), rr.x, rr.y)
-			elseif pt_in(hover_x, hover_y, rr) then
-				batch:add(matquad.quad(rr.w, rr.h - 1, UI.row_hover), rr.x, rr.y)
+			local is_sel <const> = idx == cur_sel
+			local hovered <const> = pt_in(hover_x, hover_y, rr)
+			if is_sel then
+				pui.fill_rect(batch, rr.x, rr.y, rr.w, rr.h - 1, COL_ROW_SEL)
+				pui.outline_rect(batch, rr.x, rr.y, rr.w, rr.h - 1, pui.GOLD_HI)
+			elseif hovered then
+				pui.fill_rect(batch, rr.x, rr.y, rr.w, rr.h - 1, COL_ROW_HOV)
+				pui.outline_rect(batch, rr.x, rr.y, rr.w, rr.h - 1, pui.GOLD)
+			elseif (i % 2) == 0 then
+				pui.fill_rect(batch, rr.x, rr.y, rr.w, rr.h - 1, COL_ROW_ALT)
 			end
-			batch:add(n_blk(ctx:esc(cmd.name), rn.w, rn.h), rn.x, rn.y)
-			batch:add(d_blk(ctx:esc(cmd.desc), rd.w, rd.h), rd.x, rd.y)
+			pui.shadow_text(batch, ctx, mono_font, fs, cmd.name, rn.x, rn.y, rn.w, rn.h, (is_sel or hovered) and pui.GOLD_HI or pui.GOLD, pui.INK, ALIGN_LT)
+			pui.shadow_text(batch, ctx, mono_font, fs - 1, cmd.desc, rd.x, rd.y, rd.w, rd.h, (is_sel or hovered) and pui.FLANK or pui.SUB, pui.INK, ALIGN_LT)
 		end
 	end
 	batch:add(matclip.rect())
 
 	local btn <const> = self._cancel_btn()
-	shared.draw_footer_chrome(batch, ctx, r, hover_x, hover_y, self._scroll_ui.has_scroll(), self._scroll_ui.scroll_info(), mono_font, ui_font)
-	ctx:button(batch, r.cancel, btn.label, hover_x, hover_y, ui_font, m.bfs())
+	shared.draw_footer_chrome(batch, ctx, r, hover_x, hover_y, has_sc, self._scroll_ui.scroll_info(), mono_font, ui_font, p.scroll > 0, p.scroll < p.max_scroll)
+	pui.btn(batch, ctx, r.cancel, btn.label, hover_x, hover_y, ui_font, m.bfs(), "subtle", true, nil)
 end
 
 local mod <const> = {}
@@ -259,7 +275,18 @@ function mod.new(layout, ctx, session, prompt, blink_sig, shared, is_active)
 	self._set_selected = set_selected
 	self._shared = shared
 
-	local m <const> = shared.make_frame_metrics(layout, SPEC)
+	local extra_top_h <const> = S.memo(function()
+		return layout.touch_ui() and 0 or 36
+	end)
+	local m <const> = shared.make_frame_metrics(layout, {
+		max_w = SPEC_BASE.max_w,
+		max_h = SPEC_BASE.max_h,
+		row_h = SPEC_BASE.row_h,
+		compact_row_h = SPEC_BASE.compact_row_h,
+		extra_top = extra_top_h,
+		body_pad_x = SPEC_BASE.body_pad_x,
+		body_pad_y = SPEC_BASE.body_pad_y,
+	})
 
 	local was_ext = false
 	S.effect(function()
@@ -362,10 +389,10 @@ function mod.new(layout, ctx, session, prompt, blink_sig, shared, is_active)
 	end)
 
 	local query_text <const> = S.memo(function()
-		if not is_active() then
+		if not is_active() or m.touch_ui() then
 			return ""
 		end
-		return "# " .. ctx:esc(query_sig()) .. (blink_sig() and "_" or " ")
+		return "# " .. query_sig() .. (blink_sig() and "_" or " ")
 	end)
 
 	local has_scroll <const> = S.memo(function()
@@ -379,8 +406,9 @@ function mod.new(layout, ctx, session, prompt, blink_sig, shared, is_active)
 	local extra_top <const> = Box {
 		id = "input_wrap",
 		width = "100%",
-		height = 36,
-		padding = "8 12 0 12",
+		height = extra_top_h,
+		padding = "6 8 2 8",
+		display = S.memo(function() return m.touch_ui() and "none" or "flex" end),
 		Box { id = "input_box", width = "100%", height = 28 },
 	}
 
@@ -415,7 +443,7 @@ function mod.new(layout, ctx, session, prompt, blink_sig, shared, is_active)
 	local ready <const> = S.memo(function()
 		return is_active() and m.vw() > 0 and m.vh() > 0 and ctx.ui_font() > 0 and ctx.mono_font() > 0
 	end)
-	local view <const> = shared.build_modal_view(m, body_children, footer_right, scroll_ui.scroll_disp, extra_top, SPEC.body_pad)
+	local view <const> = shared.build_modal_view(m, body_children, footer_right, scroll_ui.scroll_disp, extra_top, SPEC_BASE.body_pad)
 	local tree <const> = V.mount(view, { ready = ready })
 
 	self._m = m

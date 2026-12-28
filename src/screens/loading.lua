@@ -10,8 +10,8 @@ local table_create <const> = table.create
 local matquad <const> = require "soluna.material.quad"
 local matclip <const> = require "soluna.material.clip"
 local lang <const> = require "core.language"
-local theme <const> = require "ui.theme"
 local draw_mod <const> = require "ui.draw"
+local pui <const> = require "ui.pixel_ui"
 local S <const> = require "ui.signal"
 local V <const> = require "ui.view"
 
@@ -20,9 +20,8 @@ global <const> none
 local Box <const> = V.Box
 local Column <const> = V.Column
 
-local UI <const> = theme
 local ALIGN_CV <const> = draw_mod.ALIGN_CV
-local draw_border <const> = draw_mod.border
+local COL_BG <const> = 0xff080b18
 
 local function clamp(v, lo, hi)
 	if v < lo then return lo end
@@ -83,55 +82,45 @@ Screens.__index = Screens
 function Screens:draw_unsupported(batch, ctx)
 	local ui_font <const> = ctx.ui_font()
 	local w <const>, h <const> = self._w(), self._h()
-	batch:add(matquad.quad(w, h, UI.bg), 0, 0)
+	batch:add(matquad.quad(w, h, COL_BG), 0, 0)
 
 	local r <const> = self._unsup_rects
 	local c <const>, t <const>, b <const> = r.card, r.title, r.body
 	local copy <const> = self._unsup_copy()
 
-	batch:add(matquad.quad(c.w, c.h, UI.panel), c.x, c.y)
-	draw_border(batch, c.x, c.y, c.w, c.h, UI.err_fg)
+	pui.indigo_panel(batch, c.x, c.y, c.w, c.h, c.w >= 140 and c.h >= 80, false)
+	pui.outline_rect(batch, c.x + 1, c.y + 1, c.w - 2, c.h - 2, pui.CRIMSON_RIM)
 
 	local small <const> = (c.w < 200 or c.h < 100)
-	local t_blk <const> = ctx:block(ui_font, small and 13 or 16, UI.accent, ALIGN_CV)
-	local b_blk <const> = ctx:block(ui_font, small and 11 or 13, UI.text_dim, ALIGN_CV)
-	batch:add(matclip.rect(c.w - 8, c.h - 8), c.x + 4, c.y + 4)
-	batch:add(t_blk(ctx:esc(copy.title), t.w, t.h), t.x, t.y)
-	batch:add(b_blk(ctx:esc(copy.body), b.w, b.h), b.x, b.y)
+	batch:add(matclip.rect(math_max(0, c.w - 8), math_max(0, c.h - 8)), c.x + 4, c.y + 4)
+	pui.shadow_text(batch, ctx, ui_font, small and 13 or 16, copy.title, t.x, t.y, t.w, t.h, pui.GOLD_HI, pui.INK, ALIGN_CV)
+	pui.shadow_text(batch, ctx, ui_font, small and 11 or 13, copy.body, b.x, b.y, b.w, b.h, pui.FLANK, pui.INK, ALIGN_CV)
 	batch:add(matclip.rect())
 end
 
 function Screens:draw_loading(batch, ctx)
 	local mono_font <const>, ui_font <const> = ctx.mono_font(), ctx.ui_font()
 	local w <const>, h <const> = self._w(), self._h()
-	batch:add(matquad.quad(w, h, UI.bg), 0, 0)
+	batch:add(matquad.quad(w, h, COL_BG), 0, 0)
 
 	local r <const> = self._load_rects
 	local c <const>, t <const>, s <const>, b <const>, d <const> = r.card, r.title, r.status, r.bar, r.detail
 	local compact <const> = self._compact()
 	local vm <const> = self._load_vm()
 
-	batch:add(matquad.quad(c.w, c.h, UI.panel), c.x, c.y)
-	draw_border(batch, c.x, c.y, c.w, c.h, UI.panel_border)
+	pui.indigo_panel(batch, c.x, c.y, c.w, c.h, true, false)
+	pui.shadow_text(batch, ctx, ui_font, vm.title_fs, vm.title, t.x, t.y, t.w, t.h, pui.GOLD_HI, pui.INK, ALIGN_CV)
 
-	local title_blk <const> = ctx:block(ui_font, vm.title_fs, UI.accent, ALIGN_CV)
-	batch:add(title_blk(ctx:esc(vm.title), t.w, t.h), t.x, t.y)
-
-	local stage_blk <const> = ctx:block(ui_font, compact and 13 or 14, vm.is_err and UI.err_fg or UI.text, ALIGN_CV)
 	batch:add(matclip.rect(s.w, s.h), s.x, s.y)
-	batch:add(stage_blk(ctx:esc(vm.label), s.w, s.h), s.x, s.y)
+	pui.shadow_text(batch, ctx, ui_font, compact and 13 or 14, vm.label, s.x, s.y, s.w, s.h, vm.is_err and pui.CRIMSON or pui.FLANK, pui.INK, ALIGN_CV)
 	batch:add(matclip.rect())
 
-	batch:add(matquad.quad(b.w, b.h, UI.bar_bg), b.x, b.y)
-	draw_border(batch, b.x, b.y, b.w, b.h, UI.panel_border)
-	local fill_w <const> = math_floor((b.w - 2) * vm.frac)
-	if fill_w > 0 then
-		batch:add(matquad.quad(fill_w, b.h - 2, vm.is_err and UI.err_fg or UI.bar_fill), b.x + 1, b.y + 1)
-	end
+	local fill_top <const> = vm.is_err and pui.CRIMSON or pui.GOLD_HI
+	local fill_bot <const> = vm.is_err and pui.HP_BOT or pui.GOLD_DK
+	pui.bar(batch, ctx, b.x, b.y, b.w, b.h, math_floor(vm.frac * 1000 + 0.5), 1000, fill_top, fill_bot, nil, ui_font, 10, vm.is_err and pui.CRIMSON_RIM or pui.GOLD)
 
 	if vm.detail ~= "" then
-		local det_blk <const> = ctx:block(mono_font, 12, UI.text_muted, ALIGN_CV)
-		batch:add(det_blk(ctx:esc(vm.detail), d.w, d.h), d.x, d.y)
+		pui.shadow_text(batch, ctx, mono_font, 12, vm.detail, d.x, d.y, d.w, d.h, pui.SUB, pui.INK, ALIGN_CV)
 	end
 end
 

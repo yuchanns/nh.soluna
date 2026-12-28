@@ -27,6 +27,7 @@ local ALIGN_LV <const> = draw_mod.ALIGN_LV
 local ALIGN_CV <const> = draw_mod.ALIGN_CV
 local ALIGN_RV <const> = draw_mod.ALIGN_RV
 local pt_in <const> = draw_mod.pt_in
+local step_touch_drag <const> = draw_mod.step_touch_drag
 
 local MAX_ROWS <const> = 12
 
@@ -102,13 +103,15 @@ end
 function SpellPanel:scroll_by(delta)
 	local vm <const> = self._vm()
 	if not vm.visible or vm.total <= vm.vis_rows then
-		return
+		return false
 	end
 	local max_sc <const> = math_max(0, vm.total - vm.vis_rows)
 	local nxt <const> = math_max(0, math_min(max_sc, vm.scroll + delta))
-	if nxt ~= vm.scroll then
-		self._set_scroll(nxt)
+	if nxt == vm.scroll then
+		return false
 	end
+	self._set_scroll(nxt)
+	return true
 end
 
 function SpellPanel:reset_touch_drag()
@@ -120,12 +123,10 @@ function SpellPanel:on_touch_drag(dy)
 	if not vm.visible or vm.total <= vm.vis_rows then
 		return
 	end
-	self._drag_acc = (self._drag_acc or 0) + dy
-	local step_px <const> = math_max(28, vm.row_h)
-	local rows <const> = math_floor(self._drag_acc / step_px)
-	if rows ~= 0 then
-		self._drag_acc = self._drag_acc - rows * step_px
-		self:scroll_by(-rows)
+	local acc <const>, delta <const> = step_touch_drag(self._drag_acc, dy, math_max(28, vm.row_h))
+	self._drag_acc = acc
+	if delta ~= 0 and not self:scroll_by(delta) then
+		self._drag_acc = 0
 	end
 end
 
