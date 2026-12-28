@@ -338,10 +338,8 @@ struct nhrt_ext_cmd {
 struct nhrt_inv_item {
 	uint32_t o_id;
 	char invlet;
-	uint8_t oclass;
 	uint8_t category;
 	uint8_t ch;
-	uint8_t color;
 	int8_t buc;        /* 0=unknown, 1=blessed, 2=uncursed, 3=cursed (strictly requires bknown) */
 	int8_t ench_known; /* 1 iff obj->known and displays enchantment/charges */
 	uint8_t is_charges;
@@ -362,7 +360,6 @@ struct nhrt_inv_list {
 	int32_t total_weight;
 	int32_t weight_cap;
 	uint8_t weight_known;
-	uint8_t item_weight_known;
 	struct nhrt_inv_item items[NHRT_MAX_INV];
 };
 
@@ -375,7 +372,6 @@ struct nhrt_spell_entry {
 	uint8_t skill_cat;
 	uint8_t gone;
 	char name[64];
-	char school[24];
 	char retention[24];
 };
 
@@ -391,7 +387,6 @@ struct nhrt_stat_entry {
 	int32_t current;
 	int32_t base;
 	int32_t peak;
-	int32_t limit;
 	uint8_t hide_innate;
 	char cur_str[12];
 	char base_str[12];
@@ -429,7 +424,6 @@ struct nhrt_char_sheet {
 	int32_t gold;
 	int32_t hidden_gold;
 	int32_t moves;
-	int32_t hungry;
 	int32_t encumbrance;
 	int32_t inv_weight;
 	int32_t weight_cap;
@@ -437,7 +431,6 @@ struct nhrt_char_sheet {
 	int64_t exp_next;
 	uint8_t weight_known;
 	uint8_t magic_enlight;
-	uint8_t wizard_mode;
 	struct nhrt_stat_entry stats[6];
 	int32_t status_count;
 	int32_t magic_count;

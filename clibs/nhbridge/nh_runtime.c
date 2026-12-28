@@ -1124,10 +1124,8 @@ static void capture_inventory_locked(struct nhrt_world *w) {
 		struct nhrt_inv_item *it = &tmp.items[count++];
 		it->o_id = (uint32_t)otmp->o_id;
 		it->invlet = otmp->invlet;
-		it->oclass = (uint8_t)otmp->oclass;
 		it->category = inv_category_of(otmp);
 		it->ch = oclass_glyph_char(otmp->oclass);
-		it->color = Hallucination ? (uint8_t)NO_COLOR : (uint8_t)objects[otmp->otyp].oc_color;
 		it->quan = (int32_t)otmp->quan;
 		/* Match upstream objnam.c:1707: individual item weight is strictly wizard+wizweight only. */
 		it->weight = show_item_wt ? item_wt : -1;
@@ -1188,14 +1186,12 @@ static void capture_inventory_locked(struct nhrt_world *w) {
 	tmp.total_weight = show_tot_wt ? total_wt : 0;
 	tmp.weight_cap = wcap;
 	tmp.weight_known = (uint8_t)show_tot_wt;
-	tmp.item_weight_known = (uint8_t)show_item_wt;
 
 	uint32_t h = 2166136261u;
 	h = fnv1a_bytes(h, &tmp.count, sizeof(tmp.count));
 	h = fnv1a_bytes(h, &tmp.total_weight, sizeof(tmp.total_weight));
 	h = fnv1a_bytes(h, &tmp.weight_cap, sizeof(tmp.weight_cap));
 	h = fnv1a_bytes(h, &tmp.weight_known, sizeof(tmp.weight_known));
-	h = fnv1a_bytes(h, &tmp.item_weight_known, sizeof(tmp.item_weight_known));
 	if (count > 0) {
 		h = fnv1a_bytes(h, tmp.items, (size_t)count * sizeof(tmp.items[0]));
 	}
@@ -1267,16 +1263,16 @@ static int compute_spell_percent_success_readonly(int spell) {
 	return chance;
 }
 
-static const char *spell_school_name_readonly(int skill, uint8_t *out_cat) {
+static uint8_t spell_school_cat_readonly(int skill) {
 	switch (skill) {
-	case P_ATTACK_SPELL:      *out_cat = 1; return "attack";
-	case P_HEALING_SPELL:     *out_cat = 2; return "healing";
-	case P_DIVINATION_SPELL:  *out_cat = 3; return "divination";
-	case P_ENCHANTMENT_SPELL: *out_cat = 4; return "enchantment";
-	case P_CLERIC_SPELL:      *out_cat = 5; return "clerical";
-	case P_ESCAPE_SPELL:      *out_cat = 6; return "escape";
-	case P_MATTER_SPELL:      *out_cat = 7; return "matter";
-	default:                  *out_cat = 0; return "magic";
+	case P_ATTACK_SPELL:      return 1;
+	case P_HEALING_SPELL:     return 2;
+	case P_DIVINATION_SPELL:  return 3;
+	case P_ENCHANTMENT_SPELL: return 4;
+	case P_CLERIC_SPELL:      return 5;
+	case P_ESCAPE_SPELL:      return 6;
+	case P_MATTER_SPELL:      return 7;
+	default:                  return 0;
 	}
 }
 
@@ -1318,9 +1314,7 @@ static void capture_spells_locked(struct nhrt_world *w) {
 		e->level = (uint8_t)svs.spl_book[i].sp_lev;
 		e->cost = (uint8_t)SPELL_LEV_PW(svs.spl_book[i].sp_lev);
 		e->success = (uint8_t)compute_spell_percent_success_readonly(i);
-		int stype = spell_skilltype(spid);
-		const char *sch = spell_school_name_readonly(stype, &e->skill_cat);
-		copy_str(e->school, sizeof(e->school), sch);
+		e->skill_cat = spell_school_cat_readonly(spell_skilltype(spid));
 		const char *sn = OBJ_NAME(objects[spid]);
 		copy_utf8_clean(e->name, sizeof(e->name), (sn && *sn) ? sn : "spell");
 		format_spell_retention_readonly(i, e->retention, sizeof(e->retention), &e->gone);
@@ -1389,7 +1383,6 @@ static void capture_char_sheet_locked(struct nhrt_world *w) {
 	tmp.ready = 1;
 	int magic = (wizard || discover) ? 1 : 0;
 	tmp.magic_enlight = (uint8_t)magic;
-	tmp.wizard_mode = wizard ? 1 : 0;
 	tmp.weight_known = w->weight_known;
 
 	copy_utf8_clean(tmp.name, sizeof(tmp.name), svp.plname);
@@ -1417,7 +1410,6 @@ static void capture_char_sheet_locked(struct nhrt_world *w) {
 	tmp.gold = w->gold;
 	tmp.hidden_gold = (int32_t)hidden_gold(FALSE);
 	tmp.moves = w->moves;
-	tmp.hungry = w->hungry;
 	tmp.encumbrance = w->encumbrance;
 	tmp.inv_weight = w->inv_weight;
 	tmp.weight_cap = w->inv_cap;
@@ -1445,10 +1437,9 @@ static void capture_char_sheet_locked(struct nhrt_world *w) {
 		if (!hide) {
 			st->base = ABASE(a);
 			st->peak = AMAX(a);
-			st->limit = ATTRMAX(a);
 			format_attr_val_readonly(a, st->base, st->base_str, sizeof(st->base_str));
 			format_attr_val_readonly(a, st->peak, st->peak_str, sizeof(st->peak_str));
-			format_attr_val_readonly(a, st->limit, st->limit_str, sizeof(st->limit_str));
+			format_attr_val_readonly(a, ATTRMAX(a), st->limit_str, sizeof(st->limit_str));
 		}
 	}
 
@@ -1602,11 +1593,29 @@ static void capture_char_sheet_locked(struct nhrt_world *w) {
 			}
 			push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, u.ualign.record >= 0 ? 1 : 2, pbuf);
 		}
-		{
+		/* Mirror insight.c:1910-1923: exact numeric Luck & zero-luck strictly wizard-only */
+		if (Luck) {
+			int ltmp = abs((int)Luck);
+			const char *qual = ltmp >= 10
+				? (Luck < 0 ? "Extremely unlucky" : "Extremely lucky")
+				: (ltmp >= 5
+					? (Luck < 0 ? "Very unlucky" : "Very lucky")
+					: (Luck < 0 ? "Unlucky" : "Lucky"));
 			char lbuf[64];
-			snprintf(lbuf, sizeof(lbuf), "Luck: %d", (int)Luck);
+			if (wizard) {
+				snprintf(lbuf, sizeof(lbuf), "%s (%d)", qual, (int)Luck);
+			} else {
+				snprintf(lbuf, sizeof(lbuf), "%s", qual);
+			}
 			push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2,
-				Luck > 0 ? 1 : (Luck < 0 ? 3 : 0), lbuf);
+				Luck > 0 ? 1 : 3, lbuf);
+		} else if (wizard) {
+			push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 0, "Luck is zero");
+		}
+		if (u.moreluck > 0) {
+			push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 1, "Extra luck");
+		} else if (u.moreluck < 0) {
+			push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 3, "Reduced luck");
 		}
 		if (u.ugangr) {
 			push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 3, "Deity is angry");
@@ -3154,8 +3163,8 @@ static int dispatch_inv_action(int32_t act, char invlet, int32_t count) {
 		unsigned char mk = (unsigned char)cmd_from_func(do_reqmenu);
 		if (is_valid_top_cmd_key(mk)) {
 			if (key1_is_obj) {
-				/* Under !fixinv, getobj() runs reassign() before popping CQ_CANNED; run it
-				 * once here while holding otmp so we queue the exact post-reassign letter. */
+				/* Under !fixinv, keep otmp identity across reassign() (invent.c:1858/5079)
+				 * and resolve its live post-reassign invlet before queueing into CQ_CANNED. */
 				if (!flags.invlet_constant) reassign();
 				if (otmp->invlet == NOINVSYM) {
 					cmdq_clear(CQ_CANNED);
@@ -3180,8 +3189,9 @@ static int dispatch_inv_action(int32_t act, char invlet, int32_t count) {
 		return 0;
 	}
 	if (can_queue && !skip_key1 && (key1_is_obj || key2_is_obj)) {
-		/* Under !fixinv, doorganize() / getobj() runs reassign() before popping CQ_CANNED;
-		 * keep otmp identity and resolve its post-reassign invlet cleanly at dispatch time. */
+		/* Under !fixinv, doorganize() (invent.c:5079) runs reassign() before looking up
+		 * the queued invlet (and getobj() at invent.c:1780/1858 may reassign during prompting);
+		 * resolve otmp's post-reassign invlet cleanly at dispatch time. */
 		if (!flags.invlet_constant) reassign();
 		if (otmp->invlet == NOINVSYM) {
 			cmdq_clear(CQ_CANNED);
@@ -4513,8 +4523,10 @@ NHRT_API int nhrt_send_cast_spell(int32_t letter) {
 
 NHRT_API void nhrt_get_inventory(struct nhrt_inv_list *out) {
 	if (!out) return;
-	memset(out, 0, sizeof(*out));
-	if (!G_ptr || !G.initialized) return;
+	if (!G_ptr || !G.initialized) {
+		memset(out, 0, sizeof(*out));
+		return;
+	}
 	nh_mutex_lock(&G.mu);
 	*out = G.inv_list;
 	nh_mutex_unlock(&G.mu);
@@ -4522,8 +4534,10 @@ NHRT_API void nhrt_get_inventory(struct nhrt_inv_list *out) {
 
 NHRT_API void nhrt_get_spells(struct nhrt_spell_list *out) {
 	if (!out) return;
-	memset(out, 0, sizeof(*out));
-	if (!G_ptr || !G.initialized) return;
+	if (!G_ptr || !G.initialized) {
+		memset(out, 0, sizeof(*out));
+		return;
+	}
 	nh_mutex_lock(&G.mu);
 	*out = G.spell_list;
 	nh_mutex_unlock(&G.mu);
@@ -4531,8 +4545,10 @@ NHRT_API void nhrt_get_spells(struct nhrt_spell_list *out) {
 
 NHRT_API void nhrt_get_char_sheet(struct nhrt_char_sheet *out) {
 	if (!out) return;
-	memset(out, 0, sizeof(*out));
-	if (!G_ptr || !G.initialized) return;
+	if (!G_ptr || !G.initialized) {
+		memset(out, 0, sizeof(*out));
+		return;
+	}
 	nh_mutex_lock(&G.mu);
 	*out = G.char_sheet;
 	nh_mutex_unlock(&G.mu);

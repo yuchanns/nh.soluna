@@ -178,14 +178,8 @@ local function wrap_rows(list, n, avail_w, gap)
 end
 
 -- Partition all actions into pages of at most `max_rows` wrapped rows, reserving room for
--- inline pager buttons (◀ / ▶) whenever more than one page is required.
+-- inline pager buttons (◀ / ▶). Caller guarantees an > 0 and full_act_rows > max_rows.
 local function paginate_actions(all_acts, an, avail_w, gap, max_rows)
-	if an == 0 then
-		return {}, 0, 0, 1
-	end
-	if wrap_rows(all_acts, an, avail_w, gap) <= max_rows then
-		return all_acts, an, 0, 1
-	end
 	local pbtn_w <const> = 24
 	local pages <const> = {}
 	local idx = 1
@@ -381,7 +375,7 @@ function InventoryDrawer:hit_test(x, y)
 	end
 	local sel <const> = vm.selected
 	if sel then
-		if sel.qb_ok and pt_in(x, y, r.btn_pin) then
+		if (sel.qb_ok or vm.sel_pinned) and pt_in(x, y, r.btn_pin) then
 			if vm.sel_pin_enabled then
 				return { kind = "pin_item", item = sel }
 			end
@@ -616,7 +610,7 @@ function InventoryDrawer:draw(batch, ctx, hover_x, hover_y, ui_font)
 			pui.shadow_text(batch, ctx, ui_font, vm.row_fs, vm.sel_title, rdn.x, rdn.y, 600, rdn.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
 			batch:add(matclip.rect())
 		end
-		if sel.qb_ok then
+		if sel.qb_ok or vm.sel_pinned then
 			pui.btn(batch, ctx, r.btn_pin, vm.sel_pin_lbl, hover_x, hover_y, ui_font, 11, vm.sel_pinned and "gold" or "subtle", vm.sel_pin_enabled, nil)
 		end
 
@@ -806,11 +800,13 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar, open_si
 			else
 				sel_title = string_format("[%s] %s", sel.letter, display_item_title(sel))
 			end
-			if quickbar and sel.qb_ok then
+			if quickbar then
 				sel_pinned = quickbar:is_item_pinned(sel)
-				sel_pin_enabled = sel_pinned or not quickbar:is_full()
-				sel_pin_lbl = sel_pinned and lang.t("inv.pinned")
-					or (sel_pin_enabled and lang.t("inv.pin") or lang.t("inv.pin_full"))
+				if sel.qb_ok or sel_pinned then
+					sel_pin_enabled = sel_pinned or not quickbar:is_full()
+					sel_pin_lbl = sel_pinned and lang.t("inv.pinned")
+						or (sel_pin_enabled and lang.t("inv.pin") or lang.t("inv.pin_full"))
+				end
 			end
 			local mask <const> = sel.actions_mask or 0
 			if (sel.quan or 1) > 1 and (mask & COUNTABLE_MASK) ~= 0 then
@@ -1083,8 +1079,9 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar, open_si
 						width = 64,
 						height = S.memo(function() return vm().sel_hdr_h end),
 						display = S.memo(function()
-							local s <const> = vm().selected
-							return (s and s.qb_ok) and "flex" or "none"
+							local v <const> = vm()
+							local s <const> = v.selected
+							return (s and (s.qb_ok or v.sel_pinned)) and "flex" or "none"
 						end),
 					},
 				},

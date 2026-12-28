@@ -215,8 +215,10 @@ function SpellPanel:draw(batch, ctx, hover_x, hover_y, ui_font)
 	if rlist and rlist.w > 0 and rlist.h > 0 then
 		pui.trough(batch, rlist.x, rlist.y, rlist.w, rlist.h, false, false)
 		if vm.total == 0 then
-			local cy <const> = rlist.y + ((rlist.h - (vm.has_book and 54 or 24)) // 2)
-			pui.shadow_text(batch, ctx, ui_font, 12, lang.t("spell.empty"), rlist.x + 12, cy, rlist.w - 24, 24, pui.SUB, pui.INK, ALIGN_CV)
+			local re <const> = r.empty_msg
+			if re and re.w > 0 then
+				pui.shadow_text(batch, ctx, ui_font, 12, lang.t("spell.empty"), re.x, re.y, re.w, re.h, pui.SUB, pui.INK, ALIGN_CV)
+			end
 			if vm.has_book then
 				pui.btn(batch, ctx, r.btn_open_inv, lang.t("spell.open_books"), hover_x, hover_y, ui_font, 12, "gold", true, nil)
 			end
@@ -465,15 +467,26 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar)
 			Box { id = CAST_IDS[i], width = S.memo(function() return vm().cast_w end), height = 24 },
 		}
 	end
-	list_nodes[#list_nodes + 1] = Box {
-		id = "btn_open_inv",
-		width = 160,
-		height = 28,
-		margin = "52 0 0 0",
-		display = S.memo(function()
-			local v <const> = vm()
-			return (v.total == 0 and v.has_book) and "flex" or "none"
-		end),
+	list_nodes[#list_nodes + 1] = Column {
+		id = "empty_box",
+		width = "100%",
+		flex = 1,
+		padding = "0 12",
+		alignItems = "center",
+		justify = "center",
+		gap = 8,
+		display = S.memo(function() return vm().total == 0 and "flex" or "none" end),
+		Box {
+			id = "empty_msg",
+			width = "100%",
+			height = 24,
+		},
+		Box {
+			id = "btn_open_inv",
+			width = 160,
+			height = 28,
+			display = S.memo(function() return vm().has_book and "flex" or "none" end),
+		},
 	}
 
 	local view <const> = Column {

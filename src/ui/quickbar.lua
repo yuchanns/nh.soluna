@@ -33,6 +33,20 @@ local MAX_SLOTS <const> = 6
 local SLOT_IDS <const> = table_create(MAX_SLOTS, 0)
 for i = 1, MAX_SLOTS do SLOT_IDS[i] = "qslot_" .. i end
 
+-- Action bit indices matching enum nhrt_inv_action (clibs/nhbridge/nh_runtime.h)
+-- for every primary action that pick_primary_item_action() allows on the Quickbar.
+local ACT_BIT <const> = {
+	apply = 2,
+	eat = 7,
+	fire = 9,
+	quaff = 15,
+	read = 17,
+	invoke = 23,
+	wield = 24,
+	swapwep = 26,
+	zap = 28,
+}
+
 local function short_name(s, max_bytes)
 	if not s then return "" end
 	local t = s
@@ -105,7 +119,7 @@ local function toggle_pin_entry(self, kind, id_field, id_val, new_entry)
 		end
 	end
 	if not removed then
-		if #nxt >= MAX_SLOTS then
+		if not new_entry or #nxt >= MAX_SLOTS then
 			return false
 		end
 		nxt[#nxt + 1] = new_entry
@@ -130,7 +144,11 @@ function Quickbar:toggle_pin_spell(sp)
 end
 
 function Quickbar:toggle_pin_item(item)
-	if not item or item.id == nil or not item.primary or item.primary == "" then return false end
+	if not item or item.id == nil then return false end
+	if self:is_item_pinned(item) then
+		return toggle_pin_entry(self, "item", "o_id", item.id, nil)
+	end
+	if not item.qb_ok or not item.primary or item.primary == "" then return false end
 	return toggle_pin_entry(self, "item", "o_id", item.id, {
 		kind = "item",
 		o_id = item.id,
@@ -217,7 +235,7 @@ function Quickbar:sync_snapshot(snap)
 				local wc <const> = wanted_cats[ci]
 				for i = 1, #items do
 					local it <const> = items[i]
-					if it.cat == wc and it.qb_ok and it.id ~= nil and it.primary and it.primary ~= "" then
+					if it.cat == wc and it.qb_ok and it.id ~= nil and it.primary and it.primary ~= "" and it.primary ~= "fire" then
 						seed[#seed + 1] = {
 							kind = "item",
 							o_id = it.id,
@@ -471,25 +489,28 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, hide_sig, dock_to
 		local snap <const> = session.snap_sig()
 		local w <const> = snap and snap.world or nil
 		local ql <const> = w and w.ready and w.hero and w.hero.quiver_letter or nil
-		return (ql and ql ~= "") and ql or ""
+		return (ql and ql ~= "") and ql or false
 	end)
 	local quiver_label_sig <const> = S.memo(function()
 		local snap <const> = session.snap_sig()
 		local w <const> = snap and snap.world or nil
 		return (w and w.ready and w.hero and w.hero.quiver_label) or ""
 	end)
+	local prompt_blocks_sig <const> = S.memo(function()
+		local ps <const> = prompt.state_sig()
+		return (ps ~= nil and (ps.is_inline or ps.targeting or ps.kind == "exited")) and true or false
+	end)
 
 	local vm <const> = S.memo(function()
 		local cur_vw <const> = vw()
 		local cur_vh <const> = vh()
 		local dock_y <const> = dock_top_y_sig()
-		local ps <const> = prompt.state_sig()
 		local mk <const> = modal_kind_sig()
 		local base_vis <const> = (mk == nil)
 			and (not hide_sig())
 			and (dock_y ~= nil)
 			and (cur_vh >= 290)
-			and (not (ps and (ps.is_inline or ps.targeting or ps.kind == "exited")))
+			and (not prompt_blocks_sig())
 
 		local mp <const> = mobile_portrait()
 		local ch <const> = compact_h()
@@ -513,15 +534,14 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, hide_sig, dock_to
 		local all_slots <const> = table_create(MAX_SLOTS + 1, 0)
 		local total_sn = 0
 
-		local ql_raw <const> = quiver_let_sig()
-		local quiver_let <const> = (ql_raw ~= "") and ql_raw or nil
+		local quiver_let <const> = quiver_let_sig()
 		local qit <const> = quiver_let and inv_idx.by_let[quiver_let] or nil
 
-		-- Auto-slot 1: live Quiver / Fire if hero has quivered ammo and that exact o_id isn't manually pinned
+		-- Auto-slot 1: live Quiver / Fire if hero has quivered ammo and that exact o_id isn't manually pinned for fire
 		if qit then
 			local quiver_already_pinned = false
 			for i = 1, #pins do
-				if pins[i].kind == "item" and pins[i].o_id == qit.id then
+				if pins[i].kind == "item" and pins[i].o_id == qit.id and pins[i].act == "fire" then
 					quiver_already_pinned = true
 					break
 				end
@@ -578,29 +598,41 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, hide_sig, dock_to
 			elseif p.kind == "item" and p.o_id ~= nil then
 				local live <const> = inv_idx.by_id[p.o_id]
 				if live then
+					-- Keep pinned action immutable and validate strictly against live.actions_mask so
+					-- quiver/wield state changes never silently flip e.g. fire -> quaff/wield/puton.
+					local act <const> = p.act
+					local bit <const> = act and ACT_BIT[act] or nil
+					local usable <const> = (bit ~= nil) and (((live.actions_mask or 0) & (1 << bit)) ~= 0)
+					local is_fire <const> = (act == "fire")
 					local meta = ""
 					local meta_col = pui.FLANK
-					if live.is_charges and live.ench_known then
+					if is_fire then
+						local qcnt <const> = live.quan or 1
+						meta = (not touch and not mp and usable)
+							and string_format("×%d f", qcnt)
+							or string_format("×%d", qcnt)
+						meta_col = usable and pui.GOLD_HI or pui.MUTED
+					elseif live.is_charges and live.ench_known then
 						meta = string_format("%d", live.ench or 0)
 						meta_col = (live.ench or 0) > 0 and pui.CYAN or pui.MUTED
 					elseif (live.quan or 1) > 1 then
 						meta = string_format("×%d", live.quan)
 					end
-					local act <const> = (live.primary and live.primary ~= "") and live.primary or p.act
 					total_sn = total_sn + 1
 					all_slots[total_sn] = {
 						kind = "item",
 						letter = live.letter,
 						act = act,
-						usable = (act ~= nil and act ~= ""),
-						badge = live.glyph or "*",
-						badge_col = (live.cat == 5) and pui.VIOLET or ((live.cat == 3) and pui.CYAN or ((live.cat == 6) and pui.JADE or pui.GOLD_HI)),
+						usable = usable,
+						badge = is_fire and "»" or (live.glyph or "*"),
+						badge_col = is_fire and pui.CYAN
+							or ((live.cat == 5) and pui.VIOLET or ((live.cat == 3) and pui.CYAN or ((live.cat == 6) and pui.JADE or pui.GOLD_HI))),
 						title = short_name(live.name, mp and 10 or 16),
 						meta = meta,
 						meta_w = (meta ~= "") and (ctx:ui_text_width(meta, 10) + 5) or 0,
 						meta_col = meta_col,
-						bg = 0xeb1c264a,
-						rim = pui.TRIM,
+						bg = is_fire and 0xeb172a46 or 0xeb1c264a,
+						rim = is_fire and pui.CYAN_RIM or pui.TRIM,
 						pin_idx = i,
 					}
 				end
