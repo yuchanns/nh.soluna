@@ -75,7 +75,7 @@ function SpellPanel:reset_drag()
 	self._drag_acc = 0
 end
 
-function SpellPanel:handle_click(x, y, session, quickbar, on_open_spellbooks)
+function SpellPanel:handle_click(x, y, session, quickbar, on_open_spellbooks, on_toast)
 	local r <const> = self._rects
 	if not pt_in(x, y, r.modal) then
 		self:close()
@@ -115,7 +115,10 @@ function SpellPanel:handle_click(x, y, session, quickbar, on_open_spellbooks)
 				if quickbar:is_pinned("spell", sp.sp_id) then
 					quickbar:unpin("spell", sp.sp_id)
 				else
-					quickbar:pin("spell", sp.sp_id, max_slots)
+					local slot_i <const> = quickbar:pin("spell", sp.sp_id, max_slots)
+					if not slot_i and on_toast then
+						on_toast(lang.t("qb.full"))
+					end
 				end
 				return true
 			end

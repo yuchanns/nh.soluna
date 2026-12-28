@@ -96,6 +96,10 @@ function Hud:on_scroll(delta)
 	if d == "bag" then self.inv_drawer:on_scroll(delta); return true end
 	if d == "spells" then self.spell_panel:on_scroll(delta); return true end
 	if d == "sheet" then self.char_sheet:on_scroll(delta); return true end
+	if d == "options" then self.options_drawer:on_scroll(delta); return true end
+	if not d and self.prompt_ov:is_active() then
+		return self.prompt_ov:on_scroll(delta)
+	end
 	return false
 end
 
@@ -104,6 +108,10 @@ function Hud:on_touch_drag(dy)
 	if d == "bag" then self.inv_drawer:on_touch_drag(dy); return true end
 	if d == "spells" then self.spell_panel:on_touch_drag(dy); return true end
 	if d == "sheet" then self.char_sheet:on_touch_drag(dy); return true end
+	if d == "options" then self.options_drawer:on_touch_drag(dy); return true end
+	if not d and self.prompt_ov:is_active() then
+		return self.prompt_ov:on_touch_drag(dy)
+	end
 	return false
 end
 
@@ -111,6 +119,8 @@ function Hud:reset_drag()
 	self.inv_drawer:reset_drag()
 	self.spell_panel:reset_drag()
 	self.char_sheet:reset_drag()
+	self.options_drawer:reset_drag()
+	self.prompt_ov:reset_drag()
 end
 
 function Hud:is_over_chrome(x, y, prompt)
@@ -141,13 +151,9 @@ function Hud:hit_test(x, y, prompt, session, inp)
 	local d <const> = self.active_drawer_sig()
 	if d then
 		if d == "bag" then
-			self.inv_drawer:handle_click(x, y, session, self.quickbar, function()
-				self:open_drawer("sheet", "disc")
-			end)
+			self.inv_drawer:handle_click(x, y, session, self.quickbar, self._open_disc_fn, self._toast_fn)
 		elseif d == "spells" then
-			self.spell_panel:handle_click(x, y, session, self.quickbar, function()
-				self:open_drawer("bag", "bk")
-			end)
+			self.spell_panel:handle_click(x, y, session, self.quickbar, self._open_bk_fn, self._toast_fn)
 		elseif d == "sheet" then
 			self.char_sheet:handle_click(x, y, session)
 		elseif d == "actions" then
@@ -246,6 +252,9 @@ function Hud:draw(batch, ctx, world, session, prompt, inp, world_drawn, mono_fon
 		self.options_drawer:draw(batch, ctx, hx, hy, ui_font)
 	end
 
+	-- Transient UI toast (renders above drawers so quickbar-full feedback is always visible)
+	self.feedback:draw_toast(batch, ctx, vw, vh, ui_font)
+
 	-- Desktop pixel context cursor (strictly when over bare map & no modal/drawer/HUD chrome)
 	if not overlay_open and not self:is_over_chrome(hx, hy, prompt) then
 		cursor_mod.draw(batch, hx, hy, hover_tx, hover_ty, session, prompt, self._layout.touch_ui())
@@ -277,9 +286,7 @@ function hud_mod.new(ui_layout, draw_ctx, session, prompt, world, modal_kind_sig
 		local ad <const> = action_dock_mod.new(ui_layout, draw_ctx, session, qb, active_drawer_sig)
 		local fb <const> = feedback_mod.new()
 		local wi <const> = interact_mod.new(ui_layout, draw_ctx)
-		local po <const> = prompt_ov_mod.new(ui_layout, draw_ctx, session, prompt, blink_sig, hc.fatal_h_sig, function()
-			return ad:dock_height()
-		end)
+		local po <const> = prompt_ov_mod.new(ui_layout, draw_ctx, session, prompt, blink_sig, hc.fatal_h_sig, ad.dock_h_sig)
 
 		local is_bag <const> = S.memo(function() return active_drawer_sig() == "bag" end)
 		local is_spells <const> = S.memo(function() return active_drawer_sig() == "spells" end)
@@ -299,6 +306,9 @@ function hud_mod.new(ui_layout, draw_ctx, session, prompt, world, modal_kind_sig
 		self.feedback = fb
 		self.interact = wi
 		self.prompt_ov = po
+		self._open_disc_fn = function() self:open_drawer("sheet", "disc") end
+		self._open_bk_fn = function() self:open_drawer("bag", "bk") end
+		self._toast_fn = function(msg) fb:push_toast(msg) end
 		self.inv_drawer = inv_mod.new(ui_layout, draw_ctx, session, qb, is_bag, make_setter("bag"))
 		self.spell_panel = spell_mod.new(ui_layout, draw_ctx, session, is_spells, make_setter("spells"))
 		self.char_sheet = sheet_mod.new(ui_layout, draw_ctx, session, is_sheet, make_setter("sheet"))

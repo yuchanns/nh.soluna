@@ -283,13 +283,11 @@ function TopRightHud:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 	local rt <const> = r.top_box
 	pui.indigo_panel(batch, rt.x, rt.y, rt.w, rt.h, not vm.compact, false)
 
-	-- Header row: TOD icon + shichen + buttons
+	-- PASS 1: All top_box quads, icons, minimap, and button chromes (0 quad/text interleaving!)
 	if r.tod_chip and r.tod_chip.w > 0 then
-		icons.draw(batch, vm.tod_ico, r.tod_chip.x + 2, r.tod_chip.y, 16, r.tod_chip.h, 1)
-		pui.shadow_text(batch, ctx, ui_font, vm.compact and 10 or 11, vm.tod_label,
-			r.tod_chip.x + 20, r.tod_chip.y, r.tod_chip.w - 20, r.tod_chip.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
+		local ico_w <const> = vm.tiny and 14 or 16
+		icons.draw(batch, vm.tod_ico, r.tod_chip.x + 1, r.tod_chip.y, ico_w, r.tod_chip.h, 1)
 	end
-
 	if r.btn_map and r.btn_map.w > 0 then
 		pui.icon_btn(batch, r.btn_map, "map", false, pt_in(hover_x, hover_y, r.btn_map), self.map_open_sig(), false)
 	end
@@ -301,25 +299,39 @@ function TopRightHud:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 		pui.icon_btn(batch, r.btn_menu, "menu", true,
 			pt_in(hover_x, hover_y, r.btn_menu), self.sys_open_sig(), false)
 	end
-
-	-- Floor & Turn caption strip
-	if r.floor_row and r.floor_row.w > 0 then
-		batch:add(matclip.rect(r.floor_row.w, r.floor_row.h), r.floor_row.x, r.floor_row.y)
-		pui.shadow_text(batch, ctx, ui_font, 10, vm.floor_line, r.floor_row.x + 2, r.floor_row.y, r.floor_row.w - 4, r.floor_row.h, pui.SUB, pui.INK, ALIGN_LV)
-		batch:add(matclip.rect())
-	end
-
-	-- Desktop live 80x21 minimap + North/Center footer
 	if not vm.compact then
 		local snap <const> = self._session.snap
 		if r.mini_canvas and r.mini_canvas.w > 0 and snap and snap.world then
 			draw_floor_map(batch, r.mini_canvas, snap.world, self._map_cache)
 		end
 		if r.btn_north and r.btn_north.w > 0 then
-			pui.btn(batch, ctx, ui_font, 10, r.btn_north, vm.north_lbl, false, pt_in(hover_x, hover_y, r.btn_north))
+			pui.btn_chrome(batch, r.btn_north, false, pt_in(hover_x, hover_y, r.btn_north), false, false)
 		end
 		if r.btn_center and r.btn_center.w > 0 then
-			pui.btn(batch, ctx, ui_font, 10, r.btn_center, vm.center_lbl, false, pt_in(hover_x, hover_y, r.btn_center))
+			pui.btn_chrome(batch, r.btn_center, false, pt_in(hover_x, hover_y, r.btn_center), false, false)
+		end
+	end
+
+	-- PASS 2: All top_box text labels in one contiguous run!
+	if r.tod_chip and r.tod_chip.w > 0 then
+		local ico_w <const> = vm.tiny and 14 or 16
+		local tx <const> = r.tod_chip.x + ico_w + 3
+		local tw <const> = math_max(8, r.tod_chip.w - ico_w - 3)
+		batch:add(matclip.rect(tw, r.tod_chip.h), tx, r.tod_chip.y)
+		batch:add(ctx:make_text(ui_font, vm.tod_fs, pui.GOLD_HI, ALIGN_LV, vm.tod_label, tw, r.tod_chip.h), tx, r.tod_chip.y)
+		batch:add(matclip.rect())
+	end
+	if r.floor_row and r.floor_row.w > 0 then
+		batch:add(matclip.rect(r.floor_row.w, r.floor_row.h), r.floor_row.x, r.floor_row.y)
+		batch:add(ctx:make_text(ui_font, 10, pui.SUB, ALIGN_LV, vm.floor_line, r.floor_row.w - 4, r.floor_row.h), r.floor_row.x + 2, r.floor_row.y)
+		batch:add(matclip.rect())
+	end
+	if not vm.compact then
+		if r.btn_north and r.btn_north.w > 0 then
+			batch:add(ctx:make_text(ui_font, 10, pui.TXT, ALIGN_CV, vm.north_lbl, r.btn_north.w - 4, r.btn_north.h), r.btn_north.x + 2, r.btn_north.y)
+		end
+		if r.btn_center and r.btn_center.w > 0 then
+			batch:add(ctx:make_text(ui_font, 10, pui.TXT, ALIGN_CV, vm.center_lbl, r.btn_center.w - 4, r.btn_center.h), r.btn_center.x + 2, r.btn_center.y)
 		end
 	end
 
@@ -339,7 +351,8 @@ function TopRightHud:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 				end
 				icons.draw(batch, it.icon, ri.x + 4, ri.y, 16, ri.h, 1)
 				local col <const> = it.danger and pui.RED or (hov and pui.GOLD_HI or pui.TXT)
-				pui.shadow_text(batch, ctx, ui_font, 12, it.label, ri.x + 26, ri.y, ri.w - 30, ri.h, col, pui.INK, ALIGN_LV)
+				local sfs <const> = vm.short and 11 or 12
+				pui.shadow_text(batch, ctx, ui_font, sfs, it.label, ri.x + 24, ri.y, ri.w - 28, ri.h, col, pui.INK, ALIGN_LV)
 			end
 		end
 	end
@@ -407,9 +420,11 @@ function mod.new(layout, ctx, session, world)
 	local vm <const> = S.memo(function()
 		local hd <const> = head_sig()
 		local compact <const> = layout.compact()
+		local tiny <const> = layout.vw_sig() < 360
+		local short <const> = layout.vh_sig() < 320
 		local _ <const> = lang.current()
 		if not hd then
-			return { ready = false, compact = compact }
+			return { ready = false, compact = compact, tiny = tiny, short = short, tod_fs = 10 }
 		end
 		local tod_lbl <const>, tod_ico <const> = L.shichen(hd.cal_hour)
 		local floor_str <const> = L.dungeon(hd.level_desc, hd.dlevel)
@@ -417,6 +432,9 @@ function mod.new(layout, ctx, session, world)
 		return {
 			ready = true,
 			compact = compact,
+			tiny = tiny,
+			short = short,
+			tod_fs = tiny and 9 or (compact and 10 or 11),
 			paused = hd.paused,
 			tutorial = hd.tutorial,
 			tod_label = tod_lbl,
@@ -455,13 +473,17 @@ function mod.new(layout, ctx, session, world)
 	end)
 	self._sys_items = sys_items
 
+	local is_tiny <const> = S.memo(function() return layout.vw_sig() < 360 end)
+	local is_short <const> = S.memo(function() return layout.vh_sig() < 320 end)
+	local sys_row_h <const> = S.memo(function() return is_short() and 21 or 28 end)
+
 	local sys_nodes <const> = table_create(MAX_SYS_ITEMS, 0)
 	for i = 1, MAX_SYS_ITEMS do
 		local idx <const> = i
 		sys_nodes[i] = Box {
 			id = SYS_IDS[i],
 			width = "100%",
-			height = 28,
+			height = sys_row_h,
 			display = S.memo(function() return idx <= #sys_items() and "flex" or "none" end),
 		}
 	end
@@ -469,18 +491,25 @@ function mod.new(layout, ctx, session, world)
 		id = "sys_pop",
 		position = "absolute",
 		right = S.memo(function() return layout.compact() and 8 or 12 end),
-		top = S.memo(function() return layout.compact() and 64 or 46 end),
-		width = 164,
-		padding = "6 6 6 6",
-		gap = 2,
+		top = S.memo(function()
+			if is_short() then return 38 end
+			return layout.compact() and 64 or 46
+		end),
+		width = S.memo(function() return is_short() and 154 or 164 end),
+		padding = S.memo(function() return is_short() and "4 5 4 5" or "6 6 6 6" end),
+		gap = S.memo(function() return is_short() and 1 or 2 end),
 		display = S.memo(function() return sys_open_sig() and "flex" or "none" end),
 	}
 	for i = 1, MAX_SYS_ITEMS do sys_pop_props[i] = sys_nodes[i] end
 
 	local box_w <const> = S.memo(function()
+		if is_tiny() then return math_min(156, math_floor(layout.vw_sig() * 0.48)) end
 		return layout.compact() and math_min(176, math_floor(layout.vw_sig() * 0.46)) or 194
 	end)
-	local btn_sz <const> = S.memo(function() return layout.compact() and 24 or 22 end)
+	local btn_sz <const> = S.memo(function()
+		if is_tiny() then return 20 end
+		return layout.compact() and 24 or 22
+	end)
 
 	local view <const> = Box {
 		width = layout.vw_sig,
@@ -491,12 +520,15 @@ function mod.new(layout, ctx, session, world)
 			right = S.memo(function() return layout.compact() and 8 or 12 end),
 			top = S.memo(function() return layout.compact() and 8 or 12 end),
 			width = box_w,
-			padding = S.memo(function() return layout.compact() and "5 6 4 6" or "6 7 6 7" end),
-			gap = 4,
+			padding = S.memo(function()
+				if is_tiny() then return "4 5 4 5" end
+				return layout.compact() and "5 6 4 6" or "6 7 6 7"
+			end),
+			gap = S.memo(function() return is_tiny() and 3 or 4 end),
 			Row {
 				width = "100%",
 				height = btn_sz,
-				gap = 4,
+				gap = S.memo(function() return is_tiny() and 3 or 4 end),
 				alignItems = "center",
 				Box { id = "tod_chip", flex = 1, height = "100%" },
 				Box { id = "btn_map", width = btn_sz, height = btn_sz, display = S.memo(function() return layout.compact() and "flex" or "none" end) },

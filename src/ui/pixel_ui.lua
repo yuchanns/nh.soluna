@@ -116,21 +116,29 @@ local function rect_outline(batch, x, y, w, h, col)
 	batch:add(quad(1, h, col), x + w - 1, y)
 end
 
--- Crisp 7x7 pixel cloud-scroll gold corner ornament (云纹金角).
-local CLOUD_PTS <const> = {
-	0, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0,
-	0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6,
-	6, 1, 6, 2, 5, 2, 4, 2, 3, 2, 2, 2, 2, 3, 2, 4, 3, 4, 4, 4,
-	1, 6, 2, 6,
+-- Crisp 7x7 pixel cloud-scroll gold corner ornament (云纹金角) packed into 7 disjoint rects
+-- (exact 25-pixel match with 0 pixel diff, cutting 100 1x1 quads -> 28 rects per ornate panel).
+local CLOUD_RECTS <const> = {
+	0, 0, 7, 1, C_GOLD_HI,
+	0, 1, 1, 6, C_GOLD_HI,
+	6, 1, 1, 2, C_GOLD,
+	2, 2, 4, 1, C_GOLD,
+	2, 3, 1, 2, C_GOLD,
+	3, 4, 2, 1, C_GOLD,
+	1, 6, 2, 1, C_GOLD,
 }
-local CLOUD_N <const> = #CLOUD_PTS
+local CLOUD_RN <const> = #CLOUD_RECTS
 
 local function draw_corner(batch, ox, oy, sx, sy)
-	for i = 1, CLOUD_N, 2 do
-		local dx <const> = CLOUD_PTS[i]
-		local dy <const> = CLOUD_PTS[i + 1]
-		local col <const> = (dx == 0 or dy == 0) and C_GOLD_HI or C_GOLD
-		batch:add(quad(1, 1, col), ox + sx * dx, oy + sy * dy)
+	for i = 1, CLOUD_RN, 5 do
+		local rx <const> = CLOUD_RECTS[i]
+		local ry <const> = CLOUD_RECTS[i + 1]
+		local rw <const> = CLOUD_RECTS[i + 2]
+		local rh <const> = CLOUD_RECTS[i + 3]
+		local col <const> = CLOUD_RECTS[i + 4]
+		local px <const> = sx > 0 and (ox + rx) or (ox - rx - rw + 1)
+		local py <const> = sy > 0 and (oy + ry) or (oy - ry - rh + 1)
+		batch:add(quad(rw, rh, col), px, py)
 	end
 end
 
@@ -361,39 +369,47 @@ function pui.outlined_text(batch, ctx, font_id, size, text, x, y, w, h, fg, outl
 	batch:add(ctx:make_text(font_id, size, fg, a, text, w, h), x, y)
 end
 
--- Unified Style C button with optional pixel icon and calibrated text centering.
-function pui.btn(batch, ctx, font_id, font_sz, r, label, primary, hovered, active, disabled, icon_name)
-	if not r or r.w <= 0 or r.h <= 0 then return end
+-- Draw Style C button quad chrome only (returns fg, shadow) for 2-pass quad/text batching.
+function pui.btn_chrome(batch, r, primary, hovered, active, disabled)
+	if not r or r.w <= 0 or r.h <= 0 then return nil, nil end
 	local x <const>, y <const>, w <const>, h <const> = r.x, r.y, r.w, r.h
-	local fill, rim, sh, fg
+	local fill, rim, bsh, fg
 	if disabled then
-		fill, rim, sh, fg = 0xd0121628, 0xa03b4668, C_INK, C_DIM
+		fill, rim, bsh, fg = 0xd0121628, 0xa03b4668, C_INK, C_DIM
 	elseif primary then
 		fill = hovered and C_PRI_HOV or C_PRI_FILL
 		rim = hovered and C_GOLD_HI or C_GOLD
-		sh = C_GOLD_DK
+		bsh = C_GOLD_DK
 		fg = C_PRI_TXT
 	elseif active then
 		fill = hovered and 0xff324486 or C_GEND_ON
 		rim = C_GOLD_HI
-		sh = C_GOLD_DK
+		bsh = C_GOLD_DK
 		fg = C_GOLD_HI
 	else
 		fill = hovered and C_SEC_HOV or C_SEC_FILL
 		rim = hovered and C_GOLD_HI or C_SEC_RIM
-		sh = C_SEC_SH
+		bsh = C_SEC_SH
 		fg = C_TXT
 	end
 	rect_fill(batch, x, y, w, h, fill)
 	rect_outline(batch, x, y, w, h, rim)
 	if w > 4 and h > 4 then
-		batch:add(quad(w - 2, 1, sh), x + 1, y + h - 2)
+		batch:add(quad(w - 2, 1, bsh), x + 1, y + h - 2)
 		if primary or active then
 			batch:add(quad(w - 4, 1, C_PRI_INNER), x + 2, y + 1)
 		end
 	end
-	local sh = C_INK
-	if disabled then sh = nil end
+	local tsh = C_INK
+	if disabled then tsh = nil end
+	return fg, tsh
+end
+
+-- Unified Style C button with optional pixel icon and calibrated text centering.
+function pui.btn(batch, ctx, font_id, font_sz, r, label, primary, hovered, active, disabled, icon_name)
+	local fg <const>, tsh <const> = pui.btn_chrome(batch, r, primary, hovered, active, disabled)
+	if not fg then return end
+	local x <const>, y <const>, w <const>, h <const> = r.x, r.y, r.w, r.h
 	if icon_name and label and label ~= "" then
 		local ico_w <const> = 16
 		local gap <const> = 4
@@ -404,12 +420,12 @@ function pui.btn(batch, ctx, font_id, font_sz, r, label, primary, hovered, activ
 		local tx <const> = sx + ico_w + gap
 		local avail <const> = x + w - tx - 2
 		if avail > 4 then
-			pui.shadow_text(batch, ctx, font_id, font_sz, label, tx, y, avail, h, fg, sh, draw_mod.ALIGN_LV)
+			pui.shadow_text(batch, ctx, font_id, font_sz, label, tx, y, avail, h, fg, tsh, draw_mod.ALIGN_LV)
 		end
 	elseif icon_name then
 		icons.draw(batch, icon_name, x, y, w, h, 1, disabled and 0x70 or nil)
 	elseif label and label ~= "" then
-		pui.shadow_text(batch, ctx, font_id, font_sz, label, x + 2, y, w - 4, h, fg, sh, ALIGN_CV)
+		pui.shadow_text(batch, ctx, font_id, font_sz, label, x + 2, y, w - 4, h, fg, tsh, ALIGN_CV)
 	end
 end
 
@@ -545,11 +561,11 @@ function pui.parchment_scroll(batch, ctx, font_id, r, seal_text, hide_seal)
 		batch:add(quad(5, 2, C_GOLD_HI), rx + 1, ry + 1)
 		batch:add(quad(5, 2, C_GOLD_HI), rx + rw - 6, ry + 1)
 	end
-	-- Vermilion ink seal stamp bottom-left (suppressed on narrow scrolls or when bottom-left pagination is shown)
-	if not hide_seal and seal_text and seal_text ~= "" and w >= 360 and h >= 180 then
+	-- Vermilion ink seal stamp bottom-left (rendered cleanly inside Yoga seal_slot on Mockup 6B)
+	if not hide_seal and seal_text and seal_text ~= "" and w >= 320 and h >= 170 then
 		local sw <const> = 54
 		local sh <const> = 18
-		local sx <const> = x + 16
+		local sx <const> = x + 14
 		local sy <const> = y + h - roller_h - sh - 9
 		rect_fill(batch, sx, sy, sw, sh, 0x1cb82428)
 		rect_outline(batch, sx, sy, sw, sh, C_SEAL)

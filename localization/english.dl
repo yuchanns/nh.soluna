@@ -81,6 +81,10 @@ english :
 	prompt.engrave_ward : "Insert Protective Ward"
 	prompt.engrave_erase : "Erase"
 	prompt.engrave_append : "Append"
+	prompt.free_slot : "Free Slot (${ch})"
+	prompt.choose_slot : "Choose Slot..."
+	prompt.backspace : "Del"
+	qb.full : "Quickbar full - tap Edit to clear a slot"
 	cc.resume : "Resume"
 	cc.random : "Rand"
 	cc.name : "Name"
@@ -300,6 +304,8 @@ english :
 	inv.act.pin : "Pin"
 	inv.act.unpin : "Unpin"
 	inv.cursed_warn : "Cursed item cannot be removed!"
+	inv.blocked_cloak : "Remove your cloak first!"
+	inv.blocked_armor : "Remove your body armor first!"
 
 	# Spellbook Panel
 	spell.title : "Spellbook"
@@ -378,6 +384,8 @@ english :
 	end.tomb_quit : "JOURNEY ENDED"
 	end.tomb_score : "Score ${s}  ·  Gold ${g}  ·  Dlvl ${d}"
 	end.topten_title : "Hall of Fame"
+	end.view_topten : "Hall of Fame"
+	end.back_tomb : "Tombstone"
 	end.geno_title : "Genocided Species"
 
 	# Time of day (12 shichen)

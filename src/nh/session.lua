@@ -5,8 +5,25 @@ local require <const> = require
 local setmetatable <const> = setmetatable
 local string_byte <const> = string.byte
 local string_find <const> = string.find
+local string_match <const> = string.match
 local table_create <const> = table.create
 local tostring <const> = tostring
+
+local function is_topten_lines(lines)
+	if not lines or #lines == 0 then return false end
+	local n <const> = #lines < 6 and #lines or 6
+	for i = 1, n do
+		local t <const> = lines[i] and lines[i].text
+		if t and (string_match(t, "No%s+Points")
+			or string_find(t, "score list will not be checked", 1, true)
+			or string_find(t, "top ten list", 1, true)
+			or string_find(t, "previous score of", 1, true)
+			or string_find(t, "place on the top", 1, true)) then
+			return true
+		end
+	end
+	return false
+end
 
 local lang <const> = require "core.language"
 local saves <const> = require "core.saves"
@@ -207,6 +224,7 @@ function Session:finalize_exit(loader)
 	self.idle_acc = 0
 	self._pending_ext_cmd = nil
 	self._skip_endgame_disclosure = false
+	self._topten_win = nil
 	self._ext_all = nil
 	self.active_run = nil
 	self._inv_ver = -1
@@ -220,6 +238,7 @@ function Session:finalize_exit(loader)
 	self._set_spells(nil)
 	self._set_history(nil)
 	self._set_sheet(nil)
+	self._set_topten(nil)
 	S.end_batch()
 	return captured, consumed_id
 end
@@ -265,6 +284,23 @@ function Session:refresh(force)
 
 	if snap and (snap.exited or not snap.in_endgame) then
 		self._skip_endgame_disclosure = false
+	end
+
+	-- Capture NetHack's topten NHW_TEXT window before exit_nhwindows() so ExitedDialog
+	-- presents the exact 7-step order: E6 Tombstone/Ascension Plaque FIRST -> E7 Hall of Fame!
+	if snap and snap.in_endgame and not snap.exited and snap.prompt and snap.prompt.kind == "text" then
+		local p <const> = snap.prompt
+		if p.lines and self._topten_win ~= p.win and is_topten_lines(p.lines) then
+			self._topten_win = p.win
+			local copied <const> = table_create(#p.lines, 0)
+			for i = 1, #p.lines do
+				local ln <const> = p.lines[i]
+				copied[i] = { text = ln.text or "", attr = ln.attr or 0 }
+			end
+			self._set_topten(copied)
+			self:send_key(32)
+			return true
+		end
 	end
 
 	-- Fast-forward remaining endgame disclosure windows cleanly when player clicked "Skip to Tombstone".
@@ -582,6 +618,7 @@ function session_mod.new(is_debug, player_name, on_snapshot)
 	self.idle_acc = 0
 	self.active_run = nil
 	self._pending_ext_cmd = nil
+	self._topten_win = nil
 	self._nh = nil
 	self._ext_all = nil
 	self._on_snapshot = on_snapshot
@@ -591,18 +628,21 @@ function session_mod.new(is_debug, player_name, on_snapshot)
 	local spells_sig <const>, set_spells <const> = S.signal(nil)
 	local history_sig <const>, set_history <const> = S.signal(nil)
 	local sheet_sig <const>, set_sheet <const> = S.signal(nil)
+	local topten_sig <const>, set_topten <const> = S.signal(nil)
 	self.snap_sig = snap_sig
 	self.paused_sig = paused_sig
 	self.inv_sig = inv_sig
 	self.spells_sig = spells_sig
 	self.history_sig = history_sig
 	self.sheet_sig = sheet_sig
+	self.topten_sig = topten_sig
 	self._set_snap = set_snap
 	self._set_paused = set_paused
 	self._set_inv = set_inv
 	self._set_spells = set_spells
 	self._set_history = set_history
 	self._set_sheet = set_sheet
+	self._set_topten = set_topten
 	return self
 end
 

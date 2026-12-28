@@ -1,9 +1,10 @@
 -- CharSheet + Chronicle (^P) + Discoveries (\): 5 clean visual tabs:
---   1. Attributes (bust portrait, 6 stats, 16 resistances & intrinsics pills)
---   2. Skills & Vows (weapon/spell proficiency pips + #enhance promotion button + 12 conducts)
+--   1. Attributes (bust portrait, 6 stats, 20 resistances & intrinsics pills — scrollable on short screens!)
+--   2. Skills & Vows (weapon/spell proficiency + Yoga-mounted #enhance CTA + 13 conducts)
 --   3. Bestiary (total vanquished, slain monsters list, genocided species badges)
 --   4. Chronicle (localized message history log with turn stamps)
 --   5. Codex (identified discoveries with class pixel icons)
+local math_ceil <const> = math.ceil
 local math_floor <const> = math.floor
 local math_max <const> = math.max
 local math_min <const> = math.min
@@ -47,6 +48,8 @@ local STAT_KEYS <const> = {
 	"sheet.stat.4", "sheet.stat.5", "sheet.stat.6",
 }
 
+local ATTR_SCROLL_STEP <const> = 22
+
 local CharSheet <const> = {}
 CharSheet.__index = CharSheet
 
@@ -62,8 +65,41 @@ function CharSheet:close()
 	self._set_open(false)
 end
 
+function CharSheet:_max_scroll()
+	local r <const> = self._rects
+	local body <const> = r and r.body
+	local bh <const> = (body and body.h and body.h > 0) and body.h or 120
+	local cur_tab <const> = self._tab()
+	local cs <const> = self._session.sheet_sig()
+	if cur_tab == "attr" then
+		local compact <const> = self._layout.compact()
+		local psz <const> = compact and 42 or 52
+		local r_rows <const> = compact and 5 or 4
+		local content_h <const> = 4 + psz + 10 + 18 + 44 + 18 + r_rows * 22 + 8
+		return math_max(0, math_ceil((content_h - bh) / ATTR_SCROLL_STEP))
+	elseif cur_tab == "skill" then
+		local skills <const> = cs and cs.skills or {}
+		local vis <const> = math_max(1, math_floor(math_max(23, bh - 76) / 23))
+		return math_max(0, #skills - vis)
+	elseif cur_tab == "vanq" then
+		local vlist <const> = cs and cs.vanquished or {}
+		local vis <const> = math_max(1, math_floor(math_max(22, bh - 56) / 22))
+		return math_max(0, #vlist - vis)
+	elseif cur_tab == "log" then
+		local hist <const> = self._session.history_sig() or {}
+		local vis <const> = math_max(1, math_floor(math_max(22, bh - 8) / 22))
+		return math_max(0, #hist - vis)
+	elseif cur_tab == "disc" then
+		local dlist <const> = cs and cs.discoveries or {}
+		local vis <const> = math_max(1, math_floor(math_max(24, bh - 8) / 24))
+		return math_max(0, #dlist - vis)
+	end
+	return 0
+end
+
 function CharSheet:on_scroll(delta)
-	self._set_scroll(math_max(0, self._scroll() + delta))
+	local ms <const> = self:_max_scroll()
+	self._set_scroll(math_max(0, math_min(ms, self._scroll() + delta)))
 end
 
 function CharSheet:on_touch_drag(dy)
@@ -95,10 +131,21 @@ function CharSheet:handle_click(x, y, session)
 			return true
 		end
 	end
-	if self._enh_rect and pt_in(x, y, self._enh_rect) then
+	if self._can_enh() and r.btn_enhance and r.btn_enhance.w > 0 and pt_in(x, y, r.btn_enhance) then
 		self:close()
 		session:request_ext_cmd("enhance")
 		return true
+	end
+	local ms <const> = self:_max_scroll()
+	if ms > 0 then
+		if pt_in(x, y, r.btn_up) then
+			self:on_scroll(-2)
+			return true
+		end
+		if pt_in(x, y, r.btn_down) then
+			self:on_scroll(2)
+			return true
+		end
 	end
 	return true
 end
@@ -111,12 +158,16 @@ function CharSheet:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 
 	local vw <const>, vh <const> = self._layout.vw_sig(), self._layout.vh_sig()
 	local compact <const> = self._layout.compact()
+	local short <const> = vh < 300
 	local touch <const> = self._layout.touch_ui()
 	batch:add(quad(vw, vh, pui.BACKDROP), 0, 0)
-	pui.indigo_panel(batch, rm.x, rm.y, rm.w, rm.h, true, false)
+	pui.indigo_panel(batch, rm.x, rm.y, rm.w, rm.h, not short, false)
 
 	-- Header & close 'x'
-	pui.shadow_text(batch, ctx, ui_font, compact and 13 or 14, lang.t("sheet.title"), r.title.x + 2, r.title.y, r.title.w - 4, r.title.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
+	pui.shadow_text(batch, ctx, ui_font, compact and 12 or 14, lang.t("sheet.title"), r.title.x + 2, r.title.y, r.title.w - 4, r.title.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
+	if self._can_enh() and r.btn_enhance and r.btn_enhance.w > 0 then
+		pui.btn(batch, ctx, ui_font, 10, r.btn_enhance, lang.t("sheet.enhance"), true, pt_in(hover_x, hover_y, r.btn_enhance))
+	end
 	pui.icon_close(batch, r.btn_close, pt_in(hover_x, hover_y, r.btn_close), false)
 
 	-- 5 Tab buttons
@@ -131,27 +182,38 @@ function CharSheet:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 	local w <const> = snap and snap.world
 	local h <const> = w and w.hero
 	local cs <const> = self._session.sheet_sig()
-	self._enh_rect = nil
+	local max_sc <const> = self:_max_scroll()
+	local sc <const> = math_max(0, math_min(max_sc, self._scroll()))
 
 	batch:add(matclip.rect(body.w, body.h), body.x, body.y)
 
 	if cur_tab == "attr" then
-		-- Top identity row with Hero Bust Portrait
-		local px <const>, py <const> = body.x + 4, body.y + 4
+		-- Scrollable attributes view so 6 stats + all 20 resistances are reachable on 320x240!
+		local scroll_px <const> = sc * ATTR_SCROLL_STEP
+		local bw_inner <const> = max_sc > 0 and (body.w - 8) or body.w
+		local px <const>, py <const> = body.x + 4, body.y + 4 - scroll_px
 		local psz <const> = compact and 42 or 52
-		batch:add(quad(psz, psz, 0xff0d1328), px, py)
-		draw_mod.border(batch, px, py, psz, psz, pui.GOLD)
-		world:draw_hero_portrait(batch, px, py, psz)
+		if py + psz > body.y and py < body.y + body.h then
+			batch:add(quad(psz, psz, 0xff0d1328), px, py)
+			draw_mod.border(batch, px, py, psz, psz, pui.GOLD)
+			-- Clip portrait strictly to intersection with body clip
+			local clip_y0 <const> = math_max(body.y, py + 1)
+			local clip_y1 <const> = math_min(body.y + body.h, py + psz - 1)
+			if clip_y1 > clip_y0 then
+				world:draw_hero_portrait(batch, px, py, psz)
+				batch:add(matclip.rect(body.w, body.h), body.x, body.y)
+			end
+		end
 
 		local ix <const> = px + psz + 10
-		local iw <const> = body.w - psz - 18
+		local iw <const> = bw_inner - psz - 18
 		local role_lbl <const> = lang.t("cc.role." .. ((h and h.role_code and h.role_code ~= "" and h.role_code) or "Wiz"))
-		pui.shadow_text(batch, ctx, ui_font, 13, self._session:hero_display_name() .. " · " .. role_lbl, ix, py + 2, iw, 18, pui.GOLD_HI, pui.INK, ALIGN_LV)
+		pui.shadow_text(batch, ctx, ui_font, compact and 12 or 13, self._session:hero_display_name() .. " · " .. role_lbl, ix, py + 2, iw, 18, pui.GOLD_HI, pui.INK, ALIGN_LV)
 		local sub1 <const> = string_format("%s %d/%d  %s %d/%d  %s %d",
 			lang.t("hud.hp"), h and h.hp or (cs and cs.hp) or 0, h and h.hpmax or (cs and cs.hpmax) or 1,
 			lang.t("hud.mp"), h and h.pw or (cs and cs.pw) or 0, h and h.pwmax or (cs and cs.pwmax) or 0,
 			lang.t("hud.ac"), h and h.ac or (cs and cs.ac) or 10)
-		pui.shadow_text(batch, ctx, ui_font, 11, sub1, ix, py + 20, iw, 16, pui.TXT, pui.INK, ALIGN_LV)
+		pui.shadow_text(batch, ctx, ui_font, compact and 10 or 11, sub1, ix, py + 20, iw, 16, pui.TXT, pui.INK, ALIGN_LV)
 		local sub2 <const> = string_format("%s %d  %s %d  $%d  %s %d",
 			lang.t("hud.lv"), h and h.xl or (cs and cs.xl) or 1,
 			lang.t("sheet.xp"), h and h.exp or (cs and cs.exp) or 0,
@@ -161,11 +223,11 @@ function CharSheet:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 
 		-- 6 Stats Grid
 		local sy = py + psz + 10
-		pui.shadow_text(batch, ctx, ui_font, 11, lang.t("sheet.stats"), body.x + 4, sy, body.w - 8, 16, pui.GOLD, pui.INK, ALIGN_LV)
+		pui.shadow_text(batch, ctx, ui_font, 11, lang.t("sheet.stats"), body.x + 4, sy, bw_inner - 8, 16, pui.GOLD, pui.INK, ALIGN_LV)
 		sy = sy + 18
 		local stats <const> = cs and cs.stats
 		local smax <const> = cs and cs.stats_max
-		local sw <const> = math_floor((body.w - 28) / 6)
+		local sw <const> = math_floor((bw_inner - 28) / 6)
 		for i = 1, 6 do
 			local bx <const> = body.x + 4 + (i - 1) * (sw + 4)
 			batch:add(quad(sw, 34, pui.TROUGH), bx, sy)
@@ -187,11 +249,11 @@ function CharSheet:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 
 		-- 20 Resistances & Intrinsics pills (matching nh_runtime.c build_resists_mask_readonly)
 		sy = sy + 44
-		pui.shadow_text(batch, ctx, ui_font, 11, lang.t("sheet.resists"), body.x + 4, sy, body.w - 8, 16, pui.GOLD, pui.INK, ALIGN_LV)
+		pui.shadow_text(batch, ctx, ui_font, 11, lang.t("sheet.resists"), body.x + 4, sy, bw_inner - 8, 16, pui.GOLD, pui.INK, ALIGN_LV)
 		sy = sy + 18
 		local rmask <const> = cs and cs.resists_mask or 0
 		local cols <const> = compact and 4 or 5
-		local pw <const> = math_floor((body.w - 8 - (cols - 1) * 4) / cols)
+		local pw <const> = math_floor((bw_inner - 8 - (cols - 1) * 4) / cols)
 		for bit = 0, 19 do
 			local col_i <const> = bit % cols
 			local row_i <const> = bit // cols
@@ -204,33 +266,26 @@ function CharSheet:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 
 	elseif cur_tab == "skill" then
 		local sy = body.y + 4
-		-- Header + #enhance promotion CTA
-		pui.shadow_text(batch, ctx, ui_font, 11, lang.t("sheet.skills"), body.x + 4, sy, body.w - 110, 22, pui.GOLD, pui.INK, ALIGN_LV)
-		if cs and (cs.can_enhance_count or 0) > 0 then
-			local er <const> = { x = body.x + body.w - 98, y = sy, w = 92, h = 22 }
-			self._enh_rect = er
-			pui.btn(batch, ctx, ui_font, 10, er, lang.t("sheet.enhance"), true, pt_in(hover_x, hover_y, er))
-		end
-		sy = sy + 26
+		pui.shadow_text(batch, ctx, ui_font, 11, lang.t("sheet.skills"), body.x + 4, sy, body.w - 8, 20, pui.GOLD, pui.INK, ALIGN_LV)
+		sy = sy + 22
 
 		local skills <const> = cs and cs.skills or {}
-		local sc <const> = self._scroll()
-		local max_sk <const> = math_min(#skills, sc + 7)
-		for i = sc + 1, max_sk do
+		local cols <const> = compact and 5 or 7
+		local c_rows <const> = compact and 3 or 2
+		local cnd_block_h <const> = 20 + c_rows * 22
+		for i = sc + 1, #skills do
 			local sk <const> = skills[i]
-			if not sk or sy + 22 > body.y + body.h - 70 then break end
+			if not sk or sy + 22 > body.y + body.h - cnd_block_h then break end
 			local row_bg <const> = (i % 2 == 0) and 0xff121932 or 0xff161f3d
-			batch:add(quad(body.w - 8, 22, row_bg), body.x + 4, sy)
-			pui.shadow_text(batch, ctx, ui_font, 11, L.skill(sk.name), body.x + 10, sy, body.w - 110, 22, sk.can_advance and pui.GOLD_HI or pui.TXT, pui.INK, ALIGN_LV)
+			batch:add(quad(body.w - 14, 22, row_bg), body.x + 4, sy)
+			pui.shadow_text(batch, ctx, ui_font, 11, L.skill(sk.name), body.x + 10, sy, body.w - 116, 22, sk.can_advance and pui.GOLD_HI or pui.TXT, pui.INK, ALIGN_LV)
 			local lv_str <const> = L.skill_level(sk.level or 1)
-			pui.shadow_text(batch, ctx, ui_font, 10, lv_str, body.x + body.w - 94, sy, 84, 22, sk.can_advance and pui.JADE or pui.SUB, pui.INK, ALIGN_RV)
+			pui.shadow_text(batch, ctx, ui_font, 10, lv_str, body.x + body.w - 100, sy, 84, 22, sk.can_advance and pui.JADE or pui.SUB, pui.INK, ALIGN_RV)
 			sy = sy + 23
 		end
 
-		-- 13 Voluntary Conducts strip at bottom (matching nh_runtime.c build_conducts_mask_readonly)
-		local cols <const> = compact and 5 or 7
-		local c_rows <const> = compact and 3 or 2
-		local cy = body.y + body.h - (20 + c_rows * 22)
+		-- 13 Voluntary Conducts strip at bottom
+		local cy = body.y + body.h - cnd_block_h
 		pui.shadow_text(batch, ctx, ui_font, 11, lang.t("sheet.conducts"), body.x + 4, cy, body.w - 8, 16, pui.GOLD, pui.INK, ALIGN_LV)
 		cy = cy + 18
 		local cmask <const> = cs and cs.conducts_mask or 0
@@ -249,7 +304,6 @@ function CharSheet:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 		pui.shadow_text(batch, ctx, ui_font, 12, lang.t("sheet.vanq_total", { n = tot }), body.x + 4, sy, body.w - 8, 20, pui.GOLD_HI, pui.INK, ALIGN_LV)
 		sy = sy + 24
 		local vlist <const> = cs and cs.vanquished or {}
-		local sc <const> = self._scroll()
 		for i = sc + 1, #vlist do
 			if sy + 22 > body.y + body.h - 32 then break end
 			local v <const> = vlist[i]
@@ -258,7 +312,6 @@ function CharSheet:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 			pui.shadow_text(batch, ctx, ui_font, 11, "x" .. tostring(v.count or 1), body.x + body.w - 60, sy, 44, 21, pui.GOLD_HI, pui.INK, ALIGN_RV)
 			sy = sy + 22
 		end
-		-- Genocided species strip
 		local geno <const> = cs and cs.genocided or {}
 		if #geno > 0 then
 			local gy = body.y + body.h - 28
@@ -278,8 +331,6 @@ function CharSheet:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 			pui.shadow_text(batch, ctx, ui_font, 12, lang.t("sheet.empty_log"), body.x, body.y + 20, body.w, 24, pui.DIM, pui.INK, ALIGN_CV)
 		else
 			local sy = body.y + 4
-			local sc <const> = self._scroll()
-			-- Show newest entries first
 			for k = 1, #hist do
 				local idx <const> = #hist - sc - k + 1
 				if idx < 1 or sy + 22 > body.y + body.h then break end
@@ -299,7 +350,6 @@ function CharSheet:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 			pui.shadow_text(batch, ctx, ui_font, 12, lang.t("sheet.empty_disc"), body.x, body.y + 20, body.w, 24, pui.DIM, pui.INK, ALIGN_CV)
 		else
 			local sy = body.y + 4
-			local sc <const> = self._scroll()
 			for i = sc + 1, #dlist do
 				if sy + 24 > body.y + body.h then break end
 				local d <const> = dlist[i]
@@ -312,6 +362,14 @@ function CharSheet:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 	end
 
 	batch:add(matclip.rect())
+
+	if max_sc > 0 then
+		pui.scrollbar(batch, body.x + body.w - 5, body.y, 5, body.h, sc, 1, max_sc + 1)
+		if r.btn_up and r.btn_up.w > 0 then
+			pui.icon_btn(batch, r.btn_up, "tri_up", true, pt_in(hover_x, hover_y, r.btn_up))
+			pui.icon_btn(batch, r.btn_down, "tri_down", true, pt_in(hover_x, hover_y, r.btn_down))
+		end
+	end
 end
 
 local mod <const> = {}
@@ -329,14 +387,21 @@ function mod.new(layout, ctx, session, open_sig, set_open)
 	self._tab = tab_sig; self._set_tab = set_tab
 	self._scroll = scroll_sig; self._set_scroll = set_scroll
 
+	local can_enh <const> = S.memo(function()
+		local cs <const> = session.sheet_sig()
+		return tab_sig() == "skill" and cs ~= nil and (cs.can_enhance_count or 0) > 0
+	end)
+	self._can_enh = can_enh
+
 	local modal_w <const> = S.memo(function()
 		return math_min(layout.compact() and 376 or 580, layout.vw_sig() - (layout.compact() and 10 or 44))
 	end)
 	local modal_h <const> = S.memo(function()
-		return math_min(layout.compact() and 460 or 440, layout.vh_sig() - (layout.compact() and 16 or 48))
+		return math_min(layout.compact() and 460 or 440, layout.vh_sig() - (layout.compact() and 12 or 48))
 	end)
+	local short_sig <const> = S.memo(function() return layout.vh_sig() < 320 end)
 
-	local tab_row <const> = { width = "100%", height = 26, gap = 3 }
+	local tab_row <const> = { width = "100%", height = S.memo(function() return short_sig() and 22 or 26 end), gap = 3 }
 	for i = 1, #TABS do
 		tab_row[i] = Box { id = "tab_" .. i, flex = 1, height = "100%" }
 	end
@@ -350,14 +415,33 @@ function mod.new(layout, ctx, session, open_sig, set_open)
 		Column {
 			id = "modal",
 			width = modal_w, height = modal_h,
-			padding = "8 10 8 10", gap = 6,
+			padding = S.memo(function() return short_sig() and "5 8 5 8" or "8 10 8 10" end),
+			gap = S.memo(function() return short_sig() and 3 or 6 end),
 			Row {
-				width = "100%", height = 26, gap = 6, alignItems = "center",
+				width = "100%",
+				height = S.memo(function() return short_sig() and 22 or 26 end),
+				gap = 6,
+				alignItems = "center",
 				Box { id = "title", flex = 1, height = "100%" },
-				Box { id = "btn_close", width = 26, height = 26 },
+				Box {
+					id = "btn_enhance",
+					width = 88,
+					height = 22,
+					display = S.memo(function() return can_enh() and "flex" or "none" end),
+				},
+				Box { id = "btn_close", width = 24, height = 24 },
 			},
 			Row(tab_row),
 			Box { id = "body", width = "100%", flex = 1 },
+			Row {
+				width = "100%",
+				height = 20,
+				gap = 4,
+				alignItems = "center",
+				display = S.memo(function() return short_sig() and "flex" or "none" end),
+				Box { id = "btn_up", width = 26, height = 20 },
+				Box { id = "btn_down", width = 26, height = 20 },
+			},
 		},
 	}
 

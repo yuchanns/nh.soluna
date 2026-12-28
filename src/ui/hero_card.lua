@@ -146,12 +146,11 @@ function HeroCard:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 		return
 	end
 
-	-- 1. HeroCard main frame
+	-- 1. HeroCard main frame (2-pass: all quads/icons first, crisp text second!)
 	local rc <const> = r.card
 	local card_hov <const> = pt_in(hover_x, hover_y, rc) and not pt_in(hover_x, hover_y, r.swap_slot)
 	pui.indigo_panel(batch, rc.x, rc.y, rc.w, rc.h, not vm.compact, card_hov)
 
-	-- Bust portrait
 	local rp <const> = r.portrait
 	if rp and rp.w > 0 then
 		batch:add(matquad.quad(rp.w, rp.h, 0xff0d1328), rp.x, rp.y)
@@ -159,44 +158,40 @@ function HeroCard:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 		world:draw_hero_portrait(batch, rp.x, rp.y, rp.w)
 	end
 
-	-- Hero name & role/level line
-	local rn <const> = r.name_row
-	if rn and rn.w > 0 then
-		batch:add(matclip.rect(rn.w, rn.h), rn.x, rn.y)
-		pui.shadow_text(batch, ctx, ui_font, vm.compact and 11 or 12, vm.name_line, rn.x, rn.y, rn.w, rn.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
-		batch:add(matclip.rect())
-	end
-
-	-- HP bar
 	local rhp <const> = r.hp_bar
 	if rhp and rhp.w > 0 then
 		local hp_col <const> = vm.hp_frac <= 0.25 and 0xffe84048 or 0xffc83842
 		pui.bar(batch, rhp.x, rhp.y, rhp.w, rhp.h, vm.hp_frac, hp_col, 0xff1c0c12, 0xff7c3038)
-		pui.shadow_text(batch, ctx, ui_font, vm.compact and 9 or 10, vm.hp_text, rhp.x + 3, rhp.y, rhp.w - 6, rhp.h, pui.TXT, pui.INK, ALIGN_CV)
 	end
-
-	-- MP bar
 	local rmp <const> = r.mp_bar
 	if rmp and rmp.w > 0 then
 		pui.bar(batch, rmp.x, rmp.y, rmp.w, rmp.h, vm.mp_frac, 0xff3b9ec4, 0xff0c1928, 0xff306080)
-		pui.shadow_text(batch, ctx, ui_font, vm.compact and 9 or 10, vm.mp_text, rmp.x + 3, rmp.y, rmp.w - 6, rmp.h, pui.TXT, pui.INK, ALIGN_CV)
 	end
-
-	-- Stats strip (Lv / AC / Gold / Carry)
-	local rs <const> = r.stats_row
-	if rs and rs.w > 0 then
-		batch:add(matclip.rect(rs.w, rs.h), rs.x, rs.y)
-		pui.shadow_text(batch, ctx, ui_font, vm.compact and 10 or 11, vm.stats_line, rs.x, rs.y, rs.w, rs.h, pui.SUB, pui.INK, ALIGN_LV)
-		batch:add(matclip.rect())
-	end
-
-	-- Desktop right-side weapon swap slot (36x36)
 	local rsw <const> = r.swap_slot
 	if not vm.compact and rsw and rsw.w > 0 then
 		local sw_hov <const> = pt_in(hover_x, hover_y, rsw)
-		pui.icon_btn(batch, rsw, "weapon", false, sw_hov, vm.twoweap, false)
-		-- Small swap badge indicator in bottom-right corner
+		pui.icon_btn(batch, rsw, vm.wep_icon, false, sw_hov, vm.twoweap, false)
 		icons.draw_mask(batch, "arrow_right", rsw.x + rsw.w - 11, rsw.y + rsw.h - 11, 9, 9, pui.GOLD_HI, pui.INK, 1)
+	end
+
+	-- Pass 2: HeroCard text labels
+	local rn <const> = r.name_row
+	if rn and rn.w > 0 then
+		batch:add(matclip.rect(rn.w, rn.h), rn.x, rn.y)
+		batch:add(ctx:make_text(ui_font, vm.compact and 11 or 12, pui.GOLD_HI, ALIGN_LV, vm.name_line, rn.w, rn.h), rn.x, rn.y)
+		batch:add(matclip.rect())
+	end
+	if rhp and rhp.w > 0 then
+		pui.shadow_text(batch, ctx, ui_font, vm.compact and 9 or 10, vm.hp_text, rhp.x + 3, rhp.y, rhp.w - 6, rhp.h, pui.TXT, pui.INK, ALIGN_CV)
+	end
+	if rmp and rmp.w > 0 then
+		pui.shadow_text(batch, ctx, ui_font, vm.compact and 9 or 10, vm.mp_text, rmp.x + 3, rmp.y, rmp.w - 6, rmp.h, pui.TXT, pui.INK, ALIGN_CV)
+	end
+	local rs <const> = r.stats_row
+	if rs and rs.w > 0 then
+		batch:add(matclip.rect(rs.w, rs.h), rs.x, rs.y)
+		batch:add(ctx:make_text(ui_font, vm.compact and 10 or 11, pui.SUB, ALIGN_LV, vm.stats_line, rs.w, rs.h), rs.x, rs.y)
+		batch:add(matclip.rect())
 	end
 
 	-- 2. Abnormal Status / Hunger / Encumbrance Badges Row
@@ -286,12 +281,27 @@ function mod.new(layout, ctx, session)
 		}
 	end)
 
+	-- Real wielded weapon icon from inventory (or "swap" when bare-handed)
+	local uwep_icon_sig <const> = S.memo(function()
+		local inv <const> = session.inv_sig()
+		if inv then
+			for i = 1, #inv do
+				local it <const> = inv[i]
+				if it and ((it.worn_mask or 0) & 1) ~= 0 then
+					return icons.oclass_key(it.oclass)
+				end
+			end
+		end
+		return "swap"
+	end)
+
 	local vm <const> = S.memo(function()
 		local h <const> = hero_sig()
 		local compact <const> = layout.compact()
+		local wep_icon <const> = uwep_icon_sig()
 		local _ <const> = lang.current()
 		if not h then
-			return { ready = false, compact = compact, badge_n = 0, badges = {}, has_fatal = false, time_mode = nil }
+			return { ready = false, compact = compact, badge_n = 0, badges = {}, has_fatal = false, time_mode = nil, wep_icon = "swap" }
 		end
 
 		local hp_frac <const> = math_max(0, math_min(1, h.hp / h.hpmax))
@@ -387,6 +397,7 @@ function mod.new(layout, ctx, session)
 			mp_text = string_format("%d/%d", h.en, h.enmax),
 			stats_line = stats_line,
 			twoweap = (h.state_flags & 1) ~= 0,
+			wep_icon = wep_icon,
 			badges = badges,
 			badge_n = bn,
 			has_fatal = fatal_text ~= nil,

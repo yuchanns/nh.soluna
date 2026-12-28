@@ -1,7 +1,8 @@
 -- InventoryDrawer: complete 14-slot (2x7) worn equipment bar + Dual-Wield & Iron Ball/Chain
 -- badges, balanced 2-row 18-class category filter + Codex button, 16x16 pixel item icons,
--- condition tags, Yoga-mounted item rows + inline expanding iactions bar + stack count stepper
--- (1/2, All, -, +) directly under the selected row, inline cursed warning, and ZERO a..z on touch_ui.
+-- condition tags, pure Yoga-flow item rows + inline expanding iactions bar + stack count stepper
+-- (1/2, All, -, +) directly under the selected row (zero absolute-position height guessing!),
+-- inline cursed/blocked-armor warning, quickbar-full toast, and ZERO a..z on touch_ui.
 local math_floor <const> = math.floor
 local math_max <const> = math.max
 local math_min <const> = math.min
@@ -101,7 +102,11 @@ local INV_ACTS <const> = {
 local MAX_ROWS <const> = 12
 local MAX_ACT_BTNS <const> = 16
 local ROW_IDS <const> = table_create(MAX_ROWS, 0)
-for i = 1, MAX_ROWS do ROW_IDS[i] = "inv_row_" .. i end
+local PROW_IDS <const> = table_create(MAX_ROWS, 0)
+for i = 1, MAX_ROWS do
+	ROW_IDS[i] = "inv_row_" .. i
+	PROW_IDS[i] = "inv_prow_" .. i
+end
 local ACT_IDS <const> = table_create(MAX_ACT_BTNS, 0)
 for i = 1, MAX_ACT_BTNS do ACT_IDS[i] = "inv_act_" .. i end
 
@@ -110,13 +115,11 @@ local EMPTY_EXP <const> = {
 	item = nil,
 	acts = {},
 	act_n = 0,
-	cursed_worn = false,
+	warn_msg = nil,
 	has_stepper = false,
 	pinned = false,
 	pin_lbl = "",
-	pin_w = 54,
-	exp_h = 0,
-	exp_top = 0,
+	pin_w = 50,
 }
 
 local InventoryDrawer <const> = {}
@@ -136,9 +139,23 @@ function InventoryDrawer:close()
 	self._set_open(false)
 end
 
+function InventoryDrawer:_row_rect(i, ev)
+	local r <const> = self._rects
+	if ev.vis_idx > 0 and i > ev.vis_idx then
+		return r[PROW_IDS[i]]
+	end
+	return r[ROW_IDS[i]]
+end
+
 function InventoryDrawer:on_scroll(delta)
 	local p <const> = self._page()
-	self._set_scroll(math_max(0, math_min(p.max_scroll, p.scroll + delta)))
+	local nsc <const> = math_max(0, math_min(p.max_scroll, p.scroll + delta))
+	S.begin_batch()
+	if self._short_focus() and self._sel_oid() ~= nil then
+		self._set_sel_oid(nil)
+	end
+	self._set_scroll(nsc)
+	S.end_batch()
 end
 
 function InventoryDrawer:on_touch_drag(dy)
@@ -151,7 +168,27 @@ function InventoryDrawer:reset_drag()
 	self._drag_acc = 0
 end
 
-function InventoryDrawer:handle_click(x, y, session, quickbar, on_open_codex)
+function InventoryDrawer:_select_item(it, abs_idx)
+	local p <const> = self._page()
+	local new_sc = p.scroll
+	if abs_idx then
+		if abs_idx <= p.scroll then
+			new_sc = math_max(0, abs_idx - 1)
+		elseif abs_idx > p.scroll + p.count then
+			new_sc = math_min(p.max_scroll, abs_idx - 1)
+		elseif not self._short_focus() and (abs_idx - p.scroll) > math_max(1, p.count - 3) and p.max_scroll > p.scroll then
+			-- Keep selected row + inline actions comfortably above the bottom of list_body
+			new_sc = math_min(p.max_scroll, abs_idx - math_max(1, p.count - 3))
+		end
+	end
+	S.begin_batch()
+	self._set_scroll(new_sc)
+	self._set_sel_oid(it.o_id)
+	self._set_qty(it.quan or 1)
+	S.end_batch()
+end
+
+function InventoryDrawer:handle_click(x, y, session, quickbar, on_open_codex, on_toast)
 	local r <const> = self._rects
 	if not pt_in(x, y, r.modal) then
 		self:close()
@@ -167,14 +204,20 @@ function InventoryDrawer:handle_click(x, y, session, quickbar, on_open_codex)
 		return true
 	end
 
-	-- 14 worn slots click -> select equipped item
+	-- 14 worn slots click -> switch to All if needed and select equipped item in view
 	local worn_map <const> = self._worn_map()
 	for i = 1, 14 do
 		if pt_in(x, y, r["ws_" .. i]) then
 			local it <const> = worn_map[i]
 			if it then
+				local inv <const> = session.inv_sig() or {}
+				local abs_idx = 1
+				for k = 1, #inv do
+					if inv[k].o_id == it.o_id then abs_idx = k; break end
+				end
 				S.begin_batch()
 				self._set_cat("all")
+				self._set_scroll(math_max(0, abs_idx - 1))
 				self._set_sel_oid(it.o_id)
 				self._set_qty(it.quan or 1)
 				S.end_batch()
@@ -183,27 +226,29 @@ function InventoryDrawer:handle_click(x, y, session, quickbar, on_open_codex)
 		end
 	end
 
-	-- 12 category filter buttons
-	for i = 1, #CATS do
-		if pt_in(x, y, r["cat_" .. i]) then
-			S.begin_batch()
-			self._set_cat(CATS[i].id)
-			self._set_scroll(0)
-			self._set_sel_oid(nil)
-			S.end_batch()
-			return true
+	-- 12 category filter buttons (hidden in short-screen focus mode while expanded)
+	if not (self._short_focus() and self._exp_vm().vis_idx > 0) then
+		for i = 1, #CATS do
+			if pt_in(x, y, r["cat_" .. i]) then
+				S.begin_batch()
+				self._set_cat(CATS[i].id)
+				self._set_scroll(0)
+				self._set_sel_oid(nil)
+				S.end_batch()
+				return true
+			end
 		end
 	end
 
 	-- Scroll buttons
-	if pt_in(x, y, r.btn_up) then self:on_scroll(-3); return true end
-	if pt_in(x, y, r.btn_down) then self:on_scroll(3); return true end
+	if pt_in(x, y, r.btn_up) then self:on_scroll(-math_max(1, self._page().count - 1)); return true end
+	if pt_in(x, y, r.btn_down) then self:on_scroll(math_max(1, self._page().count - 1)); return true end
 
-	-- Inline expanded action bar clicks (strictly using Yoga rects clipped inside list_body)
+	-- Pure Yoga-flow item rows & inline expanded action bar clicks (strictly clipped to list_body)
 	local body <const> = r.list_body
 	if pt_in(x, y, body) then
 		local ev <const> = self._exp_vm()
-		if ev.vis_idx > 0 and ev.item and pt_in(x, y, r.inv_exp_box) then
+		if ev.vis_idx > 0 and ev.item and r.inv_exp_box and pt_in(x, y, r.inv_exp_box) then
 			local it <const> = ev.item
 			if ev.has_stepper then
 				if pt_in(x, y, r.inv_qm) then
@@ -227,14 +272,18 @@ function InventoryDrawer:handle_click(x, y, session, quickbar, on_open_codex)
 				if quickbar:is_pinned("item", it.o_id) then
 					quickbar:unpin("item", it.o_id)
 				else
-					quickbar:pin("item", it.o_id, self._layout.compact() and 4 or 5)
+					local slot_i <const> = quickbar:pin("item", it.o_id, self._layout.compact() and 4 or 5)
+					if not slot_i and on_toast then
+						on_toast(lang.t("qb.full"))
+					end
 				end
 				return true
 			end
 			for i = 1, ev.act_n do
 				if pt_in(x, y, r[ACT_IDS[i]]) then
 					local ab <const> = ev.acts[i]
-					local cnt <const> = (it.quan and it.quan > 1 and ab.id == 16) and self._qty() or 0
+					-- Pass stepper quantity for BOTH Drop (16) and Split (28)!
+					local cnt <const> = (it.quan and it.quan > 1 and (ab.id == 16 or ab.id == 28)) and self._qty() or 0
 					self:close()
 					session:do_inv_action(it.o_id, ab.id, cnt)
 					return true
@@ -243,23 +292,22 @@ function InventoryDrawer:handle_click(x, y, session, quickbar, on_open_codex)
 			return true
 		end
 
-		-- Item rows click -> toggle inline expand directly under clicked row!
 		local p <const> = self._page()
+		local sfocus <const> = self._short_focus() and ev.vis_idx > 0
 		for i = 1, p.count do
-			local rr <const> = r[ROW_IDS[i]]
-			if rr and rr.w > 0 and pt_in(x, y, rr) then
-				local it <const> = p.items[p.scroll + i]
-				if it then
-					if self._sel_oid() == it.o_id then
-						self._set_sel_oid(nil)
-					else
-						S.begin_batch()
-						self._set_sel_oid(it.o_id)
-						self._set_qty(it.quan or 1)
-						S.end_batch()
+			if (not sfocus) or i == ev.vis_idx then
+				local rr <const> = self:_row_rect(i, ev)
+				if rr and rr.w > 0 and pt_in(x, y, rr) then
+					local it <const> = p.items[p.scroll + i]
+					if it then
+						if self._sel_oid() == it.o_id then
+							self._set_sel_oid(nil)
+						else
+							self:_select_item(it, p.scroll + i)
+						end
 					end
+					return true
 				end
-				return true
 			end
 		end
 	end
@@ -275,30 +323,30 @@ function InventoryDrawer:draw(batch, ctx, hover_x, hover_y, ui_font, _quickbar)
 	local vw <const>, vh <const> = self._layout.vw_sig(), self._layout.vh_sig()
 	local touch <const> = self._layout.touch_ui()
 	local compact <const> = self._layout.compact()
+	local short <const> = self._short_focus()
 	batch:add(quad(vw, vh, pui.BACKDROP), 0, 0)
-	pui.indigo_panel(batch, rm.x, rm.y, rm.w, rm.h, true, false)
+	pui.indigo_panel(batch, rm.x, rm.y, rm.w, rm.h, not short, false)
 
 	-- Header: Title + Carry bar + Codex button + geometrically centered Close 'x'
 	local vm <const> = self._vm()
 	if r.title and r.title.w > 0 then
-		pui.shadow_text(batch, ctx, ui_font, compact and 13 or 14, vm.title, r.title.x + 2, r.title.y, r.title.w - 4, r.title.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
+		pui.shadow_text(batch, ctx, ui_font, compact and 12 or 14, vm.title, r.title.x + 2, r.title.y, r.title.w - 4, r.title.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
 	end
 	if r.carry_bar and r.carry_bar.w > 0 then
 		local cb <const> = r.carry_bar
 		local col <const> = vm.carry_frac > 0.85 and pui.RED or (vm.carry_frac > 0.65 and pui.AMBER or pui.JADE)
-		pui.bar(batch, cb.x, cb.y + 4, cb.w, cb.h - 8, vm.carry_frac, col, pui.TROUGH, pui.TRIM)
+		pui.bar(batch, cb.x, cb.y + 3, cb.w, cb.h - 6, vm.carry_frac, col, pui.TROUGH, pui.TRIM)
 		pui.shadow_text(batch, ctx, ui_font, 9, vm.carry_txt, cb.x + 2, cb.y, cb.w - 4, cb.h, pui.TXT, pui.INK, ALIGN_CV)
 	end
 	pui.btn(batch, ctx, ui_font, 10, r.btn_codex, vm.codex_lbl, false, pt_in(hover_x, hover_y, r.btn_codex), false, false, "eye")
 	pui.icon_close(batch, r.btn_close, pt_in(hover_x, hover_y, r.btn_close), false)
 
-	-- 14 Standard Worn Slots (2x7 grid) + Dual-Wield / Iron Ball & Chain badges
+	-- 14 Standard Worn Slots (2x7 grid) — 2-pass batched (quads+icons first, single-pass text second)
 	local worn_map <const> = self._worn_map()
 	local sel_oid <const> = self._sel_oid()
 	for i = 1, 14 do
 		local rw <const> = r["ws_" .. i]
 		if rw and rw.w > 0 then
-			local ws <const> = WORN_SLOTS[i]
 			local it <const> = worn_map[i]
 			local hov <const> = pt_in(hover_x, hover_y, rw)
 			local is_sel <const> = it and it.o_id == sel_oid
@@ -309,11 +357,20 @@ function InventoryDrawer:draw(batch, ctx, hover_x, hover_y, ui_font, _quickbar)
 			if it then
 				local c_flg <const> = (it.flags and (it.flags & 16) ~= 0) and 4 or 0
 				icons.draw(batch, icons.oclass_key(it.oclass, c_flg), rw.x + 2, rw.y, 16, rw.h, 1)
+			end
+		end
+	end
+	for i = 1, 14 do
+		local rw <const> = r["ws_" .. i]
+		if rw and rw.w > 0 then
+			local ws <const> = WORN_SLOTS[i]
+			local it <const> = worn_map[i]
+			if it then
 				if rw.w >= 46 then
-					pui.shadow_text(batch, ctx, ui_font, 9, lang.t(ws.key), rw.x + 20, rw.y, rw.w - 22, rw.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
+					batch:add(ctx:make_text(ui_font, 9, pui.GOLD_HI, ALIGN_LV, lang.t(ws.key), rw.w - 22, rw.h), rw.x + 20, rw.y)
 				end
 			else
-				pui.shadow_text(batch, ctx, ui_font, 9, lang.t(ws.key), rw.x + 2, rw.y, rw.w - 4, rw.h, pui.DIM, pui.INK, ALIGN_CV)
+				batch:add(ctx:make_text(ui_font, 9, pui.DIM, ALIGN_CV, lang.t(ws.key), rw.w - 4, rw.h), rw.x + 2, rw.y)
 			end
 		end
 	end
@@ -332,115 +389,164 @@ function InventoryDrawer:draw(batch, ctx, hover_x, hover_y, ui_font, _quickbar)
 		end
 	end
 
-	-- 2-Row 12-Category Filter Grid
-	local cur_cat <const> = self._cat()
-	for i = 1, #CATS do
-		local rc <const> = r["cat_" .. i]
-		if rc and rc.w > 0 then
-			local active <const> = (CATS[i].id == cur_cat)
-			pui.btn(batch, ctx, ui_font, 10, rc, lang.t(CATS[i].key), false, pt_in(hover_x, hover_y, rc), active)
+	local ev <const> = self._exp_vm()
+	local sfocus <const> = short and ev.vis_idx > 0
+
+	-- 2-Row 12-Category Filter Grid (2-pass batched; temporarily collapsed during short-screen item expansion so actions have full height!)
+	if not sfocus then
+		local cur_cat <const> = self._cat()
+		for i = 1, #CATS do
+			local rc <const> = r["cat_" .. i]
+			if rc and rc.w > 0 then
+				local active <const> = (CATS[i].id == cur_cat)
+				local hov <const> = pt_in(hover_x, hover_y, rc)
+				pui.btn_chrome(batch, rc, false, hov, active, false)
+			end
+		end
+		for i = 1, #CATS do
+			local rc <const> = r["cat_" .. i]
+			if rc and rc.w > 0 then
+				local active <const> = (CATS[i].id == cur_cat)
+				local hov <const> = pt_in(hover_x, hover_y, rc)
+				batch:add(ctx:make_text(ui_font, short and 9 or 10, (active or hov) and pui.GOLD_HI or pui.TXT, ALIGN_CV, lang.t(CATS[i].key), rc.w - 4, rc.h), rc.x + 2, rc.y)
+			end
 		end
 	end
 
-	-- Scrollable Item List with Yoga-Mounted Inline Expanding Action Bar
+	-- Scrollable Item List with Pure Yoga-Flow Inline Expanding Action Bar
 	local body <const> = r.list_body
 	local p <const> = self._page()
-	local ev <const> = self._exp_vm()
 	local qty <const> = self._qty()
 
 	batch:add(matclip.rect(body.w, body.h), body.x, body.y)
 	if p.total == 0 then
 		pui.shadow_text(batch, ctx, ui_font, 12, lang.t("inv.empty"), body.x, body.y + 12, body.w, 24, pui.DIM, pui.INK, ALIGN_CV)
 	else
+		-- Pass 1: all visible row backgrounds + icons + tag pill rects + expanded bar button chromes (0 quad/text interleaving!)
+		local tag_buf <const> = self._tag_buf
+		local tag_n = 0
+		local row_rx <const> = self._row_rx
 		for i = 1, p.count do
-			local it <const> = p.items[p.scroll + i]
-			local rr <const> = r[ROW_IDS[i]]
-			if not it or not rr or rr.w <= 0 or rr.y >= body.y + body.h then break end
-			local is_sel <const> = (it.o_id == sel_oid)
-			local hov <const> = pt_in(hover_x, hover_y, rr)
-			local bg <const> = is_sel and 0xff283868 or (hov and 0xff1e2a50 or (i % 2 == 0 and 0xff121932 or 0xff161e3c))
-			batch:add(quad(rr.w, rr.h - 1, bg), rr.x, rr.y)
-			if is_sel then
-				draw_mod.border(batch, rr.x, rr.y, rr.w, rr.h - 1, pui.GOLD_HI)
+			if (not sfocus) or i == ev.vis_idx then
+				local it <const> = p.items[p.scroll + i]
+				local rr <const> = self:_row_rect(i, ev)
+				if it and rr and rr.w > 0 and rr.y < body.y + body.h then
+					local is_sel <const> = (it.o_id == sel_oid)
+					local hov <const> = pt_in(hover_x, hover_y, rr)
+					local bg <const> = is_sel and 0xff283868 or (hov and 0xff1e2a50 or (i % 2 == 0 and 0xff121932 or 0xff161e3c))
+					batch:add(quad(rr.w, rr.h - 1, bg), rr.x, rr.y)
+					if is_sel then
+						draw_mod.border(batch, rr.x, rr.y, rr.w, rr.h - 1, pui.GOLD_HI)
+					end
+					local ix <const> = rr.x + 6 + ((not touch and it.letter and it.letter ~= "") and 14 or 0)
+					local c_flg <const> = (it.flags and (it.flags & 16) ~= 0) and 4 or 0
+					icons.draw(batch, icons.oclass_key(it.oclass, c_flg), ix, rr.y, 18, rr.h, 1)
+
+					local rx = rr.x + rr.w - 34
+					local ty <const> = rr.y + ((rr.h - 15) // 2)
+					local function push_tag(lbl, bgc, rimc, fgc)
+						local tw <const> = math_max(18, ctx:ui_text_width(lbl, 9) + 6)
+						rx = rx - tw - 2
+						batch:add(quad(tw, 15, bgc), rx, ty)
+						draw_mod.border(batch, rx, ty, tw, 15, rimc)
+						tag_buf[tag_n + 1] = rx + 1
+						tag_buf[tag_n + 2] = ty
+						tag_buf[tag_n + 3] = tw - 2
+						tag_buf[tag_n + 4] = lbl
+						tag_buf[tag_n + 5] = fgc
+						tag_n = tag_n + 5
+					end
+					local fl <const> = it.flags or 0
+					if (fl & 8) ~= 0 then push_tag(lang.t("inv.tag.unpaid"), pui.AMBER_BG, pui.GOLD, pui.GOLD_HI) end
+					if it.buc == -1 then push_tag(lang.t("inv.tag.cursed"), pui.RED_BG, pui.RED, 0xffffe6e8)
+					elseif it.buc == 1 then push_tag(lang.t("inv.tag.blessed"), pui.JADE_BG, pui.JADE, 0xffd8fff0) end
+					if (it.worn_mask or 0) ~= 0 then push_tag(lang.t("inv.tag.worn"), pui.CYAN_BG, pui.CYAN, pui.TXT) end
+					if (fl & 4) ~= 0 then push_tag(lang.t("inv.tag.lit"), pui.AMBER_BG, pui.AMBER, pui.GOLD_HI) end
+					if (fl & 2) ~= 0 then push_tag(lang.t("inv.tag.poison"), pui.JADE_BG, pui.JADE, pui.TXT) end
+					if ((it.erode1 or 0) + (it.erode2 or 0)) > 0 then push_tag(lang.t("inv.tag.eroded"), pui.AMBER_BG, pui.AMBER, pui.TXT) end
+					row_rx[i] = rx
+				end
 			end
-
-			local xcur = rr.x + 6
-			-- Desktop-only subtle invlet (STRICTLY omitted on touch_ui!)
-			if not touch and it.letter and it.letter ~= "" then
-				pui.shadow_text(batch, ctx, ui_font, 10, it.letter, xcur, rr.y, 12, rr.h, pui.DIM, pui.INK, ALIGN_CV)
-				xcur = xcur + 14
-			end
-			-- 16x16 item pixel icon
-			local c_flg <const> = (it.flags and (it.flags & 16) ~= 0) and 4 or 0
-			icons.draw(batch, icons.oclass_key(it.oclass, c_flg), xcur, rr.y, 18, rr.h, 1)
-			xcur = xcur + 22
-
-			-- Right-side tags (cursed/blessed/worn/unpaid/lit/poison/eroded + weight)
-			local rx = rr.x + rr.w - 6
-			local wt_str <const> = string_format("%dw", it.weight or 0)
-			local wt_w <const> = 28
-			rx = rx - wt_w
-			pui.shadow_text(batch, ctx, ui_font, 10, wt_str, rx, rr.y, wt_w, rr.h, pui.DIM, pui.INK, ALIGN_RV)
-
-			local function draw_tag(lbl, bgc, rimc, fgc)
-				local tw <const> = math_max(20, ctx:ui_text_width(lbl, 9) + 8)
-				rx = rx - tw - 3
-				pui.badge(batch, ctx, ui_font, 9, rx, rr.y + ((rr.h - 16) // 2), tw, 16, lbl, bgc, rimc, fgc)
-			end
-			local fl <const> = it.flags or 0
-			if (fl & 8) ~= 0 then draw_tag(lang.t("inv.tag.unpaid"), pui.AMBER_BG, pui.GOLD, pui.GOLD_HI) end
-			if it.buc == -1 then draw_tag(lang.t("inv.tag.cursed"), pui.RED_BG, pui.RED, 0xffffe6e8)
-			elseif it.buc == 1 then draw_tag(lang.t("inv.tag.blessed"), pui.JADE_BG, pui.JADE, 0xffd8fff0) end
-			if (it.worn_mask or 0) ~= 0 then draw_tag(lang.t("inv.tag.worn"), pui.CYAN_BG, pui.CYAN, pui.TXT) end
-			if (fl & 4) ~= 0 then draw_tag(lang.t("inv.tag.lit"), pui.AMBER_BG, pui.AMBER, pui.GOLD_HI) end
-			if (fl & 2) ~= 0 then draw_tag(lang.t("inv.tag.poison"), pui.JADE_BG, pui.JADE, pui.TXT) end
-			if ((it.erode1 or 0) + (it.erode2 or 0)) > 0 then draw_tag(lang.t("inv.tag.eroded"), pui.AMBER_BG, pui.AMBER, pui.TXT) end
-
-			-- Localized item name
-			local name_w <const> = math_max(40, rx - xcur - 4)
-			local name_col <const> = it.buc == -1 and 0xffffb8bc or (it.buc == 1 and 0xffd8fff0 or pui.TXT)
-			batch:add(matclip.rect(name_w, rr.h), xcur, rr.y)
-			pui.shadow_text(batch, ctx, ui_font, compact and 11 or 12, L.item(it.name), xcur, rr.y, name_w, rr.h, name_col, pui.INK, ALIGN_LV)
-			batch:add(matclip.rect())
 		end
-
-		-- Yoga-mounted inline expanding action bar directly beneath selected row
-		if ev.vis_idx > 0 and ev.item and r.inv_exp_box and r.inv_exp_box.w > 0 then
+		local has_exp <const> = ev.vis_idx > 0 and ev.item and r.inv_exp_box and r.inv_exp_box.w > 0
+		if has_exp then
 			local eb <const> = r.inv_exp_box
 			batch:add(quad(eb.w, eb.h, 0xff0d1328), eb.x, eb.y)
 			draw_mod.border(batch, eb.x, eb.y, eb.w, eb.h, pui.GOLD_DK)
-
-			if ev.cursed_worn and r.inv_cursed and r.inv_cursed.w > 0 then
-				local rc <const> = r.inv_cursed
-				pui.shadow_text(batch, ctx, ui_font, 10, lang.t("inv.cursed_warn"), rc.x, rc.y, rc.w, rc.h, pui.RED, pui.INK, ALIGN_LV)
-			end
 			if ev.has_stepper then
 				pui.icon_btn(batch, r.inv_qm, "minus", true, pt_in(hover_x, hover_y, r.inv_qm))
-				local qtxt <const> = string_format("%d / %d", qty, ev.item.quan or 1)
-				pui.shadow_text(batch, ctx, ui_font, 11, qtxt, r.inv_qtxt.x, r.inv_qtxt.y, r.inv_qtxt.w, r.inv_qtxt.h, pui.GOLD_HI, pui.INK, ALIGN_CV)
 				pui.icon_btn(batch, r.inv_qp, "plus", true, pt_in(hover_x, hover_y, r.inv_qp))
-				pui.btn(batch, ctx, ui_font, 10, r.inv_qh, lang.t("prompt.half"), false, pt_in(hover_x, hover_y, r.inv_qh))
-				pui.btn(batch, ctx, ui_font, 10, r.inv_qa, lang.t("prompt.all"), false, pt_in(hover_x, hover_y, r.inv_qa))
+				pui.btn_chrome(batch, r.inv_qh, false, pt_in(hover_x, hover_y, r.inv_qh), false, false)
+				pui.btn_chrome(batch, r.inv_qa, false, pt_in(hover_x, hover_y, r.inv_qa), false, false)
 			end
 			for ai = 1, ev.act_n do
 				local ab <const> = ev.acts[ai]
 				local ar <const> = r[ACT_IDS[ai]]
 				if ar and ar.w > 0 then
-					pui.btn(batch, ctx, ui_font, 10, ar, ab.label, ab.primary and ai == 1, pt_in(hover_x, hover_y, ar))
+					pui.btn_chrome(batch, ar, ab.primary and ai == 1, pt_in(hover_x, hover_y, ar), false, false)
 				end
 			end
 			if r.inv_pin and r.inv_pin.w > 0 then
-				pui.btn(batch, ctx, ui_font, 10, r.inv_pin, ev.pin_lbl, false, pt_in(hover_x, hover_y, r.inv_pin), ev.pinned)
+				pui.btn_chrome(batch, r.inv_pin, false, pt_in(hover_x, hover_y, r.inv_pin), ev.pinned, false)
+			end
+		end
+
+		-- Pass 2: all visible row text, tag labels & expanded action labels in ONE contiguous text run!
+		local row_fs <const> = short and 10 or (compact and 11 or 12)
+		for i = 1, p.count do
+			if (not sfocus) or i == ev.vis_idx then
+				local it <const> = p.items[p.scroll + i]
+				local rr <const> = self:_row_rect(i, ev)
+				if it and rr and rr.w > 0 and rr.y < body.y + body.h then
+					local xcur = rr.x + 6
+					if not touch and it.letter and it.letter ~= "" then
+						batch:add(ctx:make_text(ui_font, 10, pui.DIM, ALIGN_CV, it.letter, 12, rr.h), xcur, rr.y)
+						xcur = xcur + 14
+					end
+					xcur = xcur + 22
+					batch:add(ctx:make_text(ui_font, 10, pui.DIM, ALIGN_RV, string_format("%dw", it.weight or 0), 28, rr.h), rr.x + rr.w - 34, rr.y)
+					local name_w <const> = math_max(36, (row_rx[i] or (rr.x + rr.w - 34)) - xcur - 4)
+					local name_col <const> = it.buc == -1 and 0xffffb8bc or (it.buc == 1 and 0xffd8fff0 or pui.TXT)
+					batch:add(ctx:make_text(ui_font, row_fs, name_col, ALIGN_LV, L.item(it.name), name_w, rr.h), xcur, rr.y)
+				end
+			end
+		end
+		for ti = 1, tag_n, 5 do
+			batch:add(ctx:make_text(ui_font, 9, tag_buf[ti + 4], ALIGN_CV, tag_buf[ti + 3], tag_buf[ti + 2], 15), tag_buf[ti], tag_buf[ti + 1])
+		end
+		if has_exp then
+			local bfs <const> = short and 9 or 10
+			if ev.warn_msg and r.inv_cursed and r.inv_cursed.w > 0 then
+				local rc <const> = r.inv_cursed
+				batch:add(ctx:make_text(ui_font, bfs, pui.RED, ALIGN_LV, ev.warn_msg, rc.w, rc.h), rc.x, rc.y)
+			end
+			if ev.has_stepper then
+				local qtxt <const> = string_format("%d / %d", qty, ev.item.quan or 1)
+				batch:add(ctx:make_text(ui_font, short and 10 or 11, pui.GOLD_HI, ALIGN_CV, qtxt, r.inv_qtxt.w, r.inv_qtxt.h), r.inv_qtxt.x, r.inv_qtxt.y)
+				batch:add(ctx:make_text(ui_font, bfs, pui.TXT, ALIGN_CV, lang.t("prompt.half"), r.inv_qh.w - 4, r.inv_qh.h), r.inv_qh.x + 2, r.inv_qh.y)
+				batch:add(ctx:make_text(ui_font, bfs, pui.TXT, ALIGN_CV, lang.t("prompt.all"), r.inv_qa.w - 4, r.inv_qa.h), r.inv_qa.x + 2, r.inv_qa.y)
+			end
+			for ai = 1, ev.act_n do
+				local ab <const> = ev.acts[ai]
+				local ar <const> = r[ACT_IDS[ai]]
+				if ar and ar.w > 0 then
+					local col <const> = (ab.primary and ai == 1) and pui.PRI_TXT or pui.TXT
+					batch:add(ctx:make_text(ui_font, bfs, col, ALIGN_CV, ab.label, ar.w - 4, ar.h), ar.x + 2, ar.y)
+				end
+			end
+			if r.inv_pin and r.inv_pin.w > 0 then
+				batch:add(ctx:make_text(ui_font, bfs, ev.pinned and pui.GOLD_HI or pui.TXT, ALIGN_CV, ev.pin_lbl, r.inv_pin.w - 4, r.inv_pin.h), r.inv_pin.x + 2, r.inv_pin.y)
 			end
 		end
 	end
 	batch:add(matclip.rect())
 
-	-- Gold scrollbar
-	pui.scrollbar(batch, body.x + body.w - 6, body.y, 6, body.h, p.scroll, p.count, p.total)
+	if not sfocus then
+		pui.scrollbar(batch, body.x + body.w - 6, body.y, 6, body.h, p.scroll, p.count, p.total)
+	end
 
 	-- Footer scroll buttons
-	if p.total > p.count then
+	if p.total > p.count or sfocus then
 		pui.icon_btn(batch, r.btn_up, "tri_up", true, pt_in(hover_x, hover_y, r.btn_up))
 		pui.icon_btn(batch, r.btn_down, "tri_down", true, pt_in(hover_x, hover_y, r.btn_down))
 		if r.scroll_lbl and r.scroll_lbl.w > 0 then
@@ -453,11 +559,13 @@ end
 local mod <const> = {}
 
 function mod.new(layout, ctx, session, quickbar, open_sig, set_open)
-	local self <const> = setmetatable(table_create(0, 14), InventoryDrawer)
+	local self <const> = setmetatable(table_create(0, 17), InventoryDrawer)
 	self._layout = layout
 	self.open_sig = open_sig
 	self._set_open = set_open
 	self._drag_acc = 0
+	self._tag_buf = table_create(120, 0)
+	self._row_rx = table_create(MAX_ROWS, 0)
 
 	local cat_sig <const>, set_cat <const> = S.signal("all")
 	local scroll_sig <const>, set_scroll <const> = S.signal(0)
@@ -467,6 +575,9 @@ function mod.new(layout, ctx, session, quickbar, open_sig, set_open)
 	self._set_scroll = set_scroll
 	self._sel_oid = sel_oid_sig; self._set_sel_oid = set_sel_oid
 	self._qty = qty_sig; self._set_qty = set_qty
+
+	local short_focus <const> = S.memo(function() return layout.vh_sig() < 340 end)
+	self._short_focus = short_focus
 
 	local worn_map <const> = S.memo(function()
 		local inv <const> = session.inv_sig()
@@ -512,16 +623,46 @@ function mod.new(layout, ctx, session, quickbar, open_sig, set_open)
 		return math_min(layout.compact() and 378 or 640, layout.vw_sig() - (layout.compact() and 10 or 40))
 	end)
 	local modal_h <const> = S.memo(function()
-		return math_min(layout.compact() and 540 or 540, layout.vh_sig() - (layout.compact() and 14 or 44))
+		return math_min(540, layout.vh_sig() - (layout.compact() and 12 or 44))
 	end)
-	local row_h_sig <const> = S.memo(function() return layout.compact() and 30 or 32 end)
+	local ws_h_sig <const> = S.memo(function() return short_focus() and 17 or 24 end)
+	local cat_h_sig <const> = S.memo(function() return short_focus() and 16 or 22 end)
+	local hdr_h_sig <const> = S.memo(function() return short_focus() and 22 or 26 end)
+	local ftr_h_sig <const> = S.memo(function() return short_focus() and 20 or 24 end)
+	local gap_sig <const> = S.memo(function() return short_focus() and 2 or 5 end)
+	local row_h_sig <const> = S.memo(function() return short_focus() and 22 or (layout.compact() and 30 or 32) end)
+	local act_h_sig <const> = S.memo(function() return short_focus() and 20 or 24 end)
 
+	local vm <const> = S.memo(function()
+		local _ <const> = lang.current()
+		local snap <const> = session.snap_sig()
+		local w <const> = snap and snap.world
+		local h <const> = w and w.hero
+		local cw <const> = h and h.carry_wt or 0
+		local cm <const> = math_max(1, h and h.carry_max or 1000)
+		local sf <const> = h and h.state_flags or 0
+		return {
+			title = lang.t("inv.title"),
+			codex_lbl = lang.t("inv.discoveries"),
+			carry_frac = math_min(1, cw / cm),
+			carry_txt = string_format("%s %d/%d", lang.t("hud.carry"), cw, cm),
+			twoweap = (sf & 1) ~= 0,
+			ball_chain = (sf & 512) ~= 0,
+		}
+	end)
+	self._vm = vm
+
+	-- Exact Yoga chrome height computation (matches modal children 1:1 — zero magic 90px lie!)
 	local page <const> = S.memo(function()
 		local items <const> = filtered()
 		local total <const> = #items
-		local row_h <const> = row_h_sig()
-		local approx_body <const> = math_max(90, modal_h() - (layout.compact() and 180 or 196))
-		local vis <const> = math_max(2, math_min(MAX_ROWS, math_floor(approx_body / row_h)))
+		local v <const> = vm()
+		local pad_y <const> = short_focus() and 8 or 16
+		local g <const> = gap_sig()
+		local extra_h <const> = (v.twoweap or v.ball_chain) and (18 + g) or 0
+		local chrome_h <const> = pad_y + hdr_h_sig() + ws_h_sig() * 2 + cat_h_sig() * 2 + ftr_h_sig() + g * 6 + extra_h
+		local real_body <const> = math_max(row_h_sig(), modal_h() - chrome_h)
+		local vis <const> = math_max(1, math_min(MAX_ROWS, math_floor(real_body / row_h_sig())))
 		local max_sc <const> = math_max(0, total - vis)
 		local sc <const> = math_max(0, math_min(max_sc, scroll_sig()))
 		return { items = items, total = total, scroll = sc, count = math_min(vis, total - sc), max_scroll = max_sc }
@@ -546,6 +687,8 @@ function mod.new(layout, ctx, session, quickbar, open_sig, set_open)
 		if vis_idx == 0 or not sel_item then return EMPTY_EXP end
 		local _ <const> = lang.current()
 		local _pins <const> = quickbar and quickbar.pins_sig() or nil
+		local short <const> = short_focus()
+		local fs <const> = short and 9 or 10
 		local mask <const> = sel_item.actions_mask or 0
 		local acts <const> = table_create(MAX_ACT_BTNS, 0)
 		local act_n = 0
@@ -553,91 +696,68 @@ function mod.new(layout, ctx, session, quickbar, open_sig, set_open)
 			local a <const> = INV_ACTS[ai]
 			if (mask & (1 << a.id)) ~= 0 and act_n < MAX_ACT_BTNS then
 				local lbl <const> = lang.t(a.key)
-				local bw <const> = math_max(46, ctx:ui_text_width(lbl, 10) + 14)
+				local bw <const> = math_max(short and 38 or 46, ctx:ui_text_width(lbl, fs) + (short and 10 or 14))
 				act_n = act_n + 1
 				acts[act_n] = { id = a.id, label = lbl, primary = a.primary, w = bw }
 			end
 		end
 		local pinned <const> = quickbar and (quickbar:is_pinned("item", sel_item.o_id) ~= nil) or false
 		local pin_lbl <const> = lang.t(pinned and "inv.act.unpin" or "inv.act.pin")
-		local pin_w <const> = math_max(54, ctx:ui_text_width(pin_lbl, 10) + 14)
-		local cursed_worn <const> = (sel_item.buc == -1) and ((sel_item.worn_mask or 0) ~= 0)
-		local has_stepper <const> = (sel_item.quan or 1) > 1
-		-- Match Yoga Row(wrap="wrap", gap=4) inside inv_exp_box (list_w = modal_w - 20 - 10, inner = list_w - 16)
-		local inner_w <const> = math_max(80, modal_w() - 46)
-		local sim_x = 0
-		local act_rows = 1
-		for ai = 1, act_n do
-			local bw <const> = acts[ai].w
-			if sim_x > 0 and sim_x + bw > inner_w then
-				sim_x = 0
-				act_rows = act_rows + 1
-			end
-			sim_x = sim_x + bw + 4
+		local pin_w <const> = math_max(short and 44 or 54, ctx:ui_text_width(pin_lbl, fs) + (short and 10 or 14))
+
+		-- Inline warning: cursed worn item OR outer armor blocking removal (cloak -> suit/shirt, suit -> shirt)
+		local wm <const> = sel_item.worn_mask or 0
+		local wmap <const> = worn_map()
+		local warn_msg = nil
+		if sel_item.buc == -1 and wm ~= 0 then
+			warn_msg = lang.t("inv.cursed_warn")
+		elseif ((wm & (1 << 6)) ~= 0 or (wm & (1 << 7)) ~= 0) and wmap[6] ~= nil then
+			warn_msg = lang.t("inv.blocked_cloak")
+		elseif (wm & (1 << 7)) ~= 0 and wmap[4] ~= nil then
+			warn_msg = lang.t("inv.blocked_armor")
 		end
-		if sim_x > 0 and sim_x + pin_w > inner_w then
-			act_rows = act_rows + 1
-		end
-		local exp_h <const> = 10 + act_rows * 24 + (act_rows - 1) * 4 + (cursed_worn and 20 or 0) + (has_stepper and 26 or 0)
+
 		return {
 			vis_idx = vis_idx,
 			item = sel_item,
 			acts = acts,
 			act_n = act_n,
-			cursed_worn = cursed_worn,
-			has_stepper = has_stepper,
+			warn_msg = warn_msg,
+			has_stepper = (sel_item.quan or 1) > 1,
 			pinned = pinned,
 			pin_lbl = pin_lbl,
 			pin_w = pin_w,
-			exp_h = exp_h,
-			exp_top = vis_idx * row_h_sig(),
 		}
 	end)
 	self._exp_vm = exp_vm
 
-	local vm <const> = S.memo(function()
-		local _ <const> = lang.current()
-		local snap <const> = session.snap_sig()
-		local w <const> = snap and snap.world
-		local h <const> = w and w.hero
-		local cw <const> = h and h.carry_wt or 0
-		local cm <const> = math_max(1, h and h.carry_max or 1000)
-		local sf <const> = h and h.state_flags or 0
-		return {
-			title = lang.t("inv.title"),
-			codex_lbl = lang.t("inv.discoveries"),
-			carry_frac = math_min(1, cw / cm),
-			carry_txt = string_format("%s %d/%d", lang.t("hud.carry"), cw, cm),
-			twoweap = (sf & 1) ~= 0,
-			ball_chain = (sf & 512) ~= 0,
-		}
-	end)
-	self._vm = vm
-
 	local ws_row1, ws_row2 = table_create(7, 0), table_create(7, 0)
 	for i = 1, 7 do
-		ws_row1[i] = Box { id = "ws_" .. i, flex = 1, height = 24 }
-		ws_row2[i] = Box { id = "ws_" .. (i + 7), flex = 1, height = 24 }
+		ws_row1[i] = Box { id = "ws_" .. i, flex = 1, height = "100%" }
+		ws_row2[i] = Box { id = "ws_" .. (i + 7), flex = 1, height = "100%" }
 	end
 	local cat_row1, cat_row2 = table_create(6, 0), table_create(6, 0)
 	for i = 1, 6 do
-		cat_row1[i] = Box { id = "cat_" .. i, flex = 1, height = 22 }
-		cat_row2[i] = Box { id = "cat_" .. (i + 6), flex = 1, height = 22 }
+		cat_row1[i] = Box { id = "cat_" .. i, flex = 1, height = "100%" }
+		cat_row2[i] = Box { id = "cat_" .. (i + 6), flex = 1, height = "100%" }
 	end
 
-	local ws1_p = { width = "100%", height = 24, gap = 3 }
-	local ws2_p = { width = "100%", height = 24, gap = 3 }
+	local cat_disp <const> = S.memo(function()
+		return (short_focus() and exp_vm().vis_idx > 0) and "none" or "flex"
+	end)
+	local ws1_p = { width = "100%", height = ws_h_sig, gap = 2 }
+	local ws2_p = { width = "100%", height = ws_h_sig, gap = 2 }
 	for i = 1, 7 do ws1_p[i] = ws_row1[i]; ws2_p[i] = ws_row2[i] end
 
-	local c1_p = { width = "100%", height = 22, gap = 3 }
-	local c2_p = { width = "100%", height = 22, gap = 3 }
+	local c1_p = { width = "100%", height = cat_h_sig, gap = 2, display = cat_disp }
+	local c2_p = { width = "100%", height = cat_h_sig, gap = 2, display = cat_disp }
 	for i = 1, 6 do c1_p[i] = cat_row1[i]; c2_p[i] = cat_row2[i] end
 
-	-- Yoga-mounted action buttons inside inline expanded bar
+	-- Pure Yoga-flow action buttons inside inline expanded bar (Yoga computes wrap height automatically!)
 	local acts_wrap_props <const> = {
 		width = "100%",
 		wrap = "wrap",
-		gap = 4,
+		gap = S.memo(function() return short_focus() and 3 or 4 end),
 	}
 	for i = 1, MAX_ACT_BTNS do
 		local idx <const> = i
@@ -647,67 +767,84 @@ function mod.new(layout, ctx, session, quickbar, open_sig, set_open)
 				local ev <const> = exp_vm()
 				return (idx <= ev.act_n and ev.acts[idx].w) or 0
 			end),
-			height = 24,
+			height = act_h_sig,
 			display = S.memo(function() return idx <= exp_vm().act_n and "flex" or "none" end),
 		}
 	end
 	acts_wrap_props[MAX_ACT_BTNS + 1] = Box {
 		id = "inv_pin",
 		width = S.memo(function() return exp_vm().pin_w end),
-		height = 24,
+		height = act_h_sig,
 	}
 
+	-- Pure Yoga-flow list_body: pre_rows (1..vis_idx) -> inv_exp_box -> post_rows (vis_idx+1..count)
 	local list_body_props <const> = {
 		id = "list_body",
 		width = "100%",
 		flex = 1,
-		padding = "0 10 0 0",
+		padding = S.memo(function() return (short_focus() and exp_vm().vis_idx > 0) and "0 0 0 0" or "0 10 0 0" end),
 	}
 	for i = 1, MAX_ROWS do
 		local idx <const> = i
-		list_body_props[i] = Box {
+		list_body_props[#list_body_props + 1] = Box {
 			id = ROW_IDS[i],
 			width = "100%",
 			height = row_h_sig,
-			margin = S.memo(function()
+			display = S.memo(function()
+				local p <const> = page()
+				if idx > p.count then return "none" end
 				local ev <const> = exp_vm()
-				if ev.vis_idx == idx and ev.exp_h > 0 then
-					return "0 0 " .. (ev.exp_h + 2) .. " 0"
+				if ev.vis_idx > 0 then
+					if short_focus() then
+						return idx == ev.vis_idx and "flex" or "none"
+					end
+					return idx <= ev.vis_idx and "flex" or "none"
 				end
-				return "0 0 0 0"
+				return "flex"
 			end),
-			display = S.memo(function() return idx <= page().count and "flex" or "none" end),
 		}
 	end
-	list_body_props[MAX_ROWS + 1] = Column {
+	list_body_props[#list_body_props + 1] = Column {
 		id = "inv_exp_box",
-		position = "absolute",
-		left = 0,
-		right = 10,
-		top = S.memo(function() return exp_vm().exp_top end),
-		padding = "5 8 5 8",
-		gap = 4,
+		width = "100%",
+		padding = S.memo(function() return short_focus() and "3 5 3 5" or "5 8 5 8" end),
+		gap = S.memo(function() return short_focus() and 3 or 4 end),
+		margin = "0 0 2 0",
 		display = S.memo(function() return exp_vm().vis_idx > 0 and "flex" or "none" end),
 		Box {
 			id = "inv_cursed",
 			width = "100%",
-			height = 16,
-			display = S.memo(function() return exp_vm().cursed_worn and "flex" or "none" end),
+			height = S.memo(function() return short_focus() and 14 or 16 end),
+			display = S.memo(function() return exp_vm().warn_msg ~= nil and "flex" or "none" end),
 		},
 		Row {
 			width = "100%",
-			height = 22,
-			gap = 4,
+			height = S.memo(function() return short_focus() and 20 or 22 end),
+			gap = S.memo(function() return short_focus() and 3 or 4 end),
 			alignItems = "center",
 			display = S.memo(function() return exp_vm().has_stepper and "flex" or "none" end),
-			Box { id = "inv_qm", width = 24, height = 22 },
-			Box { id = "inv_qtxt", width = 54, height = 22 },
-			Box { id = "inv_qp", width = 24, height = 22 },
-			Box { id = "inv_qh", width = 38, height = 22 },
-			Box { id = "inv_qa", width = 42, height = 22 },
+			Box { id = "inv_qm", width = S.memo(function() return short_focus() and 22 or 24 end), height = "100%" },
+			Box { id = "inv_qtxt", width = S.memo(function() return short_focus() and 48 or 54 end), height = "100%" },
+			Box { id = "inv_qp", width = S.memo(function() return short_focus() and 22 or 24 end), height = "100%" },
+			Box { id = "inv_qh", width = S.memo(function() return short_focus() and 34 or 38 end), height = "100%" },
+			Box { id = "inv_qa", width = S.memo(function() return short_focus() and 36 or 42 end), height = "100%" },
 		},
 		Row(acts_wrap_props),
 	}
+	for i = 1, MAX_ROWS do
+		local idx <const> = i
+		list_body_props[#list_body_props + 1] = Box {
+			id = PROW_IDS[i],
+			width = "100%",
+			height = row_h_sig,
+			display = S.memo(function()
+				if short_focus() then return "none" end
+				local p <const> = page()
+				local ev <const> = exp_vm()
+				return (ev.vis_idx > 0 and idx > ev.vis_idx and idx <= p.count) and "flex" or "none"
+			end),
+		}
+	end
 
 	local view <const> = Column {
 		position = "absolute",
@@ -718,14 +855,15 @@ function mod.new(layout, ctx, session, quickbar, open_sig, set_open)
 		Column {
 			id = "modal",
 			width = modal_w, height = modal_h,
-			padding = "8 10 8 10", gap = 5,
+			padding = S.memo(function() return short_focus() and "4 8 4 8" or "8 10 8 10" end),
+			gap = gap_sig,
 			-- Header
 			Row {
-				width = "100%", height = 26, gap = 6, alignItems = "center",
+				width = "100%", height = hdr_h_sig, gap = 6, alignItems = "center",
 				Box { id = "title", flex = 1, height = "100%" },
-				Box { id = "carry_bar", width = S.memo(function() return layout.compact() and 90 or 124 end), height = "100%" },
-				Box { id = "btn_codex", width = S.memo(function() return layout.compact() and 64 or 78 end), height = 24 },
-				Box { id = "btn_close", width = 26, height = 26 },
+				Box { id = "carry_bar", width = S.memo(function() return layout.compact() and 86 or 124 end), height = "100%" },
+				Box { id = "btn_codex", width = S.memo(function() return layout.compact() and 60 or 78 end), height = "100%" },
+				Box { id = "btn_close", width = 24, height = 24 },
 			},
 			-- 14 Worn Equipment Slots (2x7)
 			Row(ws1_p),
@@ -737,14 +875,14 @@ function mod.new(layout, ctx, session, quickbar, open_sig, set_open)
 			-- 12 Category Filters (2x6)
 			Row(c1_p),
 			Row(c2_p),
-			-- Scrollable Item List (Yoga-mounted rows + inline expanding action bar)
+			-- Pure Yoga-Flow Scrollable Item List + Inline Expanding Action Bar
 			Column(list_body_props),
 			-- Footer scroll bar
 			Row {
-				width = "100%", height = 24, gap = 4, alignItems = "center",
-				display = S.memo(function() return page().total > page().count and "flex" or "none" end),
-				Box { id = "btn_up", width = 26, height = 24 },
-				Box { id = "btn_down", width = 26, height = 24 },
+				width = "100%", height = ftr_h_sig, gap = 4, alignItems = "center",
+				display = S.memo(function() return (page().total > page().count or (short_focus() and exp_vm().vis_idx > 0)) and "flex" or "none" end),
+				Box { id = "btn_up", width = 26, height = "100%" },
+				Box { id = "btn_down", width = 26, height = "100%" },
 				Box { id = "scroll_lbl", flex = 1, height = "100%" },
 			},
 		},

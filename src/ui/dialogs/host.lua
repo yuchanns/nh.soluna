@@ -128,7 +128,7 @@ function shared.make_scroll_state(m, ctx, page_memo, right_w_memo)
 	}
 end
 
-function shared.build_modal_view(m, body_children, footer_right, scroll_disp, extra_top_node, body_pad, modal_pad)
+function shared.build_modal_view(m, body_children, footer_right, scroll_disp, extra_top_node, body_pad, modal_pad, parchment_footer)
 	local body_props <const> = {
 		id = "body",
 		width = "100%",
@@ -140,17 +140,39 @@ function shared.build_modal_view(m, body_children, footer_right, scroll_disp, ex
 		body_props[i] = body_children[i]
 	end
 
-	local footer_props <const> = {
-		id = "footer",
-		width = "100%",
-		height = m.ftr_h,
-		padding = "0 10 0 10",
-		alignItems = "center",
-		gap = 6,
-		Box { id = "page_up", width = m.pbtn_w, height = m.btn_h, display = scroll_disp },
-		Box { id = "page_down", width = m.pbtn_w, height = m.btn_h, display = scroll_disp },
-		Box { id = "scroll_info", flex = 1, height = m.ftr_h, padding = "0 4 0 2" },
-	}
+	local footer_props
+	if parchment_footer then
+		-- Mockup 6B: vermilion seal bottom-left + page info, pagination [▲][▼] + CTA buttons bottom-right
+		footer_props = {
+			id = "footer",
+			width = "100%",
+			height = m.ftr_h,
+			padding = "0 12 0 12",
+			alignItems = "center",
+			gap = 6,
+			Box {
+				id = "seal_slot",
+				width = S.memo(function() return (m.modal_w() >= 320 and m.modal_h() >= 170) and 58 or 0 end),
+				height = 18,
+				display = S.memo(function() return (m.modal_w() >= 320 and m.modal_h() >= 170) and "flex" or "none" end),
+			},
+			Box { id = "scroll_info", flex = 1, height = m.ftr_h, padding = "0 4 0 2" },
+			Box { id = "page_up", width = m.pbtn_w, height = m.btn_h, display = scroll_disp },
+			Box { id = "page_down", width = m.pbtn_w, height = m.btn_h, display = scroll_disp },
+		}
+	else
+		footer_props = {
+			id = "footer",
+			width = "100%",
+			height = m.ftr_h,
+			padding = "0 10 0 10",
+			alignItems = "center",
+			gap = 6,
+			Box { id = "page_up", width = m.pbtn_w, height = m.btn_h, display = scroll_disp },
+			Box { id = "page_down", width = m.pbtn_w, height = m.btn_h, display = scroll_disp },
+			Box { id = "scroll_info", flex = 1, height = m.ftr_h, padding = "0 4 0 2" },
+		}
+	end
 	for i = 1, #footer_right do
 		footer_props[#footer_props + 1] = footer_right[i]
 	end

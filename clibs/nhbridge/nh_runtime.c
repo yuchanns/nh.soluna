@@ -762,6 +762,7 @@ static uint32_t obj_worn_bits_readonly(const struct obj *o) {
 
 static uint32_t obj_actions_mask_readonly(const struct obj *o) {
 	if (!o) return 0;
+	struct obj *mo = (struct obj *)o;
 	uint32_t m = 0;
 	int worn_arm = (o->owornmask & (W_ARMOR | W_ACCESSORY)) != 0;
 	int is_wep_slot = (o == uwep || o == uswapwep || o == uquiver);
@@ -784,8 +785,15 @@ static uint32_t obj_actions_mask_readonly(const struct obj *o) {
 	case ARMOR_CLASS:
 		if (worn_arm) m |= 1u << NHRT_IACT_TAKEOFF;
 		else m |= 1u << NHRT_IACT_WEAR;
+		if (o->otyp == T_SHIRT || o->otyp == ALCHEMY_SMOCK || o->otyp == HAWAIIAN_SHIRT) {
+			m |= 1u << NHRT_IACT_READ;
+		}
 		break;
 	case RING_CLASS:
+		if (worn_arm) m |= 1u << NHRT_IACT_REMOVE;
+		else m |= 1u << NHRT_IACT_PUTON;
+		m |= 1u << NHRT_IACT_ENGRAVE;
+		break;
 	case AMULET_CLASS:
 		if (worn_arm) m |= 1u << NHRT_IACT_REMOVE;
 		else m |= 1u << NHRT_IACT_PUTON;
@@ -800,8 +808,12 @@ static uint32_t obj_actions_mask_readonly(const struct obj *o) {
 		m |= 1u << NHRT_IACT_READ;
 		break;
 	case FOOD_CLASS:
-		m |= 1u << NHRT_IACT_EAT;
+		if (o->otyp == TIN || is_edible(mo)) m |= 1u << NHRT_IACT_EAT;
 		if (o->otyp == FORTUNE_COOKIE) m |= 1u << NHRT_IACT_READ;
+		if (o->otyp == MEAT_RING) {
+			if (worn_arm) m |= 1u << NHRT_IACT_REMOVE;
+			else m |= 1u << NHRT_IACT_PUTON;
+		}
 		break;
 	case WAND_CLASS:
 		m |= (1u << NHRT_IACT_ZAP) | (1u << NHRT_IACT_ENGRAVE) | (1u << NHRT_IACT_APPLY);
@@ -812,15 +824,14 @@ static uint32_t obj_actions_mask_readonly(const struct obj *o) {
 			if (worn_arm) m |= 1u << NHRT_IACT_REMOVE;
 			else m |= 1u << NHRT_IACT_PUTON;
 		}
+		if (o->otyp == TOWEL || o->otyp == MAGIC_MARKER) m |= 1u << NHRT_IACT_ENGRAVE;
 		if (Is_container(o)) m |= 1u << NHRT_IACT_TIP;
 		if (o->otyp == OIL_LAMP || o->otyp == MAGIC_LAMP) m |= 1u << NHRT_IACT_RUB;
 		if (is_weptool(o) && o != uwep) m |= 1u << NHRT_IACT_WIELD;
 		break;
 	case GEM_CLASS:
-		m |= (1u << NHRT_IACT_THROW) | (1u << NHRT_IACT_QUIVER);
+		m |= (1u << NHRT_IACT_THROW) | (1u << NHRT_IACT_QUIVER) | (1u << NHRT_IACT_ENGRAVE);
 		if (o->otyp == TOUCHSTONE) m |= 1u << NHRT_IACT_RUB;
-		if (o->otyp == LUCKSTONE || o->otyp == LOADSTONE || o->otyp == FLINT || o->otyp == DIAMOND)
-			m |= 1u << NHRT_IACT_ENGRAVE;
 		break;
 	case COIN_CLASS:
 		m |= 1u << NHRT_IACT_APPLY;
@@ -830,13 +841,23 @@ static uint32_t obj_actions_mask_readonly(const struct obj *o) {
 		break;
 	}
 	if (o->oartifact > 0 && o->dknown) m |= 1u << NHRT_IACT_INVOKE;
-	if (o->unpaid) m |= 1u << NHRT_IACT_PAY;
+	if (o->unpaid) {
+		struct monst *shkp = shop_keeper(*in_rooms(u.ux, u.uy, SHOPBASE));
+		if (shkp && inhishop(shkp)) {
+			m |= 1u << NHRT_IACT_PAY;
+		}
+	}
 	if (!worn_arm) m |= 1u << NHRT_IACT_DROP;
 	if (o->oclass != COIN_CLASS) {
-		m |= (1u << NHRT_IACT_NAME) | (1u << NHRT_IACT_CALL) | (1u << NHRT_IACT_WHATIS);
+		if (name_ok(mo) == GETOBJ_SUGGEST) m |= 1u << NHRT_IACT_NAME;
+		if (call_ok(mo) == GETOBJ_SUGGEST) m |= 1u << NHRT_IACT_CALL;
+		m |= 1u << NHRT_IACT_WHATIS;
 	}
 	if (o->quan > 1 && o->oclass != COIN_CLASS) m |= 1u << NHRT_IACT_SPLIT;
-	if (levl[u.ux][u.uy].typ == ALTAR) m |= 1u << NHRT_IACT_OFFER;
+	if (IS_ALTAR(levl[u.ux][u.uy].typ) && !u.uswallow &&
+	    (o->otyp == CORPSE || o->otyp == AMULET_OF_YENDOR || o->otyp == FAKE_AMULET_OF_YENDOR)) {
+		m |= 1u << NHRT_IACT_OFFER;
+	}
 	return m;
 }
 
@@ -992,32 +1013,64 @@ static int parse_endgame_how_from_line(const char *str) {
 	return -1;
 }
 
+static void strip_endgame_killer_suffix(const char *src, char *dst, size_t dst_sz) {
+	if (!dst || dst_sz == 0) return;
+	dst[0] = '\0';
+	if (!src || !src[0]) return;
+	copy_str(dst, dst_sz, src);
+	static const char *const k_tags[] = {
+		" (with the Amulet)",
+		" (with a fake Amulet)",
+		" (in celestial disgrace)",
+	};
+	for (size_t i = 0; i < sizeof(k_tags) / sizeof(k_tags[0]); i++) {
+		size_t blen = strlen(dst);
+		size_t tlen = strlen(k_tags[i]);
+		if (blen >= tlen && strcmp(dst + blen - tlen, k_tags[i]) == 0) {
+			dst[blen - tlen] = '\0';
+			break;
+		}
+	}
+}
+
 static int infer_endgame_how_readonly(void) {
+	/* 1. Direct engine how captured by nhw_outrip() (0..9) or summary line */
 	if (G.endgame_how_hint >= 0 && G.endgame_how_hint <= ASCENDED) {
 		return (int)G.endgame_how_hint;
 	}
+	/* 2. Engine-authoritative achievements & grave markers independent of disclosure/stopprint */
 	for (int i = 0; i < N_ACH && u.uachieved[i]; i++) {
 		if (u.uachieved[i] == ACH_UWIN) return ASCENDED;
 	}
-	const char *k = svk.killer.name;
-	if (k && k[0]) {
-		if (strncmp(k, "ascended", 8) == 0) return ASCENDED;
-		if (strncmp(k, "escaped", 7) == 0) return ESCAPED;
-		if (strcmp(k, "quit") == 0) return QUIT;
-		if (strncmp(k, "trickery", 8) == 0) return TRICKED;
-		if (strncmp(k, "panic", 5) == 0) return PANICKED;
-		if (strstr(k, "genocid")) return GENOCIDED;
-		if (strstr(k, "turned into slime")) return TURNED_SLIME;
-		if (strstr(k, "turned to stone")) return STONING;
-		if (strstr(k, "crushed")) return CRUSHING;
-		if (strstr(k, "dissolving")) return DISSOLVED;
-		if (strstr(k, "burning")) return BURNING;
-		if (strstr(k, "drowning")) return DROWNING;
-		if (strstr(k, "starvation")) return STARVING;
-		if (strstr(k, "poisoned")) return POISONING;
-		if (strstr(k, "choked")) return CHOKING;
+	if (u.ugrave_arise == (NON_PM - 3) || program_state.panicking) return PANICKED;
+	if (u.ugrave_arise == LEAVESTATUE) return STONING;
+	if (u.ugrave_arise == PM_GREEN_SLIME) return TURNED_SLIME;
+	/* 3. Strip end.c:1411-1419 Amulet/disgrace tags before matching deaths[how] */
+	char base[BUFSZ];
+	strip_endgame_killer_suffix(svk.killer.name, base, sizeof(base));
+	if (base[0]) {
+		if (svk.killer.format == NO_KILLER_PREFIX) {
+			if (strcmp(base, "ascended") == 0) return ASCENDED;
+			if (strcmp(base, "escaped") == 0) return ESCAPED;
+			if (strcmp(base, "quit") == 0) return QUIT;
+			if (strcmp(base, "panic") == 0) return PANICKED;
+		}
+		if (strcmp(base, "ascended") == 0) return ASCENDED;
+		if (strcmp(base, "escaped") == 0) return ESCAPED;
+		if (strcmp(base, "quit") == 0) return QUIT;
+		if (strcmp(base, "trickery") == 0) return TRICKED;
+		if (strcmp(base, "panic") == 0) return PANICKED;
+		if (strcmp(base, "genocided") == 0 || strstr(base, "genocid")) return GENOCIDED;
+		if (strstr(base, "turned into slime")) return TURNED_SLIME;
+		if (strstr(base, "turned to stone")) return STONING;
+		if (strstr(base, "crushed")) return CRUSHING;
+		if (strstr(base, "dissolving") || (u.ugrave_arise == (NON_PM - 2) && strstr(base, "lava"))) return DISSOLVED;
+		if (strstr(base, "burning") || u.ugrave_arise == (NON_PM - 2)) return BURNING;
+		if (strstr(base, "drowning")) return DROWNING;
+		if (strstr(base, "starvation")) return STARVING;
+		if (strstr(base, "poisoned")) return POISONING;
+		if (strstr(base, "choked")) return CHOKING;
 	}
-	if (program_state.panicking) return PANICKED;
 	return DIED;
 }
 
@@ -1368,8 +1421,9 @@ static void capture_world_locked(void) {
 		sp->know = (int32_t)svs.spl_book[i].sp_know;
 		const char *sname = OBJ_NAME(objects[spid]);
 		copy_utf8_clean(sp->name, sizeof(sp->name), sname ? sname : "spell");
+		uint32_t bar_px = (sp->know <= 0) ? 0u : (sp->know >= 20000 ? 120u : (uint32_t)((sp->know * 120 + 19999) / 20000));
 		sp_h = fnv_u32(sp_h, (uint32_t)spid | ((uint32_t)sp->fail_pct << 16) | ((uint32_t)sp->cost << 24));
-		sp_h = fnv_u32(sp_h, ((uint32_t)(sp->know > 0 ? 1u : 0u)) | (((uint32_t)(sp->know / 200)) << 1) | (((uint32_t)(uint8_t)sp->letter) << 24));
+		sp_h = fnv_u32(sp_h, ((uint32_t)(sp->know > 0 ? 1u : 0u)) | (bar_px << 1) | (((uint32_t)(uint8_t)sp->letter) << 24));
 	}
 	G.spell_count = sp_n;
 	if (sp_h != G.last_spell_hash) {
@@ -2414,6 +2468,11 @@ static void nhw_raw_print_bold(const char *str) {
 static int nhw_nhgetch(void) {
 	int ch = '\033';
 	nh_mutex_lock(&G.mu);
+	if (G.message_count > 0) {
+		copy_str(G.prompt_query, NHRT_LINE_BUF, G.messages[G.message_count - 1]);
+	} else {
+		G.prompt_query[0] = '\0';
+	}
 	wait_for_reply_locked(NHRT_PROMPT_KEY);
 	if (!G.stopping) ch = G.reply.key;
 	nh_mutex_unlock(&G.mu);
@@ -2549,6 +2608,13 @@ static int dispatch_inv_action_worker(uint32_t o_id, int32_t action, int32_t cou
 		cmdq_add_key(CQ_CANNED, otmp->invlet);
 		return (int)(unsigned char)cmd_from_func(dowhatis);
 	case NHRT_IACT_SPLIT:
+		if (count > 0 && count < (int32_t)otmp->quan) {
+			/* doorganize() (#adjust) calls getobj(..., GETOBJ_ALLOWCNT) which pops
+			 * CMDQ_INT + invlet, splits off exact `count`, and opens destination slot prompt directly. */
+			cmdq_add_int(CQ_CANNED, (int)count);
+			cmdq_add_key(CQ_CANNED, otmp->invlet);
+			return dispatch_ext_by_name("adjust");
+		}
 		cmdq_add_key(CQ_CANNED, otmp->invlet);
 		return dispatch_ext_by_name("altadjust");
 	default:
@@ -4143,11 +4209,6 @@ NHRT_API int nhrt_set_option_bool(int32_t opt_id, int32_t val) {
 }
 
 NHRT_API int nhrt_toggle_pickup_type(char sym) {
-	static const char k_all_pickup_classes[12] = {
-		COIN_CLASS, SCROLL_CLASS, POTION_CLASS, WAND_CLASS,
-		RING_CLASS, AMULET_CLASS, SPBOOK_CLASS, FOOD_CLASS,
-		TOOL_CLASS, WEAPON_CLASS, ARMOR_CLASS, GEM_CLASS
-	};
 	if (!G_ptr || !G.initialized || sym == '\0') return -1;
 	nh_mutex_lock(&G.mu);
 	if (G.prompt_kind != NHRT_PROMPT_POSKEY || G.reply.ready || G.stopping) {
@@ -4155,17 +4216,19 @@ NHRT_API int nhrt_toggle_pickup_type(char sym) {
 		return 0;
 	}
 	int oc = def_char_to_objclass(sym);
-	if (oc <= 0 || oc >= MAXOCLASSES) {
+	if (oc <= ILLOBJ_CLASS || oc >= MAXOCLASSES) {
 		nh_mutex_unlock(&G.mu);
 		return 0;
 	}
 	char oc_ch = (char)oc;
 	if (flags.pickup_types[0] == '\0') {
-		/* Currently "all": expand to all 12 standard pickup classes except the toggled one */
+		/* Currently "all" (options.c:3388 / pickup.c:976): expand across ALL valid NetHack
+		 * object classes (WEAPON_CLASS..VENOM_CLASS, 2..MAXOCLASSES-1) except the toggled one
+		 * so ROCK/BALL/CHAIN/VENOM are preserved faithfully. */
 		size_t out_n = 0;
-		for (size_t i = 0; i < sizeof(k_all_pickup_classes); i++) {
-			if (k_all_pickup_classes[i] != oc_ch && out_n + 1 < sizeof(flags.pickup_types)) {
-				flags.pickup_types[out_n++] = k_all_pickup_classes[i];
+		for (int c = ILLOBJ_CLASS + 1; c < MAXOCLASSES; c++) {
+			if ((char)c != oc_ch && out_n + 1 < sizeof(flags.pickup_types)) {
+				flags.pickup_types[out_n++] = (char)c;
 			}
 		}
 		flags.pickup_types[out_n] = '\0';
@@ -4174,7 +4237,7 @@ NHRT_API int nhrt_toggle_pickup_type(char sym) {
 		if (p) {
 			memmove(p, p + 1, strlen(p + 1) + 1);
 			if (flags.pickup_types[0] == '\0') {
-				/* All individual classes unchecked -> disable autopickup rather than silently flipping back to "all" */
+				/* All classes unchecked -> disable autopickup rather than silently flipping back to "all" */
 				flags.pickup = FALSE;
 			}
 		} else {
@@ -4183,10 +4246,10 @@ NHRT_API int nhrt_toggle_pickup_type(char sym) {
 				flags.pickup_types[n] = oc_ch;
 				flags.pickup_types[n + 1] = '\0';
 			}
-			/* If all 12 standard classes are now enabled, normalize back to "" ("all") */
+			/* Only collapse back to "" ("all") when EVERY valid object class is enabled */
 			int all_present = 1;
-			for (size_t i = 0; i < sizeof(k_all_pickup_classes); i++) {
-				if (!strchr(flags.pickup_types, k_all_pickup_classes[i])) {
+			for (int c = ILLOBJ_CLASS + 1; c < MAXOCLASSES; c++) {
+				if (!strchr(flags.pickup_types, (char)c)) {
 					all_present = 0;
 					break;
 				}

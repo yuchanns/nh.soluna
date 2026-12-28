@@ -206,6 +206,9 @@ function PlayScreen:on_mouse_scroll(dy)
 		if step ~= 0 then self.hud:on_scroll(step) end
 		return
 	end
+	if step ~= 0 and self.hud:on_scroll(step) then
+		return
+	end
 	if dy and dy ~= 0 then
 		self.world:adjust_zoom(dy)
 	end
@@ -246,7 +249,7 @@ function PlayScreen:on_touch_moved(x, y)
 				self._touch_last_y = y
 				if self.dialogs:is_open() then
 					self.dialogs:on_touch_drag(dy)
-				elseif self.hud:has_overlay_open() then
+				else
 					self.hud:on_touch_drag(dy)
 				end
 			end

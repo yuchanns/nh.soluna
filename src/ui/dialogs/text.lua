@@ -122,9 +122,9 @@ function TextDialog:draw(batch, ctx, hover_x, hover_y, _mono_font, ui_font)
 	local shared <const> = self._shared
 	local rm <const> = r.modal
 
-	-- Warm parchment scroll frame with protruding wooden/gold rollers & vermilion seal
+	-- Warm parchment scroll frame with protruding wooden/gold rollers & vermilion seal bottom-left (Mockup 6B)
 	batch:add(matquad.quad(m.vw(), m.vh(), pui.BACKDROP), 0, 0)
-	pui.parchment_scroll(batch, ctx, ui_font, rm, lang.t("hud.parchment_seal"), self._scroll_ui.has_scroll())
+	pui.parchment_scroll(batch, ctx, ui_font, rm, lang.t("hud.parchment_seal"), false)
 
 	-- Header inside parchment: crimson tag pill + sepia title + geometrically centered close 'x'
 	-- Uses exact Yoga rects (modal_pad clears top/bottom rollers) so draw == hit_test pixel-for-pixel!
@@ -293,7 +293,7 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 	local ready <const> = S.memo(function()
 		return is_active() and m.vw() > 0 and m.vh() > 0 and ctx.ui_font() > 0
 	end)
-	local view <const> = shared.build_modal_view(m, body_children, footer_right, scroll_ui.scroll_disp, nil, SPEC.body_pad, "12 0 10 0")
+	local view <const> = shared.build_modal_view(m, body_children, footer_right, scroll_ui.scroll_disp, nil, SPEC.body_pad, "12 0 10 0", true)
 	local tree <const> = V.mount(view, { ready = ready })
 
 	self._m = m

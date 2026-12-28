@@ -592,8 +592,52 @@ function L.shichen(hour)
 	return lang.t(SHICHEN_KEYS[idx]), ico
 end
 
+local HIT_VERBS <const> = {
+	hit = true, bash = true, lash = true, smite = true, joust = true, strike = true,
+}
+local MON_HIT_VERBS <const> = {
+	hits = true, claws = true, scratches = true, kicks = true, butts = true,
+	stings = true, touches = true, strikes = true, squeezes = true, headbutts = true,
+}
+local MON_MM_PATTERNS <const> = {
+	" hits ", " bites ", " claws ", " scratches ", " kicks ",
+	" stings ", " strikes ", " butts ", " touches ", " hugs ",
+}
+local HAVE_PAST_VERBS <const> = {
+	attempted = true, followed = true, genocided = true, entered = true, completed = true,
+	defeated = true, learned = true, consulted = true, read = true, gained = true,
+	reached = true, attained = true, disabled = true, encountered = true, hit = true,
+	polymorphed = true, changed = true, violated = true, handled = true, obtained = true,
+}
+
+local ATTR_KEYS <const> = {
+	strength = "sheet.stat.1",
+	intelligence = "sheet.stat.2",
+	wisdom = "sheet.stat.3",
+	dexterity = "sheet.stat.4",
+	constitution = "sheet.stat.5",
+	charisma = "sheet.stat.6",
+}
+
+local ATTRIB_POS <const> = {
+	strong = "sheet.stat.1",
+	smart = "sheet.stat.2",
+	wise = "sheet.stat.3",
+	agile = "sheet.stat.4",
+	tough = "sheet.stat.5",
+	charismatic = "sheet.stat.6",
+}
+local ATTRIB_NEG <const> = {
+	weak = "sheet.stat.1",
+	stupid = "sheet.stat.2",
+	foolish = "sheet.stat.3",
+	clumsy = "sheet.stat.4",
+	fragile = "sheet.stat.5",
+	repulsive = "sheet.stat.6",
+}
+
 -- Translate NetHack gameplay message / status feedback / tutorial engraving.
--- `touch_ui`: when true, suppresses keyboard-specific phrases in tutorial hints.
+-- `touch_ui`: when true, suppresses keyboard-specific phrases in tutorial hints & safety guards.
 function L.message(raw, touch_ui)
 	if not raw or raw == "" then return "" end
 	local cur <const> = ensure_cache()
@@ -604,9 +648,16 @@ function L.message(raw, touch_ui)
 	end
 	local s <const> = trim(raw)
 	if cur == "english" then
-		-- Even in English, sanitize keyboard-bound tutorial engravings on touch UI
+		-- Even in English, sanitize keyboard-bound tutorial engravings & 'm' prefix safety hints on touch UI
 		if touch_ui then
-			if string_find(s, "Move around with", 1, true) then
+			if string_find(s, "waiting to get hit", 1, true) then
+				return "A monster is nearby - rest cancelled."
+			elseif string_find(s, "already found a monster", 1, true) then
+				return "A monster is already nearby."
+			elseif string_find(s, "Use 'm' prefix", 1, true) then
+				local cleaned_m <const> = trim(string_gsub(s, "%s+Use 'm' prefix.*$", ""))
+				if cleaned_m ~= "" then return cleaned_m end
+			elseif string_find(s, "Move around with", 1, true) then
 				return "Tap any tile to move around; drag to orbit camera."
 			elseif string_find(s, "Move diagonally with", 1, true) then
 				return "Tap diagonal tiles to move diagonally."
@@ -687,47 +738,208 @@ function L.message(raw, touch_ui)
 	if not out and string_find(s, "chosen you to recover the Amulet of Yendor", 1, true) then
 		out = lang.t("nh.msg.chosen_amulet")
 	end
-	-- Combat hits & misses
+	-- Command safety prevention (do.c:2345, detect.c:2099)
+	if not out and (string_find(s, "waiting to get hit", 1, true) or string_find(s, "force a no-op", 1, true)) then
+		out = lang.t("nh.msg.safety_rest")
+	end
+	if not out and (string_find(s, "already found a monster", 1, true) or string_find(s, "force another search", 1, true)) then
+		out = lang.t("nh.msg.safety_search")
+	end
+	-- Combat hits, misses & kills (uhitm.c, mhitu.c, mhitm.c, mon.c - pure Lua patterns, both '.' and '!', with or without 'you')
 	if not out then
-		m1 = string_match(s, "^You hit (.+)!$")
-		if m1 then out = lang.t("nh.msg.you_hit", { target = L.monster(m1) }) end
+		local v, tgt = string_match(s, "^You (%a+) (.+)[!%.]$")
+		if v and tgt and HIT_VERBS[v] then
+			out = lang.t("nh.msg.you_hit", { target = L.monster(tgt) })
+		end
 	end
 	if not out then
-		m1 = string_match(s, "^You miss (.+)%.$")
+		m1 = string_match(s, "^You just miss (.+)[!%.]$")
+			or string_match(s, "^You barely miss (.+)[!%.]$")
+			or string_match(s, "^You miss (.+)[!%.]$")
 		if m1 then out = lang.t("nh.msg.you_miss", { target = L.monster(m1) }) end
 	end
 	if not out then
-		m1 = string_match(s, "^You kill (.+)!$") or string_match(s, "^You destroy (.+)!$")
+		m1 = string_match(s, "^You kill (.+)[!%.]$")
+			or string_match(s, "^You destroy (.+)[!%.]$")
+			or string_match(s, "^You slay (.+)[!%.]$")
 		if m1 then out = lang.t("nh.msg.you_kill", { target = L.monster(m1) }) end
 	end
 	if not out then
-		m1, m2 = string_match(s, "^(.+) hits you!$")
-		if m1 then out = lang.t("nh.msg.mon_hits_you", { mon = L.monster(m1) }) end
+		m1 = string_match(s, "^(.+) is killed[!%.]$")
+			or string_match(s, "^(.+) is destroyed[!%.]$")
+			or string_match(s, "^(.+) dies[!%.]$")
+		if m1 then out = lang.t("nh.msg.mon_killed", { target = L.monster(m1) }) end
 	end
 	if not out then
-		m1 = string_match(s, "^(.+) bites you!$")
-		if m1 then out = lang.t("nh.msg.mon_bites_you", { mon = L.monster(m1) }) end
-	end
-	if not out then
-		m1 = string_match(s, "^(.+) scratches you!$")
-		if m1 then out = lang.t("nh.msg.mon_hits_you", { mon = L.monster(m1) }) end
-	end
-	if not out then
-		m1 = string_match(s, "^(.+) misses you%.$") or string_match(s, "^(.+) just misses you!$")
+		m1 = string_match(s, "^(.+) just misses you[!%.]$")
+			or string_match(s, "^(.+) misses you[!%.]$")
+			or string_match(s, "^(.+) just misses[!%.]$")
+			or string_match(s, "^(.+) misses[!%.]$")
 		if m1 then out = lang.t("nh.msg.mon_misses_you", { mon = L.monster(m1) }) end
 	end
 	if not out then
-		m1, m2 = string_match(s, "^(.+) hits (.+)!$")
-		if m1 and m2 then out = lang.t("nh.msg.mon_hits_mon", { a = L.monster(m1), b = L.monster(m2) }) end
+		m1 = string_match(s, "^(.+) bites you[!%.]$") or string_match(s, "^(.+) bites[!%.]$")
+		if m1 then out = lang.t("nh.msg.mon_bites_you", { mon = L.monster(m1) }) end
 	end
 	if not out then
-		m1, m2 = string_match(s, "^(.+) kills (.+)!$")
+		local a1, v1 = string_match(s, "^(.+) (%a+) you[!%.]$")
+		if not (a1 and v1 and MON_HIT_VERBS[v1]) then
+			a1, v1 = string_match(s, "^(.+) (%a+)[!%.]$")
+		end
+		if a1 and v1 and MON_HIT_VERBS[v1] then
+			out = lang.t("nh.msg.mon_hits_you", { mon = L.monster(a1) })
+		end
+	end
+	if not out then
+		m1, m2 = string_match(s, "^(.+) just misses (.+)[!%.]$")
+		if not m1 then m1, m2 = string_match(s, "^(.+) misses (.+)[!%.]$") end
+		if m1 and m2 then out = lang.t("nh.msg.mon_misses_mon", { a = L.monster(m1), b = L.monster(m2) }) end
+	end
+	if not out then
+		m1, m2 = string_match(s, "^(.+) kills (.+)[!%.]$")
+		if not m1 then m1, m2 = string_match(s, "^(.+) destroys (.+)[!%.]$") end
 		if m1 and m2 then out = lang.t("nh.msg.mon_kills_mon", { a = L.monster(m1), b = L.monster(m2) }) end
 	end
-	-- Items on floor / pickup / drop / wield / wear / eat / drink / read
+	if not out then
+		local last_ch <const> = string_sub(s, -1)
+		if last_ch == "!" or last_ch == "." then
+			local body_s <const> = string_sub(s, 1, -2)
+			for i = 1, #MON_MM_PATTERNS do
+				local pat <const> = MON_MM_PATTERNS[i]
+				local p1, p2 = string_find(body_s, pat, 2, true)
+				if p1 and p2 and p2 < #body_s then
+					local a1 <const> = string_sub(body_s, 1, p1 - 1)
+					local b1 <const> = string_sub(body_s, p2 + 1)
+					if a1 ~= "You" and b1 ~= "you" then
+						out = lang.t("nh.msg.mon_hits_mon", { a = L.monster(a1), b = L.monster(b1) })
+						break
+					end
+				end
+			end
+		end
+	end
+	if not out then
+		m1 = string_match(s, "^(.+) turns to flee[!%.]$") or string_match(s, "^(.+) flees[!%.]$")
+		if m1 then out = lang.t("nh.msg.mon_flees", { mon = L.monster(m1) }) end
+	end
+	if not out then
+		m1 = string_match(s, "^(.+) wakes up[!%.]$")
+		if m1 then out = lang.t("nh.msg.mon_wakes", { mon = L.monster(m1) }) end
+	end
+	if not out then
+		m1 = string_match(s, "^You stop%.%s+(.+) is in the way[!%.]$")
+		if m1 then out = lang.t("nh.msg.pet_in_way", { mon = L.monster(m1) }) end
+	end
+	if not out then
+		m1 = string_match(s, "^(.+) appears? next to you[!%.]$")
+		if m1 then out = lang.t("nh.msg.mon_appears", { mon = L.monster(m1) }) end
+	end
+	-- Attribute exercise / cap messages (attrib.c)
+	if not out then
+		local adj = string_match(s, "^You're already as ([a-z]+) as you can get[!%.]$")
+			or string_match(s, "^You're currently as ([a-z]+) as you can get[!%.]$")
+		if adj then
+			if ATTRIB_POS[adj] then
+				out = lang.t("nh.msg.attr_max", { stat = lang.t(ATTRIB_POS[adj]) })
+			elseif ATTRIB_NEG[adj] then
+				out = lang.t("nh.msg.attr_min", { stat = lang.t(ATTRIB_NEG[adj]) })
+			end
+		end
+	end
+	if not out then
+		local is_less = false
+		local adj = string_match(s, "^You feel less ([a-z]+)[!%.]$")
+		if adj then
+			is_less = true
+		else
+			adj = string_match(s, "^You feel very ([a-z]+)[!%.]$") or string_match(s, "^You feel ([a-z]+)[!%.]$")
+		end
+		if adj then
+			if ATTRIB_POS[adj] then
+				out = lang.t(is_less and "nh.msg.attr_down" or "nh.msg.attr_up", { stat = lang.t(ATTRIB_POS[adj]) })
+			elseif ATTRIB_NEG[adj] then
+				out = lang.t(is_less and "nh.msg.attr_up" or "nh.msg.attr_down", { stat = lang.t(ATTRIB_NEG[adj]) })
+			end
+		end
+	end
+	if not out then
+		local anm = string_match(s, "^Your innate ([A-Za-z]+) has improved[!%.]$")
+		local dir = anm and "improved" or nil
+		if not anm then
+			anm = string_match(s, "^Your innate ([A-Za-z]+) has declined[!%.]$")
+			dir = anm and "declined" or nil
+		end
+		if anm and dir then
+			local sk <const> = ATTR_KEYS[string_lower(anm)]
+			if sk then
+				out = lang.t(dir == "improved" and "nh.msg.attr_up" or "nh.msg.attr_down", { stat = lang.t(sk) })
+			end
+		end
+	end
+	-- Items on floor / pickup / drop / wield / wear / eat / drink / read / spells
 	if not out then
 		m1 = string_match(s, "^You see here (.+)%.$")
+			or string_match(s, "^You see (.+) here%.$")
+			or string_match(s, "^There is (.+) here%.$")
+			or string_match(s, "^You feel here (.+)%.$")
 		if m1 then out = lang.t("nh.msg.see_here", { item = L.item(m1) }) end
+	end
+	if not out then
+		m1, m2 = string_match(s, "^You cannot take off (.+) while wearing (.+)%.$")
+		if m1 and m2 then
+			out = lang.t("nh.msg.blocked_takeoff", { item = L.item(m1), outer = L.item(m2) })
+		end
+	end
+	if not out then
+		m1 = string_match(s, "^You are now wielding (.+)%.$")
+			or string_match(s, "^You are wielding (.+)%.$")
+			or string_match(s, "^You wield (.+)%.$")
+		if m1 then out = lang.t("nh.msg.now_wielding", { item = L.item(m1) }) end
+	end
+	if not out then
+		if string_match(s, "^You are now [eb][ma][pr][te][y]?%-handed%.$") or s == "You now have no weapon." then
+			out = lang.t("nh.msg.now_unarmed")
+		end
+	end
+	if not out then
+		m1 = string_match(s, "^You already wield (.+)%.$")
+		if m1 then out = lang.t("nh.msg.already_wield", { item = L.item(m1) }) end
+	end
+	if not out then
+		m1 = string_match(s, "^Moving:%s*(.+)%.?$")
+		if m1 then out = lang.t("nh.msg.moving_item", { item = L.item(m1) }) end
+	end
+	if not out then
+		m1 = string_match(s, "^You pick up (.+)%.$")
+		if m1 then out = lang.t("nh.msg.you_pickup", { item = L.item(m1) }) end
+	end
+	if not out then
+		m1, m2 = string_match(s, "^You put (.+) into (.+)%.$")
+		if m1 and m2 then out = lang.t("nh.msg.put_in", { item = L.item(m1), cont = L.item(m2) }) end
+	end
+	if not out then
+		m1, m2 = string_match(s, "^You take (.+) out of (.+)%.$")
+		if m1 and m2 then out = lang.t("nh.msg.take_out", { item = L.item(m1), cont = L.item(m2) }) end
+	end
+	if not out then
+		m1 = string_match(s, "^You learn (.+)%.$") or string_match(s, "^You add (.+) to your repertoire%.$")
+		if m1 then out = lang.t("nh.msg.spell_learn", { spell = L.spell(m1) }) end
+	end
+	if not out then
+		m1 = string_match(s, "^Your knowledge of (.+) is restored%.$")
+		if m1 then out = lang.t("nh.msg.spell_refresh", { spell = L.spell(m1) }) end
+	end
+	if not out then
+		m1 = string_match(s, "^You bump into (.+)%.$")
+		if m1 then out = lang.t("nh.msg.bump_mon", { mon = L.monster(m1) }) end
+	end
+	if not out then
+		m1, m2 = string_match(s, "^(.+) picks up (.+)%.$")
+		if m1 and m2 then out = lang.t("nh.msg.mon_picks_up", { mon = L.monster(m1), item = L.item(m2) }) end
+	end
+	if not out then
+		m1, m2 = string_match(s, "^(.+) drops (.+)%.$")
+		if m1 and m2 then out = lang.t("nh.msg.mon_drops", { mon = L.monster(m1), item = L.item(m2) }) end
 	end
 	if not out then
 		m1 = string_match(s, "^There are several objects here%.$")
@@ -750,7 +962,11 @@ function L.message(raw, touch_ui)
 		if m1 then out = lang.t("nh.msg.now_wearing", { item = L.item(m1) }) end
 	end
 	if not out then
-		m1 = string_match(s, "^You finish taking off (.+)%.$")
+		m1 = string_match(s, "^You finish putting on (.+)%.$")
+		if m1 then out = lang.t("nh.msg.now_wearing", { item = L.item(m1) }) end
+	end
+	if not out then
+		m1 = string_match(s, "^You finish taking off (.+)%.$") or string_match(s, "^You finish removing (.+)%.$")
 		if m1 then out = lang.t("nh.msg.took_off", { item = L.item(m1) }) end
 	end
 	if not out then
@@ -927,7 +1143,15 @@ function L.prompt(raw, touch_ui)
 		end
 	end
 
-	-- Pattern-based prompts
+	-- Pattern-based prompts (split, count, attack, eat, pay, call/name)
+	local split_n = string_match(cleaned, "^Split (%d+) to what")
+	if split_n then
+		return lang.t("nh.prompt.split_to", { n = split_n })
+	end
+	local cnt_n = string_match(cleaned, "^Count:%s*(%d*)$")
+	if cnt_n then
+		return lang.t("nh.prompt.count", { n = cnt_n })
+	end
 	local target = string_match(cleaned, "^Really attack (.+)%?$")
 	if target then
 		return lang.t("nh.prompt.really_attack", { target = L.monster(target) })
@@ -944,18 +1168,13 @@ function L.prompt(raw, touch_ui)
 	if cost then
 		return lang.t("nh.prompt.pay_gold", { n = cost })
 	end
+	local call_o = string_match(cleaned, "^Call (.+):?$")
+	if call_o then
+		return lang.t("nh.prompt.call_item", { item = L.item(call_o) })
+	end
 
 	return L.message(cleaned, touch_ui)
 end
-
-local ATTR_KEYS <const> = {
-	strength = "sheet.stat.1",
-	intelligence = "sheet.stat.2",
-	wisdom = "sheet.stat.3",
-	dexterity = "sheet.stat.4",
-	constitution = "sheet.stat.5",
-	charisma = "sheet.stat.6",
-}
 
 local ROLE_NAME_TO_CODE <const> = {
 	archeologist = "Arc",
@@ -1028,6 +1247,65 @@ end
 local GEND_CODE_MAP <const> = { male = "Mal", female = "Fem" }
 local RACE_CODE_MAP <const> = { human = "Hum", elf = "Elf", elven = "Elf", dwarf = "Dwa", dwarven = "Dwa", gnome = "Gno", gnomish = "Gno", orc = "Orc", orcish = "Orc" }
 local ALIGN_CODE_MAP <const> = { lawful = "Law", neutral = "Neu", chaotic = "Cha" }
+
+-- Canonicalize all insight.c present/past tense variants (6 macros + enl_msg pairs) to a single
+-- canonical form so live (#conduct / ^X) and endgame disclosure (E3/E5) share 100% identical matches.
+local function canon_insight(s)
+	local c = string_gsub(s, "%s*%([%-%d]+%)%.?$", ".")
+	c = string_gsub(c, "^You have been ", "You are ")
+	c = string_gsub(c, "^You were ", "You are ")
+	c = string_gsub(c, "^You had ", "You have ")
+	c = string_gsub(c, "^You could have ", "You can ")
+	c = string_gsub(c, "^You could ", "You can ")
+	c = string_gsub(c, "^You never ", "You have never ")
+	c = string_gsub(c, "^You went ", "You have gone ")
+	c = string_gsub(c, "^You did not ", "You have not ")
+	c = string_gsub(c, "^You didn't ", "You haven't ")
+	c = string_gsub(c, "^You took ", "You take ")
+	c = string_gsub(c, "^You saw ", "You see ")
+	c = string_gsub(c, "^You fumbled", "You fumble")
+	c = string_gsub(c, "^You fell ", "You fall ")
+	c = string_gsub(c, "^You hungered ", "You hunger ")
+	c = string_gsub(c, "^You aggravated ", "You aggravate ")
+	c = string_gsub(c, "^You caused ", "You cause ")
+	c = string_gsub(c, "^You regenerated", "You regenerate")
+	c = string_gsub(c, "^You resisted ", "You resist ")
+	c = string_gsub(c, "^You explored ", "You are exploring ")
+	c = string_gsub(c, "^You started out ", "You are ")
+	c = string_gsub(c, "^You started ", "You are ")
+	local hv, hrest = string_match(c, "^You have ([a-z]+)%s+(.+)$")
+	if hv and HAVE_PAST_VERBS[hv] then
+		c = "You " .. hv .. " " .. hrest
+	end
+	c = string_gsub(c, "^You delivered ", "You obtained ")
+	c = string_gsub(c, "^It was ", "It is ")
+	c = string_gsub(c, "^There was ", "There is ")
+	c = string_gsub(c, "^Your ([A-Za-z%s]+) was ", "Your %1 is ")
+	c = string_gsub(c, "^Your ([A-Za-z%s]+) were ", "Your %1 are ")
+	c = string_gsub(c, "^Your life would have been ", "Your life will be ")
+	c = string_gsub(c, "^([A-Za-z%s]+) did not ", "%1 does not ")
+	return c
+end
+
+local function localize_char_paren(val_str)
+	local out = string_gsub(val_str, "%.$", "")
+	out = string_gsub(out, "current;", lang.t("nh.insight.attr_cur") .. ";")
+	out = string_gsub(out, "innate limit:", lang.t("nh.insight.attr_innate_lim") .. ":")
+	out = string_gsub(out, "base:", lang.t("nh.insight.attr_base") .. ":")
+	out = string_gsub(out, "peak:", lang.t("nh.insight.attr_peak") .. ":")
+	out = string_gsub(out, "limit:", lang.t("nh.insight.attr_lim") .. ":")
+	return out
+end
+
+local function localize_elapsed_time(raw_t)
+	local t = string_gsub(trim(raw_t), "%.$", "")
+	t = string_gsub(t, "%s*days?", lang.t("nh.unit.day"))
+	t = string_gsub(t, "%s*hours?", lang.t("nh.unit.hour"))
+	t = string_gsub(t, "%s*minutes?", lang.t("nh.unit.min"))
+	t = string_gsub(t, "%s*seconds?", lang.t("nh.unit.sec"))
+	t = string_gsub(t, "less than a", "<1")
+	return t
+end
 
 -- Translate NetHack insight.c / disclosure / overview / vanquished / topten / enhance / help line patterns.
 local function translate_insight_line(s, nh)
@@ -1147,13 +1425,12 @@ local function translate_insight_line(s, nh)
 	if cont_nm then
 		return lang.t("nh.insight.contents_of", { item = L.item(cont_nm) })
 	end
-	-- "Your Strength/Intelligence/... is/was <val>."
+	-- "Your Strength/Intelligence/... is/was <val> (current; base:..., peak:..., limit:...)."
 	local aname, aval = string_match(s, "^Your ([A-Za-z]+) [iw]a?s (.+)%.?$")
 	if aname and aval then
 		local skey <const> = ATTR_KEYS[string_lower(aname)]
 		if skey then
-			local clean_val = string_gsub(aval, "%.$", "")
-			return lang.t("nh.insight.stat_val", { stat = lang.t(skey), val = clean_val })
+			return lang.t("nh.insight.stat_val", { stat = lang.t(skey), val = localize_char_paren(aval) })
 		end
 	end
 	-- "You have/had N out of M hit points." / "all M hit points."
@@ -1165,32 +1442,134 @@ local function translate_insight_line(s, nh)
 	if hp_all then
 		return lang.t("nh.insight.hp_line", { cur = hp_all, max = hp_all })
 	end
-	-- "You have/had N out of M power." / "all M power." / "no power."
-	local pw1, pw2 = string_match(s, "^You ha[vd]e? (%d+) out of (%d+) [Pp]ower")
+	-- "You have/had N out of M energy points (spell power)." / "all M ..." / "both ..." / "no ..."
+	local pw1, pw2 = string_match(s, "^You ha[vd]e? (%d+) out of (%d+) energy points")
+	if not pw1 then pw1, pw2 = string_match(s, "^You ha[vd]e? (%d+) out of (%d+) [Pp]ower") end
 	if pw1 and pw2 then
 		return lang.t("nh.insight.pw_line", { cur = pw1, max = pw2 })
 	end
-	local pw_all = string_match(s, "^You ha[vd]e? all (%d+) [Pp]ower")
+	local pw_all = string_match(s, "^You ha[vd]e? all (%d+) energy points")
+		or string_match(s, "^You ha[vd]e? all (%d+) [Pp]ower")
 	if pw_all then
 		return lang.t("nh.insight.pw_line", { cur = pw_all, max = pw_all })
 	end
-	-- "You have/had N experience points..."
+	if string_match(s, "^You ha[vd]e? both energy points") then
+		return lang.t("nh.insight.pw_line", { cur = 2, max = 2 })
+	end
+	if string_match(s, "^You ha[vd]e? no energy points") or string_match(s, "^You ha[vd]e? no [Pp]ower") then
+		return lang.t("nh.insight.pw_line", { cur = 0, max = 0 })
+	end
+	-- "You have/had N experience points[, M more needed to attain level L]."
 	local xp_n = string_match(s, "^You ha[vd]e? (%d+) experience points?")
 	if xp_n then
+		local need_n, need_lv = string_match(s, ",%s*(%d+)%s+.-level%s+(%d+)")
+		if need_n and need_lv then
+			return lang.t("nh.insight.xp_next_line", { n = xp_n, need = need_n, lv = need_lv })
+		end
 		return lang.t("nh.insight.xp_line", { n = xp_n })
+	end
+	-- "Your score is/was N..."
+	local sc_n = string_match(s, "^Your score [iw]a?s (%d+)")
+	if sc_n then
+		return lang.t("nh.insight.score_line", { n = sc_n })
 	end
 	-- "Your armor class is/was N"
 	local ac_n = string_match(s, "^Your armor class [iw]a?s ([%-%d]+)")
 	if ac_n then
 		return lang.t("nh.insight.ac_line", { n = ac_n })
 	end
-	-- "Your wallet contains/contained N zorkmids/gold pieces" / "is empty"
+	-- "Your wallet contains/contained N zorkmids/gold pieces" / "is empty" / "you have/had N more stashed away"
 	local w_gold = string_match(s, "^Your wallet containe?d?s? (%d+)")
 	if w_gold then
 		return lang.t("nh.insight.wallet_gold", { n = w_gold })
 	end
+	local pack_gold = string_match(s, "^you ha[vd]e? (%d+) .+ stashed away in your pack")
+	if pack_gold then
+		return lang.t("nh.insight.pack_gold", { n = pack_gold })
+	end
 	if string_find(s, "Your wallet is empty", 1, true) or string_find(s, "Your wallet was empty", 1, true) then
 		return lang.t("nh.insight.wallet_empty")
+	end
+	-- "Autopickup is/was off / on ..."
+	if string_match(s, "^Autopickup [iw]a?s off%.?$") then
+		return lang.t("nh.insight.autopickup_off")
+	end
+	local ap_on = string_match(s, "^Autopickup [iw]a?s on(.*)$")
+	if ap_on then
+		return lang.t("nh.insight.autopickup_on", { detail = string_gsub(ap_on, "%.$", "") })
+	end
+	-- weapon_insight: "You are/were wielding <item>." & weapon skill lines
+	local wld = string_match(s, "^You [aw]e?re wielding (.+)%.$")
+	if wld and wld ~= "two weapons at once" then
+		return lang.t("nh.insight.wielding", { item = L.item(wld) })
+	end
+	local sk_lv_w, sk_nm_w = string_match(s, "^You ha[vd]e? ([a-z%-%s]+) skill with (.+)%.$")
+	if not sk_lv_w then
+		local w_in, nm_in = string_match(s, "^You [aw]e?re ([a-z]+) in (.+)%.$")
+		if w_in == "unskilled" or w_in == "skilled" then
+			sk_lv_w, sk_nm_w = w_in, nm_in
+		end
+	end
+	if sk_lv_w and sk_nm_w then
+		local enh_flag = false
+		local clean_sk = string_gsub(sk_nm_w, "%s+and c[ao][nu]l?d? ?h?a?v?e? enhanced? that$", function()
+			enh_flag = true
+			return ""
+		end)
+		local lvk = (sk_lv_w == "no") and "nh.sk.restricted" or SKILL_LVL_NAME[string_gsub(trim(sk_lv_w), "%-", " ")]
+		if lvk then
+			local out_sk <const> = lang.t("nh.insight.skill_have", { lv = lang.t(lvk), sk = L.skill(clean_sk) })
+			return enh_flag and (out_sk .. " " .. lang.t("nh.insight.skill_can_enh")) or out_sk
+		end
+	end
+	-- Miscellaneous & Conduct numeric lines (insight.c)
+	local elap = string_match(s, "^Total elapsed playing time [iw]a?s (.+)%.?$")
+	if elap then
+		return lang.t("nh.insight.elapsed_time", { t = localize_elapsed_time(elap) })
+	end
+	local rer_n = string_match(s, "^Your character was rerolled (.+)%.?$")
+	if rer_n then
+		return lang.t("nh.insight.rerolled_n", { n = rer_n })
+	end
+	local bones_n = string_match(s, "^You h?a?v?e? ?encountered (%d+) bones levels?%.?$")
+	if bones_n then
+		return lang.t("nh.insight.bones_cnt", { n = bones_n })
+	end
+	local wish_n = string_match(s, "^You h?a?v?e? ?attempted (%d+) wish")
+	if wish_n then
+		return lang.t("nh.insight.wishes_n", { n = wish_n })
+	end
+	local geno_n = string_match(s, "^You h?a?v?e? ?genocided (%d+) types? of monster")
+	if geno_n then
+		return lang.t("nh.insight.geno_n", { n = geno_n })
+	end
+	local weap_n = string_match(s, "^You h?a?v?e? ?hit with a wielded weapon (%d+) times?")
+	if weap_n then
+		return lang.t("nh.insight.weaphit_n", { n = weap_n })
+	end
+	local lit_n = string_match(s, "^You h?a?v?e? ?read items or engraved (%d+) times?")
+	if lit_n then
+		return lang.t("nh.insight.lit_n", { n = lit_n })
+	end
+	local poly_n = string_match(s, "^You h?a?v?e? ?polymorphed (%d+) items?")
+	if poly_n then
+		return lang.t("nh.insight.polypile_n", { n = poly_n })
+	end
+	local ps_n = string_match(s, "^You h?a?v?e? ?changed form (%d+) times?")
+	if ps_n then
+		return lang.t("nh.insight.polyself_n", { n = ps_n })
+	end
+	local rnk_nm = string_match(s, "^You h?a?v?e? ?attained the rank of (.+)%.?$")
+	if rnk_nm then
+		return lang.t("nh.insight.attained_rank", { rank = rnk_nm })
+	end
+	local tt_rk, tt_mx = string_match(s, "^You reached the (%d+)[a-z]+ place on the top (%d+) list")
+	if tt_rk and tt_mx then
+		return lang.t("nh.topten.reached_rank", { r = tt_rk, max = tt_mx })
+	end
+	local prev_sc = string_match(s, "^You didn't beat your previous score of (%d+) points?")
+	if prev_sc then
+		return lang.t("nh.topten.not_beat", { pts = prev_sc })
 	end
 	-- "You are/were on level N in <Dungeon>." / "on dungeon level N"
 	local d_num, d_dgn = string_match(s, "^You a?w?e?re on level (%d+) in ([^%.]+)")
@@ -1241,14 +1620,13 @@ local function translate_insight_line(s, nh)
 	if esc_pts then
 		return lang.t("nh.end.esc_pts", { pts = esc_pts })
 	end
-	-- Insight phrase lookup (exact or substring under nh.insight_sub; also match endgame past tense "You were " -> "You are ")
+	-- Insight phrase lookup (canonicalizes all 6 insight.c tense macros + custom past-tense verbs)
 	if nh.insight_sub then
 		local list <const> = nh.insight_sub
-		local s_norm <const> = string_gsub(s, "^You were ", "You are ")
-		local s_had <const> = string_gsub(s_norm, "^You had ", "You have ")
+		local s_canon <const> = canon_insight(s)
 		for i = 1, #list do
 			local entry <const> = list[i]
-			if entry and entry[1] and (string_find(s, entry[1], 1, true) or string_find(s_had, entry[1], 1, true)) then
+			if entry and entry[1] and (string_find(s, entry[1], 1, true) or string_find(s_canon, entry[1], 1, true)) then
 				return entry[2]
 			end
 		end

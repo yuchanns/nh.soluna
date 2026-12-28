@@ -69,6 +69,16 @@ function WorldFeedback:reset()
 	self._engrave = nil
 	self._engrave_raw = nil
 	self._npc_dlg = nil
+	self._toast = nil
+	self._toast_t = 0
+	self._toast_col = pui.AMBER
+end
+
+function WorldFeedback:push_toast(msg, col)
+	if not msg or msg == "" then return end
+	self._toast = msg
+	self._toast_t = SUBTITLE_TTL
+	self._toast_col = col or pui.AMBER
 end
 
 function WorldFeedback:dismiss_engrave()
@@ -204,9 +214,14 @@ function WorldFeedback:update(dt)
 		self._npc_dlg.t = self._npc_dlg.t - dt
 		if self._npc_dlg.t <= 0 then self._npc_dlg = nil end
 	end
+	if self._toast_t > 0 then
+		self._toast_t = self._toast_t - dt
+		if self._toast_t <= 0 then self._toast = nil end
+	end
 end
 
 function WorldFeedback:is_animating()
+	if self._toast_t > 0 then return true end
 	for i = 1, MAX_FLOATERS do
 		local f <const> = self._floaters[i]
 		if f and f.t > 0 then return true end
@@ -318,14 +333,29 @@ function WorldFeedback:draw(batch, ctx, world, vw, vh, dock_h, ui_font, suppress
 		local alpha <const> = (self._subtitle_t < 0.8) and math_floor(255 * (self._subtitle_t / 0.8)) or 255
 		local fg <const> = (self._subtitle_col & 0x00ffffff) | (alpha << 24)
 		local out <const> = (0x080a14) | (alpha << 24)
-		local sw <const> = math_min(vw - 24, 540)
-		local sh <const> = 20
+		local sfs <const> = vh < 300 and 11 or 12
+		local sw <const> = math_min(vw - 20, 540)
+		local sh <const> = math_max(18, math_min(34, ctx:measure_height(ui_font, sfs, self._subtitle, sw - 4, 34) + 4))
 		local sx <const> = (vw - sw) // 2
-		local sy <const> = base_y - sh
+		local sy <const> = math_max(vh < 300 and 66 or 52, base_y - sh)
 		batch:add(matclip.rect(sw, sh), sx, sy)
-		pui.outlined_text(batch, ctx, ui_font, 12, self._subtitle, sx, sy, sw, sh, fg, out, ALIGN_CV)
+		pui.outlined_text(batch, ctx, ui_font, sfs, self._subtitle, sx, sy, sw, sh, fg, out, ALIGN_CV)
 		batch:add(matclip.rect())
 	end
+end
+
+-- Transient Style C toast banner drawn above drawers (e.g., quickbar full warning).
+function WorldFeedback:draw_toast(batch, ctx, vw, vh, ui_font)
+	if not self._toast or self._toast_t <= 0 or not ui_font or ui_font <= 0 then return end
+	local fs <const> = vh < 300 and 11 or 12
+	local tw <const> = math_min(vw - 24, math_max(140, ctx:ui_text_width(self._toast, fs) + 22))
+	local th <const> = math_max(24, ctx:measure_height(ui_font, fs, self._toast, tw - 16, 48) + 10)
+	local tx <const> = (vw - tw) // 2
+	local ty <const> = vh < 300 and 8 or 16
+	batch:add(quad(tw + 2, th + 2, pui.INK), tx - 1, ty - 1)
+	batch:add(quad(tw, th, pui.AMBER_BG), tx, ty)
+	draw_mod.border(batch, tx, ty, tw, th, self._toast_col)
+	pui.shadow_text(batch, ctx, ui_font, fs, self._toast, tx + 8, ty + 2, tw - 16, th - 4, 0xfffff2d4, pui.INK, ALIGN_CV)
 end
 
 local mod <const> = {}

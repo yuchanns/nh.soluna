@@ -81,6 +81,10 @@ schinese :
 	prompt.engrave_ward : "填入守护真言"
 	prompt.engrave_erase : "抹去重刻"
 	prompt.engrave_append : "续刻其后"
+	prompt.free_slot : "分配至空位 (${ch})"
+	prompt.choose_slot : "自选栏位…"
+	prompt.backspace : "退格"
+	qb.full : "快捷栏已满，请先点编排移除槽位"
 	cc.resume : "续途"
 	cc.random : "随机"
 	cc.name : "名姓"
@@ -300,6 +304,8 @@ schinese :
 	inv.act.pin : "钉快捷"
 	inv.act.unpin : "取消钉"
 	inv.cursed_warn : "此物遭咒附身，无法直接卸下！"
+	inv.blocked_cloak : "请先卸下外层披风！"
+	inv.blocked_armor : "请先卸下外层身甲！"
 
 	# Spellbook Panel
 	spell.title : "法术秘录"
@@ -378,6 +384,8 @@ schinese :
 	end.tomb_quit : "尘缘暂歇 · 封剑归山"
 	end.tomb_score : "功德 ${s}  ·  灵钱 ${g}  ·  止步第${d}层"
 	end.topten_title : "仙途英烈榜"
+	end.view_topten : "查看英烈榜"
+	end.back_tomb : "返回墓碑"
 	end.geno_title : "已灭绝妖族"
 
 	# Time of day (12 shichen)
@@ -501,7 +509,32 @@ schinese :
 	nh.msg.mon_bites_you : "${mon}咬伤了你！"
 	nh.msg.mon_misses_you : "${mon}扑空了。"
 	nh.msg.mon_hits_mon : "${a}击中了${b}！"
+	nh.msg.mon_misses_mon : "${a}未能击中${b}。"
 	nh.msg.mon_kills_mon : "${a}击败了${b}！"
+	nh.msg.mon_killed : "${target}倒下了！"
+	nh.msg.mon_flees : "${mon}落荒而逃！"
+	nh.msg.mon_wakes : "${mon}惊醒了。"
+	nh.msg.mon_picks_up : "${mon}拾起了${item}。"
+	nh.msg.mon_drops : "${mon}丢下了${item}。"
+	nh.msg.safety_rest : "附近有敌逼近，已取消原地调息。"
+	nh.msg.safety_search : "附近已发现魔物，无需重复搜寻。"
+	nh.msg.attr_max : "你的${stat}已臻当前极限。"
+	nh.msg.attr_min : "你的${stat}已跌至谷底。"
+	nh.msg.attr_up : "你感到${stat}有所精进！"
+	nh.msg.attr_down : "你感到${stat}有所衰弱！"
+	nh.msg.blocked_takeoff : "身着${outer}时无法直接卸下${item}。"
+	nh.msg.now_wielding : "你已持握${item}。"
+	nh.msg.now_unarmed : "你已收兵徒手。"
+	nh.msg.already_wield : "你正持握着${item}。"
+	nh.msg.you_pickup : "你拾起了${item}。"
+	nh.msg.moving_item : "已移至：${item}。"
+	nh.msg.put_in : "你将${item}收入了${cont}。"
+	nh.msg.take_out : "你从${cont}中取出了${item}。"
+	nh.msg.spell_learn : "你领悟了法诀「${spell}」！"
+	nh.msg.spell_refresh : "你重温了法诀「${spell}」的记忆。"
+	nh.msg.bump_mon : "你迎面撞上了${mon}。"
+	nh.msg.pet_in_way : "你停住了脚步，${mon}挡在前方！"
+	nh.msg.mon_appears : "${mon}出现在你身旁。"
 	nh.msg.see_here : "此处放着：${item}。"
 	nh.msg.several_here : "脚下散落着数件器物。"
 	nh.msg.many_here : "脚下堆着诸多器物。"
@@ -545,6 +578,9 @@ schinese :
 	nh.prompt.eat_here : "脚下有${item}，要直接食用吗？"
 	nh.prompt.eat_item : "确定要食用${item}吗？"
 	nh.prompt.pay_gold : "是否支付 ${n} 枚灵钱结账？"
+	nh.prompt.split_to : "将这 ${n} 件拆分至哪个栏位？"
+	nh.prompt.count : "输入数量：${n}"
+	nh.prompt.call_item : "为${item}赐予类别名："
 	nh.death.died : "道途陨落于秘境之中"
 	nh.death.choked : "暴食噎毙于秘境"
 	nh.death.poisoned : "剧毒攻心，身陨秘境"
@@ -575,9 +611,38 @@ schinese :
 	nh.insight.hp_line : "气血：${cur} / ${max}"
 	nh.insight.pw_line : "灵力：${cur} / ${max}"
 	nh.insight.xp_line : "累计修为经验：${n}"
+	nh.insight.xp_next_line : "累计修为经验：${n}（距第 ${lv} 境尚需 ${need}）"
+	nh.insight.score_line : "当前道评：${n} 分"
 	nh.insight.ac_line : "当前护甲值（AC）：${n}"
 	nh.insight.wallet_gold : "囊中灵钱：${n} 枚"
+	nh.insight.pack_gold : "另有 ${n} 枚灵钱收于行囊容器中。"
 	nh.insight.wallet_empty : "囊中空无一文。"
+	nh.insight.autopickup_off : "自动拾取：关闭。"
+	nh.insight.autopickup_on : "自动拾取：开启${detail}。"
+	nh.insight.wielding : "当前持握：${item}。"
+	nh.insight.skill_have : "${sk}修为：${lv}。"
+	nh.insight.skill_can_enh : "（可精进！）"
+	nh.insight.elapsed_time : "累计历练耗时：${t}。"
+	nh.insight.rerolled_n : "角色属性曾重骰 ${n}。"
+	nh.insight.bones_cnt : "本局曾途经 ${n} 处遗骨残层。"
+	nh.insight.wishes_n : "戒律：共向天道许愿 ${n} 次。"
+	nh.insight.geno_n : "戒律：已灭绝 ${n} 种妖族。"
+	nh.insight.weaphit_n : "记录：持兵刃击敌 ${n} 次。"
+	nh.insight.lit_n : "记录：研读或刻字 ${n} 次。"
+	nh.insight.polypile_n : "记录：转化器物 ${n} 件。"
+	nh.insight.polyself_n : "记录：幻化异形 ${n} 次。"
+	nh.insight.attained_rank : "功绩：晋升至「${rank}」位阶。"
+	nh.insight.attr_cur : "当前"
+	nh.insight.attr_base : "基础"
+	nh.insight.attr_peak : "峰值"
+	nh.insight.attr_lim : "上限"
+	nh.insight.attr_innate_lim : "天生上限"
+	nh.unit.day : "天"
+	nh.unit.hour : "时"
+	nh.unit.min : "分"
+	nh.unit.sec : "秒"
+	nh.topten.reached_rank : "恭喜登上仙途英烈榜第 ${r} 名（前 ${max} 名）！"
+	nh.topten.not_beat : "未能打破你此前 ${pts} 分的最高道评。"
 	nh.insight.on_level : "身处${dgn}第 ${d} 层。"
 	nh.insight.overview_lvl : "第 ${d} 层：${desc}"
 	nh.end.asc_pts : "功成圆满证道飞升，最终道评 ${pts} 分，"
@@ -610,6 +675,10 @@ schinese :
 	nh.end.line3 : "终局修为境 ${lv}，气血上限 ${hp} 点。"
 	nh :
 		mon :
+			it : "它"
+			something : "某物"
+			someone : "某人"
+			somebody : "某人"
 			kitten : "小灵猫"
 			housecat : "灵猫"
 			large_cat : "大灵猫"
@@ -1545,6 +1614,46 @@ schinese :
 			no_species_genocided : "尚未灭绝任何妖族。"
 			not_wearing_any_armor_or_accessories : "你身上并未穿戴任何甲胄或饰物。"
 			not_wearing_any_accessories_or_armor : "你身上并未佩戴任何饰物或甲胄。"
+			this_doorway_has_no_door : "这道门框上没有门扉。"
+			this_door_is_broken : "这扇门已经损毁了。"
+			the_door_is_stuck : "这扇门卡住了。"
+			the_door_is_already_open : "这扇门已经开着了。"
+			the_door_is_already_closed : "这扇门已经关着了。"
+			the_door_is_already_unlocked : "这扇门并未上锁。"
+			you_hear_a_door_open : "附近传来推门之声。"
+			you_hear_a_door_close : "附近传来关门之声。"
+			you_hear_someone_open_a_door : "附近有人推开了门。"
+			you_hear_a_distant_crash : "远处传来一声闷响。"
+			you_hear_a_loud_crash : "附近传来一声巨响！"
+			you_succeed_in_opening_the_door : "你顺利推开了门。"
+			you_succeed_in_closing_the_door : "你顺利关上了门。"
+			you_succeed_in_unlocking_the_door : "你顺利解开了门锁。"
+			you_succeed_in_locking_the_door : "你锁上了门。"
+			you_fail_to_unlock_the_door : "未能解开门锁。"
+			you_fail_to_open_the_door : "未能推开门扉。"
+			you_can_t_go_up_here : "此处无法向上攀登。"
+			you_can_t_go_down_here : "此处无法向下行进。"
+			you_cannot_go_up_here : "此处无法向上攀登。"
+			you_cannot_go_down_here : "此处无法向下行进。"
+			there_are_no_stairs_here : "此处并无阶梯。"
+			you_ascend_the_stairs : "你拾阶而上。"
+			you_descend_the_stairs : "你沿阶而下。"
+			it_s_a_closed_door : "眼前是一扇关闭的门。"
+			it_s_an_open_door : "眼前是一扇敞开的门。"
+			it_s_a_locked_door : "眼前是一扇上锁的门。"
+			you_feel_a_doorway : "你摸到一道门框。"
+			you_feel_a_door : "你摸到一扇门扉。"
+			you_feel_feverish : "你感到浑身发烫。"
+			you_feel_tired : "你感到有些疲倦。"
+			you_feel_dizzy : "你感到一阵晕眩。"
+			you_feel_a_bit_dizzy : "你略感头晕目眩。"
+			you_feel_steady_again : "你稳住了身形。"
+			you_feel_less_confused_now : "你的神智清醒了些许。"
+			you_rest_a_moment : "你原地调息片刻。"
+			you_stop : "你停下了脚步。"
+			you_have_no_weapon_readied : "你并未备好任何兵刃。"
+			the_spellbook_crumbles_to_dust : "秘笈化作漫天尘埃消散了！"
+			this_spellbook_is_too_difficult_for_you_to_comprehend : "此卷秘笈过于深奥，你一时难以参悟。"
 		msg_sub :
 			{ "You can't reach", "距离太远，够不到。" }
 			{ "welded to your hand", "兵刃遭咒粘附手中，无法更换！" }
@@ -1553,6 +1662,7 @@ schinese :
 			{ "You feel unlucky", "一股晦气悄然缠身。" }
 			{ "You feel watched", "你隐约感到暗处有目光窥视。" }
 			{ "You hear someone counting money", "远处传来清点铜钱的叮当声。" }
+			{ "You hear someone counting gold coins", "远处传来清点灵钱的叮当声。" }
 			{ "You hear the chime of a cash register", "远处传来商铺算盘与钱箱的轻响。" }
 			{ "You hear a distant howling", "幽深处传来阵阵狼嚎。" }
 			{ "You hear a splash", "附近传来水花溅落之声。" }
@@ -1691,6 +1801,11 @@ schinese :
 			items_to_drop : "待丢弃物品"
 			your_possessions : "遗留行囊器物"
 			attributes : "命格属性"
+			basics : "基础状况："
+			status : "当前状态："
+			miscellaneous : "杂项记录："
+			achievement : "修行功绩："
+			achievements : "修行功绩："
 			background : "出身背景："
 			skills : "武技与法脉："
 			ignored_unless_some_other_choices_are_also_picked : "（须同时勾选下方至少一项类别方才生效）"
@@ -1704,6 +1819,11 @@ schinese :
 			items_of_unknown_type : "未知种类物品"
 			items_with_a_name : "已命名物品"
 			background : "出身背景："
+			basics : "基础状况："
+			status : "当前状态："
+			miscellaneous : "杂项记录："
+			achievement : "修行功绩："
+			achievements : "修行功绩："
 			unpaid_items : "未付款项"
 			b_u_c_status : "按祝福/诅咒状态筛选"
 			select_individual_items : "逐件挑选物品"
@@ -1733,79 +1853,172 @@ schinese :
 			support_information : "支持与社区反馈信息"
 			list_of_wizard_mode_commands : "调试（巫师）模式指令列表"
 		insight_sub :
+			{ "Character rerolling was not enabled", "规则：未开启角色属性重骰。" }
+			{ "Your character was not rerolled", "规则：未重骰初始属性。" }
 			{ "You are running in debug mode", "当前处于调试模式。" }
 			{ "You are running in explore mode", "当前处于探索模式。" }
 			{ "You have just started your adventure", "你的秘境修行之旅刚刚启程。" }
-			{ "You have been foodless", "戒律：全程辟谷未进食。" }
-			{ "You have followed a strict vegan diet", "戒律：全程严守纯素。" }
-			{ "You have been a vegetarian", "戒律：全程茹素。" }
-			{ "You were an atheist", "戒律：从未向神明祈祷。" }
-			{ "You never hit with a wielded weapon", "戒律：从未持兵刃伤敌。" }
-			{ "You were a pacifist", "戒律：戒杀未曾伤生。" }
-			{ "You were illiterate", "戒律：未曾研读符卷秘笈。" }
-			{ "You never genocided any monsters", "戒律：从未灭绝任何妖族。" }
-			{ "You never polymorphed an object", "戒律：从未转化器物。" }
-			{ "You never changed form", "戒律：从未幻化异形。" }
-			{ "You used no wishes", "戒律：未曾向天道许愿。" }
-			{ "You did not wish for any artifacts", "戒律：未曾许愿神器。" }
-			{ "You had no pets", "戒律：孤身独行未携灵宠。" }
+			{ "You haven't encountered any bones levels", "本局未曾遭遇遗骨残层。" }
+			{ "You disabled loading and storing of bones levels", "已禁用遗骨残层读取与保存。" }
+			{ "You disabled loading of bones levels", "已禁用遗骨残层读取。" }
+			{ "You are blind from birth", "戒律：天生盲目未曾视物。" }
+			{ "You are deaf from birth", "戒律：天生失聪未曾听声。" }
+			{ "You are without possessions", "戒律：身无长物赤贫开局。" }
+			{ "You are faithfully nudist", "戒律：全程未着寸甲。" }
+			{ "You have gone without food", "戒律：全程辟谷未进食。" }
+			{ "You have gone without any armor", "功绩：未着甲胄历险。" }
+			{ "You followed a strict vegan diet", "戒律：全程严守纯素。" }
+			{ "You are vegetarian", "戒律：全程茹素。" }
+			{ "You are an atheist", "戒律：从未向神明祈祷。" }
+			{ "You have never hit with a wielded weapon", "戒律：从未持兵刃伤敌。" }
+			{ "You are a pacifist", "戒律：戒杀未曾伤生。" }
+			{ "You are illiterate", "戒律：未曾研读符卷秘笈。" }
+			{ "You have never had a pet", "戒律：孤身独行未携灵宠。" }
+			{ "You have never genocided any monsters", "戒律：从未灭绝任何妖族。" }
+			{ "You have never polymorphed an object", "戒律：从未转化器物。" }
+			{ "You have never changed form", "戒律：从未幻化异形。" }
+			{ "You attempted no wishes", "戒律：未曾向天道许愿。" }
+			{ "You have not wished for any artifacts", "戒律：未曾许愿神器。" }
+			{ "You have not violated any of the special Sokoban rules", "戒律：严守推箱秘境古规。" }
+			{ "You violated the special Sokoban rules", "记录：曾破推箱秘境古规。" }
+			{ "You are exploring without being able to see", "功绩：盲目探秘前行。" }
+			{ "You entered the Gnomish Mines", "功绩：踏入焦侥矿脉。" }
+			{ "You entered Minetown", "功绩：抵达矿脉古镇。" }
+			{ "You entered a shop", "功绩：造访秘境商铺。" }
+			{ "You entered a temple", "功绩：参拜秘境神庙。" }
+			{ "You consulted the Oracle of Delphi", "功绩：问卜德尔斐神谕。" }
+			{ "You read from a Discworld novel", "功绩：翻阅异界奇书。" }
+			{ "You entered Sokoban", "功绩：踏入推箱奇境。" }
+			{ "You completed Sokoban", "功绩：通关推箱奇境。" }
+			{ "You completed the Gnomish Mines", "功绩：穷尽焦侥矿脉。" }
+			{ "You entered the Big Room", "功绩：步入万妖大殿。" }
+			{ "You defeated Medusa", "功绩：斩杀美杜莎。" }
+			{ "You learned the tune", "功绩：习得古堡吊桥通关乐章。" }
+			{ "the Bell of Opening", "功绩：曾执掌启门圣铃。" }
+			{ "You entered Gehennom", "功绩：深入九幽炼狱。" }
+			{ "the Candelabrum of Invocation", "功绩：曾执掌唤神七烛台。" }
+			{ "the Book of the Dead", "功绩：曾执掌亡灵秘典。" }
+			{ "Moloch's Sanctum", "功绩：开启摩洛圣殿之门。" }
+			{ "the Amulet of Yendor", "功绩：曾取得炎陀护符。" }
+			{ "reached the Elemental Planes", "功绩：踏入五行元素位面。" }
+			{ "reached the Astral Plane", "功绩：登临星界天坛。" }
+			{ "You ascended", "至高功绩：白日飞升，证道成仙！" }
+			{ "You are not hungry", "饱腹状况：气足神完，并不饥饿。" }
+			{ "You are satiated", "饱腹状况：腹中饱胀。" }
+			{ "You are hungry", "饱腹状况：腹中饥饿。" }
+			{ "You are weak", "饱腹状况：饥乏虚弱。" }
+			{ "You are fainting", "饱腹状况：濒临饿晕！" }
+			{ "You are unencumbered", "负重状况：身轻如燕，毫无负担。" }
+			{ "You are burdened", "负重状况：行囊微沉（负担）。" }
+			{ "You are stressed", "负重状况：行囊沉重（吃力）。" }
+			{ "You are strained", "负重状况：步履维艰（过重）。" }
+			{ "You are overtaxed", "负重状况：力不能支（极重）。" }
+			{ "You are overloaded", "负重状况：寸步难行（超载）。" }
+			{ "You are empty handed", "当前双手空空（徒手）。" }
+			{ "You are bare handed", "当前赤手空拳（徒手）。" }
+			{ "You are wielding two weapons at once", "当前正双持两件兵刃。" }
+			{ "You are not wearing any armor", "身上未穿戴任何甲胄。" }
+			{ "You do not wear any armor", "修行清规：不着任何甲胄。" }
+			{ "Your spell casting is enhanced by wearing a robe", "施法加成：身着法袍令灵诀更为顺畅。" }
+			{ "Your spell casting is impaired by metallic armor", "施法受阻：金属甲胄压制了施法成功率。" }
 			{ "You are fire resistant", "抗性：火焰抗性。" }
 			{ "You are cold resistant", "抗性：寒冰抗性。" }
 			{ "You are sleep resistant", "抗性：昏睡抗性。" }
-			{ "You are disintegration-resistant", "抗性：湮灭抗性。" }
+			{ "You are disintegration resistant", "抗性：湮灭抗性。" }
 			{ "You are shock resistant", "抗性：雷电抗性。" }
 			{ "You are poison resistant", "抗性：毒素抗性。" }
 			{ "You are acid resistant", "抗性：酸液抗性。" }
+			{ "You are level-drain resistant", "抗性：汲魂抗性。" }
+			{ "You are immune to sickness", "抗性：免疫瘟疫绝症。" }
+			{ "You are stone resistant", "抗性：石化抗性。" }
+			{ "You are invulnerable", "特性：金刚不坏，万劫不侵。" }
 			{ "You are magic-protected", "抗性：法术护佑抗魔。" }
+			{ "You are warded", "护魔等级：初阶法护（MC1）。" }
+			{ "You are guarded", "护魔等级：中阶法护（MC2）。" }
+			{ "You are protected from shape changers", "抗性：抵御变形妖物。" }
+			{ "You are protected", "护魔等级：高阶法护（MC3）。" }
+			{ "You resist hallucinations", "抗性：心志清明，抵御幻觉。" }
+			{ "You can recognize detrimental food", "灵觉：可辨识有毒或变质食物。" }
+			{ "You see invisible", "灵觉：破隐灵目。" }
 			{ "You are telepathic", "灵觉：神念通感。" }
-			{ "You can see invisible", "灵觉：破隐灵目。" }
+			{ "You are warned of undead", "灵觉：亡灵警觉。" }
+			{ "You are warned", "灵觉：危机警觉。" }
+			{ "You have automatic searching", "灵觉：自动搜寻暗门与机关。" }
+			{ "You are clairvoyant", "灵觉：天眼通明。" }
 			{ "You have infravision", "灵觉：暗夜热视。" }
+			{ "You are invisible", "状态：隐身避目。" }
+			{ "You are displaced", "特性：幻影移形。" }
 			{ "You are stealthy", "特性：悄声潜行。" }
-			{ "You are fast", "特性：身法迅疾。" }
+			{ "You aggravate monsters", "隐患：易激怒周边妖物。" }
+			{ "You cause conflict", "特性：引发妖物自相残杀。" }
+			{ "You can jump", "身法：可纵身飞跃。" }
+			{ "You can teleport", "身法：可瞬息缩地传送。" }
+			{ "You have teleport control", "身法：可精准掌控传送落点。" }
+			{ "You can walk on water", "身法：可踏水而行。" }
+			{ "You can swim", "身法：熟谙水性。" }
+			{ "You can survive without air", "特性：龟息闭气，无需呼吸。" }
+			{ "You can breathe water", "特性：水下自由呼吸。" }
+			{ "You can walk through walls", "特性：穿墙遁壁。" }
+			{ "You regenerate", "特性：气血高速自愈。" }
+			{ "You have slower digestion", "特性：辟谷缓饥。" }
 			{ "You are very fast", "特性：身法极速。" }
+			{ "You are fast", "特性：身法迅疾。" }
+			{ "You have reflection", "特性：反射法术与射线。" }
+			{ "You have free action", "特性：行动自如，免疫麻痹。" }
+			{ "You have fixed abilities", "特性：根骨稳固，不受减益。" }
+			{ "Your life will be saved", "护命：佩有替死保命奇物。" }
+			{ "Your luck is zero", "气运：不盈不亏，运势平和。" }
+			{ "You are extremely lucky", "气运：洪福齐天！" }
+			{ "You are very lucky", "气运：鸿运当头。" }
 			{ "You are lucky", "气运：吉星高照。" }
+			{ "You are extremely unlucky", "气运：霉运罩顶！" }
+			{ "You are very unlucky", "气运：厄运缠身。" }
 			{ "You are unlucky", "气运：时运不济。" }
-			{ "You are extra lucky", "气运：鸿运当头。" }
+			{ "You have extra luck", "气运：自有福缘加持。" }
+			{ "You have reduced luck", "气运：福缘有损。" }
 			{ "Good luck does not time out for you", "气运：好运常驻不消。" }
 			{ "Bad luck does not time out for you", "气运：厄运缠身难散。" }
+			{ "You can safely pray", "神恩：此刻可安心向神明祈祷。" }
+			{ "You can not safely pray", "神恩：暂不宜祈祷，须待片刻。" }
+			{ "You are piously aligned", "道心虔诚，深受神明眷顾。" }
+			{ "You are devoutly aligned", "道心笃定，深得神明赏识。" }
+			{ "You are fervently aligned", "道心炽诚，神明庇佑在身。" }
+			{ "You are stridently aligned", "道心坚定，谨守宗门信条。" }
+			{ "You are aligned", "道心平稳，符合本门阵营。" }
+			{ "You are neutrally aligned", "心境平和，阵营中立。" }
+			{ "You are lawfully aligned", "秉持正道秩序阵营。" }
+			{ "You are chaotically aligned", "行事不羁，属混沌阵营。" }
 			{ "You are right-handed", "惯用手：右手。" }
 			{ "You are left-handed", "惯用手：左手。" }
 			{ "You are ambidextrous", "惯用手：左右兼善。" }
 			{ "You are on a mission for", "身负宗门天命，誓寻炎陀护符。" }
-			{ "You started out", "初始道统阵营如初。" }
 			{ "No creatures vanquished", "尚未斩杀任何妖物。" }
 			{ "No species genocided", "尚未灭绝任何妖族。" }
 			{ "You survived after being killed", "曾蒙天道庇佑起死回生。" }
+			{ "You survived", "本局最终得以生还。" }
+			{ "You are dead", "已道消身陨。" }
 			{ "You are blind", "当前双目失明。" }
+			{ "You are deaf", "当前双耳失聪。" }
 			{ "You are confused", "当前神智混乱。" }
 			{ "You are stunned", "当前晕眩踉跄。" }
 			{ "You are hallucinating", "当前正陷入幻觉。" }
 			{ "You are levitating", "当前正凌空悬浮。" }
 			{ "You are flying", "当前正御空飞行。" }
-			{ "You are invisible", "当前正处于隐身状态。" }
 			{ "You are turning to stone", "危急：正在石化！" }
 			{ "You are turning into slime", "危急：正在化为绿泥！" }
 			{ "You are being strangled", "危急：咽喉受扼窒息！" }
-			{ "You are protected", "蒙受神明护甲庇佑。" }
-			{ "You are piously aligned", "道心虔诚，深受神明眷顾。" }
-			{ "You are neutrally aligned", "心境平和，阵营中立。" }
-			{ "You are lawfully aligned", "秉持正道秩序阵营。" }
-			{ "You are chaotically aligned", "行事不羁，属混沌阵营。" }
-			{ "You didn't beat your previous score", "本次功德未能超越历史最佳纪录。" }
 			{ "You made the top ten", "恭喜名列仙途英烈榜前十！" }
 			{ "No one has played", "暂无历代英烈记录。" }
 			{ "You cannot enhance any skills", "当前尚无任何修为可精进。" }
 			{ "You can enhance", "有可精进的武技或法脉！" }
 			{ "You are not carrying any", "行囊中并无此类器物。" }
-			{ "It was nighttime", "时值夜深人静之际。" }
 			{ "It is nighttime", "时值夜深人静之际。" }
-			{ "It was daytime", "时值白昼晴明之际。" }
 			{ "It is daytime", "时值白昼晴明之际。" }
 			{ "It is the midnight hour", "时值子夜时分。" }
-			{ "The moon was full", "其时皓月当空（满月）。" }
-			{ "The moon is full", "此刻皓月当空（满月）。" }
-			{ "The moon was new", "其时朔月无光（新月）。" }
-			{ "The moon is new", "此刻朔月无光（新月）。" }
+			{ "There is a full moon", "时值皓月当空（满月）。" }
+			{ "There is a new moon", "时值朔月无光（新月）。" }
+			{ "Since you were in wizard mode", "由于处于调试模式，本局战绩不计入道榜。" }
+			{ "Since you were in discover mode", "由于处于探索模式，本局战绩不计入道榜。" }
 	nh.topten.hdr : "排名  功德     修行者与结局"
 	nh.topten.row : "${no}  ${pts}分  ${name}（${role}）· ${outcome}"
 	nh.insight.branch_range : "${dgn}：第${lo}至第${hi}层"

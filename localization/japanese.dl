@@ -81,6 +81,10 @@ japanese :
 	prompt.engrave_ward : "守護真言を刻む"
 	prompt.engrave_erase : "消して刻む"
 	prompt.engrave_append : "続けて刻む"
+	prompt.free_slot : "空き枠へ (${ch})"
+	prompt.choose_slot : "枠を選ぶ…"
+	prompt.backspace : "1字消去"
+	qb.full : "クイック枠が満杯です（編集で枠を空けてください）"
 	cc.resume : "続行"
 	cc.random : "無作為"
 	cc.name : "名姓"
@@ -300,6 +304,8 @@ japanese :
 	inv.act.pin : "登録"
 	inv.act.unpin : "解除"
 	inv.cursed_warn : "呪われているため外せません！"
+	inv.blocked_cloak : "先に外套（クローク）を外してください！"
+	inv.blocked_armor : "先に鎧を外してください！"
 
 	# Spellbook Panel
 	spell.title : "法術書"
@@ -378,6 +384,8 @@ japanese :
 	end.tomb_quit : "修行中断 · 山門帰還"
 	end.tomb_score : "功績 ${s}  ·  路銀 ${g}  ·  第${d}階"
 	end.topten_title : "英傑録"
+	end.view_topten : "英傑録を見る"
+	end.back_tomb : "墓碑へ戻る"
 	end.geno_title : "絶滅種族"
 
 	# Time of day (12 shichen)
@@ -501,7 +509,32 @@ japanese :
 	nh.msg.mon_bites_you : "${mon}に噛まれた！"
 	nh.msg.mon_misses_you : "${mon}の攻撃をかわした。"
 	nh.msg.mon_hits_mon : "${a}が${b}に命中させた！"
+	nh.msg.mon_misses_mon : "${a}の攻撃は${b}に外れた。"
 	nh.msg.mon_kills_mon : "${a}が${b}を倒した！"
+	nh.msg.mon_killed : "${target}は倒れた！"
+	nh.msg.mon_flees : "${mon}は逃げ出した！"
+	nh.msg.mon_wakes : "${mon}が目を覚ました。"
+	nh.msg.mon_picks_up : "${mon}は${item}を拾った。"
+	nh.msg.mon_drops : "${mon}は${item}を落とした。"
+	nh.msg.safety_rest : "近くに魔物がいるため待機を中断した。"
+	nh.msg.safety_search : "近くに魔物がすでに見つかっている。"
+	nh.msg.attr_max : "${stat}はすでに上限に達している。"
+	nh.msg.attr_min : "${stat}はすでに下限に達している。"
+	nh.msg.attr_up : "${stat}が高まった気がする！"
+	nh.msg.attr_down : "${stat}が衰えた気がする！"
+	nh.msg.blocked_takeoff : "${outer}を着たままでは${item}を脱げない。"
+	nh.msg.now_wielding : "${item}を構えた。"
+	nh.msg.now_unarmed : "素手になった。"
+	nh.msg.already_wield : "すでに${item}を構えている。"
+	nh.msg.you_pickup : "${item}を拾った。"
+	nh.msg.moving_item : "移動：${item}。"
+	nh.msg.put_in : "${item}を${cont}に入れた。"
+	nh.msg.take_out : "${cont}から${item}を取り出した。"
+	nh.msg.spell_learn : "法術「${spell}」を習得した！"
+	nh.msg.spell_refresh : "法術「${spell}」の記憶が鮮明になった。"
+	nh.msg.bump_mon : "${mon}にぶつかった。"
+	nh.msg.pet_in_way : "足を止めた。${mon}が行く手を塞いでいる！"
+	nh.msg.mon_appears : "${mon}がすぐそばに現れた。"
 	nh.msg.see_here : "足元に${item}がある。"
 	nh.msg.several_here : "足元にいくつかの品がある。"
 	nh.msg.many_here : "足元にたくさんの品が積まれている。"
@@ -545,6 +578,9 @@ japanese :
 	nh.prompt.eat_here : "足元の${item}を食べますか？"
 	nh.prompt.eat_item : "${item}を食べますか？"
 	nh.prompt.pay_gold : "${n} 金を支払いますか？"
+	nh.prompt.split_to : "${n} 個をどの枠へ分けますか？"
+	nh.prompt.count : "個数入力：${n}"
+	nh.prompt.call_item : "${item}の種別名を入力："
 	nh.death.died : "迷宮の奥で倒れた"
 	nh.death.choked : "食べ物を喉に詰まらせた"
 	nh.death.poisoned : "毒に侵されて倒れた"
@@ -575,9 +611,38 @@ japanese :
 	nh.insight.hp_line : "体力：${cur} / ${max}"
 	nh.insight.pw_line : "霊力：${cur} / ${max}"
 	nh.insight.xp_line : "累計経験値：${n}"
+	nh.insight.xp_next_line : "累計経験値：${n}（第${lv}位まであと ${need}）"
+	nh.insight.score_line : "現在の評点：${n} 点"
 	nh.insight.ac_line : "防御値（AC）：${n}"
 	nh.insight.wallet_gold : "所持金：${n} 枚"
+	nh.insight.pack_gold : "別に ${n} 枚の金貨が袋にしまわれている。"
 	nh.insight.wallet_empty : "所持金は空です。"
+	nh.insight.autopickup_off : "自動拾得：オフ。"
+	nh.insight.autopickup_on : "自動拾得：オン${detail}。"
+	nh.insight.wielding : "現在の武器：${item}。"
+	nh.insight.skill_have : "${sk}技能：${lv}。"
+	nh.insight.skill_can_enh : "（熟達可能！）"
+	nh.insight.elapsed_time : "累計プレイ時間：${t}。"
+	nh.insight.rerolled_n : "能力の振り直し回数：${n}。"
+	nh.insight.bones_cnt : "骨階を ${n} 回訪れた。"
+	nh.insight.wishes_n : "誓約：願いを ${n} 回試みた。"
+	nh.insight.geno_n : "誓約：${n} 種族を絶滅させた。"
+	nh.insight.weaphit_n : "記録：武器で ${n} 回攻撃した。"
+	nh.insight.lit_n : "記録：読書・刻印を ${n} 回行った。"
+	nh.insight.polypile_n : "記録：品を ${n} 個変化させた。"
+	nh.insight.polyself_n : "記録：変身を ${n} 回行った。"
+	nh.insight.attained_rank : "実績：位階「${rank}」に到達した。"
+	nh.insight.attr_cur : "現在"
+	nh.insight.attr_base : "基礎"
+	nh.insight.attr_peak : "最高"
+	nh.insight.attr_lim : "上限"
+	nh.insight.attr_innate_lim : "生来上限"
+	nh.unit.day : "日"
+	nh.unit.hour : "時間"
+	nh.unit.min : "分"
+	nh.unit.sec : "秒"
+	nh.topten.reached_rank : "英傑録 第${r}位（上位${max}名）に名を刻んだ！"
+	nh.topten.not_beat : "自己最高記録（${pts}点）は超えられなかった。"
 	nh.insight.on_level : "${dgn} 第${d}階にいます。"
 	nh.insight.overview_lvl : "第${d}階：${desc}"
 	nh.end.asc_pts : "天界昇華を達成、最終評点 ${pts} 点、"
@@ -610,6 +675,10 @@ japanese :
 	nh.end.line3 : "到達位階 ${lv}、最大体力 ${hp}。"
 	nh :
 		mon :
+			it : "それ"
+			something : "何か"
+			someone : "誰か"
+			somebody : "誰か"
 			kitten : "子猫"
 			housecat : "飼い猫"
 			large_cat : "大猫"
@@ -1320,10 +1389,52 @@ japanese :
 			no_species_genocided : "絶滅した種族はいません。"
 			not_wearing_any_armor_or_accessories : "防具も装飾品も装備していません。"
 			not_wearing_any_accessories_or_armor : "装飾品も防具も装備していません。"
+			this_doorway_has_no_door : "この出入口には扉がない。"
+			this_door_is_broken : "この扉は壊れている。"
+			the_door_is_stuck : "扉は引っかかっている。"
+			the_door_is_already_open : "この扉はすでに開いている。"
+			the_door_is_already_closed : "この扉はすでに閉まっている。"
+			the_door_is_already_unlocked : "この扉には鍵がかかっていない。"
+			you_hear_a_door_open : "近くで扉が開く音がした。"
+			you_hear_a_door_close : "近くで扉が閉まる音がした。"
+			you_hear_someone_open_a_door : "誰かが扉を開ける音がした。"
+			you_hear_a_distant_crash : "遠くで激しい物音がした。"
+			you_hear_a_loud_crash : "近くで大きな衝突音がした！"
+			you_succeed_in_opening_the_door : "扉を開けることに成功した。"
+			you_succeed_in_closing_the_door : "扉を閉めることに成功した。"
+			you_succeed_in_unlocking_the_door : "鍵を開けることに成功した。"
+			you_succeed_in_locking_the_door : "扉に鍵をかけた。"
+			you_fail_to_unlock_the_door : "鍵を開けられなかった。"
+			you_fail_to_open_the_door : "扉を開けられなかった。"
+			you_can_t_go_up_here : "ここからは上へ登れない。"
+			you_can_t_go_down_here : "ここからは下へ降りられない。"
+			you_cannot_go_up_here : "ここからは上へ登れない。"
+			you_cannot_go_down_here : "ここからは下へ降りられない。"
+			there_are_no_stairs_here : "ここには階段がない。"
+			you_ascend_the_stairs : "階段を上った。"
+			you_descend_the_stairs : "階段を降りた。"
+			it_s_a_closed_door : "閉じた扉がある。"
+			it_s_an_open_door : "開いた扉がある。"
+			it_s_a_locked_door : "鍵のかかった扉がある。"
+			you_feel_a_doorway : "出入口に触れた。"
+			you_feel_a_door : "扉に触れた。"
+			you_feel_feverish : "体が熱っぽく感じる。"
+			you_feel_tired : "疲れを感じる。"
+			you_feel_dizzy : "めまいがする。"
+			you_feel_a_bit_dizzy : "少しふらつく。"
+			you_feel_steady_again : "足元が安定した。"
+			you_feel_less_confused_now : "頭が少しすっきりした。"
+			you_rest_a_moment : "ひと息ついて待機した。"
+			you_stop : "足を止めた。"
+			you_have_no_weapon_readied : "武器を構えていない。"
+			the_spellbook_crumbles_to_dust : "魔導書は塵となって崩れ去った！"
+			this_spellbook_is_too_difficult_for_you_to_comprehend : "この魔導書は難解すぎて読み解けない。"
 		msg_sub :
 			{ "Since you were in wizard mode", "デバッグモードのため記録は記録表に登録されません。" }
 			{ "welded to your hand", "呪われて手から離れない！" }
 			{ "is cursed", "呪われている！" }
+			{ "You hear someone counting money", "遠くでお金を数える音が聞こえる。" }
+			{ "You hear someone counting gold coins", "遠くで金貨を数える音が聞こえる。" }
 			{ "Do you want your possessions identified", "所持品を鑑定して確認しますか？" }
 			{ "Do you want to see your attributes", "最終能力を確認しますか？" }
 			{ "Do you want to see your conduct", "誓約・戒律を確認しますか？" }
@@ -1436,6 +1547,11 @@ japanese :
 			items_to_drop : "置く品"
 			your_possessions : "所持品"
 			attributes : "能力"
+			basics : "基本状況："
+			status : "現在の状態："
+			miscellaneous : "その他："
+			achievement : "実績："
+			achievements : "実績："
 			background : "経歴："
 			skills : "技能："
 			ignored_unless_some_other_choices_are_also_picked : "（下の項目と併せて選んだ場合のみ有効）"
@@ -1449,6 +1565,11 @@ japanese :
 			items_of_unknown_type : "種類不明の品"
 			items_with_a_name : "名付け済みの品"
 			background : "経歴："
+			basics : "基本状況："
+			status : "現在の状態："
+			miscellaneous : "その他："
+			achievement : "実績："
+			achievements : "実績："
 			unpaid_items : "未払いの品"
 			b_u_c_status : "祝福・呪い状態で選ぶ"
 			select_individual_items : "個別に品を選ぶ"
@@ -1478,77 +1599,172 @@ japanese :
 			support_information : "サポート情報"
 			list_of_wizard_mode_commands : "検証（ウィザード）モード指令一覧"
 		insight_sub :
+			{ "Character rerolling was not enabled", "規則：能力の振り直しは無効でした。" }
+			{ "Your character was not rerolled", "規則：初期能力の振り直しはしていません。" }
 			{ "You are running in debug mode", "現在、検証モードで実行中です。" }
 			{ "You are running in explore mode", "現在、探索モードで実行中です。" }
 			{ "You have just started your adventure", "冒険は始まったばかりです。" }
-			{ "You have been foodless", "誓約：一度も食事をしていません。" }
-			{ "You have followed a strict vegan diet", "誓約：完全菜食を守っています。" }
-			{ "You have been a vegetarian", "誓約：菜食を守っています。" }
-			{ "You were an atheist", "誓約：一度も祈りを捧げていません。" }
-			{ "You never hit with a wielded weapon", "誓約：武器で攻撃していません。" }
-			{ "You were a pacifist", "誓約：不殺を守っています。" }
-			{ "You were illiterate", "誓約：巻物や書物を読んでいません。" }
-			{ "You never genocided any monsters", "誓約：種族を絶滅させていません。" }
-			{ "You never polymorphed an object", "誓約：道具を変化させていません。" }
-			{ "You never changed form", "誓約：姿を変えていません。" }
-			{ "You used no wishes", "誓約：願いを使っていません。" }
-			{ "You did not wish for any artifacts", "誓約：神器を願っていません。" }
-			{ "You had no pets", "誓約：仲間を連れていません。" }
+			{ "You haven't encountered any bones levels", "骨階には遭遇していません。" }
+			{ "You disabled loading and storing of bones levels", "骨階の読み書きは無効です。" }
+			{ "You disabled loading of bones levels", "骨階の読み込みは無効です。" }
+			{ "You are blind from birth", "誓約：生まれつき盲目です。" }
+			{ "You are deaf from birth", "誓約：生まれつき聴覚がありません。" }
+			{ "You are without possessions", "誓約：無一文で冒険を始めました。" }
+			{ "You are faithfully nudist", "誓約：一度も防具を着けていません。" }
+			{ "You have gone without food", "誓約：一度も食事をしていません。" }
+			{ "You have gone without any armor", "実績：防具なしで探索しました。" }
+			{ "You followed a strict vegan diet", "誓約：完全菜食を守っています。" }
+			{ "You are vegetarian", "誓約：菜食を守っています。" }
+			{ "You are an atheist", "誓約：一度も祈りを捧げていません。" }
+			{ "You have never hit with a wielded weapon", "誓約：武器で攻撃していません。" }
+			{ "You are a pacifist", "誓約：不殺を守っています。" }
+			{ "You are illiterate", "誓約：巻物や書物を読んでいません。" }
+			{ "You have never had a pet", "誓約：仲間を連れていません。" }
+			{ "You have never genocided any monsters", "誓約：種族を絶滅させていません。" }
+			{ "You have never polymorphed an object", "誓約：道具を変化させていません。" }
+			{ "You have never changed form", "誓約：姿を変えていません。" }
+			{ "You attempted no wishes", "誓約：願いを使っていません。" }
+			{ "You have not wished for any artifacts", "誓約：神器を願っていません。" }
+			{ "You have not violated any of the special Sokoban rules", "誓約：倉庫番の規則を破っていません。" }
+			{ "You violated the special Sokoban rules", "記録：倉庫番の規則を破りました。" }
+			{ "You are exploring without being able to see", "実績：視界なしで迷宮を探索しました。" }
+			{ "You entered the Gnomish Mines", "実績：ノームの鉱山へ入りました。" }
+			{ "You entered Minetown", "実績：鉱山街へ到達しました。" }
+			{ "You entered a shop", "実績：迷宮の店へ入りました。" }
+			{ "You entered a temple", "実績：神殿へ入りました。" }
+			{ "You consulted the Oracle of Delphi", "実績：デルポイの託宣を受けました。" }
+			{ "You read from a Discworld novel", "実績：異世界の物語書を読みました。" }
+			{ "You entered Sokoban", "実績：倉庫番の階へ入りました。" }
+			{ "You completed Sokoban", "実績：倉庫番を踏破しました。" }
+			{ "You completed the Gnomish Mines", "実績：ノームの鉱山を踏破しました。" }
+			{ "You entered the Big Room", "実績：大広間へ足を踏み入れました。" }
+			{ "You defeated Medusa", "実績：メデューサを討伐しました。" }
+			{ "You learned the tune", "実績：城の跳ね橋を開く旋律を習得しました。" }
+			{ "the Bell of Opening", "実績：開扉の鐘を手にしました。" }
+			{ "You entered Gehennom", "実績：ゲヘナへ足を踏み入れました。" }
+			{ "the Candelabrum of Invocation", "実績：招来燭台を手にしました。" }
+			{ "the Book of the Dead", "実績：死者の書を手にしました。" }
+			{ "Moloch's Sanctum", "実績：モロクの聖域へ到達しました。" }
+			{ "the Amulet of Yendor", "実績：イェンダーの魔除けを手にしました。" }
+			{ "reached the Elemental Planes", "実績：元素界へ到達しました。" }
+			{ "reached the Astral Plane", "実績：星界へ到達しました。" }
+			{ "You ascended", "至高実績：天界昇華を達成！" }
+			{ "You are not hungry", "満腹度：空腹ではありません。" }
+			{ "You are satiated", "満腹度：満腹です。" }
+			{ "You are hungry", "満腹度：空腹です。" }
+			{ "You are weak", "満腹度：空腹で衰弱しています。" }
+			{ "You are fainting", "満腹度：餓死寸前です！" }
+			{ "You are unencumbered", "荷物：身軽で負担がありません。" }
+			{ "You are burdened", "荷物：やや重い（重荷）。" }
+			{ "You are stressed", "荷物：かなり重い（圧迫）。" }
+			{ "You are strained", "荷物：極度に重い（限界近し）。" }
+			{ "You are overtaxed", "荷物：動きが極端に鈍い（過重）。" }
+			{ "You are overloaded", "荷物：一歩も動けない（過積載）。" }
+			{ "You are empty handed", "現在、武器を持たず素手です。" }
+			{ "You are bare handed", "現在、素手の状態です。" }
+			{ "You are wielding two weapons at once", "現在、二刀流で構えています。" }
+			{ "You are not wearing any armor", "防具を一切身に着けていません。" }
+			{ "You do not wear any armor", "戒律により防具を着けません。" }
+			{ "Your spell casting is enhanced by wearing a robe", "詠唱補正：ローブにより法術が安定しています。" }
+			{ "Your spell casting is impaired by metallic armor", "詠唱阻害：金属防具が詠唱を妨げています。" }
 			{ "You are fire resistant", "耐性：炎耐性。" }
 			{ "You are cold resistant", "耐性：冷気耐性。" }
 			{ "You are sleep resistant", "耐性：睡眠耐性。" }
-			{ "You are disintegration-resistant", "耐性：分解耐性。" }
+			{ "You are disintegration resistant", "耐性：分解耐性。" }
 			{ "You are shock resistant", "耐性：電撃耐性。" }
 			{ "You are poison resistant", "耐性：毒耐性。" }
 			{ "You are acid resistant", "耐性：酸耐性。" }
+			{ "You are level-drain resistant", "耐性：経験値吸収耐性。" }
+			{ "You are immune to sickness", "耐性：病魔無効。" }
+			{ "You are stone resistant", "耐性：石化耐性。" }
+			{ "You are invulnerable", "特性：不滅の加護。" }
 			{ "You are magic-protected", "耐性：魔法耐性。" }
+			{ "You are warded", "魔法防御：初階（MC1）。" }
+			{ "You are guarded", "魔法防御：中階（MC2）。" }
+			{ "You are protected from shape changers", "耐性：変身魔物からの加護。" }
+			{ "You are protected", "魔法防御：高階（MC3）。" }
+			{ "You resist hallucinations", "耐性：幻覚耐性。" }
+			{ "You can recognize detrimental food", "特性：危険な食料を見分けられます。" }
+			{ "You see invisible", "特性：透明視。" }
 			{ "You are telepathic", "特性：テレパシー。" }
-			{ "You can see invisible", "特性：透明視。" }
+			{ "You are warned of undead", "特性：不死者の気配を察知。" }
+			{ "You are warned", "特性：危険予知。" }
+			{ "You have automatic searching", "特性：自動探索。" }
+			{ "You are clairvoyant", "特性：千里眼。" }
 			{ "You have infravision", "特性：暗視能力。" }
+			{ "You are invisible", "状態：透明状態です。" }
+			{ "You are displaced", "特性：残像による回避。" }
 			{ "You are stealthy", "特性：隠密行動。" }
-			{ "You are fast", "特性：俊足。" }
+			{ "You aggravate monsters", "注意：周囲の魔物を刺激します。" }
+			{ "You cause conflict", "特性：魔物同士を同士討ちさせます。" }
+			{ "You can jump", "特性：跳躍できます。" }
+			{ "You can teleport", "特性：瞬間移動できます。" }
+			{ "You have teleport control", "特性：瞬間移動先を制御できます。" }
+			{ "You can walk on water", "特性：水上歩行できます。" }
+			{ "You can swim", "特性：泳げます。" }
+			{ "You can survive without air", "特性：呼吸なしで生存できます。" }
+			{ "You can breathe water", "特性：水中で呼吸できます。" }
+			{ "You can walk through walls", "特性：壁をすり抜けられます。" }
+			{ "You regenerate", "特性：高速自然治癒。" }
+			{ "You have slower digestion", "特性：消化が遅く腹持ちが良い。" }
 			{ "You are very fast", "特性：超俊足。" }
+			{ "You are fast", "特性：俊足。" }
+			{ "You have reflection", "特性：光線・魔法反射。" }
+			{ "You have free action", "特性：行動の自由（まひ耐性）。" }
+			{ "You have fixed abilities", "特性：能力低下耐性。" }
+			{ "Your life will be saved", "護命：命を救う護符の加護があります。" }
+			{ "Your luck is zero", "運勢：平穏（±0）。" }
+			{ "You are extremely lucky", "運勢：超大吉！" }
+			{ "You are very lucky", "運勢：大吉。" }
 			{ "You are lucky", "運勢：幸運。" }
+			{ "You are extremely unlucky", "運勢：大凶！" }
+			{ "You are very unlucky", "運勢：凶。" }
 			{ "You are unlucky", "運勢：不運。" }
-			{ "You are extra lucky", "運勢：大吉。" }
+			{ "You have extra luck", "運勢：追加の幸運があります。" }
+			{ "You have reduced luck", "運勢：幸運が減少しています。" }
+			{ "Good luck does not time out for you", "運勢：幸運が時間経過で減りません。" }
+			{ "Bad luck does not time out for you", "運勢：不運が時間経過で消えません。" }
+			{ "You can safely pray", "神恩：安全に祈りを捧げられます。" }
+			{ "You can not safely pray", "神恩：今は祈るべき時ではありません。" }
+			{ "You are piously aligned", "信仰心が厚く、神の恩寵を得ています。" }
+			{ "You are devoutly aligned", "信仰心が深く、神に認められています。" }
+			{ "You are fervently aligned", "篤き信仰により神の加護があります。" }
+			{ "You are stridently aligned", "揺るぎなき信仰を保っています。" }
+			{ "You are aligned", "属性は平穏に保たれています。" }
+			{ "You are neutrally aligned", "属性は中立です。" }
+			{ "You are lawfully aligned", "属性は秩序です。" }
+			{ "You are chaotically aligned", "属性は混沌です。" }
 			{ "You are right-handed", "利き手：右手。" }
 			{ "You are left-handed", "利き手：左手。" }
 			{ "You are ambidextrous", "利き手：両利き。" }
 			{ "You are on a mission for", "魔除け奪還の使命を帯びています。" }
-			{ "You started out", "初期の属性を維持しています。" }
 			{ "No creatures vanquished", "まだ倒した魔物はいません。" }
 			{ "No species genocided", "絶滅した種族はいません。" }
 			{ "You survived after being killed", "一度は死の淵から生還しました。" }
+			{ "You survived", "この冒険を生き延びました。" }
+			{ "You are dead", "命尽きました。" }
 			{ "You are blind", "現在、目が見えません。" }
+			{ "You are deaf", "現在、耳が聞こえません。" }
 			{ "You are confused", "現在、混乱しています。" }
 			{ "You are stunned", "現在、めまい状態です。" }
 			{ "You are hallucinating", "現在、幻覚を見ています。" }
 			{ "You are levitating", "現在、宙に浮いています。" }
 			{ "You are flying", "現在、飛行しています。" }
-			{ "You are invisible", "現在、透明状態です。" }
 			{ "You are turning to stone", "危険：石化が進行中！" }
 			{ "You are turning into slime", "危険：スライム化が進行中！" }
 			{ "You are being strangled", "危険：首が絞まっています！" }
-			{ "You are protected", "神の加護を受けています。" }
-			{ "You are piously aligned", "信仰心が厚く、神の恩寵を得ています。" }
-			{ "You are neutrally aligned", "属性は中立です。" }
-			{ "You are lawfully aligned", "属性は秩序です。" }
-			{ "You are chaotically aligned", "属性は混沌です。" }
-			{ "You didn't beat your previous score", "自己最高記録は更新できませんでした。" }
 			{ "You made the top ten", "英傑録トップ10入りを果たしました！" }
 			{ "No one has played", "まだ記録がありません。" }
 			{ "You cannot enhance any skills", "現在熟達できる技はありません。" }
 			{ "You can enhance", "熟達可能な技があります！" }
 			{ "You are not carrying any", "該当する品を持っていません。" }
-			{ "It was nighttime", "時刻は夜間でした。" }
-			{ "It is nighttime", "現在は夜間です。" }
-			{ "It was daytime", "時刻は昼間でした。" }
-			{ "It is daytime", "現在は昼間です。" }
+			{ "It is nighttime", "時刻は夜間です。" }
+			{ "It is daytime", "時刻は昼間です。" }
 			{ "It is the midnight hour", "時刻は子の刻（真夜中）です。" }
-			{ "The moon was full", "満月の夜でした。" }
-			{ "The moon is full", "今夜は満月です。" }
-			{ "The moon was new", "新月の夜でした。" }
-			{ "The moon is new", "今夜は新月です。" }
+			{ "There is a full moon", "満月の夜です。" }
+			{ "There is a new moon", "新月の夜です。" }
+			{ "Since you were in wizard mode", "検証モードのため記録は英傑録に登録されません。" }
+			{ "Since you were in discover mode", "探索モードのため記録は英傑録に登録されません。" }
 	nh.topten.hdr : "順位  功績     修行者と結末"
 	nh.topten.row : "${no}  ${pts}点  ${name}（${role}）・${outcome}"
 	nh.insight.branch_range : "${dgn}：第${lo}〜${hi}階"
