@@ -491,11 +491,6 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, hide_sig, dock_to
 		local ql <const> = w and w.ready and w.hero and w.hero.quiver_letter or nil
 		return (ql and ql ~= "") and ql or false
 	end)
-	local quiver_label_sig <const> = S.memo(function()
-		local snap <const> = session.snap_sig()
-		local w <const> = snap and snap.world or nil
-		return (w and w.ready and w.hero and w.hero.quiver_label) or ""
-	end)
 	local prompt_blocks_sig <const> = S.memo(function()
 		local ps <const> = prompt.state_sig()
 		return (ps ~= nil and (ps.is_inline or ps.targeting or ps.kind == "exited")) and true or false
@@ -551,7 +546,7 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, hide_sig, dock_to
 				local qmeta <const> = (not touch and not mp)
 					and string_format("×%d f", qcnt)
 					or string_format("×%d", qcnt)
-				local qlabel <const> = quiver_label_sig()
+				local qlabel <const> = qit.name or ""
 				total_sn = total_sn + 1
 				all_slots[total_sn] = {
 					kind = "quiver",

@@ -84,13 +84,13 @@ function Hud:close_overlays()
 	return c1 or c2 or c3 or c4 or c5
 end
 
-function Hud:open_inv_drawer(cat_id)
+function Hud:open_inv_drawer(cat_id, sel_letter)
 	self.top_right:close_overlays()
 	self.interact:close()
 	self.spell_panel:close()
 	self.char_sheet:close()
 	self.quickbar:close_edit()
-	self.inv_drawer:open(cat_id)
+	self.inv_drawer:open(cat_id, sel_letter)
 end
 
 function Hud:toggle_inv_drawer()

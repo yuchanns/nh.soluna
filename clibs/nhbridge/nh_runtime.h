@@ -299,7 +299,6 @@ struct nhrt_world {
 	char role_code[8];
 	char level_desc[64];
 	char wep_name[64];
-	char quiver_label[64];
 	char underfoot_label[64];
 	uint32_t hero_step_seq;
 	uint32_t hero_snap_seq;

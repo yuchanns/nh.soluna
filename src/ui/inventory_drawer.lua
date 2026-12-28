@@ -226,6 +226,19 @@ local function paginate_actions(all_acts, an, avail_w, gap, max_rows)
 	return pages, #pages, nil, #pages
 end
 
+local function ensure_sel_visible(self)
+	local vm2 <const> = self._vm()
+	local idx <const> = vm2.sel_idx
+	if not idx or not vm2.visible or vm2.vis_rows <= 0 then
+		return
+	end
+	if idx <= vm2.scroll then
+		self._set_scroll(idx - 1)
+	elseif idx > vm2.scroll + vm2.vis_rows then
+		self._set_scroll(idx - vm2.vis_rows)
+	end
+end
+
 local InventoryDrawer <const> = {}
 InventoryDrawer.__index = InventoryDrawer
 
@@ -233,16 +246,20 @@ function InventoryDrawer:is_open()
 	return self.open_sig()
 end
 
-function InventoryDrawer:open(cat_id)
+function InventoryDrawer:open(cat_id, sel_letter)
 	S.begin_batch()
 	if cat_id ~= nil then
 		self._set_cat(cat_id)
+	end
+	if sel_letter ~= nil then
+		self._set_sel_letter(sel_letter)
 	end
 	self._set_scroll(0)
 	self._set_count_val(0)
 	self._set_act_page(0)
 	self._set_open(true)
 	S.end_batch()
+	ensure_sel_visible(self)
 end
 
 function InventoryDrawer:close()
@@ -300,19 +317,6 @@ function InventoryDrawer:on_touch_drag(dy)
 	if rows ~= 0 then
 		self._drag_acc = self._drag_acc - rows * step_px
 		self:scroll_by(-rows)
-	end
-end
-
-local function ensure_sel_visible(self)
-	local vm2 <const> = self._vm()
-	local idx <const> = vm2.sel_idx
-	if not idx or not vm2.visible or vm2.vis_rows <= 0 then
-		return
-	end
-	if idx <= vm2.scroll then
-		self._set_scroll(idx - 1)
-	elseif idx > vm2.scroll + vm2.vis_rows then
-		self._set_scroll(idx - vm2.vis_rows)
 	end
 end
 

@@ -150,7 +150,7 @@ function SpellPanel:hit_test(x, y)
 	end
 	if vm.total == 0 then
 		if vm.has_book and pt_in(x, y, r.btn_open_inv) then
-			return { kind = "open_inv_books" }
+			return { kind = "open_inv_books", letter = vm.first_book_letter }
 		end
 		return { kind = "consume" }
 	end
@@ -333,7 +333,7 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar)
 				title_fs = 13, name_fs = 12,
 				title_str = "", mp_str = "", footer_hint = "",
 				pw = 0, pwmax = 0, total = 0, vis_rows = 4, scroll = 0, has_scroll = false,
-				all = {}, row_count = 0, rows = {}, has_book = false, can_cmd = false,
+				all = {}, row_count = 0, rows = {}, has_book = false, first_book_letter = nil, can_cmd = false,
 			}
 		end
 
@@ -348,19 +348,20 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar)
 		local total <const> = #raw_spells
 		local qb_full <const> = quickbar and quickbar:is_full() or false
 
-		local has_book = false
+		local first_book_letter = nil
 		if total == 0 then
 			local inv <const> = session.inv_sig()
 			local items <const> = inv and inv.items or nil
 			if items then
 				for i = 1, #items do
 					if items[i].glyph == "+" then
-						has_book = true
+						first_book_letter = items[i].letter
 						break
 					end
 				end
 			end
 		end
+		local has_book <const> = first_book_letter ~= nil
 
 		local hdr_h <const> = tiny and 24 or (ch and 26 or 30)
 		local ftr_h <const> = 24
@@ -435,6 +436,7 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar)
 			row_count = rc,
 			rows = rows,
 			has_book = has_book,
+			first_book_letter = first_book_letter,
 			can_cmd = can_cmd,
 		}
 	end)

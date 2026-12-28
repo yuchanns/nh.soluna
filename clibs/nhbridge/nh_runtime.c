@@ -1205,10 +1205,6 @@ static void capture_inventory_locked(struct nhrt_world *w) {
 	w->inv_cap = tmp.weight_cap;
 	w->weight_known = tmp.weight_known;
 	w->quiver_letter = uquiver ? uquiver->invlet : '\0';
-	w->quiver_label[0] = '\0';
-	if (uquiver) {
-		format_inv_name_readonly(uquiver, w->quiver_label, sizeof(w->quiver_label));
-	}
 }
 
 #define NHRT_SPELL_KEEN 20000L

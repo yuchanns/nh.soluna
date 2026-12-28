@@ -472,7 +472,7 @@ function PlayScreen:_dispatch_panel_action(sub)
 		self.hud.quickbar:close_edit()
 		self.hud:open_inv_drawer()
 	elseif k == "open_inv_books" then
-		self.hud:open_inv_drawer(4)
+		self.hud:open_inv_drawer(4, sub.letter)
 	end
 end
 

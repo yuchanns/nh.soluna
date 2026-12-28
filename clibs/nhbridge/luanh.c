@@ -653,7 +653,6 @@ static int lsnapshot(lua_State *L) {
 			lua_pushliteral(L, "");
 		}
 		lua_setfield(L, hero_idx, "quiver_letter");
-		lua_pushstring(L, w->quiver_label); lua_setfield(L, hero_idx, "quiver_label");
 		if (w->hero_snap_seq != ud->last_snap_seq || w->hero_step_seq < ud->last_step_seq) {
 			ud->last_snap_seq = w->hero_snap_seq;
 			ud->last_step_seq = w->hero_step_seq;
