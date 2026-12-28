@@ -92,45 +92,13 @@ function Quickbar:is_item_pinned(item)
 	return false
 end
 
-function Quickbar:toggle_pin_spell(sp)
-	if not sp or sp.id == nil then return false end
-	local cur <const> = self._pins_sig()
-	local nxt <const> = table_create(#cur + 1, 0)
-	local removed = false
-	for i = 1, #cur do
-		if cur[i].kind == "spell" and cur[i].sp_id == sp.id then
-			removed = true
-		else
-			nxt[#nxt + 1] = cur[i]
-		end
-	end
-	if not removed then
-		if #nxt >= MAX_SLOTS then
-			return false
-		end
-		nxt[#nxt + 1] = {
-			kind = "spell",
-			sp_id = sp.id,
-		}
-	end
-	self._seeded = true
-	S.begin_batch()
-	self._set_pins(nxt)
-	if not removed then
-		self._set_page(99)
-	end
-	S.end_batch()
-	return true
-end
-
-function Quickbar:toggle_pin_item(item)
-	if not item or item.id == nil or not item.primary or item.primary == "" then return false end
+local function toggle_pin_entry(self, kind, id_field, id_val, new_entry)
 	local cur <const> = self._pins_sig()
 	local nxt <const> = table_create(#cur + 1, 0)
 	local removed = false
 	for i = 1, #cur do
 		local p <const> = cur[i]
-		if p.kind == "item" and p.o_id == item.id then
+		if p.kind == kind and p[id_field] == id_val then
 			removed = true
 		else
 			nxt[#nxt + 1] = p
@@ -140,20 +108,34 @@ function Quickbar:toggle_pin_item(item)
 		if #nxt >= MAX_SLOTS then
 			return false
 		end
-		nxt[#nxt + 1] = {
-			kind = "item",
-			o_id = item.id,
-			act = item.primary,
-		}
+		nxt[#nxt + 1] = new_entry
 	end
 	self._seeded = true
 	S.begin_batch()
 	self._set_pins(nxt)
 	if not removed then
-		self._set_page(99)
+		-- Clamped to page_count - 1 by vm() once the quickbar is visible again
+		self._set_page(MAX_SLOTS)
 	end
 	S.end_batch()
 	return true
+end
+
+function Quickbar:toggle_pin_spell(sp)
+	if not sp or sp.id == nil then return false end
+	return toggle_pin_entry(self, "spell", "sp_id", sp.id, {
+		kind = "spell",
+		sp_id = sp.id,
+	})
+end
+
+function Quickbar:toggle_pin_item(item)
+	if not item or item.id == nil or not item.primary or item.primary == "" then return false end
+	return toggle_pin_entry(self, "item", "o_id", item.id, {
+		kind = "item",
+		o_id = item.id,
+		act = item.primary,
+	})
 end
 
 function Quickbar:remove_pin_index(pin_idx)
@@ -327,8 +309,11 @@ function Quickbar:hit_test(x, y)
 	for i = 1, vm.slot_count do
 		if pt_in(x, y, r[SLOT_IDS[i]]) then
 			local s <const> = vm.slots[i]
-			if vm.edit_mode and s.pin_idx then
-				return { kind = "qb_unpin", pin_idx = s.pin_idx }
+			if vm.edit_mode then
+				if s.pin_idx then
+					return { kind = "qb_unpin", pin_idx = s.pin_idx }
+				end
+				return { kind = "consume" }
 			end
 			if not vm.can_cmd or not s.usable then
 				return { kind = "consume" }
@@ -370,7 +355,12 @@ function Quickbar:draw(batch, ctx, hover_x, hover_y, ui_font)
 		local s <const> = vm.slots[i]
 		local rs <const> = r[SLOT_IDS[i]]
 		if rs and rs.w > 0 then
-			local en <const> = edit and (s.pin_idx ~= nil) or (can_cmd and s.usable)
+			local en
+			if edit then
+				en = (s.pin_idx ~= nil)
+			else
+				en = (can_cmd and s.usable)
+			end
 			local hov <const> = en and pt_in(hover_x, hover_y, rs)
 			local fill <const> = edit and s.pin_idx and (hov and 0xf2561c2a or 0xe4361824)
 				or (not en and 0xd8101628 or (hov and 0xf22a3a6c or s.bg))
@@ -470,6 +460,25 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, hide_sig, dock_to
 	self._inv_index_sig = inv_index_sig
 	self._sp_index_sig = sp_index_sig
 
+	-- Primitive memos off snap_sig so unrelated turns (walks/searches/waits without MP or quiver changes)
+	-- never rebuild the quickbar slot view-model.
+	local hero_pw_sig <const> = S.memo(function()
+		local snap <const> = session.snap_sig()
+		local w <const> = snap and snap.world or nil
+		return (w and w.ready and w.hero and w.hero.pw) or 0
+	end)
+	local quiver_let_sig <const> = S.memo(function()
+		local snap <const> = session.snap_sig()
+		local w <const> = snap and snap.world or nil
+		local ql <const> = w and w.ready and w.hero and w.hero.quiver_letter or nil
+		return (ql and ql ~= "") and ql or ""
+	end)
+	local quiver_label_sig <const> = S.memo(function()
+		local snap <const> = session.snap_sig()
+		local w <const> = snap and snap.world or nil
+		return (w and w.ready and w.hero and w.hero.quiver_label) or ""
+	end)
+
 	local vm <const> = S.memo(function()
 		local cur_vw <const> = vw()
 		local cur_vh <const> = vh()
@@ -497,17 +506,15 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, hide_sig, dock_to
 			}
 		end
 
-		local snap <const> = session.snap_sig()
-		local w <const> = snap and snap.world or nil
-		local hero <const> = w and w.ready and w.hero or nil
 		local inv_idx <const> = inv_index_sig()
 		local sp_idx <const> = sp_index_sig()
-		local pw <const> = (hero and hero.pw) or 0
+		local pw <const> = hero_pw_sig()
 		local pins <const> = pins_sig()
 		local all_slots <const> = table_create(MAX_SLOTS + 1, 0)
 		local total_sn = 0
 
-		local quiver_let <const> = (hero and hero.quiver_letter and hero.quiver_letter ~= "") and hero.quiver_letter or nil
+		local ql_raw <const> = quiver_let_sig()
+		local quiver_let <const> = (ql_raw ~= "") and ql_raw or nil
 		local qit <const> = quiver_let and inv_idx.by_let[quiver_let] or nil
 
 		-- Auto-slot 1: live Quiver / Fire if hero has quivered ammo and that exact o_id isn't manually pinned
@@ -524,6 +531,7 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, hide_sig, dock_to
 				local qmeta <const> = (not touch and not mp)
 					and string_format("×%d f", qcnt)
 					or string_format("×%d", qcnt)
+				local qlabel <const> = quiver_label_sig()
 				total_sn = total_sn + 1
 				all_slots[total_sn] = {
 					kind = "quiver",
@@ -532,7 +540,7 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, hide_sig, dock_to
 					usable = true,
 					badge = "»",
 					badge_col = pui.CYAN,
-					title = short_name(hero.quiver_label ~= "" and hero.quiver_label or lang.t("inv.act.fire"), mp and 10 or 16),
+					title = short_name(qlabel ~= "" and qlabel or lang.t("inv.act.fire"), mp and 10 or 16),
 					meta = qmeta,
 					meta_w = ctx:ui_text_width(qmeta, 10) + 5,
 					meta_col = pui.GOLD_HI,

@@ -309,6 +309,19 @@ function InventoryDrawer:on_touch_drag(dy)
 	end
 end
 
+local function ensure_sel_visible(self)
+	local vm2 <const> = self._vm()
+	local idx <const> = vm2.sel_idx
+	if not idx or not vm2.visible or vm2.vis_rows <= 0 then
+		return
+	end
+	if idx <= vm2.scroll then
+		self._set_scroll(idx - 1)
+	elseif idx > vm2.scroll + vm2.vis_rows then
+		self._set_scroll(idx - vm2.vis_rows)
+	end
+end
+
 function InventoryDrawer:select_step(delta)
 	local vm <const> = self._vm()
 	if not vm.visible or vm.total == 0 then
@@ -323,12 +336,7 @@ function InventoryDrawer:select_step(delta)
 		self._set_count_val(0)
 		self._set_act_page(0)
 		S.end_batch()
-		local vm2 <const> = self._vm()
-		if nxt_i <= vm2.scroll then
-			self._set_scroll(nxt_i - 1)
-		elseif nxt_i > vm2.scroll + vm2.vis_rows then
-			self._set_scroll(nxt_i - vm2.vis_rows)
-		end
+		ensure_sel_visible(self)
 	end
 end
 
@@ -429,6 +437,7 @@ function InventoryDrawer:apply_local_hit(hit)
 		self._set_count_val(0)
 		self._set_act_page(0)
 		S.end_batch()
+		ensure_sel_visible(self)
 		return true
 	elseif hit.kind == "act_page" then
 		local vm <const> = self._vm()
@@ -465,12 +474,7 @@ function InventoryDrawer:handle_char(ch)
 			self._set_count_val(0)
 			self._set_act_page(0)
 			S.end_batch()
-			local vm2 <const> = self._vm()
-			if i <= vm2.scroll then
-				self._set_scroll(i - 1)
-			elseif i > vm2.scroll + vm2.vis_rows then
-				self._set_scroll(i - vm2.vis_rows)
-			end
+			ensure_sel_visible(self)
 			return { kind = "consume" }
 		end
 	end
@@ -674,18 +678,31 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar, open_si
 			or math_min(436, math_max(368, math_floor(cur_vw * 0.34)))))
 		local drawer_h <const> = bot_y
 			and math_max(320, bot_y - 16)
-			or math_max(200, cur_vh - (tiny and 10 or (ch and 14 or 20)))
-		local outer_pad <const> = tiny and "5 6 5 0"
+			or math_max(200, cur_vh - (tiny and 6 or (ch and 14 or 20)))
+		local outer_pad <const> = tiny and "3 6 3 0"
 			or (bot_y and "10 10 0 0"
 			or (ch and "7 10 7 0"
 			or (mp and "10 8 10 0" or "10 10 10 0")))
-		local inner_w <const> = drawer_w - 16
+		local drawer_pad <const> = tiny and "5 7" or 8
+		local drawer_pad_v <const> = tiny and 10 or 16
+		local drawer_pad_h <const> = tiny and 14 or 16
+		local col_gap <const> = tiny and 3 or 5
+		local scroll_h <const> = tiny and 18 or 24
+		local deck_pad <const> = tiny and 4 or 6
+		local deck_gap <const> = tiny and 3 or 5
+		local sel_hdr_h <const> = tiny and 18 or 22
+		local stepper_h <const> = tiny and 20 or 24
+		local tab_gap <const> = tiny and 3 or 4
+		local inner_w <const> = drawer_w - drawer_pad_h
 
 		if not is_open then
 			return {
 				visible = false,
 				drawer_w = drawer_w, drawer_h = drawer_h, outer_pad = outer_pad,
-				hdr_h = 28, tab_h = 22, row_h = 28, act_h = 26, wt_w = 82,
+				drawer_pad = drawer_pad, col_gap = col_gap,
+				hdr_h = 28, tab_h = 22, tab_gap = tab_gap, row_h = 28, act_h = 26, wt_w = 82,
+				scroll_h = scroll_h, deck_pad = deck_pad, deck_gap = deck_gap,
+				sel_hdr_h = sel_hdr_h, stepper_h = stepper_h,
 				tab_count = 0, tabs = {}, row_count = 0, rows = {}, filtered = {},
 				total = 0, vis_rows = 4, scroll = 0, has_scroll = false,
 				selected = nil, sel_idx = nil, sel_pinned = false, sel_pin_enabled = false, sel_pin_lbl = "",
@@ -731,7 +748,7 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar, open_si
 		end
 
 		local tab_fs <const> = tiny and 10 or 11
-		local tab_h <const> = tiny and 18 or (mp and 26 or 22)
+		local tab_h <const> = tiny and 17 or (mp and 26 or 22)
 		local tabs <const> = table_create(MAX_TABS, 0)
 		local tn = 0
 		for i = 1, #CAT_DEFS do
@@ -772,7 +789,7 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar, open_si
 		end
 
 		local act_fs <const> = tiny and 10 or (mp and 12 or 11)
-		local act_h <const> = tiny and 20 or (mp and 30 or 26)
+		local act_h <const> = tiny and 19 or (mp and 30 or 26)
 		local all_acts <const> = table_create(MAX_ACTS, 0)
 		local an = 0
 		local show_stepper = false
@@ -824,22 +841,24 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar, open_si
 			end
 		end
 
-		local hdr_h <const> = tiny and 22 or (ch and 26 or 30)
+		local hdr_h <const> = tiny and 20 or (ch and 26 or 30)
 		local row_h <const> = tiny and 20 or (ch and 25 or (mp and 34 or 28))
-		local tab_rows <const> = wrap_rows(tabs, tn, inner_w, 4)
-		local tabs_h <const> = tab_rows * tab_h + math_max(0, tab_rows - 1) * 4
+		local tab_rows <const> = wrap_rows(tabs, tn, inner_w, tab_gap)
+		local tabs_h <const> = tab_rows * tab_h + math_max(0, tab_rows - 1) * tab_gap
 
 		-- Exact action pagination budget: never drop actions; paginate when height is constrained
-		local act_wrap_w <const> = math_max(120, inner_w - 12)
+		local act_wrap_w <const> = math_max(120, inner_w - deck_pad * 2)
 		local full_act_rows <const> = sel and wrap_rows(all_acts, an, act_wrap_w, 4) or 0
 		local min_list_rows <const> = tiny and 2 or 3
-		local fixed_overhead <const> = 16 + hdr_h + tabs_h + (sel and 15 or 10) + 6 -- drawer pad + hdr + tabs + gaps + list pad
-		local scroll_reserve <const> = (fn > min_list_rows) and 29 or 0
-		local deck_base <const> = sel and (12 + 22 + (show_stepper and 29 or 0) + (an > 0 and 5 or 0)) or 0
+		local base_gaps <const> = sel and (col_gap * 3) or (col_gap * 2)
+		local fixed_overhead <const> = drawer_pad_v + hdr_h + tabs_h + base_gaps + 6 -- drawer pad + hdr + tabs + gaps + list pad
+		local scroll_reserve <const> = (fn > min_list_rows) and (scroll_h + col_gap) or 0
+		local deck_base <const> = sel and (deck_pad * 2 + sel_hdr_h + (show_stepper and (stepper_h + deck_gap) or 0) + (an > 0 and deck_gap or 0)) or 0
 		local max_acts_h <const> = drawer_h - fixed_overhead - scroll_reserve - row_h * min_list_rows - deck_base
 		local max_act_rows <const> = math_max(1, math_floor((max_acts_h + 4) / (act_h + 4)))
 
 		local acts, act_count, act_page, act_pages = all_acts, an, 0, 1
+		local vis_act_rows = full_act_rows
 		if sel and an > 0 and full_act_rows > max_act_rows then
 			local pages <const>, pcnt <const> = paginate_actions(all_acts, an, act_wrap_w, 4, max_act_rows)
 			if pcnt > 1 then
@@ -847,23 +866,23 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar, open_si
 				act_page = math_max(0, math_min(pcnt - 1, act_page_sig()))
 				acts = pages[act_page + 1]
 				act_count = #acts
+				vis_act_rows = wrap_rows(acts, act_count, act_wrap_w, 4)
 			end
 		end
 
-		local vis_act_rows <const> = (sel and act_count > 0) and wrap_rows(acts, act_count, act_wrap_w, 4) or 0
 		local deck_h = 0
 		if sel then
-			deck_h = 12 + 22 + (show_stepper and 29 or 0)
-				+ (vis_act_rows > 0 and (5 + vis_act_rows * act_h + (vis_act_rows - 1) * 4) or 0)
+			deck_h = deck_pad * 2 + sel_hdr_h + (show_stepper and (stepper_h + deck_gap) or 0)
+				+ (vis_act_rows > 0 and (deck_gap + vis_act_rows * act_h + (vis_act_rows - 1) * 4) or 0)
 		end
 
 		-- Exact Yoga list_box inner height (guarantees vis_rows * row_h <= list_box inner height)
-		local list_avail_no_sc <const> = drawer_h - 16 - hdr_h - tabs_h - deck_h - (sel and 15 or 10) - 6
+		local list_avail_no_sc <const> = drawer_h - drawer_pad_v - hdr_h - tabs_h - deck_h - base_gaps - 6
 		local vis_no_sc <const> = math_max(1, math_min(MAX_ROWS, math_floor(list_avail_no_sc / row_h)))
 		local has_scroll <const> = fn > vis_no_sc
 		local vis_rows = vis_no_sc
 		if has_scroll then
-			local list_avail_sc <const> = list_avail_no_sc - 24 - 5
+			local list_avail_sc <const> = list_avail_no_sc - scroll_h - col_gap
 			vis_rows = math_max(1, math_min(MAX_ROWS, math_floor(list_avail_sc / row_h)))
 		end
 		local max_sc <const> = math_max(0, fn - vis_rows)
@@ -899,11 +918,19 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar, open_si
 			drawer_w = drawer_w,
 			drawer_h = drawer_h,
 			outer_pad = outer_pad,
+			drawer_pad = drawer_pad,
+			col_gap = col_gap,
 			hdr_h = hdr_h,
 			tab_h = tab_h,
+			tab_gap = tab_gap,
 			row_h = row_h,
 			act_h = act_h,
 			wt_w = wt_w,
+			scroll_h = scroll_h,
+			deck_pad = deck_pad,
+			deck_gap = deck_gap,
+			sel_hdr_h = sel_hdr_h,
+			stepper_h = stepper_h,
 			title_fs = tiny and 12 or 13,
 			tab_fs = tab_fs,
 			row_fs = tiny and 11 or 12,
@@ -950,7 +977,7 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar, open_si
 		id = "tabs",
 		width = "100%",
 		wrap = "wrap",
-		gap = 4,
+		gap = S.memo(function() return vm().tab_gap end),
 	}
 	for i = 1, MAX_TABS do
 		local idx <const> = i
@@ -969,6 +996,7 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar, open_si
 		id = "list_box",
 		width = "100%",
 		flex = 1,
+		minHeight = S.memo(function() return vm().row_h + 6 end),
 		padding = 3,
 		overflow = "hidden",
 	}
@@ -1011,8 +1039,8 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar, open_si
 			id = "drawer",
 			width = S.memo(function() return vm().drawer_w end),
 			height = S.memo(function() return vm().drawer_h end),
-			padding = 8,
-			gap = 5,
+			padding = S.memo(function() return vm().drawer_pad end),
+			gap = S.memo(function() return vm().col_gap end),
 			display = S.memo(function() return vm().visible and "flex" or "none" end),
 			Row {
 				id = "hdr",
@@ -1022,38 +1050,38 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar, open_si
 				gap = 6,
 				Box { id = "hdr_title", flex = 1, height = "100%" },
 				Box { id = "hdr_wt", width = S.memo(function() return vm().wt_w end), height = 16 },
-				Box { id = "btn_close", width = 26, height = 24 },
+				Box { id = "btn_close", width = 24, height = S.memo(function() return math_min(24, vm().hdr_h) end) },
 			},
 			Row(tab_nodes),
 			Column(row_nodes),
 			Row {
 				id = "scroll_row",
 				width = "100%",
-				height = 24,
+				height = S.memo(function() return vm().scroll_h end),
 				alignItems = "center",
 				gap = 4,
 				display = S.memo(function() return vm().has_scroll and "flex" or "none" end),
-				Box { id = "btn_up", width = 28, height = 22 },
-				Box { id = "btn_dn", width = 28, height = 22 },
+				Box { id = "btn_up", width = 26, height = S.memo(function() return math_min(22, vm().scroll_h) end) },
+				Box { id = "btn_dn", width = 26, height = S.memo(function() return math_min(22, vm().scroll_h) end) },
 				Box { id = "scroll_info", flex = 1, height = "100%" },
 			},
 			Column {
 				id = "deck",
 				width = "100%",
-				padding = 6,
-				gap = 5,
+				padding = S.memo(function() return vm().deck_pad end),
+				gap = S.memo(function() return vm().deck_gap end),
 				display = S.memo(function() return vm().selected ~= nil and "flex" or "none" end),
 				Row {
 					id = "sel_hdr",
 					width = "100%",
-					height = 22,
+					height = S.memo(function() return vm().sel_hdr_h end),
 					alignItems = "center",
 					gap = 6,
 					Box { id = "sel_name", flex = 1, height = "100%" },
 					Box {
 						id = "btn_pin",
 						width = 64,
-						height = 22,
+						height = S.memo(function() return vm().sel_hdr_h end),
 						display = S.memo(function()
 							local s <const> = vm().selected
 							return (s and s.qb_ok) and "flex" or "none"
@@ -1063,16 +1091,16 @@ function mod.new(layout, ctx, session, prompt, modal_kind_sig, quickbar, open_si
 				Row {
 					id = "stepper",
 					width = "100%",
-					height = 24,
+					height = S.memo(function() return vm().stepper_h end),
 					alignItems = "center",
 					gap = 4,
 					display = S.memo(function() return vm().show_stepper and "flex" or "none" end),
 					Box { id = "cnt_lbl", width = 44, height = "100%" },
-					Box { id = "btn_cnt_1", width = 26, height = 22 },
-					Box { id = "btn_cnt_dec", width = 26, height = 22 },
-					Box { id = "cnt_val", flex = 1, height = 22 },
-					Box { id = "btn_cnt_inc", width = 26, height = 22 },
-					Box { id = "btn_cnt_all", width = 46, height = 22 },
+					Box { id = "btn_cnt_1", width = 26, height = S.memo(function() return math_min(22, vm().stepper_h) end) },
+					Box { id = "btn_cnt_dec", width = 26, height = S.memo(function() return math_min(22, vm().stepper_h) end) },
+					Box { id = "cnt_val", flex = 1, height = S.memo(function() return math_min(22, vm().stepper_h) end) },
+					Box { id = "btn_cnt_inc", width = 26, height = S.memo(function() return math_min(22, vm().stepper_h) end) },
+					Box { id = "btn_cnt_all", width = 46, height = S.memo(function() return math_min(22, vm().stepper_h) end) },
 				},
 				Row(act_nodes),
 			},

@@ -2999,6 +2999,8 @@ static int dispatch_inv_action(int32_t act, char invlet, int32_t count) {
 	int push_count = 0;
 	char key1 = 0;
 	char key2 = 0;
+	int key1_is_obj = 0;
+	int key2_is_obj = 0;
 	int set_whatis = 0;
 
 	switch (act) {
@@ -3011,35 +3013,35 @@ static int dispatch_inv_action(int32_t act, char invlet, int32_t count) {
 		break;
 	case NHRT_IACT_APPLY:
 		target_fn = doapply;
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_DIP:
 		target_fn = dip_into;
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_NAME_ITEM:
 		target_fn = docallcmd;
 		key1 = 'i';
-		key2 = otmp->invlet;
+		key2_is_obj = 1;
 		break;
 	case NHRT_IACT_NAME_TYPE:
 		target_fn = docallcmd;
 		key1 = 'o';
-		key2 = otmp->invlet;
+		key2_is_obj = 1;
 		break;
 	case NHRT_IACT_DROP:
 		target_fn = dodrop;
 		if (count > 0 && (long)count < otmp->quan) push_count = count;
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_EAT:
 		need_reqmenu = 1;
 		target_fn = doeat;
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_ENGRAVE:
 		target_fn = doengrave;
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_FIRE:
 		if (otmp != uquiver) return 0;
@@ -3047,7 +3049,7 @@ static int dispatch_inv_action(int32_t act, char invlet, int32_t count) {
 		break;
 	case NHRT_IACT_ADJUST:
 		target_fn = doorganize;
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_SPLIT:
 		if (otmp->quan < 2L || otmp->oclass == COIN_CLASS) return 0;
@@ -3058,63 +3060,63 @@ static int dispatch_inv_action(int32_t act, char invlet, int32_t count) {
 		} else {
 			target_fn = adjust_split;
 		}
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_OFFER:
 		target_fn = dosacrifice;
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_BUY:
 		target_fn = dopay;
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_PUTON:
 		target_fn = doputon;
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_QUAFF:
 		need_reqmenu = 1;
 		target_fn = dodrink;
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_QUIVER:
 		target_fn = dowieldquiver;
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_READ:
 		target_fn = doread;
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_REMOVE:
 	case NHRT_IACT_TAKEOFF:
 		target_fn = ia_dotakeoff;
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_RUB:
 		target_fn = dorub;
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_THROW:
 		target_fn = dothrow;
 		if (count > 0 && (long)count < otmp->quan) push_count = count;
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_TIP:
 		need_reqmenu = 1;
 		target_fn = dotip;
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_INVOKE:
 		target_fn = doinvoke;
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_WIELD:
 		target_fn = dowield;
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_WEAR:
 		target_fn = dowear;
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_SWAPWEP:
 		target_fn = doswapweapon;
@@ -3124,12 +3126,12 @@ static int dispatch_inv_action(int32_t act, char invlet, int32_t count) {
 		break;
 	case NHRT_IACT_ZAP:
 		target_fn = dozap;
-		key1 = otmp->invlet;
+		key1_is_obj = 1;
 		break;
 	case NHRT_IACT_WHATIS:
 		target_fn = dowhatis;
 		key1 = 'i';
-		key2 = otmp->invlet;
+		key2_is_obj = 1;
 		set_whatis = 1;
 		break;
 	default:
@@ -3151,6 +3153,16 @@ static int dispatch_inv_action(int32_t act, char invlet, int32_t count) {
 		 * cmd_from_func() walks live gc.Cmd.cmdbinds and returns 0 if unbound. */
 		unsigned char mk = (unsigned char)cmd_from_func(do_reqmenu);
 		if (is_valid_top_cmd_key(mk)) {
+			if (key1_is_obj) {
+				/* Under !fixinv, getobj() runs reassign() before popping CQ_CANNED; run it
+				 * once here while holding otmp so we queue the exact post-reassign letter. */
+				if (!flags.invlet_constant) reassign();
+				if (otmp->invlet == NOINVSYM) {
+					cmdq_clear(CQ_CANNED);
+					return 0;
+				}
+				key1 = otmp->invlet;
+			}
 			cmdq_add_ec(CQ_CANNED, target_fn);
 			if (key1) cmdq_add_key(CQ_CANNED, key1);
 			if (set_whatis) G.in_whatis_lookup = 1;
@@ -3166,6 +3178,17 @@ static int dispatch_inv_action(int32_t act, char invlet, int32_t count) {
 	if (!is_valid_top_cmd_key(ek)) {
 		cmdq_clear(CQ_CANNED);
 		return 0;
+	}
+	if (can_queue && !skip_key1 && (key1_is_obj || key2_is_obj)) {
+		/* Under !fixinv, doorganize() / getobj() runs reassign() before popping CQ_CANNED;
+		 * keep otmp identity and resolve its post-reassign invlet cleanly at dispatch time. */
+		if (!flags.invlet_constant) reassign();
+		if (otmp->invlet == NOINVSYM) {
+			cmdq_clear(CQ_CANNED);
+			return 0;
+		}
+		if (key1_is_obj) key1 = otmp->invlet;
+		if (key2_is_obj) key2 = otmp->invlet;
 	}
 	if (set_whatis) G.in_whatis_lookup = 1;
 	if (can_queue) {

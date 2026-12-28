@@ -281,9 +281,6 @@ function Session:refresh(force)
 		end
 	end
 
-	if self._on_snapshot then
-		self._on_snapshot(self.snap)
-	end
 	local inv_dirty, inv_next = false, nil
 	local sp_dirty, sp_next = false, nil
 	local w <const> = snap and snap.world or nil
@@ -308,6 +305,9 @@ function Session:refresh(force)
 	end
 	if sp_dirty then
 		self._set_spells(sp_next)
+	end
+	if self._on_snapshot then
+		self._on_snapshot(self.snap)
 	end
 	S.end_batch()
 	return true

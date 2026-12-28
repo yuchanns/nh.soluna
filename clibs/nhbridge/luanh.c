@@ -1097,23 +1097,20 @@ static int linventory(lua_State *L) {
 #else
 	CORE_CALL(get_inventory)(inv);
 #endif
-	lua_createtable(L, 0, 6);
+	lua_createtable(L, 0, 5);
 	lua_pushinteger(L, (lua_Integer)inv->ver); lua_setfield(L, -2, "ver");
 	lua_pushinteger(L, inv->total_weight); lua_setfield(L, -2, "weight");
 	lua_pushinteger(L, inv->weight_cap); lua_setfield(L, -2, "cap");
 	lua_pushboolean(L, inv->weight_known != 0); lua_setfield(L, -2, "weight_known");
-	lua_pushboolean(L, inv->item_weight_known != 0); lua_setfield(L, -2, "item_weight_known");
 	lua_createtable(L, inv->count, 0);
 	for (int32_t i = 0; i < inv->count; i++) {
 		const struct nhrt_inv_item *it = &inv->items[i];
-		lua_createtable(L, 0, 18);
+		lua_createtable(L, 0, 16);
 		lua_pushinteger(L, (lua_Integer)it->o_id); lua_setfield(L, -2, "id");
 		lua_pushlstring(L, &it->invlet, 1); lua_setfield(L, -2, "letter");
-		lua_pushinteger(L, it->oclass); lua_setfield(L, -2, "oclass");
 		lua_pushinteger(L, it->category); lua_setfield(L, -2, "cat");
 		char ch = (char)it->ch;
 		lua_pushlstring(L, &ch, 1); lua_setfield(L, -2, "glyph");
-		lua_pushinteger(L, it->color); lua_setfield(L, -2, "color");
 		lua_pushinteger(L, it->buc); lua_setfield(L, -2, "buc");
 		lua_pushboolean(L, it->ench_known != 0); lua_setfield(L, -2, "ench_known");
 		lua_pushboolean(L, it->is_charges != 0); lua_setfield(L, -2, "is_charges");
@@ -1152,7 +1149,7 @@ static int lspells(lua_State *L) {
 	lua_createtable(L, sp->count, 0);
 	for (int32_t i = 0; i < sp->count; i++) {
 		const struct nhrt_spell_entry *e = &sp->spells[i];
-		lua_createtable(L, 0, 10);
+		lua_createtable(L, 0, 9);
 		lua_pushinteger(L, e->sp_id); lua_setfield(L, -2, "id");
 		lua_pushlstring(L, &e->letter, 1); lua_setfield(L, -2, "letter");
 		lua_pushinteger(L, e->level); lua_setfield(L, -2, "level");
@@ -1161,7 +1158,6 @@ static int lspells(lua_State *L) {
 		lua_pushinteger(L, e->skill_cat); lua_setfield(L, -2, "cat");
 		lua_pushboolean(L, e->gone != 0); lua_setfield(L, -2, "gone");
 		lua_pushstring(L, e->name); lua_setfield(L, -2, "name");
-		lua_pushstring(L, e->school); lua_setfield(L, -2, "school");
 		lua_pushstring(L, e->retention); lua_setfield(L, -2, "retention");
 		lua_rawseti(L, -2, i + 1);
 	}
@@ -1193,7 +1189,7 @@ static int lchar_sheet(lua_State *L) {
 #else
 	CORE_CALL(get_char_sheet)(cs);
 #endif
-	lua_createtable(L, 0, 32);
+	lua_createtable(L, 0, 30);
 	lua_pushinteger(L, (lua_Integer)cs->ver); lua_setfield(L, -2, "ver");
 	lua_pushboolean(L, cs->ready != 0); lua_setfield(L, -2, "ready");
 	lua_pushstring(L, cs->name); lua_setfield(L, -2, "name");
@@ -1217,7 +1213,6 @@ static int lchar_sheet(lua_State *L) {
 	lua_pushinteger(L, cs->gold); lua_setfield(L, -2, "gold");
 	lua_pushinteger(L, cs->hidden_gold); lua_setfield(L, -2, "hidden_gold");
 	lua_pushinteger(L, cs->moves); lua_setfield(L, -2, "moves");
-	lua_pushinteger(L, cs->hungry); lua_setfield(L, -2, "hungry");
 	lua_pushinteger(L, cs->encumbrance); lua_setfield(L, -2, "encumbrance");
 	lua_pushinteger(L, cs->inv_weight); lua_setfield(L, -2, "inv_weight");
 	lua_pushinteger(L, cs->weight_cap); lua_setfield(L, -2, "weight_cap");
@@ -1225,16 +1220,14 @@ static int lchar_sheet(lua_State *L) {
 	lua_pushinteger(L, (lua_Integer)cs->exp); lua_setfield(L, -2, "exp");
 	lua_pushinteger(L, (lua_Integer)cs->exp_next); lua_setfield(L, -2, "exp_next");
 	lua_pushboolean(L, cs->magic_enlight != 0); lua_setfield(L, -2, "magic_enlight");
-	lua_pushboolean(L, cs->wizard_mode != 0); lua_setfield(L, -2, "wizard_mode");
 
 	lua_createtable(L, 6, 0);
 	for (int i = 0; i < 6; i++) {
 		const struct nhrt_stat_entry *st = &cs->stats[i];
-		lua_createtable(L, 0, 9);
+		lua_createtable(L, 0, 8);
 		lua_pushinteger(L, st->current); lua_setfield(L, -2, "cur");
 		lua_pushinteger(L, st->base); lua_setfield(L, -2, "base");
 		lua_pushinteger(L, st->peak); lua_setfield(L, -2, "peak");
-		lua_pushinteger(L, st->limit); lua_setfield(L, -2, "limit");
 		lua_pushboolean(L, st->hide_innate != 0); lua_setfield(L, -2, "hide_innate");
 		lua_pushstring(L, st->cur_str); lua_setfield(L, -2, "cur_str");
 		lua_pushstring(L, st->base_str); lua_setfield(L, -2, "base_str");
