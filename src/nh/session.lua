@@ -206,8 +206,14 @@ function Session:finalize_exit(loader)
 	self._pending_ext_cmd = nil
 	self._ext_all = nil
 	self.active_run = nil
+	self._inv_ver = 0
+	self._spell_ver = 0
+	self._sheet_ver = 0
+	self._sheet_cache = nil
 	S.begin_batch()
 	self._set_snap(nil)
+	self._set_inv(nil)
+	self._set_spells(nil)
 	self._set_paused(false)
 	S.end_batch()
 	return captured, consumed_id
@@ -278,7 +284,32 @@ function Session:refresh(force)
 	if self._on_snapshot then
 		self._on_snapshot(self.snap)
 	end
+	local inv_dirty, inv_next = false, nil
+	local sp_dirty, sp_next = false, nil
+	local w <const> = snap and snap.world or nil
+	if w and w.ready then
+		local iv <const> = w.inv_ver or 0
+		if iv ~= self._inv_ver then
+			self._inv_ver = iv
+			inv_dirty = true
+			inv_next = self._nh.inventory()
+		end
+		local sv <const> = w.spell_ver or 0
+		if sv ~= self._spell_ver then
+			self._spell_ver = sv
+			sp_dirty = true
+			sp_next = self._nh.spells()
+		end
+	end
+	S.begin_batch()
 	self._set_snap(self.snap)
+	if inv_dirty then
+		self._set_inv(inv_next)
+	end
+	if sp_dirty then
+		self._set_spells(sp_next)
+	end
+	S.end_batch()
 	return true
 end
 
@@ -349,6 +380,43 @@ function Session:send_tile_action(action, x, y)
 		return true
 	end
 	return false
+end
+
+function Session:send_inv_action(action, letter, count)
+	if not self.started then return false end
+	self.idle_acc = 0
+	if self._nh.send_inv_action(action, letter, count or 0) then
+		self:refresh(false)
+		return true
+	end
+	return false
+end
+
+function Session:cast_spell(letter)
+	if not self.started then return false end
+	self.idle_acc = 0
+	if self._nh.cast_spell(letter) then
+		self:refresh(false)
+		return true
+	end
+	return false
+end
+
+function Session:char_sheet()
+	if not self.started or not self._nh then
+		return nil
+	end
+	local snap <const> = self.snap_sig()
+	local w <const> = snap and snap.world or nil
+	local ver <const> = (w and w.ready and w.sheet_ver) or 0
+	if ver <= 0 then
+		return nil
+	end
+	if ver ~= self._sheet_ver or not self._sheet_cache then
+		self._sheet_cache = self._nh.char_sheet()
+		self._sheet_ver = ver
+	end
+	return self._sheet_cache
 end
 
 function Session:send_menu(chosen)
@@ -441,11 +509,21 @@ function session_mod.new(is_debug, player_name, on_snapshot)
 	self._nh = nil
 	self._ext_all = nil
 	self._on_snapshot = on_snapshot
+	self._inv_ver = 0
+	self._spell_ver = 0
+	self._sheet_ver = 0
+	self._sheet_cache = nil
 	local snap_sig <const>, set_snap <const> = S.signal(nil)
+	local inv_sig <const>, set_inv <const> = S.signal(nil)
+	local spells_sig <const>, set_spells <const> = S.signal(nil)
 	local paused_sig <const>, set_paused <const> = S.signal(false)
 	self.snap_sig = snap_sig
+	self.inv_sig = inv_sig
+	self.spells_sig = spells_sig
 	self.paused_sig = paused_sig
 	self._set_snap = set_snap
+	self._set_inv = set_inv
+	self._set_spells = set_spells
 	self._set_paused = set_paused
 	return self
 end
