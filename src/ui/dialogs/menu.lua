@@ -6,6 +6,7 @@ local math_min <const> = math.min
 local pairs <const> = pairs
 local require <const> = require
 local setmetatable <const> = setmetatable
+local string_find <const> = string.find
 local string_format <const> = string.format
 local table_create <const> = table.create
 
@@ -62,15 +63,42 @@ for i = 1, MAX_ROWS do
 	INC_IDS[i] = "r" .. i .. "_inc"
 end
 
-local EMPTY_PAGE <const> = { scroll = 0, count = 0, max_scroll = 0, row_hs = {}, items = nil, total = 0 }
+local EMPTY_PAGE <const> = { scroll = 0, count = 0, max_scroll = 0, row_hs = {}, rows = nil, total = 0 }
 local EMPTY_SEL <const> = { map = {}, count = 0 }
+local EMPTY_ROWS <const> = {}
+local EMPTY_QTY <const> = {}
 
-local function item_height(ctx, ui_font, fs, min_row_h, item, dims)
+local function is_vanquished_menu(ps)
+	if not ps then return false end
+	local q <const> = ps.query or ""
+	if string_find(q, "Vanquished", 1, true) or string_find(q, "vanquished", 1, true) then
+		return true
+	end
+	local items <const> = ps.items
+	if items and #items > 0 then
+		local lim <const> = math_min(6, #items)
+		for i = 1, lim do
+			local t <const> = items[i] and items[i].text or ""
+			if string_find(t, "Vanquished creatures", 1, true)
+				or string_find(t, "creatures vanquished", 1, true)
+				or string_find(t, "creature vanquished", 1, true) then
+				return true
+			end
+		end
+		local last <const> = items[#items] and items[#items].text or ""
+		if string_find(last, "vanquished", 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local function row_height(ctx, ui_font, fs, min_row_h, row, dims)
+	local item <const> = row.item
 	local has_pfx <const> = item.selectable
 	local has_stp <const> = dims.is_any and has_pfx and (item.max_count or 0) > 1
 	local text_w <const> = math_max(48, dims.list_w - (has_pfx and (dims.pfx_w + 14) or 14) - (has_stp and 88 or 0))
-	local txt <const> = L.menu_row(item.text or "", not item.selectable)
-	local h <const> = ctx:measure_height(ui_font, fs, txt, text_w, 120)
+	local h <const> = ctx:measure_height(ui_font, fs, row.text, text_w, 120)
 	return math_max(min_row_h, h + 6)
 end
 
@@ -116,7 +144,11 @@ end
 
 function MenuDialog:_toggle_item(id)
 	local cur <const> = self._sel().map[id]
-	self:_set_item_count(id, cur ~= nil and nil or -1)
+	if cur ~= nil then
+		self:_set_item_count(id, nil)
+	else
+		self:_set_item_count(id, -1)
+	end
 end
 
 function MenuDialog:_step_item(item, mode)
@@ -267,13 +299,14 @@ function MenuDialog:handle_click(x, y, prompt, session)
 		return true
 	end
 	local p <const> = self._page()
-	local items <const> = p.items
+	local rows <const> = p.rows
 	local is_any <const> = prompt.how == PICK_ANY
-	if items then
+	if rows then
 		for i = 1, p.count do
 			local rr <const> = r[ROW_IDS[i]]
 			if pt_in(x, y, rr) then
-				local item <const> = items[p.scroll + i]
+				local row <const> = rows[p.scroll + i]
+				local item <const> = row and row.item or nil
 				if item then
 					if is_any and item.selectable and (item.max_count or 0) > 1 then
 						if pt_in(x, y, r[DEC_IDS[i]]) then
@@ -304,8 +337,9 @@ function MenuDialog:draw(batch, ctx, hover_x, hover_y, _mono_font, ui_font)
 	shared.draw_frame(batch, ctx, m.vw(), m.vh(), r, self._title(), m.title_fs(), ui_font, hover_x, hover_y)
 
 	local p <const> = self._page()
-	local items <const> = p.items
+	local rows <const> = p.rows
 	local sel_map <const> = self._sel().map
+	local qty_lbls <const> = self._qty_labels()
 	local r_body <const> = r.body
 	local fs <const> = m.fs()
 	local touch <const> = m.touch_ui()
@@ -313,9 +347,10 @@ function MenuDialog:draw(batch, ctx, hover_x, hover_y, _mono_font, ui_font)
 	local is_any <const> = ps and ps.how == PICK_ANY
 
 	batch:add(matclip.rect(r_body.w - 8, r_body.h), r_body.x, r_body.y)
-	if items and p.count > 0 then
+	if rows and p.count > 0 then
 		for i = 1, p.count do
-			local item <const> = items[p.scroll + i]
+			local row <const> = rows[p.scroll + i]
+			local item <const> = row and row.item or nil
 			if not item then break end
 			local rr <const> = r[ROW_IDS[i]]
 			local rp <const> = r[PFX_IDS[i]]
@@ -331,7 +366,7 @@ function MenuDialog:draw(batch, ctx, hover_x, hover_y, _mono_font, ui_font)
 				draw_mod.border(batch, rr.x, rr.y, rr.w, rr.h - 1, is_partial and pui.AMBER or pui.GOLD)
 			elseif hovered then
 				batch:add(matquad.quad(rr.w, rr.h - 1, 0xff1e2a50), rr.x, rr.y)
-			elseif not item.selectable and (item.text or "") ~= "" then
+			elseif not item.selectable and row.text ~= "" then
 				batch:add(matquad.quad(rr.w, rr.h - 2, 0xb01b2448), rr.x, rr.y)
 			end
 
@@ -353,8 +388,7 @@ function MenuDialog:draw(batch, ctx, hover_x, hover_y, _mono_font, ui_font)
 			end
 
 			local fg <const> = (not item.selectable) and pui.GOLD_HI or (is_sel and pui.GOLD_HI or pui.TXT)
-			local txt <const> = L.menu_row(item.text or "", not item.selectable)
-			pui.shadow_text(batch, ctx, ui_font, fs, txt, rt.x, rt.y + 3, rt.w, rt.h - 3, fg, pui.INK, ALIGN_LT)
+			pui.shadow_text(batch, ctx, ui_font, fs, row.text, rt.x, rt.y + 3, rt.w, rt.h - 3, fg, pui.INK, ALIGN_LT)
 
 			if is_any and item.selectable and max_c > 1 then
 				local rd <const> = r[DEC_IDS[i]]
@@ -364,10 +398,9 @@ function MenuDialog:draw(batch, ctx, hover_x, hover_y, _mono_font, ui_font)
 					pui.btn(batch, ctx, ui_font, 11, rd, "-", false, pt_in(hover_x, hover_y, rd))
 				end
 				if rq and rq.w > 0 then
-					local shown_c <const> = not is_sel and 0 or ((sel_v == -1 or sel_v >= max_c) and max_c or sel_v)
 					local qcol <const> = is_partial and pui.AMBER or (is_sel and pui.JADE or pui.DIM)
 					pui.trough(batch, rq.x, rq.y, rq.w, rq.h, is_sel, false)
-					pui.shadow_text(batch, ctx, ui_font, 10, string_format("%d/%d", shown_c, max_c), rq.x, rq.y, rq.w, rq.h, qcol, pui.INK, ALIGN_CV)
+					pui.shadow_text(batch, ctx, ui_font, 10, qty_lbls[item.index] or "", rq.x, rq.y, rq.w, rq.h, qcol, pui.INK, ALIGN_CV)
 				end
 				if ri and ri.w > 0 then
 					pui.btn(batch, ctx, ui_font, 11, ri, "+", false, pt_in(hover_x, hover_y, ri))
@@ -437,25 +470,75 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 		return { list_w = m.list_w(), pfx_w = pfx_col_w(), is_any = ps ~= nil and ps.how == PICK_ANY }
 	end)
 
-	local page <const> = S.memo(function()
-		if not is_active() then return EMPTY_PAGE end
+	-- Memoized localized row texts (zero per-frame L.menu_row / dictionary scans in draw())
+	local loc_rows <const> = S.memo(function()
+		if not is_active() then return EMPTY_ROWS end
 		local ps <const> = prompt.state_sig()
 		local items <const> = ps and ps.items or nil
-		local total <const> = items and #items or 0
+		local n <const> = items and #items or 0
+		if n == 0 then return EMPTY_ROWS end
+		local _ <const> = lang.current()
+		local touch <const> = m.touch_ui()
+		-- Handle PICK_NONE document/tip windows emitted via nh.text() (e.g. show_getpos_tip)
+		if ps.how == PICK_NONE then
+			local doc_lines <const> = L.menu_doc_lines(items, touch)
+			if doc_lines then
+				local dn <const> = #doc_lines
+				local out <const> = table_create(dn, 0)
+				for i = 1, dn do
+					local txt <const> = doc_lines[i].text or ""
+					out[i] = { item = { index = i, selectable = false, text = txt }, text = txt }
+				end
+				return out
+			end
+		end
+		local vanq <const> = is_vanquished_menu(ps)
+		local out <const> = table_create(n, 0)
+		for i = 1, n do
+			local it <const> = items[i]
+			out[i] = { item = it, text = L.menu_row(it.text or "", not it.selectable, vanq) }
+		end
+		return out
+	end)
+
+	-- Memoized stepper quantity strings (zero per-frame string.format in draw(); keeps sel.map immutable)
+	local qty_labels <const> = S.memo(function()
+		if not is_active() then return EMPTY_QTY end
+		local ps <const> = prompt.state_sig()
+		if not ps or ps.how ~= PICK_ANY then return EMPTY_QTY end
+		local items <const> = ps.items
+		if not items or #items == 0 then return EMPTY_QTY end
+		local sel_map <const> = sel_sig().map
+		local out <const> = table_create(0, 8)
+		for i = 1, #items do
+			local it <const> = items[i]
+			local max_c <const> = it.max_count or 0
+			if it.selectable and max_c > 1 then
+				local sel_v <const> = sel_map[it.index]
+				local shown_c <const> = (sel_v == nil) and 0 or ((sel_v == -1 or sel_v >= max_c) and max_c or sel_v)
+				out[it.index] = string_format("%d/%d", shown_c, max_c)
+			end
+		end
+		return out
+	end)
+
+	local page <const> = S.memo(function()
+		if not is_active() then return EMPTY_PAGE end
+		local rows <const> = loc_rows()
+		local total <const> = #rows
 		if total == 0 then return EMPTY_PAGE end
 		local ui_font <const> = ctx.ui_font()
 		if ui_font <= 0 then return EMPTY_PAGE end
-		local _ <const> = lang.current()
 		local row_hs <const> = table_create(MAX_ROWS, 0)
 		local sc <const>, cnt_raw <const>, max_sc <const> = draw_mod.measure_page(
-			scroll_sig(), total, m.body_h(), row_hs, items,
-			item_height, ctx, ui_font, m.fs(), m.row_h(), dims())
+			scroll_sig(), total, m.body_h(), row_hs, rows,
+			row_height, ctx, ui_font, m.fs(), m.row_h(), dims())
 		return {
 			scroll = sc,
 			count = math_min(MAX_ROWS, cnt_raw),
 			max_scroll = max_sc,
 			row_hs = row_hs,
-			items = items,
+			rows = rows,
 			total = total,
 		}
 	end)
@@ -524,9 +607,9 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 				height = "100%",
 				display = S.memo(function()
 					local p <const> = page()
-					if idx > p.count or not p.items then return "none" end
-					local item <const> = p.items[p.scroll + idx]
-					return (item and item.selectable) and "flex" or "none"
+					if idx > p.count or not p.rows then return "none" end
+					local row <const> = p.rows[p.scroll + idx]
+					return (row and row.item and row.item.selectable) and "flex" or "none"
 				end),
 			},
 			Box { id = TXT_IDS[i], flex = 1, height = "100%" },
@@ -541,8 +624,9 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 					local ps <const> = prompt.state_sig()
 					if not ps or ps.how ~= PICK_ANY then return "none" end
 					local p <const> = page()
-					if idx > p.count or not p.items then return "none" end
-					local item <const> = p.items[p.scroll + idx]
+					if idx > p.count or not p.rows then return "none" end
+					local row <const> = p.rows[p.scroll + idx]
+					local item <const> = row and row.item or nil
 					return (item and item.selectable and (item.max_count or 0) > 1) and "flex" or "none"
 				end),
 				Box { id = DEC_IDS[i], width = 20, height = 20 },
@@ -580,6 +664,7 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 
 	self._m = m
 	self._page = page
+	self._qty_labels = qty_labels
 	self._title = title
 	self._footer_btns = footer_btns
 	self._scroll_ui = scroll_ui

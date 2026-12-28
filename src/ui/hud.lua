@@ -222,7 +222,7 @@ function Hud:draw(batch, ctx, world, session, prompt, inp, world_drawn, mono_fon
 	local hx <const>, hy <const> = self.hover_x, self.hover_y
 	local dock_h <const> = self.action_dock:dock_height()
 	local overlay_open <const> = self:has_overlay_open() or modal_open
-	local suppress_fb <const> = overlay_open or self.prompt_ov:is_active()
+	local suppress_fb <const> = overlay_open or self.prompt_ov:has_bottom_card()
 
 	-- World-space overlays (floating popups, speech bubbles, subtitles, engraving, RPG dialogue, compass, tile menu)
 	if world_drawn then

@@ -89,11 +89,26 @@ local function expand_nh_chars(raw)
 	return out, n
 end
 
+local TERR_FEATURE_KEY <const> = {
+	[9]  = "nh.terr.stairs_up",
+	[10] = "nh.terr.stairs_down",
+	[11] = "nh.terr.fountain",
+	[12] = "nh.terr.altar",
+	[13] = "nh.terr.sink",
+	[14] = "nh.terr.throne",
+	[18] = "nh.terr.grave",
+}
+
 local PromptOverlay <const> = {}
 PromptOverlay.__index = PromptOverlay
 
 function PromptOverlay:is_active()
 	return self._mode() ~= nil
+end
+
+function PromptOverlay:has_bottom_card()
+	local m <const> = self._mode()
+	return m ~= nil and m ~= "getpos"
 end
 
 function PromptOverlay:is_over(x, y)
@@ -335,7 +350,7 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 		local ps <const> = prompt.state_sig()
 		if not ps then return nil end
 		local k <const> = ps.kind
-		if k == "getpos" then return "getpos" end
+		if k == "getpos" or (k == "poskey" and ps.targeting) then return "getpos" end
 		if k == "line" then return "line" end
 		if k == "yn" and not ps.is_dir then return "yn" end
 		if k == "msgmenu" then return "msgmenu" end
@@ -368,25 +383,36 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 
 		if m == "getpos" then
 			local snap <const> = session.snap_sig()
-			local w <const> = snap and snap.world
+			local cx <const> = snap and snap.curs_x
+			local cy <const> = snap and snap.curs_y
 			local desc = lang.t("hud.getpos_hint")
-			if w and w.cursor_x and w.cursor_y and w.cursor_x >= 0 then
-				local ti <const> = session:inspect_tile(w.cursor_x, w.cursor_y)
+			if cx and cy and cx > 0 and cy >= 0 then
+				local ti <const> = session:inspect_tile(cx, cy)
 				if ti then
-					if ti.has_mon and ti.mon_name ~= "" then
+					local obj_total <const> = ti.obj_total or 0
+					local top_item <const> = (ti.objs and ti.objs[1] and ti.objs[1].name) or ""
+					if ti.has_mon and ti.mon_name and ti.mon_name ~= "" then
 						desc = L.monster(ti.mon_name)
-					elseif ti.obj_count and ti.obj_count > 1 then
-						desc = L.item(ti.top_item) .. " (+" .. (ti.obj_count - 1) .. ")"
-					elseif ti.top_item and ti.top_item ~= "" then
-						desc = L.item(ti.top_item)
-					elseif ti.trap_known then
+					elseif obj_total > 1 and top_item ~= "" then
+						desc = L.item(top_item) .. " (+" .. (obj_total - 1) .. ")"
+					elseif top_item ~= "" then
+						desc = L.item(top_item)
+					elseif ti.trap_known and ti.trap_name and ti.trap_name ~= "" then
 						desc = L.message(ti.trap_name, touch)
+					elseif ti.door_state and ti.door_state > 0 then
+						local ds <const> = ti.door_state
+						desc = lang.t(ds == 1 and "tile.door_open" or (ds == 2 and "tile.door_closed" or (ds == 3 and "tile.door_locked" or "tile.door_broken")))
+					elseif ti.terrain and TERR_FEATURE_KEY[ti.terrain] then
+						desc = lang.t(TERR_FEATURE_KEY[ti.terrain])
 					end
 				end
 			end
+			local ok_lbl <const> = lang.t("hud.getpos_confirm")
+			local ok_w <const> = math_max(68, ctx:ui_text_width(ok_lbl, 11) + 18)
 			return {
 				gp_line = desc,
-				gp_ok_lbl = lang.t("hud.getpos_confirm"),
+				gp_ok_lbl = ok_lbl,
+				gp_ok_w = ok_w,
 				btn_n = 0, btns = {}, fix_n = 0, fixed = {}, page = 1, total_pages = 1, query_h = 20, query_fs = 12, btn_fs = 11,
 			}
 		end
@@ -750,13 +776,16 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 	local view <const> = Box {
 		width = layout.vw_sig,
 		height = layout.vh_sig,
-		-- Top-center getpos ribbon (auto-cleared below HeroCard Fatal Banner!)
+		-- Top-center getpos ribbon (auto-cleared below HeroCard/TopRight/Fatal Banner!)
 		Row {
 			position = "absolute",
 			left = 0,
 			top = S.memo(function()
-				local base <const> = layout.compact() and 68 or 12
-				return base + fatal_h_sig()
+				local gw <const> = math_min(440, layout.vw_sig() - 20)
+				if top_safe_fn then
+					return top_safe_fn(gw)
+				end
+				return (layout.compact() and 68 or 12) + fatal_h_sig()
 			end),
 			width = layout.vw_sig,
 			justify = "center",
@@ -769,7 +798,7 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 				gap = 6,
 				alignItems = "center",
 				Box { id = "gp_title", flex = 1, height = "100%" },
-				Box { id = "gp_ok", width = 76, height = 24 },
+				Box { id = "gp_ok", width = S.memo(function() return vm().gp_ok_w or 76 end), height = 24 },
 				Box { id = "gp_cancel", width = 24, height = 24 },
 			},
 		},

@@ -149,8 +149,8 @@ function L.monster(raw)
 	end
 
 	local core = dict_lookup(mons, s)
-	if not core then
-		-- Try translating last 2 words or last word
+	if not core and not string_find(string_lower(s), " of ", 1, true) and not string_find(string_lower(s), "labeled ", 1, true) then
+		-- Try translating last 2 words or last word (never strip item 'X of Y' phrases!)
 		local w1, w2 = string_match(s, "^(.+)%s+(%S+%s+%S+)$")
 		if w2 and dict_lookup(mons, w2) then
 			core = dict_lookup(mons, w2)
@@ -763,35 +763,27 @@ local function localize_body_part(bp_s)
 	return k and lang.t(k) or bp_s
 end
 
--- Translate NetHack gameplay message / status feedback / tutorial engraving.
--- `touch_ui`: when true, suppresses keyboard-specific phrases in tutorial hints, safety guards & slot letters.
-function L.message(raw, touch_ui)
-	if not raw or raw == "" then return "" end
+-- Exact engrave.c:1438-1457 finish messages (never match do_wear.c disrobing/disarming!)
+local ENGRAVE_FINISH_MSGS <const> = {
+	["You finish writing in the dust."] = true,
+	["You finish writing in the frost."] = true,
+	["You finish engraving."] = true,
+	["You finish melting your message into the ice."] = true,
+	["You finish burning your message into the floor."] = true,
+	["You finish defacing the dungeon."] = true,
+	["You finish scrawling."] = true,
+	["You finish your weird engraving."] = true,
+}
+
+-- Translate ONLY built-in tutorial engraving text; returns nil for player-authored text
+-- so player engravings like "Elbereth" or "Never mind." stay verbatim.
+function L.tutorial_text(raw, touch_ui)
+	if not raw or raw == "" then return nil end
 	local cur <const> = ensure_cache()
-	local key <const> = (touch_ui and "T:" or "D:") .. raw
-	if cur ~= "english" then
-		local hit <const> = cache_msg[key]
-		if hit then return hit end
-	end
 	local s <const> = string_gsub(trim(raw), "%s+", " ")
 	if cur == "english" then
-		-- Even in English, sanitize keyboard-bound tutorial engravings, 'm' prefix safety hints & raw slot letters on touch UI
 		if touch_ui then
-			local epfx, ebody = string_match(s, "^([A-Za-z][A-Za-z%s]+):%s*([a-zA-Z%$#]%s%-%s.+)$")
-			if epfx and ebody and PRINV_PREFIXES[epfx] then
-				local stripped <const> = string_match(ebody, "^[a-zA-Z%$#]%s%-%s(.+)$")
-				if stripped then return epfx .. ": " .. stripped end
-			end
-			local plain_it <const> = string_match(s, "^[a-zA-Z%$#]%s%-%s(.+)$")
-			if plain_it then return plain_it end
-			if string_find(s, "waiting to get hit", 1, true) then
-				return "A monster is nearby - rest cancelled."
-			elseif string_find(s, "already found a monster", 1, true) then
-				return "A monster is already nearby."
-			elseif string_find(s, "Use 'm' prefix", 1, true) then
-				local cleaned_m <const> = trim(string_gsub(s, "%s+Use 'm' prefix.*$", ""))
-				if cleaned_m ~= "" then return cleaned_m end
-			elseif string_find(s, "Move around with", 1, true) then
+			if string_find(s, "Move around with", 1, true) then
 				return "Tap any tile to move around; drag to orbit camera."
 			elseif string_find(s, "Move diagonally with", 1, true) then
 				return "Tap diagonal tiles to move diagonally."
@@ -819,6 +811,78 @@ function L.message(raw, touch_ui)
 				return "Open Spells on the dock to cast known spells."
 			end
 		end
+		return nil
+	end
+	local nh <const> = nh_tbl()
+	local tut <const> = nh and nh.tut
+	if tut then
+		for i = 1, #tut do
+			local entry <const> = tut[i]
+			if entry and entry[1] and string_find(s, entry[1], 1, true) then
+				return entry[2]
+			end
+		end
+	end
+	return nil
+end
+
+local function localize_getpos_goal(goal, nh)
+	local g <const> = trim(goal)
+	if nh and nh.getpos_goal then
+		local hit <const> = dict_lookup(nh.getpos_goal, g)
+		if hit then return hit end
+	end
+	return g
+end
+
+local function localize_terrain_desc(raw, nh)
+	local s <const> = trim(raw)
+	if s == "" or not nh or not nh.terrain then return nil end
+	local hit <const> = dict_lookup(nh.terrain, s)
+	if hit then return hit end
+	local no_art = string_match(s, "^[Aa]n?%s+(.+)$") or string_match(s, "^[Tt]he%s+(.+)$")
+	if no_art then
+		local hit2 <const> = dict_lookup(nh.terrain, no_art)
+		if hit2 then return hit2 end
+	end
+	return nil
+end
+
+-- Translate NetHack gameplay message / status feedback / tutorial engraving.
+-- `touch_ui`: when true, suppresses keyboard-specific phrases in tutorial hints, safety guards & slot letters.
+function L.message(raw, touch_ui)
+	if not raw or raw == "" then return "" end
+	local cur <const> = ensure_cache()
+	local key <const> = (touch_ui and "T:" or "D:") .. raw
+	if cur ~= "english" then
+		local hit <const> = cache_msg[key]
+		if hit then return hit end
+	end
+	local raw_trim <const> = trim(raw)
+	local s <const> = string_gsub(raw_trim, "%s+", " ")
+	if cur == "english" then
+		-- Even in English, sanitize keyboard-bound tutorial engravings, 'm' prefix safety hints & raw slot letters on touch UI
+		if touch_ui then
+			local epfx, ebody = string_match(s, "^([A-Za-z][A-Za-z%s]+):%s*([a-zA-Z%$#]%s%-%s.+)$")
+			if epfx and ebody and PRINV_PREFIXES[epfx] then
+				local stripped <const> = string_match(ebody, "^[a-zA-Z%$#]%s%-%s(.+)$")
+				if stripped then return epfx .. ": " .. stripped end
+			end
+			local plain_it <const> = string_match(s, "^[a-zA-Z%$#]%s%-%s(.+)$")
+			if plain_it then return plain_it end
+			if string_find(s, "waiting to get hit", 1, true) then
+				return "A monster is nearby - rest cancelled."
+			elseif string_find(s, "already found a monster", 1, true) then
+				return "A monster is already nearby."
+			elseif string_find(s, "Use 'm' prefix", 1, true) then
+				local cleaned_m <const> = trim(string_gsub(s, "%s+Use 'm' prefix.*$", ""))
+				if cleaned_m ~= "" then return cleaned_m end
+			elseif string_match(s, "^%(For instructions type a '[^']+'%)$") then
+				return lang.t("nh.msg.getpos_instr_touch")
+			end
+			local tut_en <const> = L.tutorial_text(s, true)
+			if tut_en then return tut_en end
+		end
 		return s
 	end
 
@@ -832,18 +896,12 @@ function L.message(raw, touch_ui)
 	end
 
 	-- 2. Tutorial engravings (strip trailing key hints cleanly in ZH/JP)
-	local tut <const> = nh.tut
-	if tut then
-		for i = 1, #tut do
-			local entry <const> = tut[i]
-			if entry and entry[1] and string_find(s, entry[1], 1, true) then
-				local tr <const> = entry[2]
-				if cache_msg_n >= 512 then cache_msg = table_create(0, 128); cache_msg_n = 0 end
-				cache_msg[key] = tr
-				cache_msg_n = cache_msg_n + 1
-				return tr
-			end
-		end
+	local tut_tr <const> = L.tutorial_text(s, touch_ui)
+	if tut_tr then
+		if cache_msg_n >= 512 then cache_msg = table_create(0, 128); cache_msg_n = 0 end
+		cache_msg[key] = tut_tr
+		cache_msg_n = cache_msg_n + 1
+		return tut_tr
 	end
 
 	local out = nil
@@ -854,16 +912,7 @@ function L.message(raw, touch_ui)
 	-- Engraving read / feel / dynamic engrave.c messages (preserve player-written text verbatim!)
 	m1 = string_match(s, '^You read:%s*"(.+)"%.?$')
 	if m1 then
-		local t_txt = m1
-		if nh.tut then
-			for i = 1, #nh.tut do
-				if nh.tut[i] and nh.tut[i][1] and string_find(m1, nh.tut[i][1], 1, true) then
-					t_txt = nh.tut[i][2]
-					break
-				end
-			end
-		end
-		out = lang.t("nh.msg.you_read", { text = t_txt })
+		out = lang.t("nh.msg.you_read", { text = L.tutorial_text(m1, touch_ui) or m1 })
 	end
 	if not out then
 		m1 = string_match(s, '^You feel the words:%s*"(.+)"%.?$')
@@ -880,7 +929,7 @@ function L.message(raw, touch_ui)
 	if not out then
 		m1 = string_match(s, '^Something is engraved here on the floor%.%s*You read:%s*"(.+)"%.?$')
 		if m1 then
-			out = lang.t("nh.msg.floor_engrave", { text = L.message(m1, touch_ui) })
+			out = lang.t("nh.msg.floor_engrave", { text = L.tutorial_text(m1, touch_ui) or m1 })
 		end
 	end
 	if not out then
@@ -943,11 +992,50 @@ function L.message(raw, touch_ui)
 			out = lang.t("nh.engr.dissolves")
 		elseif s == "You are blinded by the flash!" then
 			out = lang.t("nh.engr.blind_flash")
-		elseif string_match(s, "^You finish [a-z]+%.$") then
+		elseif ENGRAVE_FINISH_MSGS[s] then
 			out = lang.t("nh.engr.finish")
+		elseif s == "You finish disrobing." then
+			out = lang.t("nh.msg.finish_disrobing")
+		elseif s == "You finish disarming." then
+			out = lang.t("nh.msg.finish_disarming")
+		elseif s == "You continue disrobing." then
+			out = lang.t("nh.msg.continue_disrobing")
+		elseif s == "You continue disarming." then
+			out = lang.t("nh.msg.continue_disarming")
+		elseif s == "You finish dressing." then
+			out = lang.t("nh.msg.finish_dressing")
+		elseif s == "You are not wearing anything." then
+			out = lang.t("nh.msg.not_wearing_any")
+		elseif s == "There is nothing else you can remove or unwield." then
+			out = lang.t("nh.msg.nothing_else_remove")
+		elseif s == "Your load is too heavy to climb the stairs." or s == "Your load is too heavy to climb the ladder." then
+			out = lang.t("nh.msg.too_heavy_stairs")
+		elseif s == "You are held back by your pet!" then
+			out = lang.t("nh.msg.held_by_pet")
+		elseif s == "Done." then
+			out = lang.t("nh.msg.done")
 		elseif string_match(s, "^You have no free [a-z]+ to write with!$") then
 			out = lang.t("nh.engr.no_free_hand")
 		end
+	end
+	-- getpos.c / pager.c farlook & cursor guidance messages
+	if not out then
+		m1 = string_match(s, "^%(For instructions type a '([^']+)'%)$")
+		if m1 then
+			out = touch_ui and lang.t("nh.msg.getpos_instr_touch") or lang.t("nh.msg.getpos_instr", { key = m1 })
+		end
+	end
+	if not out then
+		m1 = string_match(s, "^Please move the cursor to (.-)%.$")
+		if m1 then out = lang.t("nh.msg.getpos_move", { goal = localize_getpos_goal(m1, nh) }) end
+	end
+	if not out then
+		m1 = string_match(s, "^Pick (.-)%.$")
+		if m1 then out = lang.t("nh.msg.getpos_pick", { goal = localize_getpos_goal(m1, nh) }) end
+	end
+	if not out then
+		m1 = string_match(s, "^Move cursor to (.-):$")
+		if m1 then out = lang.t("nh.msg.getpos_goal", { goal = localize_getpos_goal(m1, nh) }) end
 	end
 	if not out then
 		m1 = string_match(s, "^One of (.+) gets dull%.$") or string_match(s, "^(.+) gets dull%.$")
@@ -1288,8 +1376,17 @@ function L.message(raw, touch_ui)
 		if m1 then out = lang.t("nh.msg.you_drop", { item = L.item(m1) }) end
 	end
 	if not out then
-		m1 = string_match(s, "^You are now wearing (.+)%.$")
+		m1 = string_match(s, "^You are now wearing (.+) around your [a-z]+%.$")
+			or string_match(s, "^You are now wearing (.+)%.$")
 		if m1 then out = lang.t("nh.msg.now_wearing", { item = L.item(m1) }) end
+	end
+	if not out then
+		m1 = string_match(s, "^You were wearing (.+)%.$")
+		if m1 then out = lang.t("nh.msg.were_wearing", { item = L.item(m1) }) end
+	end
+	if not out then
+		m1 = string_match(s, "^You are no longer wearing (.+)%.$")
+		if m1 then out = lang.t("nh.msg.took_off", { item = L.item(m1) }) end
 	end
 	if not out then
 		m1 = string_match(s, "^You finish putting on (.+)%.$")
@@ -1419,7 +1516,61 @@ function L.message(raw, touch_ui)
 		end
 	end
 
-	-- 4. Substring phrase table fallback
+	-- 4. Farlook / auto_describe terrain & do_screen_description (`<sym>  <desc>` or `<terrain> [(invalid target)]`)
+	if not out then
+		local base = s
+		local gp_suf = ""
+		if string_sub(base, -18) == " (no travel path)" then
+			base = trim(string_sub(base, 1, -19))
+			gp_suf = lang.t("nh.msg.no_travel_path") .. gp_suf
+		end
+		if string_sub(base, -17) == " (invalid target)" then
+			base = trim(string_sub(base, 1, -18))
+			gp_suf = lang.t("nh.msg.invalid_target") .. gp_suf
+		end
+		local coord_suf = ""
+		local b_c, c_tag = string_match(base, "^(.-)%s+(<%d+,%d+>)$")
+		if not b_c then b_c, c_tag = string_match(base, "^(.-)%s+(%[%d+,%d+%])$") end
+		if b_c and c_tag then
+			base = trim(b_c)
+			coord_suf = " " .. c_tag
+		end
+		local terr_tr <const> = localize_terrain_desc(base, nh)
+		if terr_tr then
+			out = terr_tr .. coord_suf .. gp_suf
+		else
+			local gsym, gdesc = string_match(raw_trim, "^([%g])%s%s+(.+)$")
+			if gsym and gdesc then
+				local gd <const> = string_gsub(trim(gdesc), "%s+", " ")
+				local td <const> = localize_terrain_desc(gd, nh)
+				if td then
+					out = gsym .. "  " .. td
+				else
+					local it_d <const> = L.item(gd)
+					if it_d ~= gd then
+						out = gsym .. "  " .. it_d
+					else
+						local mn_d <const> = L.monster(gd)
+						if mn_d ~= gd then
+							out = gsym .. "  " .. mn_d
+						end
+					end
+				end
+			elseif gp_suf ~= "" or coord_suf ~= "" or not string_find(base, "[%.%!%?%:]") then
+				local it_b <const> = L.item(base)
+				if it_b ~= base then
+					out = it_b .. coord_suf .. gp_suf
+				else
+					local mn_b <const> = L.monster(base)
+					if mn_b ~= base then
+						out = mn_b .. coord_suf .. gp_suf
+					end
+				end
+			end
+		end
+	end
+
+	-- 5. Substring phrase table fallback
 	if not out and nh.msg_sub then
 		local sub <const> = nh.msg_sub
 		for i = 1, #sub do
@@ -1473,7 +1624,10 @@ function L.prompt(raw, touch_ui)
 		end
 	end
 
-	-- Pattern-based prompts (split, count, engrave, attack, eat, pay, call/name)
+	-- Pattern-based prompts (entrance climb, split, count, engrave, attack, eat, pay, call/name)
+	if string_match(cleaned, "^Beware, there will be no return!%s+Still climb%?$") then
+		return lang.t("nh.prompt.no_return_climb")
+	end
 	local split_n = string_match(cleaned, "^Split (%d+) to what")
 	if split_n then
 		return lang.t("nh.prompt.split_to", { n = split_n })
@@ -1696,7 +1850,9 @@ local function localize_elapsed_time(raw_t)
 end
 
 -- Translate NetHack insight.c / disclosure / overview / vanquished / topten / enhance / help line patterns.
-local function translate_insight_line(s, nh)
+-- `allow_vanq` must be true ONLY on vanquished-creatures lists so items like "a scroll of scare monster"
+-- are never misclassified as monster kill rows.
+local function translate_insight_line(s, nh, allow_vanq)
 	-- Hall of Fame (topten.c) header & entries (rank number optional when unranked / score 0)
 	if string_match(s, "^No%s+Points%s+Name") then
 		return lang.t("nh.topten.hdr")
@@ -2028,19 +2184,21 @@ local function translate_insight_line(s, nh)
 	if vtot then
 		return lang.t("sheet.vanq_total", { n = vtot })
 	end
-	-- Vanquished row: "   3 grid bugs" / "   a newt"
-	local vcnt, vmon = string_match(s, "^(%d+)%s+([A-Za-z][A-Za-z%s%-']+)$")
-	if vcnt and vmon then
-		local tm <const> = L.monster(vmon)
-		if tm ~= vmon then
-			return tm .. " x" .. vcnt
+	if allow_vanq then
+		-- Vanquished row: "   3 grid bugs" / "   a newt" (strictly scoped to vanquished lists!)
+		local vcnt, vmon = string_match(s, "^(%d+)%s+([A-Za-z][A-Za-z%s%-']+)$")
+		if vcnt and vmon then
+			local tm <const> = L.monster(vmon)
+			if tm ~= vmon then
+				return tm .. " x" .. vcnt
+			end
 		end
-	end
-	local amon = string_match(s, "^an?%s+([A-Za-z][A-Za-z%s%-']+)$")
-	if amon then
-		local tm <const> = L.monster(amon)
-		if tm ~= amon then
-			return tm .. " x1"
+		local amon = string_match(s, "^an?%s+([A-Za-z][A-Za-z%s%-']+)$")
+		if amon then
+			local tm <const> = L.monster(amon)
+			if tm ~= amon then
+				return tm .. " x1"
+			end
 		end
 	end
 	-- Endgame ascension/escape points line: "You went to your reward with N points," / "You escaped from the dungeon with N points,"
@@ -2066,19 +2224,42 @@ local function translate_insight_line(s, nh)
 	return nil
 end
 
+local function translate_dbg_id_row(s)
+	if s == "Debug Identify" then
+		return lang.t("nh.dbg_id.title")
+	end
+	if string_match(s, "^Debug Identify %-%- unidentified or partially identified items?$") then
+		return lang.t("nh.dbg_id.header")
+	end
+	if s == "(all items are permanently identified already)" then
+		return lang.t("nh.dbg_id.all_done")
+	end
+	local sel_part, tail = string_match(s, "^select (.-) to permanently identify%s*(.*)$")
+	if sel_part then
+		local all_key = tail and string_match(tail, "^%((.-)%s+for all%)$")
+		if all_key then
+			return lang.t("nh.dbg_id.select_all", { key = all_key })
+		end
+		return lang.t("nh.dbg_id.select_one")
+	end
+	return nil
+end
+
 -- Translate a menu item or menu section header row cleanly.
-function L.menu_row(raw, is_header)
+function L.menu_row(raw, is_header, is_vanq)
 	if not raw or raw == "" then return "" end
 	local cur <const> = ensure_cache()
 	if cur == "english" then return raw end
 	local nh <const> = nh_tbl()
 	if not nh then return raw end
 	local s <const> = trim(raw)
+	local dbg_id <const> = translate_dbg_id_row(s)
+	if dbg_id then return dbg_id end
 	if is_header then
 		if nh.menu_hdr and nh.menu_hdr[norm_key(s)] then
 			return nh.menu_hdr[norm_key(s)]
 		end
-		local ins_h <const> = translate_insight_line(s, nh)
+		local ins_h <const> = translate_insight_line(s, nh, is_vanq == true)
 		if ins_h then return ins_h end
 		-- Dungeon branch header ending with ':' ("The Dungeons of Doom:")
 		local dgn_hdr = string_match(s, "^(.-):$")
@@ -2093,11 +2274,11 @@ function L.menu_row(raw, is_header)
 	if nh.menu_hdr and nh.menu_hdr[norm_key(s)] then
 		return nh.menu_hdr[norm_key(s)]
 	end
-	local ins <const> = translate_insight_line(s, nh)
+	local ins <const> = translate_insight_line(s, nh, is_vanq == true)
 	if ins then
 		return ins
 	end
-	-- Try item translation first if it looks like an item or object class row
+	-- Try item translation if it looks like an item or object class row
 	local it <const> = L.item(s)
 	if it ~= s then
 		return it
@@ -2129,34 +2310,64 @@ local DISP_FILE_SCROLL_KEY <const> = {
 	usagehlp = "nh.scroll.usage_body",
 }
 
+-- Reference / legal documents where the unabridged original text must stay fully accessible
+-- beneath the localized overview header (never truncated to a short summary only).
+local APPEND_ORIGINAL_SCROLL <const> = {
+	["nh.scroll.license_body"] = true,
+	["nh.scroll.history_body"] = true,
+	["nh.scroll.opthelp_body"] = true,
+	["nh.scroll.optmenu_body"] = true,
+	["nh.scroll.wizhelp_body"] = true,
+	["nh.scroll.usage_body"] = true,
+	["nh.scroll.contact_body"] = true,
+	["nh.scroll.version_body"] = true,
+}
+
+local function append_original_lines(out, orig_lines)
+	local n = #out
+	n = n + 1; out[n] = { attr = 0, text = "" }
+	n = n + 1; out[n] = { attr = 0, text = lang.t("nh.scroll.orig_divider") }
+	n = n + 1; out[n] = { attr = 0, text = "" }
+	for i = 1, #orig_lines do
+		n = n + 1
+		out[n] = orig_lines[i]
+	end
+	return out
+end
+
+-- Translate PICK_NONE document/tip windows (e.g. nhcore.lua nh.text() Farlooking tip)
+-- when rendered through MenuDialog instead of TextDialog. Returns nil for ordinary menus.
+function L.menu_doc_lines(items, touch_ui)
+	if not items or #items == 0 then return nil end
+	local first <const> = items[1] and items[1].text or ""
+	local second <const> = items[2] and items[2].text or ""
+	local head_blob <const> = first .. "\n" .. second
+	if string_find(head_blob, "Tip: Farlooking or selecting a map location", 1, true) then
+		local out <const> = L.scroll_lines(items, nil, nil, touch_ui)
+		if out and out ~= items then
+			return out
+		end
+	end
+	return nil
+end
+
 -- Translate multi-line parchment text scroll (`display_file` / opening role lore / help / disclosure).
 function L.scroll_lines(lines, disp_file, role_code, touch_ui)
 	if not lines or #lines == 0 then
 		return lines
 	end
 	local cur <const> = ensure_cache()
-	if cur == "english" then
-		return lines
-	end
-	local nh <const> = nh_tbl()
-	if not nh then
-		return lines
-	end
 
-	-- Detect NetHack opening role lore scroll (`It is written in the Book of ...`)
 	local first <const> = lines[1] and lines[1].text or ""
 	local second <const> = lines[2] and lines[2].text or ""
 	local head_blob <const> = first .. "\n" .. second
-	if string_find(head_blob, "It is written in the Book of", 1, true) then
-		local role_lbl <const> = lang.t("cc.role." .. (role_code or "Wiz"))
-		local out <const> = split_scroll_body("nh.scroll.opening_lore", { role = role_lbl })
-		if out then return out end
-	end
 
-	-- Detect all NetHack display_file help/docs files by filename or signature line
+	-- Detect all NetHack display_file help/docs & Lua tips by filename or signature line
 	local file_key = disp_file and DISP_FILE_SCROLL_KEY[disp_file] or nil
 	if not file_key then
-		if string_find(head_blob, "Welcome to NetHack!", 1, true) then
+		if string_find(head_blob, "Tip: Farlooking or selecting a map location", 1, true) then
+			file_key = "nh.scroll.getpos_tip"
+		elseif string_find(head_blob, "Welcome to NetHack!", 1, true) then
 			file_key = "nh.scroll.help_body"
 		elseif string_find(head_blob, "Long list of NetHack commands", 1, true)
 			or string_find(head_blob, "Summary of NetHack commands", 1, true)
@@ -2177,21 +2388,57 @@ function L.scroll_lines(lines, disp_file, role_code, touch_ui)
 			file_key = "nh.scroll.opthelp_body"
 		end
 	end
+
+	-- English mode: adapt keyboard-only help/tip scrolls for touch devices; leave desktop verbatim
+	if cur == "english" then
+		if touch_ui and file_key then
+			local touch_en <const> = split_scroll_body(file_key .. "_touch")
+			if touch_en then return touch_en end
+		end
+		return lines
+	end
+
+	local nh <const> = nh_tbl()
+	if not nh then
+		return lines
+	end
+
+	-- Detect NetHack opening role lore scroll (`It is written in the Book of ...`)
+	if string_find(head_blob, "It is written in the Book of", 1, true) then
+		local role_lbl <const> = lang.t("cc.role." .. (role_code or "Wiz"))
+		local out <const> = split_scroll_body("nh.scroll.opening_lore", { role = role_lbl })
+		if out then return out end
+	end
+
 	if file_key then
 		local out = touch_ui and split_scroll_body(file_key .. "_touch") or nil
 		if not out then
 			out = split_scroll_body(file_key)
 		end
-		if out then return out end
+		if out then
+			if APPEND_ORIGINAL_SCROLL[file_key] then
+				return append_original_lines(out, lines)
+			end
+			return out
+		end
 	end
 
 	-- Pre-join wrapped continuation lines for Hall of Fame (topten.c) scrolls before translating!
 	local work_lines = lines
 	local is_topten = false
+	local is_vanq_scroll = false
 	for hi = 1, math_min(4, #lines) do
-		if lines[hi] and lines[hi].text and string_match(lines[hi].text, "No%s+Points%s+Name") then
+		local ht <const> = lines[hi] and lines[hi].text or ""
+		if string_match(ht, "No%s+Points%s+Name") then
 			is_topten = true
-			break
+		elseif string_find(ht, "Vanquished creatures", 1, true) or string_find(ht, "creatures vanquished", 1, true) then
+			is_vanq_scroll = true
+		end
+	end
+	if not is_vanq_scroll then
+		local lt <const> = lines[#lines] and lines[#lines].text or ""
+		if string_find(lt, "creatures vanquished", 1, true) or string_find(lt, "creature vanquished", 1, true) then
+			is_vanq_scroll = true
 		end
 	end
 	if is_topten then
@@ -2226,7 +2473,7 @@ function L.scroll_lines(lines, disp_file, role_code, touch_ui)
 		if txt == "" then
 			out[i] = entry
 		else
-			out[i] = { attr = entry.attr or 0, text = L.menu_row(txt, false) }
+			out[i] = { attr = entry.attr or 0, text = L.menu_row(txt, false, is_vanq_scroll) }
 		end
 	end
 	return out

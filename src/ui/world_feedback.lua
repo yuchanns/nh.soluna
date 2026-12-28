@@ -68,6 +68,7 @@ function WorldFeedback:reset()
 	self._subtitle_col = pui.TXT
 	self._engrave = nil
 	self._engrave_raw = nil
+	self._engrave_literal = false
 	self._npc_dlg = nil
 	self._toast = nil
 	self._toast_t = 0
@@ -84,6 +85,7 @@ end
 function WorldFeedback:dismiss_engrave()
 	self._engrave = nil
 	self._engrave_raw = nil
+	self._engrave_literal = false
 end
 
 function WorldFeedback:_retranslate_if_needed(touch_ui)
@@ -97,7 +99,11 @@ function WorldFeedback:_retranslate_if_needed(touch_ui)
 		self._subtitle = L.message(self._subtitle_raw, touch_ui)
 	end
 	if self._engrave_raw then
-		self._engrave = L.message(self._engrave_raw, touch_ui)
+		if self._engrave_literal then
+			self._engrave = self._engrave_raw
+		else
+			self._engrave = L.tutorial_text(self._engrave_raw, touch_ui) or L.message(self._engrave_raw, touch_ui)
+		end
 	end
 	if self._bubble and self._bubble.raw then
 		self._bubble.text = L.message(self._bubble.raw, touch_ui)
@@ -142,10 +148,27 @@ function WorldFeedback:sync(snap, touch_ui)
 			local tr <const> = L.message(raw, touch_ui)
 
 			-- 1. Engraving / tutorial floor text -> compact warm parchment banner
-			if string_find(raw, "You read:", 1, true) or string_find(raw, "engraved here", 1, true) then
-				local inner = string_match(raw, '"(.+)"')
-				self._engrave_raw = inner or raw
-				self._engrave = L.message(self._engrave_raw, touch_ui)
+			-- Only translate built-in tutorial engravings; preserve player-written text verbatim!
+			if string_find(raw, "You read:", 1, true)
+				or string_find(raw, "You feel the words:", 1, true)
+				or string_find(raw, "The engraving now reads:", 1, true)
+				or string_find(raw, "engraved here", 1, true) then
+				local inner <const> = string_match(raw, '"(.+)"')
+				if inner then
+					local tut_tr <const> = L.tutorial_text(inner, touch_ui)
+					self._engrave_raw = inner
+					if tut_tr then
+						self._engrave_literal = false
+						self._engrave = tut_tr
+					else
+						self._engrave_literal = true
+						self._engrave = inner
+					end
+				else
+					self._engrave_raw = raw
+					self._engrave_literal = false
+					self._engrave = tr
+				end
 				self._engrave_x = hx
 				self._engrave_y = hy
 			-- 2. NPC speech (PLINE_VERBALIZE or `X says "..."`)

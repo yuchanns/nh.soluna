@@ -57,7 +57,7 @@ local EMPTY_LIST <const> = {}
 local EMPTY_PAGE <const> = { scroll = 0, count = 0, max_scroll = 0, row_hs = {}, items = EMPTY_LIST, total = 0 }
 
 local function row_height(ctx, ui_font, fs, min_row_h, cmd, dims)
-	local dtxt <const> = L.extcmd_desc(cmd.name, cmd.desc)
+	local dtxt <const> = (dims.descs and dims.descs[cmd.index]) or cmd.desc
 	local dh <const> = ctx:measure_height(ui_font, fs - 1, dtxt, dims.desc_w, 96)
 	local nh <const> = ctx:measure_height(ui_font, fs, cmd.name, dims.name_w, 64)
 	return math_max(min_row_h, math_max(dh, nh) + 4)
@@ -108,12 +108,24 @@ local function apply_ime_rect(rect)
 	})
 end
 
-function ExtCmdDialog:reset()
-	if self._ime_on then
-		self._ime_on = false
-		self._ime_x = nil
-		apply_ime_rect(nil)
+function ExtCmdDialog:_sync_ime(rect)
+	if not rect or rect.w <= 0 or rect.h <= 0 then
+		if self._ime_on then
+			self._ime_on = false
+			self._ime_x = nil
+			apply_ime_rect(nil)
+		end
+		return
 	end
+	if not self._ime_on or self._ime_x ~= rect.x or self._ime_y ~= rect.y or self._ime_w ~= rect.w or self._ime_h ~= rect.h then
+		self._ime_on = true
+		self._ime_x, self._ime_y, self._ime_w, self._ime_h = rect.x, rect.y, rect.w, rect.h
+		apply_ime_rect(rect)
+	end
+end
+
+function ExtCmdDialog:reset()
+	self:_sync_ime(nil)
 	self._set_all(nil)
 end
 
@@ -214,18 +226,12 @@ function ExtCmdDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 	shared.draw_frame(batch, ctx, m.vw(), m.vh(), r, copy.title, m.title_fs(), ui_font, hover_x, hover_y)
 
 	local r_in <const> = r.input_box
-	if r_in and r_in.w > 0 then
-		if not self._ime_on or self._ime_x ~= r_in.x or self._ime_y ~= r_in.y or self._ime_w ~= r_in.w or self._ime_h ~= r_in.h then
-			self._ime_on = true
-			self._ime_x, self._ime_y, self._ime_w, self._ime_h = r_in.x, r_in.y, r_in.w, r_in.h
-			apply_ime_rect(r_in)
-		end
-	end
 	pui.trough(batch, r_in.x, r_in.y, r_in.w, r_in.h, true, false)
 	pui.shadow_text(batch, ctx, ui_font, 13, self._query_text(), r_in.x + 8, r_in.y, r_in.w - 14, r_in.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
 
 	local p <const> = self._page()
 	local r_body <const> = r.body
+	local loc_descs <const> = self._loc_descs()
 	batch:add(matclip.rect(r_body.w - 8, r_body.h), r_body.x, r_body.y)
 	if p.total == 0 then
 		local re <const> = r.empty_msg
@@ -247,7 +253,7 @@ function ExtCmdDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 				batch:add(matquad.quad(rr.w, rr.h - 1, 0xff1e2a50), rr.x, rr.y)
 			end
 			pui.shadow_text(batch, ctx, mono_font, fs, cmd.name, rn.x, rn.y + 2, rn.w, rn.h - 2, pui.GOLD_HI, pui.INK, ALIGN_LT)
-			pui.shadow_text(batch, ctx, ui_font, fs - 1, L.extcmd_desc(cmd.name, cmd.desc), rd.x, rd.y + 2, rd.w, rd.h - 2, pui.SUB, pui.INK, ALIGN_LT)
+			pui.shadow_text(batch, ctx, ui_font, fs - 1, loc_descs[cmd.index] or cmd.desc, rd.x, rd.y + 2, rd.w, rd.h - 2, pui.SUB, pui.INK, ALIGN_LT)
 		end
 	end
 	batch:add(matclip.rect())
@@ -286,19 +292,26 @@ function mod.new(layout, ctx, session, prompt, blink_sig, shared, is_active)
 			S.end_batch()
 		elseif not is_ext then
 			was_ext = false
-			if self._ime_on then
-				self._ime_on = false
-				self._ime_x = nil
-				apply_ime_rect(nil)
-			end
 		end
+	end)
+
+	local loc_descs <const> = S.memo(function()
+		local all <const> = all_sig()
+		if not all then return EMPTY_LIST end
+		local _ <const> = lang.current()
+		local map <const> = table_create(0, #all)
+		for i = 1, #all do
+			local cmd <const> = all[i]
+			map[cmd.index] = L.extcmd_desc(cmd.name, cmd.desc)
+		end
+		return map
 	end)
 
 	local filtered <const> = S.memo(function()
 		if not is_active() then return EMPTY_LIST end
 		local all <const> = all_sig()
 		if not all then return EMPTY_LIST end
-		local _ <const> = lang.current()
+		local descs <const> = loc_descs()
 		local raw_q <const> = query_sig()
 		local q <const> = string_lower(raw_q)
 		if q == "" then return all end
@@ -306,9 +319,10 @@ function mod.new(layout, ctx, session, prompt, blink_sig, shared, is_active)
 		local n = 0
 		for i = 1, #all do
 			local cmd <const> = all[i]
+			local ld <const> = descs[cmd.index] or cmd.desc
 			if string_find(cmd.name_l, q, 1, true)
 				or string_find(cmd.desc_l, q, 1, true)
-				or string_find(string_lower(L.extcmd_desc(cmd.name, cmd.desc)), q, 1, true) then
+				or string_find(string_lower(ld), q, 1, true) then
 				n = n + 1
 				out[n] = cmd
 			end
@@ -322,7 +336,7 @@ function mod.new(layout, ctx, session, prompt, blink_sig, shared, is_active)
 	end)
 	local dims <const> = S.memo(function()
 		local nw <const> = name_col_w()
-		return { name_w = nw, desc_w = math_max(48, m.list_w() - nw - 16) }
+		return { name_w = nw, desc_w = math_max(48, m.list_w() - nw - 16), descs = loc_descs() }
 	end)
 
 	local page <const> = S.memo(function()
@@ -403,8 +417,23 @@ function mod.new(layout, ctx, session, prompt, blink_sig, shared, is_active)
 	local view <const> = shared.build_modal_view(m, body_children, footer_right, scroll_ui.scroll_disp, extra_top, SPEC.body_pad)
 	local tree <const> = V.mount(view, { ready = ready })
 
+	-- Reactive IME candidate rect sync matching screens/create.lua (never called inside draw())
+	S.on_cleanup(function()
+		self:_sync_ime(nil)
+	end)
+	S.effect(function()
+		if not is_active() then
+			self:_sync_ime(nil)
+			return
+		end
+		if tree.layout_ver() > 0 then
+			self:_sync_ime(tree.rects.input_box)
+		end
+	end)
+
 	self._m = m; self._page = page; self._selected = selected; self._copy = copy
 	self._query_text = query_text; self._cancel_btn = cancel_btn; self._scroll_ui = scroll_ui
+	self._loc_descs = loc_descs
 	self._rects = tree.rects
 	return self
 end

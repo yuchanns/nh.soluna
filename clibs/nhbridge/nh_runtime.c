@@ -627,6 +627,23 @@ static inline uint32_t fnv_str(uint32_t h, const char *s) {
 	return h;
 }
 
+static const char *nhrt_pm_name(const struct permonst *pm) {
+	if (!pm) return NULL;
+	if (pm->pmnames[NEUTRAL] && pm->pmnames[NEUTRAL][0]) return pm->pmnames[NEUTRAL];
+	if (pm->pmnames[MALE] && pm->pmnames[MALE][0]) return pm->pmnames[MALE];
+	if (pm->pmnames[FEMALE] && pm->pmnames[FEMALE][0]) return pm->pmnames[FEMALE];
+	return NULL;
+}
+
+static const char *nhrt_mon_name(const struct monst *mt, const char *fallback) {
+	if (!mt || !mt->data) return fallback;
+	const struct permonst *pm = mt->data;
+	int g = mt->female ? FEMALE : MALE;
+	if (pm->pmnames[g] && pm->pmnames[g][0]) return pm->pmnames[g];
+	const char *n = nhrt_pm_name(pm);
+	return n ? n : fallback;
+}
+
 /* 100% pure read-only object formatter: takes const struct obj* and NEVER calls
  * cxname/doname/xname_flags/obj_typename or mutates dknown/oc_encountered/obuf. */
 static void format_obj_readonly(const struct obj *o, char *out, size_t cap,
@@ -654,7 +671,7 @@ static void format_obj_readonly(const struct obj *o, char *out, size_t cap,
 	}
 	if (!base[0]) {
 		if ((otyp == CORPSE || otyp == STATUE) && o->corpsenm >= LOW_PM && o->corpsenm < NUMMONS) {
-			const char *mname = mons[o->corpsenm].pmnames[0];
+			const char *mname = nhrt_pm_name(&mons[o->corpsenm]);
 			snprintf(base, sizeof(base), "%s %s",
 				(mname && mname[0]) ? mname : "monster",
 				otyp == CORPSE ? "corpse" : "statue");
@@ -1291,8 +1308,7 @@ static void capture_world_locked(void) {
 	if (u.twoweap) sflags |= NHRT_SFLAG_TWOWEAP;
 	if (u.usteed) {
 		sflags |= NHRT_SFLAG_RIDING;
-		copy_utf8_clean(w->steed_name, sizeof(w->steed_name),
-			u.usteed->data && u.usteed->data->pmnames[0] ? u.usteed->data->pmnames[0] : "steed");
+		copy_utf8_clean(w->steed_name, sizeof(w->steed_name), nhrt_mon_name(u.usteed, "steed"));
 		w->steed_hp = (int32_t)u.usteed->mhp;
 		w->steed_hpmax = (int32_t)u.usteed->mhpmax;
 	} else {
@@ -1302,17 +1318,15 @@ static void capture_world_locked(void) {
 	}
 	if (Upolyd) {
 		sflags |= NHRT_SFLAG_POLYD;
-		copy_utf8_clean(w->poly_name, sizeof(w->poly_name),
-			(u.umonnum >= LOW_PM && u.umonnum < NUMMONS && mons[u.umonnum].pmnames[0])
-				? mons[u.umonnum].pmnames[0] : "monster");
+		const char *pn = (u.umonnum >= LOW_PM && u.umonnum < NUMMONS) ? nhrt_pm_name(&mons[u.umonnum]) : NULL;
+		copy_utf8_clean(w->poly_name, sizeof(w->poly_name), pn ? pn : "monster");
 	} else {
 		w->poly_name[0] = '\0';
 	}
 	if (u.uswallow) sflags |= NHRT_SFLAG_SWALLOWED;
 	if (u.ustuck) {
 		sflags |= NHRT_SFLAG_GRABBED;
-		copy_utf8_clean(w->stuck_name, sizeof(w->stuck_name),
-			u.ustuck->data && u.ustuck->data->pmnames[0] ? u.ustuck->data->pmnames[0] : "monster");
+		copy_utf8_clean(w->stuck_name, sizeof(w->stuck_name), nhrt_mon_name(u.ustuck, "monster"));
 	} else {
 		w->stuck_name[0] = '\0';
 	}
@@ -1472,17 +1486,18 @@ static void capture_world_locked(void) {
 		cs->can_enhance_count = can_enh;
 		int32_t total_v = 0, vn = 0, gn = 0;
 		for (int m = LOW_PM; m < NUMMONS; m++) {
+			const char *pmn = nhrt_pm_name(&mons[m]);
 			if (svm.mvitals[m].died > 0) {
 				total_v += (int32_t)svm.mvitals[m].died;
-				if (vn < NHRT_MAX_SHEET_LIST && mons[m].pmnames[0]) {
+				if (vn < NHRT_MAX_SHEET_LIST && pmn) {
 					cs->vanquished[vn].count = (int32_t)svm.mvitals[m].died;
 					cs->vanquished[vn].flags = (svm.mvitals[m].mvflags & G_GENOD) ? 1 : 0;
-					copy_utf8_clean(cs->vanquished[vn].name, sizeof(cs->vanquished[vn].name), mons[m].pmnames[0]);
+					copy_utf8_clean(cs->vanquished[vn].name, sizeof(cs->vanquished[vn].name), pmn);
 					vn++;
 				}
 			}
-			if ((svm.mvitals[m].mvflags & G_GENOD) && gn < NHRT_MAX_SHEET_LIST && mons[m].pmnames[0]) {
-				copy_utf8_clean(cs->genocided[gn], sizeof(cs->genocided[gn]), mons[m].pmnames[0]);
+			if ((svm.mvitals[m].mvflags & G_GENOD) && gn < NHRT_MAX_SHEET_LIST && pmn) {
+				copy_utf8_clean(cs->genocided[gn], sizeof(cs->genocided[gn]), pmn);
 				gn++;
 			}
 		}
@@ -4088,8 +4103,7 @@ NHRT_API void nhrt_inspect_tile(int32_t x, int32_t y, struct nhrt_tile_info *out
 					out->mon_can_ride = (mt->mtame && saddled && !u.usteed) ? 1 : 0;
 					out->mon_hp = (int32_t)mt->mhp;
 					out->mon_hpmax = (int32_t)mt->mhpmax;
-					copy_utf8_clean(out->mon_name, sizeof(out->mon_name),
-						mt->data->pmnames[0] ? mt->data->pmnames[0] : "monster");
+					copy_utf8_clean(out->mon_name, sizeof(out->mon_name), nhrt_mon_name(mt, "monster"));
 				}
 				int total = 0, shown = 0;
 				for (const struct obj *fo = svl.level.objects[x][y]; fo; fo = fo->nexthere) {

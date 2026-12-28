@@ -54,6 +54,7 @@ local TERR_FOUNTAIN    <const> = 11
 local TERR_ALTAR       <const> = 12
 local TERR_SINK        <const> = 13
 local TERR_THRONE      <const> = 14
+local SFLAG_HAS_UNPAID <const> = 256 -- NHRT_SFLAG_HAS_UNPAID = 1u << 8
 
 local MAX_TILE_ACTS <const> = 6
 local ACT_IDS <const> = table_create(MAX_TILE_ACTS, 0)
@@ -82,7 +83,10 @@ local AUX_KEYS <const> = {
 }
 
 local function compute_menu_anchor(world, tx, ty, mw, mh, vw, vh)
-	local sx, sy = world and world:tile_to_screen(tx, ty, 0.35)
+	local sx, sy = nil, nil
+	if world then
+		sx, sy = world:tile_to_screen(tx, ty, 0.35)
+	end
 	local bx = (sx or (vw // 2)) + 22
 	if bx + mw > vw - 10 then
 		bx = (sx or (vw // 2)) - mw - 22
@@ -96,6 +100,7 @@ local WorldInteract <const> = {}
 WorldInteract.__index = WorldInteract
 
 function WorldInteract:close()
+	self._menu_vis = false
 	if self._menu_sig() ~= nil then
 		self._set_menu(nil)
 	end
@@ -103,6 +108,10 @@ end
 
 function WorldInteract:is_open()
 	return self._menu_sig() ~= nil
+end
+
+function WorldInteract:is_menu_visible()
+	return self._menu_sig() ~= nil and self._menu_vis == true
 end
 
 function WorldInteract:try_open_tile(tx, ty, session, world, force_menu)
@@ -133,50 +142,60 @@ function WorldInteract:try_open_tile(tx, ty, session, world, force_menu)
 		}
 	end
 
+	local obj_total <const> = info.obj_total or 0
+	local top_item <const> = (info.objs and info.objs[1] and info.objs[1].name) or ""
+	local has_unpaid <const> = hero ~= nil and (((hero.state_flags or 0) & SFLAG_HAS_UNPAID) ~= 0)
+
 	local title = nil
 	if info.has_mon then
 		title = L.monster(info.mon_name)
 		if info.mon_tame then
 			if adj and not on_self then
 				add("tile.chat", "chat", "tile", TACT_CHAT, true)
-				add("tile.ride", "hero", "tile", TACT_RIDE, false)
+				if info.mon_can_ride then
+					add("tile.ride", "hero", "tile", TACT_RIDE, false)
+				end
 				add("tile.swap_pos", "swap", "pos", 1, false)
 			end
-			add("tile.inspect", "eye", "tile", TACT_LOOK, false)
+			add("tile.look", "eye", "tile", TACT_LOOK, false)
 		elseif info.mon_peaceful or info.mon_shk then
 			if adj and not on_self then
 				add("tile.chat", "chat", "tile", TACT_CHAT, true)
 			end
-			if info.mon_shk and info.has_unpaid then
+			if info.mon_shk and has_unpaid then
 				add("tile.pay", "coin", "tile", TACT_PAY, false)
 			end
-			add("tile.inspect", "eye", "tile", TACT_LOOK, false)
+			add("tile.look", "eye", "tile", TACT_LOOK, false)
 		elseif force_menu then
 			if adj and not on_self then
 				add("tile.attack", "weapon", "pos", 1, true)
 			end
-			add("tile.inspect", "eye", "tile", TACT_LOOK, false)
+			add("tile.look", "eye", "tile", TACT_LOOK, false)
 		else
 			self:close()
 			return false
 		end
-	elseif info.door_state and info.door_state > 0 then
+	elseif info.door_state and info.door_state > 0 and not on_self then
+		-- Matches nh_runtime.c: 1=OPEN, 2=CLOSED, 3=LOCKED, 4=BROKEN
 		local ds <const> = info.door_state
-		if ds == 2 then
+		if ds == 1 then
 			title = lang.t("tile.door_open")
-		elseif ds == 4 then
+		elseif ds == 2 then
+			title = lang.t("tile.door_closed")
+		elseif ds == 3 then
 			title = lang.t("tile.door_locked")
 		else
-			title = lang.t("tile.door_closed")
+			title = lang.t("tile.door_broken")
 		end
-		if adj and not on_self then
-			if ds == 2 then
-				add("tile.close_door", "door", "tile", TACT_CLOSE, true)
-				add("tile.walk_into", "stairs_down", "pos", 1, false)
-			elseif ds == 3 then
-				add("tile.open_door", "door", "tile", TACT_OPEN, true)
+		if adj then
+			if ds == 1 then
+				add("tile.close", "door", "tile", TACT_CLOSE, true)
+				add("tile.travel", "stairs_down", "pos", 1, false)
+			elseif ds == 2 then
+				add("tile.open", "door", "tile", TACT_OPEN, true)
 				add("tile.kick", "action", "tile", TACT_KICK, false)
-			elseif ds == 4 then
+				add("tile.untrap", "trap", "tile", TACT_UNTAP, false)
+			elseif ds == 3 then
 				if info.key_o_id and info.key_o_id > 0 then
 					add("tile.unlock", "key", "tile", TACT_UNLOCK, true, info.key_o_id)
 					add("tile.kick", "action", "tile", TACT_KICK, false)
@@ -184,16 +203,21 @@ function WorldInteract:try_open_tile(tx, ty, session, world, force_menu)
 					add("tile.kick", "action", "tile", TACT_KICK, true)
 				end
 				add("tile.untrap", "trap", "tile", TACT_UNTAP, false)
+			else
+				add("tile.travel", "stairs_down", "pos", 1, true)
 			end
-			add("tile.inspect", "eye", "tile", TACT_LOOK, false)
+			add("tile.look", "eye", "tile", TACT_LOOK, false)
 		elseif force_menu then
-			add("tile.inspect", "eye", "tile", TACT_LOOK, true)
+			add("tile.look", "eye", "tile", TACT_LOOK, true)
+			if ds == 1 or ds == 4 then
+				add("tile.travel", "stairs_down", "pos", 1, false)
+			end
 		else
 			self:close()
 			return false
 		end
 	elseif info.has_container and on_self then
-		title = info.top_item ~= "" and L.item(info.top_item) or lang.t("tile.container")
+		title = top_item ~= "" and L.item(top_item) or lang.t("tile.container")
 		add("tile.loot", "chest", "tile", TACT_LOOT, true)
 		if info.key_o_id and info.key_o_id > 0 then
 			add("tile.unlock", "key", "tile", TACT_UNLOCK, false, info.key_o_id)
@@ -202,13 +226,16 @@ function WorldInteract:try_open_tile(tx, ty, session, world, force_menu)
 		add("tile.untrap", "trap", "tile", TACT_UNTAP, false)
 		add("tile.pickup", "bag", "tile", TACT_PICKUP, false)
 	elseif info.trap_known and adj then
-		title = info.trap_name ~= "" and L.message(info.trap_name, true) or lang.t("tile.trap")
+		title = (info.trap_name and info.trap_name ~= "") and L.message(info.trap_name, true) or lang.t("tile.trap")
 		add("tile.untrap", "trap", "tile", TACT_UNTAP, true)
-		add("tile.inspect", "eye", "tile", TACT_LOOK, false)
+		add("tile.look", "eye", "tile", TACT_LOOK, false)
 	elseif on_self then
 		local t <const> = info.terrain or 0
-		if info.obj_count and info.obj_count > 0 then
-			title = info.top_item ~= "" and L.item(info.top_item) or nil
+		if obj_total > 0 then
+			title = top_item ~= "" and L.item(top_item) or nil
+			if title and obj_total > 1 then
+				title = title .. " (+" .. (obj_total - 1) .. ")"
+			end
 			add("tile.pickup", "bag", "tile", TACT_PICKUP, true)
 		end
 		if t == TERR_STAIRS_DOWN then add("tile.descend", "stairs_down", "tile", TACT_DOWN, n == 0) end
@@ -223,13 +250,16 @@ function WorldInteract:try_open_tile(tx, ty, session, world, force_menu)
 			self:close()
 			return false
 		end
-		add("tile.inspect", "eye", "tile", TACT_LOOK, n == 0)
+		add("tile.look", "eye", "tile", TACT_LOOK, n == 0)
 	elseif force_menu then
-		if info.top_item and info.top_item ~= "" then
-			title = L.item(info.top_item)
+		if top_item ~= "" then
+			title = L.item(top_item)
+			if obj_total > 1 then
+				title = title .. " (+" .. (obj_total - 1) .. ")"
+			end
 		end
-		add("tile.inspect", "eye", "tile", TACT_LOOK, true)
-		add("tile.walk_into", "stairs_down", "pos", 1, false)
+		add("tile.look", "eye", "tile", TACT_LOOK, true)
+		add("tile.travel", "stairs_down", "pos", 1, false)
 	else
 		self:close()
 		return false
@@ -252,7 +282,12 @@ function WorldInteract:try_open_tile(tx, ty, session, world, force_menu)
 	end
 	local mh <const> = 12 + (title and 24 or 0) + n * 28 + math_max(0, n - 1) * 3
 	local vw <const>, vh <const> = self._layout.vw_sig(), self._layout.vh_sig()
-	local bx <const>, by <const> = compute_menu_anchor(world, tx, ty, mw, mh, vw, vh)
+	local bx <const>, by <const>, ok <const> = compute_menu_anchor(world, tx, ty, mw, mh, vw, vh)
+	if not ok then
+		self:close()
+		return false
+	end
+	self._menu_vis = true
 
 	S.begin_batch()
 	self._set_mw(mw)
@@ -400,7 +435,7 @@ end
 
 function WorldInteract:is_over(x, y, prompt)
 	local r <const> = self._rects
-	if self._menu_sig() ~= nil then
+	if self._menu_sig() ~= nil and self._menu_vis then
 		if r.wi_box and r.wi_box.w > 0 and pt_in(x, y, r.wi_box) then
 			return true
 		end
@@ -437,23 +472,27 @@ function WorldInteract:hit_test(x, y, prompt, session, inp)
 		end
 	end
 
-	-- 2. Yoga-mounted tile context menu
+	-- 2. Yoga-mounted tile context menu (only interactive when actually visible/projected)
 	local m <const> = self._menu_sig()
 	if m then
-		if r.wi_box and r.wi_box.w > 0 and pt_in(x, y, r.wi_box) then
-			for i = 1, m.count do
-				if pt_in(x, y, r[ACT_IDS[i]]) then
-					local act <const> = m.actions[i]
-					local tx <const>, ty <const> = m.tx, m.ty
-					self:close()
-					if act.kind == "tile" then
-						session:do_tile_action(tx, ty, act.val, act.oid or 0)
-					elseif act.kind == "pos" then
-						session:send_pos(tx, ty, act.val or 1)
+		if self._menu_vis then
+			if r.wi_box and r.wi_box.w > 0 and pt_in(x, y, r.wi_box) then
+				for i = 1, m.count do
+					if pt_in(x, y, r[ACT_IDS[i]]) then
+						local act <const> = m.actions[i]
+						local tx <const>, ty <const> = m.tx, m.ty
+						self:close()
+						if act.kind == "tile" then
+							session:do_tile_action(tx, ty, act.val, act.oid or 0)
+						elseif act.kind == "pos" then
+							session:send_pos(tx, ty, act.val or 1)
+						end
+						return "consume"
 					end
-					return "consume"
 				end
+				return "consume"
 			end
+			self:close()
 			return "consume"
 		else
 			self:close()
@@ -470,6 +509,7 @@ function WorldInteract:draw(batch, ctx, world, session, prompt, inp, vw, vh, hov
 	local m <const> = self._menu_sig()
 	if m then
 		local bx <const>, by <const>, ok <const> = compute_menu_anchor(world, m.tx, m.ty, self._mw_sig(), m.mh, vw, vh)
+		self._menu_vis = ok
 		if ok then
 			if bx ~= self._bx_sig() or by ~= self._by_sig() then
 				S.begin_batch()
@@ -494,6 +534,8 @@ function WorldInteract:draw(batch, ctx, world, session, prompt, inp, vw, vh, hov
 				end
 			end
 		end
+	else
+		self._menu_vis = false
 	end
 
 	-- 2. Yoga-mounted 8-direction compass + [Up] / [Self] / [Down]
@@ -517,9 +559,10 @@ end
 local mod <const> = {}
 
 function mod.new(layout, ctx)
-	local self <const> = setmetatable(table_create(0, 20), WorldInteract)
+	local self <const> = setmetatable(table_create(0, 22), WorldInteract)
 	self._layout = layout
 	self._ctx = ctx
+	self._menu_vis = false
 
 	local menu_sig <const>, set_menu <const> = S.signal(nil)
 	local bx_sig <const>, set_bx <const> = S.signal(8)

@@ -7,6 +7,7 @@ local setmetatable <const> = setmetatable
 local string_byte <const> = string.byte
 local string_char <const> = string.char
 local table_create <const> = table.create
+local utf8_char <const> = utf8.char
 
 local ltask <const> = require "ltask"
 local input_mod <const> = require "nh.input"
@@ -366,6 +367,10 @@ function PlayScreen:_click_map_tile(mx, my, force_menu)
 	if self.dialogs:is_open() or self.hud:is_over_chrome(mx, my, self.prompt) then
 		return
 	end
+	if self.hud.interact:is_menu_visible() then
+		self.hud.interact:close()
+		return
+	end
 	if self.prompt.kind == "none" then
 		self.session:refresh(false)
 	end
@@ -587,10 +592,18 @@ function PlayScreen:on_char(codepoint)
 	if sup and (codepoint == sup or (sup >= 65 and sup <= 90 and codepoint == sup + 32)) then
 		return
 	end
-	if codepoint < 32 or codepoint > 126 then return end
 	if self.inp.ctrl or self.inp.alt or self.inp.super then return end
-
 	local is_repeat <const> = self.inp.last_repeat
+
+	-- Allow UTF-8 IME input strictly for the searchable '#' extended-command dialog
+	if codepoint > 126 then
+		if codepoint ~= 127 and self.dialogs:active_kind() == "extcmd" then
+			self.dialogs:on_char(codepoint, utf8_char(codepoint), self.prompt, self.session, self._cycle_tod, is_repeat)
+		end
+		return
+	end
+	if codepoint < 32 then return end
+
 	if not is_repeat and self.prompt.kind == "none" then
 		self.session:refresh(false)
 	end

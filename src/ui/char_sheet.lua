@@ -30,6 +30,7 @@ local Box <const> = V.Box
 local Column <const> = V.Column
 local Row <const> = V.Row
 
+local ALIGN_LT <const> = draw_mod.ALIGN_LT
 local ALIGN_LV <const> = draw_mod.ALIGN_LV
 local ALIGN_CV <const> = draw_mod.ALIGN_CV
 local ALIGN_RV <const> = draw_mod.ALIGN_RV
@@ -37,8 +38,8 @@ local pt_in <const> = draw_mod.pt_in
 local quad <const> = matquad.quad
 
 local TABS <const> = {
-	{ id = "attr",  key = "sheet.tab_attr" },
-	{ id = "skill", key = "sheet.tab_skill" },
+	{ id = "attr",  key = "sheet.tab_attr",  short_key = "sheet.tab_attr_s" },
+	{ id = "skill", key = "sheet.tab_skill", short_key = "sheet.tab_skill_s" },
 	{ id = "vanq",  key = "sheet.tab_vanq" },
 	{ id = "log",   key = "sheet.tab_log" },
 	{ id = "disc",  key = "sheet.tab_disc" },
@@ -86,9 +87,21 @@ function CharSheet:_max_scroll()
 		local vis <const> = math_max(1, math_floor(math_max(22, bh - 56) / 22))
 		return math_max(0, #vlist - vis)
 	elseif cur_tab == "log" then
-		local hist <const> = self._session.history_sig() or {}
-		local vis <const> = math_max(1, math_floor(math_max(22, bh - 8) / 22))
-		return math_max(0, #hist - vis)
+		local rows <const> = self._log_rows()
+		local n <const> = #rows
+		if n == 0 then return 0 end
+		local avail_h <const> = math_max(20, bh - 8)
+		local tail_h = 0
+		local tail_start = n
+		for i = n, 1, -1 do
+			local rh <const> = rows[i].h + 1
+			if tail_h > 0 and tail_h + rh > avail_h then
+				break
+			end
+			tail_h = tail_h + rh
+			tail_start = i
+		end
+		return math_max(0, tail_start - 1)
 	elseif cur_tab == "disc" then
 		local dlist <const> = cs and cs.discoveries or {}
 		local vis <const> = math_max(1, math_floor(math_max(24, bh - 8) / 24))
@@ -170,11 +183,14 @@ function CharSheet:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 	end
 	pui.icon_close(batch, r.btn_close, pt_in(hover_x, hover_y, r.btn_close), false)
 
-	-- 5 Tab buttons
+	-- 5 Tab buttons (compact font & short labels on narrow viewports so zero labels clip at 320x240)
 	local cur_tab <const> = self._tab()
+	local narrow <const> = vw < 380
+	local tab_fs <const> = narrow and 9 or (compact and 10 or 11)
 	for i = 1, #TABS do
 		local rt <const> = r["tab_" .. i]
-		pui.btn(batch, ctx, ui_font, compact and 10 or 11, rt, lang.t(TABS[i].key), false, pt_in(hover_x, hover_y, rt), TABS[i].id == cur_tab)
+		local tkey <const> = (narrow and TABS[i].short_key) or TABS[i].key
+		pui.btn(batch, ctx, ui_font, tab_fs, rt, lang.t(tkey), false, pt_in(hover_x, hover_y, rt), TABS[i].id == cur_tab)
 	end
 
 	local body <const> = r.body
@@ -326,21 +342,24 @@ function CharSheet:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 		end
 
 	elseif cur_tab == "log" then
-		local hist <const> = self._session.history_sig() or {}
-		if #hist == 0 then
+		local rows <const> = self._log_rows()
+		if #rows == 0 then
 			pui.shadow_text(batch, ctx, ui_font, 12, lang.t("sheet.empty_log"), body.x, body.y + 20, body.w, 24, pui.DIM, pui.INK, ALIGN_CV)
 		else
+			local log_fs <const> = compact and 10 or 11
+			local turn_w <const> = compact and 30 or 36
+			local msg_x <const> = body.x + 8 + turn_w + 4
+			local msg_w <const> = math_max(60, body.w - turn_w - 28)
 			local sy = body.y + 4
-			for k = 1, #hist do
-				local idx <const> = #hist - sc - k + 1
-				if idx < 1 or sy + 22 > body.y + body.h then break end
-				local entry <const> = hist[idx]
-				local tstr <const> = string_format("T%d", entry.turn or 0)
-				local msg <const> = L.message(entry.text or "", touch)
-				batch:add(quad(body.w - 14, 21, (k % 2 == 0) and 0xff121932 or 0xff161f3d), body.x + 4, sy)
-				pui.shadow_text(batch, ctx, ui_font, 10, tstr, body.x + 8, sy, 36, 21, pui.DIM, pui.INK, ALIGN_LV)
-				pui.shadow_text(batch, ctx, ui_font, 11, msg, body.x + 46, sy, body.w - 64, 21, ((entry.flags or 0) & 1) ~= 0 and pui.AMBER or pui.TXT, pui.INK, ALIGN_LV)
-				sy = sy + 22
+			local bot <const> = body.y + body.h
+			for k = sc + 1, #rows do
+				local row <const> = rows[k]
+				local rh <const> = row.h
+				if k > sc + 1 and sy + rh > bot then break end
+				batch:add(quad(body.w - 14, rh, (k % 2 == 0) and 0xff121932 or 0xff161f3d), body.x + 4, sy)
+				pui.shadow_text(batch, ctx, ui_font, compact and 9 or 10, row.tstr, body.x + 8, sy + 3, turn_w, rh - 4, pui.DIM, pui.INK, ALIGN_LT)
+				pui.shadow_text(batch, ctx, ui_font, log_fs, row.msg, msg_x, sy + 3, msg_w, rh - 4, row.urgent and pui.AMBER or pui.TXT, pui.INK, ALIGN_LT)
+				sy = sy + rh + 1
 			end
 		end
 
@@ -400,6 +419,39 @@ function mod.new(layout, ctx, session, open_sig, set_open)
 		return math_min(layout.compact() and 460 or 440, layout.vh_sig() - (layout.compact() and 12 or 48))
 	end)
 	local short_sig <const> = S.memo(function() return layout.vh_sig() < 320 end)
+
+	-- Memoized wrapped Chronicle rows with measured heights so 320x240 never clips long lines!
+	local EMPTY_LOGS <const> = {}
+	local log_rows <const> = S.memo(function()
+		if not open_sig() or tab_sig() ~= "log" then return EMPTY_LOGS end
+		local hist <const> = session.history_sig()
+		if not hist or #hist == 0 then return EMPTY_LOGS end
+		local ui_font <const> = ctx.ui_font()
+		if ui_font <= 0 then return EMPTY_LOGS end
+		local _ <const> = lang.current()
+		local touch <const> = layout.touch_ui()
+		local compact <const> = layout.compact()
+		local pad_x <const> = short_sig() and 16 or 20
+		local bw <const> = math_max(80, modal_w() - pad_x)
+		local turn_w <const> = compact and 30 or 36
+		local msg_w <const> = math_max(60, bw - turn_w - 28)
+		local log_fs <const> = compact and 10 or 11
+		local n <const> = #hist
+		local out <const> = table_create(n, 0)
+		for k = 1, n do
+			local entry <const> = hist[n - k + 1]
+			local msg <const> = L.message(entry.text or "", touch)
+			local mh <const> = ctx:measure_height(ui_font, log_fs, msg, msg_w, 160)
+			out[k] = {
+				tstr = string_format("T%d", entry.turn or 0),
+				msg = msg,
+				urgent = ((entry.flags or 0) & 1) ~= 0,
+				h = math_max(20, mh + 6),
+			}
+		end
+		return out
+	end)
+	self._log_rows = log_rows
 
 	local tab_row <const> = { width = "100%", height = S.memo(function() return short_sig() and 22 or 26 end), gap = 3 }
 	for i = 1, #TABS do
