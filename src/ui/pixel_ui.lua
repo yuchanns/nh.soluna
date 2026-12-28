@@ -509,6 +509,25 @@ function pui.icon_menu(batch, cx, cy, col)
 	batch:add(quad(10, 1, c), cx - 5, cy + 2)
 end
 
+-- Crisp 9x9 hand-pixelled diagonal quill/edit icon (100% pixel art, zero font dependency).
+local EDIT_PTS <const> = {
+	2, -4, 3, -3,
+	1, -3, 2, -2,
+	0, -2, 1, -1,
+	-1, -1, 0, 0,
+	-2, 0, -1, 1,
+	-3, 1, -2, 2,
+	-4, 2, -3, 3, -4, 3,
+}
+function pui.icon_edit(batch, cx, cy, col)
+	local c <const> = col or C_GOLD_HI
+	for i = 1, #EDIT_PTS, 2 do
+		local px <const>, py <const> = cx + EDIT_PTS[i], cy + EDIT_PTS[i + 1]
+		batch:add(quad(1, 1, C_INK), px, py + 1)
+		batch:add(quad(1, 1, c), px, py)
+	end
+end
+
 function pui.icon_pause(batch, cx, cy, col)
 	local c <const> = col or C_TXT
 	batch:add(quad(2, 8, C_INK), cx - 3, cy - 3)

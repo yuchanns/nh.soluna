@@ -20,6 +20,10 @@
 #define NHRT_N_DIRS 8
 #define NHRT_HERO_STEP_RING 128
 #define NHRT_VIS_PACKED ((NHRT_ROWS * NHRT_COLS + 3) / 4)
+#define NHRT_MAX_INV 56
+#define NHRT_MAX_SPELLS 52
+#define NHRT_MAX_TRAITS 48
+#define NHRT_MAX_CONDUCTS 24
 
 enum nhrt_terrain {
 	NHRT_TERRAIN_STONE = 0,
@@ -120,6 +124,68 @@ enum nhrt_tile_action {
 	NHRT_TACT_PICKUP = 19,
 };
 
+enum nhrt_item_act {
+	NHRT_IACT_NONE = 0,
+	NHRT_IACT_UNWIELD = 1,
+	NHRT_IACT_APPLY = 2,
+	NHRT_IACT_DIP = 3,
+	NHRT_IACT_NAME_ITEM = 4,
+	NHRT_IACT_NAME_TYPE = 5,
+	NHRT_IACT_DROP = 6,
+	NHRT_IACT_EAT = 7,
+	NHRT_IACT_ENGRAVE = 8,
+	NHRT_IACT_FIRE = 9,
+	NHRT_IACT_ADJUST = 10,
+	NHRT_IACT_SPLIT = 11,
+	NHRT_IACT_OFFER = 12,
+	NHRT_IACT_BUY = 13,
+	NHRT_IACT_PUTON = 14,
+	NHRT_IACT_QUAFF = 15,
+	NHRT_IACT_QUIVER = 16,
+	NHRT_IACT_READ = 17,
+	NHRT_IACT_REMOVE = 18,
+	NHRT_IACT_RUB = 19,
+	NHRT_IACT_TAKEOFF = 20,
+	NHRT_IACT_THROW = 21,
+	NHRT_IACT_TIP = 22,
+	NHRT_IACT_INVOKE = 23,
+	NHRT_IACT_WIELD = 24,
+	NHRT_IACT_WEAR = 25,
+	NHRT_IACT_SWAPWEP = 26,
+	NHRT_IACT_TWOWEP = 27,
+	NHRT_IACT_ZAP = 28,
+	NHRT_IACT_WHATIS = 29,
+};
+
+enum nhrt_inv_cat {
+	NHRT_ICAT_ALL = 0,
+	NHRT_ICAT_WEAPON = 1,
+	NHRT_ICAT_ARMOR = 2,
+	NHRT_ICAT_POTION = 3,
+	NHRT_ICAT_SCROLL = 4,
+	NHRT_ICAT_WAND = 5,
+	NHRT_ICAT_FOOD = 6,
+	NHRT_ICAT_TOOL = 7,
+};
+
+enum nhrt_worn_flag {
+	NHRT_WORN_WEP     = 1u << 0,
+	NHRT_WORN_SWAP    = 1u << 1,
+	NHRT_WORN_QUIVER  = 1u << 2,
+	NHRT_WORN_ARMOR   = 1u << 3,
+	NHRT_WORN_LEFT    = 1u << 4,
+	NHRT_WORN_RIGHT   = 1u << 5,
+	NHRT_WORN_AMUL    = 1u << 6,
+	NHRT_WORN_EYES    = 1u << 7,
+	NHRT_WORN_TWOWEP  = 1u << 8,
+	NHRT_WORN_UNPAID  = 1u << 9,
+	NHRT_WORN_LIT     = 1u << 10,
+	NHRT_WORN_GREASED = 1u << 11,
+	NHRT_WORN_PROOF   = 1u << 12,
+	NHRT_WORN_ERODED  = 1u << 13,
+	NHRT_WORN_CHAINED = 1u << 14,
+};
+
 enum nhrt_input_state {
 	NHRT_INPUT_OTHER = 0,
 	NHRT_INPUT_COMMAND = 1,
@@ -199,6 +265,9 @@ struct nhrt_world {
 	int32_t ready;
 	uint32_t terrain_ver;
 	uint32_t vis_ver;
+	uint32_t inv_ver;
+	uint32_t spell_ver;
+	uint32_t sheet_ver;
 	uint32_t level_seed;
 	int32_t dnum;
 	int32_t dlevel;
@@ -214,6 +283,9 @@ struct nhrt_world {
 	int32_t moves;
 	int32_t hungry;
 	int32_t encumbrance;
+	int32_t inv_weight;
+	int32_t inv_cap;
+	uint8_t weight_known;
 	uint32_t hero_flags;
 	uint32_t cond_mask;
 	uint8_t twoweap;
@@ -222,6 +294,7 @@ struct nhrt_world {
 	uint8_t has_lock_tool;
 	uint8_t underfoot_kind;
 	uint16_t underfoot_count;
+	char quiver_letter;
 	char hero_name[48];
 	char role_code[8];
 	char level_desc[64];
@@ -259,6 +332,111 @@ struct nhrt_ext_cmd {
 	const char *name;
 	const char *desc;
 	uint32_t flags;
+};
+
+struct nhrt_inv_item {
+	uint32_t o_id;
+	char invlet;
+	uint8_t category;
+	uint8_t ch;
+	int8_t buc;        /* 0=unknown, 1=blessed, 2=uncursed, 3=cursed (strictly requires bknown) */
+	int8_t ench_known; /* 1 iff obj->known and displays enchantment/charges */
+	uint8_t is_charges;
+	int8_t recharged;
+	int16_t ench;
+	uint16_t worn_flags;
+	uint8_t primary_action;
+	uint8_t quickbar_ok;
+	int32_t quan;
+	int32_t weight;
+	uint32_t actions_mask;
+	char name[128];
+};
+
+struct nhrt_inv_list {
+	uint32_t ver;
+	int32_t count;
+	int32_t total_weight;
+	int32_t weight_cap;
+	uint8_t weight_known;
+	struct nhrt_inv_item items[NHRT_MAX_INV];
+};
+
+struct nhrt_spell_entry {
+	int32_t sp_id;
+	char letter;
+	uint8_t level;
+	uint8_t cost;
+	uint8_t success;
+	uint8_t skill_cat;
+	uint8_t gone;
+	char name[64];
+	char retention[24];
+};
+
+struct nhrt_spell_list {
+	uint32_t ver;
+	int32_t count;
+	int32_t pw;
+	int32_t pwmax;
+	struct nhrt_spell_entry spells[NHRT_MAX_SPELLS];
+};
+
+struct nhrt_stat_entry {
+	int32_t current;
+	int32_t base;
+	int32_t peak;
+	uint8_t hide_innate;
+	char cur_str[12];
+	char base_str[12];
+	char peak_str[12];
+	char limit_str[12];
+};
+
+struct nhrt_sheet_item {
+	uint8_t kind; /* 0=status, 1=resistance, 2=intrinsic, 3=conduct_kept, 4=conduct_broken, 5=info */
+	uint8_t tone; /* 0=neutral, 1=jade, 2=amber, 3=crimson, 4=cyan, 5=violet */
+	char text[96];
+};
+
+struct nhrt_char_sheet {
+	uint32_t ver;
+	int32_t ready;
+	char name[48];
+	char rank[48];
+	char role_code[8];
+	char race[32];
+	char gender[16];
+	char align[16];
+	char orig_align[16];
+	char deity[48];
+	char location[96];
+	char wep_summary[96];
+	char wep_skill[64];
+	char armor_note[96];
+	int32_t hp;
+	int32_t hpmax;
+	int32_t pw;
+	int32_t pwmax;
+	int32_t ac;
+	int32_t xl;
+	int32_t gold;
+	int32_t hidden_gold;
+	int32_t moves;
+	int32_t encumbrance;
+	int32_t inv_weight;
+	int32_t weight_cap;
+	int64_t exp;
+	int64_t exp_next;
+	uint8_t weight_known;
+	uint8_t magic_enlight;
+	struct nhrt_stat_entry stats[6];
+	int32_t status_count;
+	int32_t magic_count;
+	int32_t conduct_count;
+	struct nhrt_sheet_item statuses[NHRT_MAX_TRAITS];
+	struct nhrt_sheet_item magics[NHRT_MAX_TRAITS];
+	struct nhrt_sheet_item conducts[NHRT_MAX_CONDUCTS];
 };
 
 struct nhrt_snapshot {
@@ -403,5 +581,12 @@ NHRT_API int nhrt_send_line(const char *line, int32_t cancelled);
 NHRT_API int nhrt_send_menu(int32_t cancelled, int32_t count, const int32_t *indices, const int64_t *counts);
 NHRT_API int nhrt_send_ext_cmd(int32_t index);
 NHRT_API int nhrt_send_tile_action(int32_t action, int32_t x, int32_t y);
+NHRT_API int nhrt_send_inv_action(int32_t action, int32_t invlet, int32_t count);
+NHRT_API int nhrt_send_cast_spell(int32_t letter);
+
+/* Read-only structured HUD queries (captured safely on the worker thread). */
+NHRT_API void nhrt_get_inventory(struct nhrt_inv_list *out);
+NHRT_API void nhrt_get_spells(struct nhrt_spell_list *out);
+NHRT_API void nhrt_get_char_sheet(struct nhrt_char_sheet *out);
 
 #endif /* NH_RUNTIME_H */

@@ -150,6 +150,17 @@ function PromptOverlay:hit_test_button(x, y)
 	return nil, nil
 end
 
+function PromptOverlay:step_slot_page(delta)
+	local vm <const> = self._vm()
+	if not vm.visible or not vm.slot_pages or vm.slot_pages <= 1 then
+		return
+	end
+	local nxt <const> = math_max(0, math_min(vm.slot_pages - 1, (vm.slot_page or 0) + delta))
+	if nxt ~= vm.slot_page then
+		self._set_slot_page(nxt)
+	end
+end
+
 function PromptOverlay:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 	-- 1. Slim Top-Center getpos Targeting Ribbon
 	local tvm <const> = self._target_vm()
@@ -239,9 +250,14 @@ local function clean_touch_prompt(text, pkind)
 		return string_sub(text, 5)
 	end
 	if pkind == "yn" then
-		-- Strip trailing NetHack key-choice brackets such as " [yn] (n)" or " [a or ?*]"
-		local stripped <const> = string_gsub(text, "%s+%[[^%]]*%][%s%(A-Za-z0-9%)]*$", "")
+		-- Strip trailing NetHack key-choice brackets & keyboard hints such as
+		-- " [yn] (n)", " [a or ?*]", or " [df-zA-Z] (? see used letters)?".
+		local had_q <const> = string_sub(text, -1) == "?"
+		local stripped <const> = string_gsub(text, "%s+%[[^%]]*%].*$", "")
 		if stripped ~= "" then
+			if had_q and string_sub(stripped, -1) ~= "?" then
+				return stripped .. "?"
+			end
 			return stripped
 		end
 	end
@@ -259,6 +275,16 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 	local touch_ui <const> = layout.touch_ui
 
 	local cap_sig <const>, set_cap <const> = S.signal(INIT_BTN_CAP)
+	local slot_page_sig <const>, set_slot_page <const> = S.signal(0)
+	local last_slot_q = nil
+	S.effect(function()
+		local ps <const> = prompt.state_sig()
+		local qk <const> = ps and ((ps.kind or "") .. "|" .. (ps.query or "")) or ""
+		if qk ~= last_slot_q then
+			last_slot_q = qk
+			set_slot_page(0)
+		end
+	end)
 
 	local line_text <const> = S.memo(function()
 		local ps <const> = prompt.state_sig()
@@ -358,8 +384,77 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 		end
 
 		local btn_count = 0
-		local btns <const> = ps.option_count > 0 and table_create(ps.option_count, 0) or {}
+		local slot_page = 0
+		local slot_pages = 1
+		local slot_n = 0
 		if ps.option_count > 0 then
+			for i = 1, ps.option_count do
+				if ps.options[i].kind == "slot" then
+					slot_n = slot_n + 1
+				end
+			end
+		end
+		local btns <const> = ps.option_count > 0 and table_create(math_min(ps.option_count + 2, 28), 0) or {}
+		if slot_n > 0 then
+			local per_page <const> = (nw or ch) and 12 or 18
+			slot_pages = math_max(1, (slot_n + per_page - 1) // per_page)
+			slot_page = math_max(0, math_min(slot_pages - 1, slot_page_sig()))
+			local start_s <const> = slot_page * per_page + 1
+			local end_s <const> = math_min(slot_n, start_s + per_page - 1)
+			local chip_w <const> = compact and 30 or 32
+			local opts <const> = ps.options
+			local seen_s = 0
+			for i = 1, ps.option_count do
+				local opt <const> = opts[i]
+				if opt.kind == "slot" then
+					seen_s = seen_s + 1
+					if seen_s >= start_s and seen_s <= end_s then
+						btn_count = btn_count + 1
+						btns[btn_count] = {
+							label = opt.label or "",
+							hotkey = nil,
+							w = chip_w,
+							action = opt.action,
+							byte = opt.byte,
+							primary = false,
+							is_cancel = false,
+						}
+					end
+				end
+			end
+			if slot_pages > 1 then
+				if slot_page > 0 then
+					btn_count = btn_count + 1
+					btns[btn_count] = { label = "◀", hotkey = nil, w = 30, action = "slot_page", byte = -1, primary = false, is_cancel = false }
+				end
+				if slot_page + 1 < slot_pages then
+					btn_count = btn_count + 1
+					btns[btn_count] = { label = "▶", hotkey = nil, w = 30, action = "slot_page", byte = 1, primary = false, is_cancel = false }
+				end
+			end
+			for i = 1, ps.option_count do
+				local opt <const> = opts[i]
+				if opt.kind ~= "slot" then
+					local lk = opt.label_key
+					if touch and lk == "prompt.cancel" then
+						lk = "prompt.cancel_t"
+					end
+					local lbl <const> = lk and lang.t(lk) or (opt.label or "")
+					local hk <const> = (not touch and opt.kind == "action" and opt.label and opt.label ~= "") and opt.label or nil
+					local bw <const> = math_min(text_w, math_max(compact and 52 or 62, ctx:ui_text_width(lbl, bfs) + (hk and 24 or 16)))
+					btn_count = btn_count + 1
+					btns[btn_count] = {
+						label = lbl,
+						hotkey = hk,
+						w = bw,
+						action = opt.action,
+						byte = opt.byte,
+						primary = opt.primary,
+						is_cancel = opt.kind == "cancel",
+					}
+				end
+			end
+		elseif ps.option_count > 0 then
 			local opts <const> = ps.options
 			local n <const> = ps.option_count
 			local dir_cell_w <const> = is_dir_grid and ((text_w - btn_gap * 2) // 3) or 36
@@ -531,6 +626,8 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 			prompt_h = prompt_h,
 			btn_count = btn_count,
 			btns = btns,
+			slot_page = slot_page,
+			slot_pages = slot_pages,
 		}
 	end)
 
@@ -687,6 +784,7 @@ function mod.new(layout, ctx, prompt, blink_sig, modal_kind_sig, top_center_layo
 	local target_tree <const> = V.mount(target_view, { ready = S.memo(function() return ready() and target_vm().visible end) })
 
 	self._vm = vm
+	self._set_slot_page = set_slot_page
 	self.visible_sig = S.memo(function() return vm().visible end)
 	self._target_vm = target_vm
 	self._target_rects = target_tree.rects

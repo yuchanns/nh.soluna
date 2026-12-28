@@ -132,6 +132,10 @@ struct nh_reply {
 	int32_t pos_mod;
 	int32_t is_pos;
 	int32_t tile_act;
+	int32_t inv_act;
+	int32_t inv_let;
+	int32_t inv_cnt;
+	int32_t spell_let;
 	int32_t cancelled;
 	char line[BUFSZ];
 	int32_t menu_count;
@@ -181,6 +185,12 @@ struct nhrt_state {
 
 	/* Structured read-only world snapshot captured synchronously on worker thread */
 	struct nhrt_world world;
+	struct nhrt_inv_list inv_list;
+	struct nhrt_spell_list spell_list;
+	struct nhrt_char_sheet char_sheet;
+	uint32_t last_inv_hash;
+	uint32_t last_spell_hash;
+	uint32_t last_sheet_hash;
 	uint32_t last_terrain_hash;
 	uint32_t last_vis_hash;
 	int32_t last_dnum;
@@ -822,22 +832,28 @@ static int tile_in_shop_room_readonly(coordxy x, coordxy y, schar rmno) {
 	return 0;
 }
 
-/* Strictly read-only shop debt query replacing doinvbill(0) > 0.
+/* Strictly read-only shopkeeper lookup shared by bill/buy checks.
  * Never calls shop_keeper() (which invokes rile_shk() and mutates surcharge/bill prices
  * when the shopkeeper is angry) and never calls in_rooms() (static buffer). */
-static int shop_has_unpaid_bill_readonly(char rmno) {
-	if (rmno < ROOMOFFSET) return 0;
+static const struct eshk *shop_keeper_in_room_readonly(char rmno) {
+	if (rmno < ROOMOFFSET) return NULL;
 	int ridx = (int)(unsigned char)rmno - ROOMOFFSET;
-	if (ridx < 0 || ridx >= (int)SIZE(svr.rooms)) return 0;
+	if (ridx < 0 || ridx >= (int)SIZE(svr.rooms)) return NULL;
 	struct monst *shkp = svr.rooms[ridx].resident;
-	if (!shkp || DEADMONSTER(shkp) || !has_eshk(shkp)) return 0;
+	if (!shkp || DEADMONSTER(shkp) || !has_eshk(shkp)) return NULL;
 	const struct eshk *eshkp = ESHK(shkp);
 	if (eshkp->shoplevel.dnum != u.uz.dnum || eshkp->shoplevel.dlevel != u.uz.dlevel) {
-		return 0;
+		return NULL;
 	}
 	if (!tile_in_shop_room_readonly(shkp->mx, shkp->my, eshkp->shoproom)) {
-		return 0;
+		return NULL;
 	}
+	return eshkp;
+}
+
+static int shop_has_unpaid_bill_readonly(char rmno) {
+	const struct eshk *eshkp = shop_keeper_in_room_readonly(rmno);
+	if (!eshkp) return 0;
 	if (eshkp->debit > 0L || eshkp->loan > 0L) {
 		return 1;
 	}
@@ -852,6 +868,847 @@ static int shop_has_unpaid_bill_readonly(char rmno) {
 		}
 	}
 	return 0;
+}
+
+static int shop_keeper_present_readonly(char rmno) {
+	return shop_keeper_in_room_readonly(rmno) != NULL;
+}
+
+static uint32_t fnv1a_bytes(uint32_t h, const void *data, size_t len) {
+	const uint8_t *p = (const uint8_t *)data;
+	for (size_t i = 0; i < len; i++) {
+		h ^= (uint32_t)p[i];
+		h *= 16777619u;
+	}
+	return h;
+}
+
+static uint8_t inv_category_of(const struct obj *obj) {
+	if (!obj) return NHRT_ICAT_TOOL;
+	if (obj->oclass == WEAPON_CLASS || is_weptool(obj)) return NHRT_ICAT_WEAPON;
+	if (obj->oclass == ARMOR_CLASS || obj->oclass == RING_CLASS || obj->oclass == AMULET_CLASS) return NHRT_ICAT_ARMOR;
+	if (obj->oclass == POTION_CLASS) return NHRT_ICAT_POTION;
+	if (obj->oclass == SCROLL_CLASS || obj->oclass == SPBOOK_CLASS) return NHRT_ICAT_SCROLL;
+	if (obj->oclass == WAND_CLASS) return NHRT_ICAT_WAND;
+	if (obj->oclass == FOOD_CLASS) return NHRT_ICAT_FOOD;
+	return NHRT_ICAT_TOOL;
+}
+
+static uint8_t oclass_glyph_char(int oclass) {
+	if (oclass > 0 && oclass < MAXOCLASSES && def_oc_syms[oclass].sym) {
+		return (uint8_t)def_oc_syms[oclass].sym;
+	}
+	return (uint8_t)'*';
+}
+
+static void format_inv_name_readonly(const struct obj *obj, char *out, size_t out_sz) {
+	if (!out || out_sz == 0) return;
+	out[0] = '\0';
+	if (!obj) return;
+	if (Hallucination) {
+		const char *noun = "weird item";
+		switch (obj->oclass) {
+		case WEAPON_CLASS: noun = "strange weapon"; break;
+		case ARMOR_CLASS:  noun = "strange armor"; break;
+		case RING_CLASS:   noun = "strange ring"; break;
+		case AMULET_CLASS: noun = "strange amulet"; break;
+		case TOOL_CLASS:   noun = "strange tool"; break;
+		case FOOD_CLASS:   noun = "strange food"; break;
+		case POTION_CLASS: noun = "strange potion"; break;
+		case SCROLL_CLASS: noun = "strange scroll"; break;
+		case SPBOOK_CLASS: noun = "strange book"; break;
+		case WAND_CLASS:   noun = "strange wand"; break;
+		case COIN_CLASS:   noun = "strange coins"; break;
+		case GEM_CLASS:    noun = "strange stone"; break;
+		default:           noun = "strange item"; break;
+		}
+		copy_str(out, out_sz, noun);
+		return;
+	}
+	char base[112];
+	format_obj_readonly(obj, base, sizeof(base));
+	if (!base[0]) copy_str(base, sizeof(base), "item");
+	if (!obj->oartifact && has_oname(obj) && ONAME(obj)[0]) {
+		char full[128];
+		snprintf(full, sizeof(full), "%s named %s", base, ONAME(obj));
+		copy_utf8_clean(out, out_sz, full);
+	} else {
+		copy_utf8_clean(out, out_sz, base);
+	}
+}
+
+static uint32_t compute_item_actions_readonly(const struct obj *otmp, int shk_here, int on_altar) {
+	uint32_t m = 0;
+	if (!otmp) return 0;
+	int typ = otmp->otyp;
+	int ocl = otmp->oclass;
+	int already_worn = (otmp->owornmask & (W_ARMOR | W_ACCESSORY)) != 0;
+
+#define IBIT(a) (1u << (unsigned)(a))
+	if (otmp == uwep || otmp == uswapwep || otmp == uquiver) {
+		m |= IBIT(NHRT_IACT_UNWIELD);
+	}
+
+	/* a: apply / dip (strictly mirrors 3rd/nh/src/iactions.c without side effects) */
+	if (ocl == COIN_CLASS
+		|| typ == CREAM_PIE || typ == BULLWHIP || typ == GRAPPLING_HOOK
+		|| Is_container(otmp)
+		|| typ == CAN_OF_GREASE
+		|| typ == LOCK_PICK || typ == CREDIT_CARD || typ == SKELETON_KEY
+		|| typ == TINNING_KIT || typ == LEASH || typ == SADDLE
+		|| typ == MAGIC_WHISTLE || typ == TIN_WHISTLE || typ == EUCALYPTUS_LEAF
+		|| typ == STETHOSCOPE || typ == MIRROR
+		|| typ == BELL || typ == BELL_OF_OPENING
+		|| typ == CANDELABRUM_OF_INVOCATION || typ == WAX_CANDLE || typ == TALLOW_CANDLE
+		|| typ == OIL_LAMP || typ == MAGIC_LAMP || typ == BRASS_LANTERN
+		|| (typ == POT_OIL && objects[typ].oc_name_known)
+		|| typ == EXPENSIVE_CAMERA || typ == TOWEL || typ == CRYSTAL_BALL
+		|| typ == MAGIC_MARKER || typ == FIGURINE || typ == UNICORN_HORN
+		|| (typ == HORN_OF_PLENTY && objects[typ].oc_name_known)
+		|| (typ >= WOODEN_FLUTE && typ <= DRUM_OF_EARTHQUAKE)
+		|| typ == LAND_MINE || typ == BEARTRAP
+		|| typ == PICK_AXE || typ == DWARVISH_MATTOCK
+		|| ocl == WAND_CLASS) {
+		m |= IBIT(NHRT_IACT_APPLY);
+	} else if (ocl == POTION_CLASS) {
+		m |= IBIT(NHRT_IACT_DIP);
+	}
+
+	if (name_ok((struct obj *)otmp) == GETOBJ_SUGGEST) m |= IBIT(NHRT_IACT_NAME_ITEM);
+	if (call_ok((struct obj *)otmp) == GETOBJ_SUGGEST) m |= IBIT(NHRT_IACT_NAME_TYPE);
+	if (!already_worn) m |= IBIT(NHRT_IACT_DROP);
+	if (typ == TIN || is_edible((struct obj *)otmp)) m |= IBIT(NHRT_IACT_EAT);
+	if (typ == TOWEL || typ == MAGIC_MARKER
+		|| ocl == WEAPON_CLASS || ocl == WAND_CLASS || ocl == GEM_CLASS || ocl == RING_CLASS) {
+		m |= IBIT(NHRT_IACT_ENGRAVE);
+	}
+	if (otmp == uquiver) m |= IBIT(NHRT_IACT_FIRE);
+	if (ocl != COIN_CLASS || otmp->invlet != GOLD_SYM) m |= IBIT(NHRT_IACT_ADJUST);
+	if (otmp->quan > 1L && ocl != COIN_CLASS) m |= IBIT(NHRT_IACT_SPLIT);
+	if (on_altar && (typ == CORPSE || typ == AMULET_OF_YENDOR || typ == FAKE_AMULET_OF_YENDOR)) {
+		m |= IBIT(NHRT_IACT_OFFER);
+	}
+	if (otmp->unpaid && shk_here) m |= IBIT(NHRT_IACT_BUY);
+	if (!already_worn) {
+		if (ocl == AMULET_CLASS || ocl == RING_CLASS || typ == MEAT_RING
+			|| typ == BLINDFOLD || typ == TOWEL || typ == LENSES) {
+			m |= IBIT(NHRT_IACT_PUTON);
+		}
+		if (ocl == ARMOR_CLASS) m |= IBIT(NHRT_IACT_WEAR);
+	}
+	if (ocl == POTION_CLASS) m |= IBIT(NHRT_IACT_QUAFF);
+	if ((ocl == GEM_CLASS || ocl == WEAPON_CLASS) && otmp != uquiver) m |= IBIT(NHRT_IACT_QUIVER);
+	if (typ == FORTUNE_COOKIE || typ == T_SHIRT || typ == ALCHEMY_SMOCK || typ == HAWAIIAN_SHIRT
+		|| ocl == SCROLL_CLASS || ocl == SPBOOK_CLASS) {
+		m |= IBIT(NHRT_IACT_READ);
+	}
+	if (otmp->owornmask & W_ACCESSORY) m |= IBIT(NHRT_IACT_REMOVE);
+	if (typ == OIL_LAMP || typ == MAGIC_LAMP || typ == BRASS_LANTERN
+		|| (ocl == GEM_CLASS && is_graystone((struct obj *)otmp))) {
+		m |= IBIT(NHRT_IACT_RUB);
+	}
+	if (!already_worn) m |= IBIT(NHRT_IACT_THROW);
+	if (otmp->owornmask & W_ARMOR) m |= IBIT(NHRT_IACT_TAKEOFF);
+	if ((Is_container(otmp) && (Has_contents(otmp) || !otmp->cknown))
+		|| (typ == HORN_OF_PLENTY && (otmp->spe > 0 || !otmp->known))) {
+		m |= IBIT(NHRT_IACT_TIP);
+	}
+	if ((typ == FAKE_AMULET_OF_YENDOR && !otmp->known)
+		|| otmp->oartifact || objects[typ].oc_unique || typ == CRYSTAL_BALL) {
+		m |= IBIT(NHRT_IACT_INVOKE);
+	}
+	if (otmp != uwep && !cantwield(gy.youmonst.data)) {
+		if (ocl == WEAPON_CLASS || is_weptool(otmp) || is_wet_towel(otmp)
+			|| typ == HEAVY_IRON_BALL || typ == TIN_OPENER || !already_worn) {
+			m |= IBIT(NHRT_IACT_WIELD);
+		}
+	}
+	if (otmp == uwep || otmp == uswapwep) m |= IBIT(NHRT_IACT_SWAPWEP);
+#define NHRT_MAYBETWOWEAP(o) \
+	((((o)->oclass == WEAPON_CLASS) \
+		? !(is_launcher(o) || is_ammo(o) || is_missile(o)) \
+		: is_weptool(o)) \
+	 && !bimanual(o))
+	if ((otmp == uwep || otmp == uswapwep)
+		&& (u.twoweap
+			|| (could_twoweap(gy.youmonst.data) && !uarms
+				&& uwep && NHRT_MAYBETWOWEAP(uwep)
+				&& uswapwep && NHRT_MAYBETWOWEAP(uswapwep)))) {
+		m |= IBIT(NHRT_IACT_TWOWEP);
+	}
+#undef NHRT_MAYBETWOWEAP
+	if (ocl == WAND_CLASS) m |= IBIT(NHRT_IACT_ZAP);
+	if (!Hallucination && otmp->dknown) m |= IBIT(NHRT_IACT_WHATIS);
+#undef IBIT
+	return m;
+}
+
+static uint8_t pick_primary_item_action(const struct obj *otmp, uint32_t mask, uint8_t *out_qb_ok) {
+	*out_qb_ok = 0;
+	if (!otmp) return NHRT_IACT_NONE;
+	int ocl = otmp->oclass;
+#define HAS_ACT(a) ((mask & (1u << (unsigned)(a))) != 0)
+	if (otmp == uquiver && HAS_ACT(NHRT_IACT_FIRE)) {
+		*out_qb_ok = 1;
+		return NHRT_IACT_FIRE;
+	}
+	if (ocl == POTION_CLASS && HAS_ACT(NHRT_IACT_QUAFF)) {
+		*out_qb_ok = 1;
+		return NHRT_IACT_QUAFF;
+	}
+	if (ocl == SCROLL_CLASS && HAS_ACT(NHRT_IACT_READ)) {
+		*out_qb_ok = 1;
+		return NHRT_IACT_READ;
+	}
+	if (ocl == SPBOOK_CLASS && HAS_ACT(NHRT_IACT_READ)) {
+		*out_qb_ok = 1;
+		return NHRT_IACT_READ;
+	}
+	if (ocl == WAND_CLASS && HAS_ACT(NHRT_IACT_ZAP)) {
+		*out_qb_ok = 1;
+		return NHRT_IACT_ZAP;
+	}
+	if (ocl == FOOD_CLASS && HAS_ACT(NHRT_IACT_EAT)) {
+		*out_qb_ok = 1;
+		return NHRT_IACT_EAT;
+	}
+	if (ocl == TOOL_CLASS && HAS_ACT(NHRT_IACT_APPLY)) {
+		*out_qb_ok = 1;
+		return NHRT_IACT_APPLY;
+	}
+	if (HAS_ACT(NHRT_IACT_INVOKE)) {
+		*out_qb_ok = 1;
+		return NHRT_IACT_INVOKE;
+	}
+	if (HAS_ACT(NHRT_IACT_WEAR)) return NHRT_IACT_WEAR;
+	if (HAS_ACT(NHRT_IACT_PUTON)) return NHRT_IACT_PUTON;
+	if (HAS_ACT(NHRT_IACT_TAKEOFF)) return NHRT_IACT_TAKEOFF;
+	if (HAS_ACT(NHRT_IACT_REMOVE)) return NHRT_IACT_REMOVE;
+	if (HAS_ACT(NHRT_IACT_WIELD)) {
+		if (ocl == WEAPON_CLASS || is_weptool(otmp)) *out_qb_ok = 1;
+		return NHRT_IACT_WIELD;
+	}
+	if (HAS_ACT(NHRT_IACT_SWAPWEP)) {
+		*out_qb_ok = 1;
+		return NHRT_IACT_SWAPWEP;
+	}
+	if (HAS_ACT(NHRT_IACT_APPLY)) {
+		if (ocl != COIN_CLASS) *out_qb_ok = 1;
+		return NHRT_IACT_APPLY;
+	}
+	if (HAS_ACT(NHRT_IACT_THROW)) return NHRT_IACT_THROW;
+	if (HAS_ACT(NHRT_IACT_DROP)) return NHRT_IACT_DROP;
+#undef HAS_ACT
+	return NHRT_IACT_NONE;
+}
+
+static void capture_inventory_locked(struct nhrt_world *w) {
+	struct nhrt_inv_list tmp;
+	memset(&tmp, 0, sizeof(tmp));
+	int shk_here = u.ushops[0] ? shop_keeper_present_readonly(u.ushops[0]) : 0;
+	int on_altar = (!u.uswallow && isok(u.ux, u.uy) && IS_ALTAR(levl[u.ux][u.uy].typ)) ? 1 : 0;
+	int show_tot_wt = wizard ? 1 : 0;
+	int show_item_wt = (wizard && iflags.wizweight) ? 1 : 0;
+	int32_t total_wt = 0;
+	int32_t count = 0;
+
+	for (const struct obj *otmp = gi.invent; otmp; otmp = otmp->nobj) {
+		int32_t item_wt = (otmp->oclass == COIN_CLASS)
+			? (int32_t)(((long)otmp->quan + 50L) / 100L)
+			: (int32_t)otmp->owt;
+		if (show_tot_wt && (otmp->oclass == COIN_CLASS || otmp->otyp != BOULDER || !throws_rocks(gy.youmonst.data))) {
+			total_wt += item_wt;
+		}
+		if (count >= NHRT_MAX_INV) continue;
+
+		struct nhrt_inv_item *it = &tmp.items[count++];
+		it->o_id = (uint32_t)otmp->o_id;
+		it->invlet = otmp->invlet;
+		it->category = inv_category_of(otmp);
+		it->ch = oclass_glyph_char(otmp->oclass);
+		it->quan = (int32_t)otmp->quan;
+		/* Match upstream objnam.c:1707: individual item weight is strictly wizard+wizweight only. */
+		it->weight = show_item_wt ? item_wt : -1;
+
+		if (otmp->bknown) {
+			it->buc = otmp->blessed ? 1 : (otmp->cursed ? 3 : 2);
+		} else {
+			it->buc = 0;
+		}
+
+		int chargeable = (otmp->oclass == WAND_CLASS
+			|| (otmp->oclass == TOOL_CLASS && objects[otmp->otyp].oc_charged
+				&& !is_weptool(otmp)
+				&& otmp->otyp != OIL_LAMP && otmp->otyp != MAGIC_LAMP
+				&& otmp->otyp != BRASS_LANTERN && otmp->otyp != CANDELABRUM_OF_INVOCATION));
+		int has_plus = (otmp->oclass == WEAPON_CLASS || otmp->oclass == ARMOR_CLASS
+			|| is_weptool(otmp)
+			|| (otmp->oclass == RING_CLASS && objects[otmp->otyp].oc_charged));
+		if (otmp->known && (chargeable || has_plus)) {
+			it->ench_known = 1;
+			it->is_charges = chargeable ? 1 : 0;
+			it->ench = (int16_t)otmp->spe;
+			it->recharged = chargeable ? (int8_t)otmp->recharged : 0;
+		} else {
+			it->ench_known = 0;
+			it->is_charges = 0;
+			it->ench = 0;
+			it->recharged = 0;
+		}
+
+		uint16_t wf = 0;
+		if (otmp == uwep) wf |= NHRT_WORN_WEP;
+		if (otmp == uswapwep) wf |= NHRT_WORN_SWAP;
+		if (otmp == uquiver) wf |= NHRT_WORN_QUIVER;
+		if (otmp->owornmask & W_ARMOR) wf |= NHRT_WORN_ARMOR;
+		if (otmp == uleft) wf |= NHRT_WORN_LEFT;
+		if (otmp == uright) wf |= NHRT_WORN_RIGHT;
+		if (otmp == uamul) wf |= NHRT_WORN_AMUL;
+		if (otmp == ublindf) wf |= NHRT_WORN_EYES;
+		if (u.twoweap && (otmp == uwep || otmp == uswapwep)) wf |= NHRT_WORN_TWOWEP;
+		if (otmp->unpaid) wf |= NHRT_WORN_UNPAID;
+		if (otmp->lamplit) wf |= NHRT_WORN_LIT;
+		if (otmp->greased) wf |= NHRT_WORN_GREASED;
+		if (otmp->oerodeproof && otmp->rknown) wf |= NHRT_WORN_PROOF;
+		if (otmp->oeroded > 0 || otmp->oeroded2 > 0) wf |= NHRT_WORN_ERODED;
+		if (otmp == uball || otmp == uchain) wf |= NHRT_WORN_CHAINED;
+		it->worn_flags = wf;
+
+		it->actions_mask = compute_item_actions_readonly(otmp, shk_here, on_altar);
+		uint8_t qb_ok = 0;
+		it->primary_action = pick_primary_item_action(otmp, it->actions_mask, &qb_ok);
+		it->quickbar_ok = qb_ok;
+		format_inv_name_readonly(otmp, it->name, sizeof(it->name));
+	}
+
+	int32_t wcap = show_tot_wt ? ((gw.wc > 0) ? (int32_t)gw.wc : 1000) : 0;
+	tmp.count = count;
+	tmp.total_weight = show_tot_wt ? total_wt : 0;
+	tmp.weight_cap = wcap;
+	tmp.weight_known = (uint8_t)show_tot_wt;
+
+	uint32_t h = 2166136261u;
+	h = fnv1a_bytes(h, &tmp.count, sizeof(tmp.count));
+	h = fnv1a_bytes(h, &tmp.total_weight, sizeof(tmp.total_weight));
+	h = fnv1a_bytes(h, &tmp.weight_cap, sizeof(tmp.weight_cap));
+	h = fnv1a_bytes(h, &tmp.weight_known, sizeof(tmp.weight_known));
+	if (count > 0) {
+		h = fnv1a_bytes(h, tmp.items, (size_t)count * sizeof(tmp.items[0]));
+	}
+	if (h != G.last_inv_hash || G.inv_list.ver == 0) {
+		G.last_inv_hash = h;
+		tmp.ver = G.inv_list.ver + 1;
+		G.inv_list = tmp;
+	}
+	w->inv_ver = G.inv_list.ver;
+	w->inv_weight = tmp.total_weight;
+	w->inv_cap = tmp.weight_cap;
+	w->weight_known = tmp.weight_known;
+	w->quiver_letter = uquiver ? uquiver->invlet : '\0';
+}
+
+#define NHRT_SPELL_KEEN 20000L
+
+static int compute_spell_percent_success_readonly(int spell) {
+	int skilltype = spell_skilltype(spellid(spell));
+	int paladin_bonus = (Role_if(PM_KNIGHT) && skilltype == P_CLERIC_SPELL) ? 1 : 0;
+	int splcaster = gu.urole.spelbase;
+	int special = gu.urole.spelheal;
+	int statused = ACURR(gu.urole.spelstat);
+
+	if (uarm && is_metallic(uarm) && !paladin_bonus) {
+		splcaster += (uarmc && uarmc->otyp == ROBE) ? (gu.urole.spelarmr / 2) : gu.urole.spelarmr;
+	} else if (uarmc && uarmc->otyp == ROBE) {
+		splcaster -= gu.urole.spelarmr;
+	}
+	if (uarms) splcaster += gu.urole.spelshld;
+	if (uwep && uwep->otyp == QUARTERSTAFF) splcaster -= 3;
+	if (!paladin_bonus) {
+		if (uarmh && is_metallic(uarmh)) splcaster += 4;
+		if (uarmg && is_metallic(uarmg)) splcaster += 6;
+		if (uarmf && is_metallic(uarmf)) splcaster += 2;
+	}
+	if (spellid(spell) == gu.urole.spelspec) splcaster += gu.urole.spelsbon;
+	if (spellid(spell) == SPE_HEALING || spellid(spell) == SPE_EXTRA_HEALING
+		|| spellid(spell) == SPE_CURE_BLINDNESS || spellid(spell) == SPE_CURE_SICKNESS
+		|| spellid(spell) == SPE_RESTORE_ABILITY || spellid(spell) == SPE_REMOVE_CURSE) {
+		splcaster += special;
+	}
+	if (splcaster > 20) splcaster = 20;
+
+	int chance = 11 * statused / 2;
+	int skill = P_SKILL(skilltype);
+	if (skill < P_UNSKILLED) skill = P_UNSKILLED;
+	skill -= 1;
+	int lev = svs.spl_book[spell].sp_lev;
+	int difficulty = (lev - 1) * 4 - ((skill * 6) + (u.ulevel / 3) + 1);
+	if (difficulty > 0) {
+		chance -= isqrt(900 * difficulty + 2000);
+	} else if (lev > 0) {
+		int learning = 15 * (-difficulty) / lev;
+		chance += (learning > 20) ? 20 : learning;
+	}
+	if (chance < 0) chance = 0;
+	if (chance > 120) chance = 120;
+	if (uarms && weight(uarms) > (int)objects[SMALL_SHIELD].oc_weight) {
+		chance = (spellid(spell) == gu.urole.spelspec) ? (chance / 2) : (chance / 4);
+	}
+	chance = chance * (20 - splcaster) / 15 - splcaster;
+	if (chance > 100) chance = 100;
+	if (chance < 0) chance = 0;
+	return chance;
+}
+
+static uint8_t spell_school_cat_readonly(int skill) {
+	switch (skill) {
+	case P_ATTACK_SPELL:      return 1;
+	case P_HEALING_SPELL:     return 2;
+	case P_DIVINATION_SPELL:  return 3;
+	case P_ENCHANTMENT_SPELL: return 4;
+	case P_CLERIC_SPELL:      return 5;
+	case P_ESCAPE_SPELL:      return 6;
+	case P_MATTER_SPELL:      return 7;
+	default:                  return 0;
+	}
+}
+
+static void format_spell_retention_readonly(int idx, char *out, size_t cap, uint8_t *out_gone) {
+	int skill = P_SKILL(spell_skilltype(spellid(idx)));
+	if (skill < P_UNSKILLED) skill = P_UNSKILLED;
+	long turnsleft = spellknow(idx);
+	if (turnsleft < 1L) {
+		*out_gone = 1;
+		copy_str(out, cap, "(gone)");
+		return;
+	}
+	*out_gone = 0;
+	if (turnsleft >= NHRT_SPELL_KEEN) {
+		copy_str(out, cap, "100%");
+		return;
+	}
+	long percent = (turnsleft - 1L) / (NHRT_SPELL_KEEN / 100L) + 1L;
+	long accuracy = (skill == P_EXPERT) ? 2L
+		: (skill == P_SKILLED) ? 5L
+		: (skill == P_BASIC) ? 10L : 25L;
+	percent = accuracy * ((percent - 1L) / accuracy + 1L);
+	snprintf(out, cap, "%ld%%-%ld%%", percent - accuracy + 1L, percent);
+}
+
+static void capture_spells_locked(struct nhrt_world *w) {
+	struct nhrt_spell_list tmp;
+	memset(&tmp, 0, sizeof(tmp));
+	tmp.pw = (int32_t)u.uen;
+	tmp.pwmax = (int32_t)u.uenmax;
+
+	int32_t count = 0;
+	for (int i = 0; i < MAXSPELL && i < NHRT_MAX_SPELLS && spellid(i) != NO_SPELL; i++) {
+		int spid = spellid(i);
+		if (spid <= STRANGE_OBJECT || spid >= NUM_OBJECTS) continue;
+		struct nhrt_spell_entry *e = &tmp.spells[count++];
+		e->sp_id = (int32_t)spid;
+		e->letter = (char)((i < 26) ? ('a' + i) : ('A' + i - 26));
+		e->level = (uint8_t)svs.spl_book[i].sp_lev;
+		e->cost = (uint8_t)SPELL_LEV_PW(svs.spl_book[i].sp_lev);
+		e->success = (uint8_t)compute_spell_percent_success_readonly(i);
+		e->skill_cat = spell_school_cat_readonly(spell_skilltype(spid));
+		const char *sn = OBJ_NAME(objects[spid]);
+		copy_utf8_clean(e->name, sizeof(e->name), (sn && *sn) ? sn : "spell");
+		format_spell_retention_readonly(i, e->retention, sizeof(e->retention), &e->gone);
+	}
+	tmp.count = count;
+
+	uint32_t h = 2166136261u;
+	h = fnv1a_bytes(h, &tmp.count, sizeof(tmp.count));
+	if (count > 0) {
+		h = fnv1a_bytes(h, tmp.spells, (size_t)count * sizeof(tmp.spells[0]));
+	}
+	if (h != G.last_spell_hash || G.spell_list.ver == 0) {
+		G.last_spell_hash = h;
+		tmp.ver = G.spell_list.ver + 1;
+		G.spell_list = tmp;
+	} else {
+		G.spell_list.pw = tmp.pw;
+		G.spell_list.pwmax = tmp.pwmax;
+	}
+	w->spell_ver = G.spell_list.ver;
+}
+
+static void format_attr_val_readonly(int attrindx, int val, char *out, size_t cap) {
+	if (attrindx != A_STR || val <= 18) {
+		snprintf(out, cap, "%d", val);
+	} else if (val > STR18(100)) {
+		snprintf(out, cap, "%d", val - 100);
+	} else {
+		snprintf(out, cap, "18/%02d", val - 18);
+	}
+}
+
+static void push_sheet_item(struct nhrt_sheet_item *arr, int32_t *cnt, int32_t max_n,
+                            uint8_t kind, uint8_t tone, const char *text) {
+	if (!text || !*text || *cnt >= max_n) return;
+	struct nhrt_sheet_item *it = &arr[(*cnt)++];
+	it->kind = kind;
+	it->tone = tone;
+	copy_utf8_clean(it->text, sizeof(it->text), text);
+}
+
+/* Strictly read-only mirror of do_wear.c:stuck_ring() + wield.c:will_weld()
+ * without calling welded() (which mutates obj->bknown via set_bknown()). */
+static int is_ring_stuck_readonly(const struct obj *ring, int otyp) {
+	if (!ring || ring->otyp != otyp) return 0;
+	if (nolimbs(gy.youmonst.data) && uamul
+		&& uamul->otyp == AMULET_OF_UNCHANGING && uamul->cursed) {
+		return 1;
+	}
+	if (uwep && uwep->cursed
+		&& (uwep->oclass == WEAPON_CLASS || is_weptool(uwep)
+			|| uwep->otyp == HEAVY_IRON_BALL || uwep->otyp == IRON_CHAIN
+			|| uwep->otyp == TIN_OPENER)
+		&& ((ring == RING_ON_PRIMARY) || bimanual(uwep))) {
+		return 1;
+	}
+	if (uarmg && uarmg->cursed) return 1;
+	if (ring->cursed) return 1;
+	if (uarmg && Glib) return 1;
+	return 0;
+}
+
+static void capture_char_sheet_locked(struct nhrt_world *w) {
+	struct nhrt_char_sheet tmp;
+	memset(&tmp, 0, sizeof(tmp));
+	tmp.ready = 1;
+	int magic = (wizard || discover) ? 1 : 0;
+	tmp.magic_enlight = (uint8_t)magic;
+	tmp.weight_known = w->weight_known;
+
+	copy_utf8_clean(tmp.name, sizeof(tmp.name), svp.plname);
+	copy_str(tmp.role_code, sizeof(tmp.role_code), gu.urole.filecode ? gu.urole.filecode : "");
+	{
+		const char *rk = rank_of(u.ulevel, Role_switch, flags.female);
+		copy_utf8_clean(tmp.rank, sizeof(tmp.rank), rk ? rk : "");
+	}
+	copy_str(tmp.race, sizeof(tmp.race), gu.urace.noun ? gu.urace.noun : "");
+	copy_str(tmp.gender, sizeof(tmp.gender), genders[flags.female ? 1 : 0].adj ? genders[flags.female ? 1 : 0].adj : "");
+	copy_str(tmp.align, sizeof(tmp.align), align_str(u.ualign.type));
+	if (u.ualign.type != u.ualignbase[A_ORIGINAL]) {
+		copy_str(tmp.orig_align, sizeof(tmp.orig_align), align_str(u.ualignbase[A_ORIGINAL]));
+	}
+	/* Strictly use align_gname() (never u_gname()/halu_gname() which invokes rn2() under Hallucination). */
+	copy_utf8_clean(tmp.deity, sizeof(tmp.deity), align_gname(u.ualign.type));
+	copy_utf8_clean(tmp.location, sizeof(tmp.location), w->level_desc);
+
+	tmp.hp = w->hp;
+	tmp.hpmax = w->hpmax;
+	tmp.pw = w->pw;
+	tmp.pwmax = w->pwmax;
+	tmp.ac = w->ac;
+	tmp.xl = w->xl;
+	tmp.gold = w->gold;
+	tmp.hidden_gold = (int32_t)hidden_gold(FALSE);
+	tmp.moves = w->moves;
+	tmp.encumbrance = w->encumbrance;
+	tmp.inv_weight = w->inv_weight;
+	tmp.weight_cap = w->inv_cap;
+	tmp.exp = (int64_t)u.uexp;
+	tmp.exp_next = (u.ulevel < 30 && wizard) ? (int64_t)(newuexp((int)u.ulevel) - u.uexp) : -1;
+
+	/* 6 Characteristics strictly obeying insight.c one_characteristic() hide_innate_value rules */
+	static const int k_attrs[6] = { A_STR, A_DEX, A_CON, A_INT, A_WIS, A_CHA };
+	int ring_fixed = (Fixed_abil
+		&& (is_ring_stuck_readonly(uleft, RIN_SUSTAIN_ABILITY)
+			|| is_ring_stuck_readonly(uright, RIN_SUSTAIN_ABILITY))) ? 1 : 0;
+	for (int i = 0; i < 6; i++) {
+		int a = k_attrs[i];
+		struct nhrt_stat_entry *st = &tmp.stats[i];
+		int hide = (Upolyd || ring_fixed) ? 1 : 0;
+		if (a == A_STR && uarmg && uarmg->otyp == GAUNTLETS_OF_POWER && uarmg->cursed) hide = 1;
+		if (a == A_CON && u_wield_art(ART_OGRESMASHER) && uwep && uwep->cursed) hide = 1;
+		if ((a == A_INT || a == A_WIS) && uarmh && uarmh->otyp == DUNCE_CAP && uarmh->cursed) hide = 1;
+		if (magic && !Upolyd) hide = 0;
+
+		int cur = ACURR(a);
+		st->current = cur;
+		st->hide_innate = (uint8_t)hide;
+		format_attr_val_readonly(a, cur, st->cur_str, sizeof(st->cur_str));
+		if (!hide) {
+			st->base = ABASE(a);
+			st->peak = AMAX(a);
+			format_attr_val_readonly(a, st->base, st->base_str, sizeof(st->base_str));
+			format_attr_val_readonly(a, st->peak, st->peak_str, sizeof(st->peak_str));
+			format_attr_val_readonly(a, ATTRMAX(a), st->limit_str, sizeof(st->limit_str));
+		}
+	}
+
+	/* Active weapon & skill summary (read-only) */
+	if (!uwep) {
+		copy_str(tmp.wep_summary, sizeof(tmp.wep_summary), uarmg ? "Empty-handed (gloved)" : "Bare-handed");
+	} else if (u.twoweap) {
+		char w1[40], w2[40];
+		format_inv_name_readonly(uwep, w1, sizeof(w1));
+		if (uswapwep) {
+			format_inv_name_readonly(uswapwep, w2, sizeof(w2));
+			snprintf(tmp.wep_summary, sizeof(tmp.wep_summary), "%s + %s", w1, w2);
+		} else {
+			copy_str(tmp.wep_summary, sizeof(tmp.wep_summary), w1);
+		}
+	} else {
+		format_inv_name_readonly(uwep, tmp.wep_summary, sizeof(tmp.wep_summary));
+	}
+	{
+		int wtype = weapon_type(uwep);
+		if (wtype != P_NONE && (!uwep || !is_ammo(uwep))) {
+			char sklvlbuf[24];
+			int sklvl = P_SKILL(wtype);
+			const char *skn = skill_name(wtype);
+			if (sklvl == P_ISRESTRICTED) {
+				snprintf(tmp.wep_skill, sizeof(tmp.wep_skill), "%s: Restricted", skn ? skn : "");
+			} else {
+				skill_level_name(wtype, sklvlbuf);
+				snprintf(tmp.wep_skill, sizeof(tmp.wep_skill), "%s: %s%s",
+					skn ? skn : "", sklvlbuf,
+					can_advance(wtype, FALSE) ? " (Enhanceable)" : "");
+			}
+		}
+	}
+	if (!uarm && !uarmu && !uarmc && !uarms && !uarmg && !uarmf && !uarmh) {
+		copy_str(tmp.armor_note, sizeof(tmp.armor_note), "Not wearing any armor");
+	} else if (iflags.tux_penalty && !Upolyd) {
+		copy_str(tmp.armor_note, sizeof(tmp.armor_note), "Suit armor impedes martial arts");
+	}
+
+	/* Tab 2A: Strictly visible status (mirrors insight.c status_enlightenment) */
+	if (Upolyd) {
+		char pbuf[96];
+		const char *pmn = pmname(gy.youmonst.data, flags.female ? FEMALE : MALE);
+		snprintf(pbuf, sizeof(pbuf), "Transformed (%s)", pmn ? pmn : "monster");
+		push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 5, pbuf);
+	}
+	if (u.usteed) {
+		push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 1, "Riding a steed");
+	}
+	if (Levitation) {
+		push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 4, "Levitating");
+	} else if (Flying) {
+		push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 4, "Flying");
+	}
+	if (Underwater) {
+		push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 4, "Underwater");
+	} else if (u.uinwater) {
+		push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 4, Swimming ? "Swimming" : "In water");
+	}
+	if (Stoned) push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 3, "Turning to stone!");
+	if (Slimed) push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 3, "Turning into slime!");
+	if (Strangled) push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 3, u.uburied ? "Buried!" : "Being strangled!");
+	if (Sick) {
+		if (u.usick_type & SICK_NONVOMITABLE)
+			push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 3, "Terminally sick (illness)");
+		if (u.usick_type & SICK_VOMITABLE)
+			push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 3, "Terminally sick (food poisoning)");
+	}
+	if (Vomiting) push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 2, "Nauseated");
+	if (Stunned) push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 2, "Stunned");
+	if (Confusion) push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 5, "Confused");
+	if (Hallucination) push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 5, "Hallucinating");
+	if (Blind) push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 5, "Blind");
+	if (Deaf) push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 2, "Deaf");
+	if (Punished) push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 2, "Chained to an iron ball");
+	if (u.utrap) push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 3, "Caught in a trap");
+	if (u.uswallow) push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 3, "Swallowed / engulfed");
+	else if (u.ustuck) push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 2, "Held in place");
+	if (Wounded_legs && !u.usteed) push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 2, "Wounded legs");
+	if (Glib) push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 2, "Slippery fingers");
+	if (u.uhs == 0) push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, 1, "Satiated");
+	else if (u.uhs >= 2) {
+		const char *hs = (u.uhs == 2) ? "Hungry" : (u.uhs == 3) ? "Weak from hunger" : "Fainting / Starving!";
+		push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, u.uhs >= 4 ? 3 : 2, hs);
+	}
+	if (w->encumbrance > 0) {
+		static const char *const k_enc[6] = { "", "Burdened", "Stressed", "Strained", "Overtaxed", "Overloaded" };
+		int ei = w->encumbrance;
+		if (ei > 5) ei = 5;
+		push_sheet_item(tmp.statuses, &tmp.status_count, NHRT_MAX_TRAITS, 0, ei >= 3 ? 3 : 2, k_enc[ei]);
+	}
+
+	/* Tab 2B: Hidden Resistances & Intrinsics — STRICTLY ONLY WHEN wizard || discover (matches doattributes) */
+	if (magic) {
+		if (Invulnerable) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 1, 1, "Invulnerable");
+		if (Antimagic) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 1, 4, "Magic resistance");
+		if (Fire_resistance) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 1, 1, "Fire resistance");
+		if (Cold_resistance) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 1, 4, "Cold resistance");
+		if (Sleep_resistance) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 1, 1, "Sleep resistance");
+		if (Disint_resistance) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 1, 1, "Disintegration resistance");
+		if (Shock_resistance) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 1, 4, "Shock resistance");
+		if (Poison_resistance) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 1, 1, "Poison resistance");
+		if (Acid_resistance) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 1, 1, "Acid resistance");
+		if (Drain_resistance) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 1, 1, "Level-drain resistance");
+		if (Sick_resistance) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 1, 1, "Sickness immunity");
+		if (Stone_resistance) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 1, 1, "Petrification resistance");
+		if (Halluc_resistance) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 1, 1, "Hallucination resistance");
+		if (Reflecting) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 1, 4, "Reflection");
+		if (Free_action) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 1, 1, "Free action");
+		if (Fixed_abil) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 1, 1, "Fixed abilities");
+		if (Half_physical_damage) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 1, 1, "Half physical damage");
+		if (Half_spell_damage) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 1, 4, "Half spell damage");
+		if (Lifesaved) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 1, 1, "Life saving");
+
+		int mc = magic_negation(&gy.youmonst);
+		if (mc > 0) {
+			static const char *const k_mc[4] = { "", "MC1 (Warded)", "MC2 (Guarded)", "MC3 (Protected)" };
+			if (mc > 3) mc = 3;
+			push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 4, k_mc[mc]);
+		}
+		if (See_invisible) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 4, "See invisible");
+		if (Blind_telepat) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 5, "Telepathy");
+		if (Infravision) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 4, "Infravision");
+		if (Warning) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 4, "Warning");
+		if (Searching) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 4, "Automatic searching");
+		if (Clairvoyant) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 5, "Clairvoyant");
+		if (Invisible) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 5, "Invisible");
+		if (Displaced) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 5, "Displaced");
+		if (Stealth) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 1, "Stealthy");
+		if (Fast) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 1, Very_fast ? "Very fast" : "Fast");
+		if (Regeneration) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 1, "Regeneration");
+		if (Slow_digestion) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 1, "Slow digestion");
+		if (Teleportation) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 5, "Teleportitis");
+		if (Teleport_control) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 4, "Teleport control");
+		if (Jumping) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 1, "Jumping");
+		if (Wwalking) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 4, "Water walking");
+		if (Breathless) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 4, "Breathless");
+		else if (Amphibious) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 4, "Amphibious");
+		if (Passes_walls) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 5, "Passes through walls");
+		if (Polymorph_control) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 5, "Polymorph control");
+		if (Conflict) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 2, "Causes conflict");
+		if (Aggravate_monster) push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 3, "Aggravates monsters");
+		{
+			const char *pio = piousness(TRUE, "aligned");
+			char pbuf[96];
+			if (wizard) {
+				snprintf(pbuf, sizeof(pbuf), "Alignment: %s (%d)", pio, u.ualign.record);
+			} else {
+				snprintf(pbuf, sizeof(pbuf), "Alignment: %s", pio);
+			}
+			push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, u.ualign.record >= 0 ? 1 : 2, pbuf);
+		}
+		/* Mirror insight.c:1910-1923: exact numeric Luck & zero-luck strictly wizard-only */
+		if (Luck) {
+			int ltmp = abs((int)Luck);
+			const char *qual = ltmp >= 10
+				? (Luck < 0 ? "Extremely unlucky" : "Extremely lucky")
+				: (ltmp >= 5
+					? (Luck < 0 ? "Very unlucky" : "Very lucky")
+					: (Luck < 0 ? "Unlucky" : "Lucky"));
+			char lbuf[64];
+			if (wizard) {
+				snprintf(lbuf, sizeof(lbuf), "%s (%d)", qual, (int)Luck);
+			} else {
+				snprintf(lbuf, sizeof(lbuf), "%s", qual);
+			}
+			push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2,
+				Luck > 0 ? 1 : 3, lbuf);
+		} else if (wizard) {
+			push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 0, "Luck is zero");
+		}
+		if (u.moreluck > 0) {
+			push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 1, "Extra luck");
+		} else if (u.moreluck < 0) {
+			push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 3, "Reduced luck");
+		}
+		if (u.ugangr) {
+			push_sheet_item(tmp.magics, &tmp.magic_count, NHRT_MAX_TRAITS, 2, 3, "Deity is angry");
+		}
+	}
+
+	/* Tab 3: Voluntary Conducts & Journey (mirrors insight.c show_conduct) */
+	if (u.uroleplay.blind) push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS, 3, 1, "Blind from birth");
+	if (u.uroleplay.deaf) push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS, 3, 1, "Deaf from birth");
+	if (u.uroleplay.pauper) push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS, 3, 1, "Started without possessions");
+	if (u.uroleplay.nudist) push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS, 3, 1, "Faithfully nudist");
+
+	if (!u.uconduct.food) {
+		push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS, 3, 1, "Foodless (no food eaten)");
+	} else if (!u.uconduct.unvegan) {
+		push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS, 3, 1, "Strict vegan diet");
+	} else if (!u.uconduct.unvegetarian) {
+		push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS, 3, 1, "Vegetarian diet");
+	} else {
+		push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS, 4, 0, "Diet: omnivore");
+	}
+	push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS,
+		!u.uconduct.gnostic ? 3 : 4, !u.uconduct.gnostic ? 1 : 0,
+		!u.uconduct.gnostic ? "Atheist (no prayers/altars)" : "Devout (prayed or sacrificed)");
+	push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS,
+		!u.uconduct.weaphit ? 3 : 4, !u.uconduct.weaphit ? 1 : 0,
+		!u.uconduct.weaphit ? "Weaponless (never hit with wielded weapon)" : "Used wielded weapons in combat");
+	push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS,
+		!u.uconduct.killer ? 3 : 4, !u.uconduct.killer ? 1 : 0,
+		!u.uconduct.killer ? "Pacifist (no monsters slain)" : "Slain monsters");
+	push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS,
+		!u.uconduct.literate ? 3 : 4, !u.uconduct.literate ? 1 : 0,
+		!u.uconduct.literate ? "Illiterate (nothing read or engraved)" : "Literate (read or engraved)");
+	push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS,
+		!u.uconduct.pets ? 3 : 4, !u.uconduct.pets ? 1 : 0,
+		!u.uconduct.pets ? "Petless (never had a pet)" : "Companioned with a pet");
+	{
+		int ng = num_genocides();
+		if (ng == 0) {
+			push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS, 3, 1, "Genocideless");
+		} else {
+			char gbuf[64];
+			snprintf(gbuf, sizeof(gbuf), "Genocided %d species", ng);
+			push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS, 4, 2, gbuf);
+		}
+	}
+	push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS,
+		!u.uconduct.polypiles ? 3 : 4, !u.uconduct.polypiles ? 1 : 0,
+		!u.uconduct.polypiles ? "Polypileless (no objects polymorphed)" : "Polymorphed objects");
+	push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS,
+		!u.uconduct.polyselfs ? 3 : 4, !u.uconduct.polyselfs ? 1 : 0,
+		!u.uconduct.polyselfs ? "Polyselfless (never changed form)" : "Changed form");
+	if (!u.uconduct.wishes) {
+		push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS, 3, 1, "Wishless (no wishes attempted)");
+	} else {
+		char wbuf[80];
+		snprintf(wbuf, sizeof(wbuf), "Wishes attempted: %ld (artifacts: %ld)",
+			(long)u.uconduct.wishes, (long)u.uconduct.wisharti);
+		push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS, 4, 2, wbuf);
+	}
+	if (sokoban_in_play()) {
+		push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS,
+			!u.uconduct.sokocheat ? 3 : 4, !u.uconduct.sokocheat ? 1 : 2,
+			!u.uconduct.sokocheat ? "Sokoban rules honored" : "Sokoban rules broken");
+	}
+	if (flags.moonphase == FULL_MOON) {
+		push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS, 5, 4, "Full moon in effect (+Luck)");
+	} else if (flags.moonphase == NEW_MOON) {
+		push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS, 5, 5, "New moon in effect");
+	}
+	if (flags.friday13) {
+		push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS, 5, 2, "Friday the 13th omen active");
+	}
+	if (midnight()) {
+		push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS, 5, 5, "The midnight hour");
+	} else if (night()) {
+		push_sheet_item(tmp.conducts, &tmp.conduct_count, NHRT_MAX_CONDUCTS, 5, 4, "Nighttime");
+	}
+
+	/* Hash only header + 6 stats + populated item slices (skip unused array tails). */
+	uint32_t h = fnv1a_bytes(2166136261u, &tmp.ready,
+		offsetof(struct nhrt_char_sheet, statuses) - offsetof(struct nhrt_char_sheet, ready));
+	if (tmp.status_count > 0) {
+		h = fnv1a_bytes(h, tmp.statuses, (size_t)tmp.status_count * sizeof(tmp.statuses[0]));
+	}
+	if (tmp.magic_count > 0) {
+		h = fnv1a_bytes(h, tmp.magics, (size_t)tmp.magic_count * sizeof(tmp.magics[0]));
+	}
+	if (tmp.conduct_count > 0) {
+		h = fnv1a_bytes(h, tmp.conducts, (size_t)tmp.conduct_count * sizeof(tmp.conducts[0]));
+	}
+	if (h != G.last_sheet_hash || G.char_sheet.ver == 0) {
+		G.last_sheet_hash = h;
+		tmp.ver = G.char_sheet.ver + 1;
+		G.char_sheet = tmp;
+	}
+	w->sheet_ver = G.char_sheet.ver;
 }
 
 static void capture_world_locked(void) {
@@ -1162,6 +2019,10 @@ static void capture_world_locked(void) {
 		G.last_vis_hash = vis_hash;
 		w->vis_ver++;
 	}
+
+	capture_inventory_locked(w);
+	capture_spells_locked(w);
+	capture_char_sheet_locked(w);
 }
 
 static void win_clear_contents(struct nh_window *w) {
@@ -2103,12 +2964,278 @@ static int dispatch_tile_action(int32_t act, coordxy tx, coordxy ty) {
 	return (int)ek;
 }
 
+static struct obj *find_inv_obj_by_letter(char invlet) {
+	if (!invlet) return NULL;
+	for (struct obj *o = gi.invent; o; o = o->nobj) {
+		if (o->invlet == invlet) return o;
+	}
+	return NULL;
+}
+
+static int is_valid_top_cmd_key(unsigned char k) {
+	return k != 0 && k != 0377 && k != '\033' && k != '\b' && k != '\177'
+		&& k != (unsigned char)gc.Cmd.spkeys[NHKF_ESC]
+		&& (gc.Cmd.num_pad || !digit(k))
+		&& (!gc.Cmd.num_pad || k != (unsigned char)gc.Cmd.spkeys[NHKF_COUNT]);
+}
+
+static int has_reqmenu_floor_conflict(int32_t act) {
+	if (!isok(u.ux, u.uy)) return 0;
+	if (act == NHRT_IACT_QUAFF) {
+		return (IS_FOUNTAIN(levl[u.ux][u.uy].typ) || IS_SINK(levl[u.ux][u.uy].typ)) ? 1 : 0;
+	}
+	if (act == NHRT_IACT_EAT) {
+		return svl.level.objects[u.ux][u.uy] != NULL ? 1 : 0;
+	}
+	if (act == NHRT_IACT_TIP) {
+		for (struct obj *fo = svl.level.objects[u.ux][u.uy]; fo; fo = fo->nexthere) {
+			if (Is_container(fo)) return 1;
+		}
+	}
+	return 0;
+}
+
+static int dispatch_inv_action(int32_t act, char invlet, int32_t count) {
+	struct obj *otmp = find_inv_obj_by_letter(invlet);
+	if (!otmp) return 0;
+
+	int (*target_fn)(void) = NULL;
+	int need_reqmenu = 0;
+	int push_count = 0;
+	char key1 = 0;
+	char key2 = 0;
+	int key1_is_obj = 0;
+	int key2_is_obj = 0;
+	int set_whatis = 0;
+
+	switch (act) {
+	case NHRT_IACT_UNWIELD:
+		if (otmp == uwep) target_fn = dowield;
+		else if (otmp == uswapwep) target_fn = remarm_swapwep;
+		else if (otmp == uquiver) target_fn = dowieldquiver;
+		else return 0;
+		key1 = HANDS_SYM;
+		break;
+	case NHRT_IACT_APPLY:
+		target_fn = doapply;
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_DIP:
+		target_fn = dip_into;
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_NAME_ITEM:
+		target_fn = docallcmd;
+		key1 = 'i';
+		key2_is_obj = 1;
+		break;
+	case NHRT_IACT_NAME_TYPE:
+		target_fn = docallcmd;
+		key1 = 'o';
+		key2_is_obj = 1;
+		break;
+	case NHRT_IACT_DROP:
+		target_fn = dodrop;
+		if (count > 0 && (long)count < otmp->quan) push_count = count;
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_EAT:
+		need_reqmenu = 1;
+		target_fn = doeat;
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_ENGRAVE:
+		target_fn = doengrave;
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_FIRE:
+		if (otmp != uquiver) return 0;
+		target_fn = dofire;
+		break;
+	case NHRT_IACT_ADJUST:
+		target_fn = doorganize;
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_SPLIT:
+		if (otmp->quan < 2L || otmp->oclass == COIN_CLASS) return 0;
+		if (count > 0 && (long)count < otmp->quan) {
+			/* Native doorganize() uses getobj(..., GETOBJ_ALLOWCNT) which pops CMDQ_INT + CMDQ_KEY */
+			target_fn = doorganize;
+			push_count = count;
+		} else {
+			target_fn = adjust_split;
+		}
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_OFFER:
+		target_fn = dosacrifice;
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_BUY:
+		target_fn = dopay;
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_PUTON:
+		target_fn = doputon;
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_QUAFF:
+		need_reqmenu = 1;
+		target_fn = dodrink;
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_QUIVER:
+		target_fn = dowieldquiver;
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_READ:
+		target_fn = doread;
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_REMOVE:
+	case NHRT_IACT_TAKEOFF:
+		target_fn = ia_dotakeoff;
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_RUB:
+		target_fn = dorub;
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_THROW:
+		target_fn = dothrow;
+		if (count > 0 && (long)count < otmp->quan) push_count = count;
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_TIP:
+		need_reqmenu = 1;
+		target_fn = dotip;
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_INVOKE:
+		target_fn = doinvoke;
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_WIELD:
+		target_fn = dowield;
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_WEAR:
+		target_fn = dowear;
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_SWAPWEP:
+		target_fn = doswapweapon;
+		break;
+	case NHRT_IACT_TWOWEP:
+		target_fn = dotwoweapon;
+		break;
+	case NHRT_IACT_ZAP:
+		target_fn = dozap;
+		key1_is_obj = 1;
+		break;
+	case NHRT_IACT_WHATIS:
+		target_fn = dowhatis;
+		key1 = 'i';
+		key2_is_obj = 1;
+		set_whatis = 1;
+		break;
+	default:
+		return 0;
+	}
+
+	int ext_idx = find_ext_cmd_by_fn(target_fn);
+	if (ext_idx < 0) return 0;
+
+	cmdq_clear(CQ_CANNED);
+	G.auto_ext_plus1 = 0;
+	G.in_whatis_lookup = 0;
+
+	int can_queue = (!u.uburied || (extcmdlist[ext_idx].flags & IFBURIED) != 0);
+	int skip_key1 = 0;
+	if (need_reqmenu && can_queue && !u.uburied) {
+		/* Return the real m-prefix key directly so cmd.c:3785 sees func == do_reqmenu and sets
+		 * was_m_prefix = TRUE (forwarding do_reqmenu through '#' breaks CMD_M_PREFIX).
+		 * cmd_from_func() walks live gc.Cmd.cmdbinds and returns 0 if unbound. */
+		unsigned char mk = (unsigned char)cmd_from_func(do_reqmenu);
+		if (is_valid_top_cmd_key(mk)) {
+			if (key1_is_obj) {
+				/* Under !fixinv, keep otmp identity across reassign() (invent.c:1858/5079)
+				 * and resolve its live post-reassign invlet before queueing into CQ_CANNED. */
+				if (!flags.invlet_constant) reassign();
+				if (otmp->invlet == NOINVSYM) {
+					cmdq_clear(CQ_CANNED);
+					return 0;
+				}
+				key1 = otmp->invlet;
+			}
+			cmdq_add_ec(CQ_CANNED, target_fn);
+			if (key1) cmdq_add_key(CQ_CANNED, key1);
+			if (set_whatis) G.in_whatis_lookup = 1;
+			return (int)mk;
+		}
+		/* do_reqmenu unbound or unusable: if floor prompt could intercept before getobj(),
+		 * omit pre-queued key1 so cancelling or accepting the floor prompt never leaves a
+		 * stale key in CQ_CANNED. */
+		skip_key1 = has_reqmenu_floor_conflict(act);
+	}
+
+	unsigned char ek = (unsigned char)cmd_from_func(doextcmd);
+	if (!is_valid_top_cmd_key(ek)) {
+		cmdq_clear(CQ_CANNED);
+		return 0;
+	}
+	if (can_queue && !skip_key1 && (key1_is_obj || key2_is_obj)) {
+		/* Under !fixinv, doorganize() (invent.c:5079) runs reassign() before looking up
+		 * the queued invlet (and getobj() at invent.c:1780/1858 may reassign during prompting);
+		 * resolve otmp's post-reassign invlet cleanly at dispatch time. */
+		if (!flags.invlet_constant) reassign();
+		if (otmp->invlet == NOINVSYM) {
+			cmdq_clear(CQ_CANNED);
+			return 0;
+		}
+		if (key1_is_obj) key1 = otmp->invlet;
+		if (key2_is_obj) key2 = otmp->invlet;
+	}
+	if (set_whatis) G.in_whatis_lookup = 1;
+	if (can_queue) {
+		if (push_count > 0) cmdq_add_int(CQ_CANNED, push_count);
+		if (key1 && !skip_key1) cmdq_add_key(CQ_CANNED, key1);
+		if (key2 && !skip_key1) cmdq_add_key(CQ_CANNED, key2);
+	}
+	G.auto_ext_plus1 = ext_idx + 1;
+	return (int)ek;
+}
+
+static int dispatch_cast_spell(char letter) {
+	int idx = -1;
+	if (letter >= 'a' && letter <= 'z') idx = (int)(letter - 'a');
+	else if (letter >= 'A' && letter <= 'Z') idx = 26 + (int)(letter - 'A');
+	if (idx < 0 || idx >= MAXSPELL || spellid(idx) == NO_SPELL) return 0;
+
+	int ext_idx = find_ext_cmd_by_fn(docast);
+	if (ext_idx < 0) return 0;
+
+	cmdq_clear(CQ_CANNED);
+	G.auto_ext_plus1 = 0;
+	unsigned char ek = (unsigned char)cmd_from_func(doextcmd);
+	if (!is_valid_top_cmd_key(ek)) return 0;
+	if (!u.uburied || (extcmdlist[ext_idx].flags & IFBURIED) != 0) {
+		cmdq_add_key(CQ_CANNED, letter);
+	}
+	G.auto_ext_plus1 = ext_idx + 1;
+	return (int)ek;
+}
+
 static int nhw_nh_poskey(coordxy *px, coordxy *py, int *pmod) {
 	int ret = 0;
 	int was_cmd = (program_state.input_state == commandInp);
 	int top_cmd = (was_cmd && !G.turn_cmd_read);
 	int is_pos = 0;
 	int32_t tile_act = NHRT_TACT_NONE;
+	int32_t inv_act = NHRT_IACT_NONE;
+	int32_t inv_let = 0;
+	int32_t inv_cnt = 0;
+	int32_t spell_let = 0;
 	coordxy tx = 0;
 	coordxy ty = 0;
 	int mod = 0;
@@ -2125,6 +3252,22 @@ static int nhw_nh_poskey(coordxy *px, coordxy *py, int *pmod) {
 		G.count_active = 0;
 		G.count_val = 0;
 		ret = '\033';
+	} else if (G.reply.inv_act != NHRT_IACT_NONE) {
+		inv_act = G.reply.inv_act;
+		inv_let = G.reply.inv_let;
+		inv_cnt = G.reply.inv_cnt;
+		G.reply.inv_act = NHRT_IACT_NONE;
+		G.reply.inv_let = 0;
+		G.reply.inv_cnt = 0;
+		G.count_active = 0;
+		G.count_val = 0;
+		ret = 0;
+	} else if (G.reply.spell_let != 0) {
+		spell_let = G.reply.spell_let;
+		G.reply.spell_let = 0;
+		G.count_active = 0;
+		G.count_val = 0;
+		ret = 0;
 	} else if (G.reply.tile_act != NHRT_TACT_NONE) {
 		tile_act = G.reply.tile_act;
 		tx = (coordxy)G.reply.pos_x;
@@ -2168,6 +3311,24 @@ static int nhw_nh_poskey(coordxy *px, coordxy *py, int *pmod) {
 		}
 	}
 	nh_mutex_unlock(&G.mu);
+	if (inv_act != NHRT_IACT_NONE) {
+		if (top_cmd) {
+			int ek = dispatch_inv_action(inv_act, (char)inv_let, inv_cnt);
+			if (ek != 0) {
+				return ek;
+			}
+		}
+		return '\033';
+	}
+	if (spell_let != 0) {
+		if (top_cmd) {
+			int ek = dispatch_cast_spell((char)spell_let);
+			if (ek != 0) {
+				return ek;
+			}
+		}
+		return '\033';
+	}
 	if (tile_act != NHRT_TACT_NONE) {
 		if (top_cmd) {
 			int ek = dispatch_tile_action(tile_act, tx, ty);
@@ -2790,6 +3951,12 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 
 	clear_map_locked();
 	memset(&G.world, 0, sizeof(G.world));
+	memset(&G.inv_list, 0, sizeof(G.inv_list));
+	memset(&G.spell_list, 0, sizeof(G.spell_list));
+	memset(&G.char_sheet, 0, sizeof(G.char_sheet));
+	G.last_inv_hash = 0;
+	G.last_spell_hash = 0;
+	G.last_sheet_hash = 0;
 	memset(G.door_mem, 0, sizeof(G.door_mem));
 	G.door_dnum = -1;
 	G.door_dlevel = -1;
@@ -3183,6 +4350,8 @@ NHRT_API int nhrt_send_key(int32_t key) {
 	G.reply.key = key;
 	G.reply.is_pos = 0;
 	G.reply.tile_act = NHRT_TACT_NONE;
+	G.reply.inv_act = NHRT_IACT_NONE;
+	G.reply.spell_let = 0;
 	G.reply.cancelled = (key == '\033');
 	G.reply.ready = 1;
 	G.prompt_kind = NHRT_PROMPT_NONE;
@@ -3201,6 +4370,8 @@ NHRT_API int nhrt_send_pos(int32_t x, int32_t y, int32_t mod) {
 	}
 	G.reply.is_pos = 1;
 	G.reply.tile_act = NHRT_TACT_NONE;
+	G.reply.inv_act = NHRT_IACT_NONE;
+	G.reply.spell_let = 0;
 	G.reply.pos_x = x;
 	G.reply.pos_y = y;
 	G.reply.pos_mod = mod;
@@ -3284,6 +4455,8 @@ NHRT_API int nhrt_send_tile_action(int32_t action, int32_t x, int32_t y) {
 	}
 	G.reply.is_pos = 0;
 	G.reply.tile_act = action;
+	G.reply.inv_act = NHRT_IACT_NONE;
+	G.reply.spell_let = 0;
 	G.reply.pos_x = x;
 	G.reply.pos_y = y;
 	G.reply.pos_mod = 0;
@@ -3295,4 +4468,84 @@ NHRT_API int nhrt_send_tile_action(int32_t action, int32_t x, int32_t y) {
 	nh_cond_broadcast(&G.cv);
 	nh_mutex_unlock(&G.mu);
 	return 1;
+}
+
+NHRT_API int nhrt_send_inv_action(int32_t action, int32_t invlet, int32_t count) {
+	if (!G_ptr || !G.initialized) return -1;
+	if (action <= NHRT_IACT_NONE || action > NHRT_IACT_WHATIS) return 0;
+	if (invlet <= 0 || invlet > 127) return 0;
+	nh_mutex_lock(&G.mu);
+	if (G.prompt_kind != NHRT_PROMPT_POSKEY || G.prompt_input_state != NHRT_INPUT_COMMAND) {
+		nh_mutex_unlock(&G.mu);
+		return 0;
+	}
+	G.reply.is_pos = 0;
+	G.reply.tile_act = NHRT_TACT_NONE;
+	G.reply.inv_act = action;
+	G.reply.inv_let = invlet;
+	G.reply.inv_cnt = count > 0 ? count : 0;
+	G.reply.spell_let = 0;
+	G.reply.key = 0;
+	G.reply.cancelled = 0;
+	G.reply.ready = 1;
+	G.prompt_kind = NHRT_PROMPT_NONE;
+	G.generation++;
+	nh_cond_broadcast(&G.cv);
+	nh_mutex_unlock(&G.mu);
+	return 1;
+}
+
+NHRT_API int nhrt_send_cast_spell(int32_t letter) {
+	if (!G_ptr || !G.initialized) return -1;
+	if (!((letter >= 'a' && letter <= 'z') || (letter >= 'A' && letter <= 'Z'))) return 0;
+	nh_mutex_lock(&G.mu);
+	if (G.prompt_kind != NHRT_PROMPT_POSKEY || G.prompt_input_state != NHRT_INPUT_COMMAND) {
+		nh_mutex_unlock(&G.mu);
+		return 0;
+	}
+	G.reply.is_pos = 0;
+	G.reply.tile_act = NHRT_TACT_NONE;
+	G.reply.inv_act = NHRT_IACT_NONE;
+	G.reply.spell_let = letter;
+	G.reply.key = 0;
+	G.reply.cancelled = 0;
+	G.reply.ready = 1;
+	G.prompt_kind = NHRT_PROMPT_NONE;
+	G.generation++;
+	nh_cond_broadcast(&G.cv);
+	nh_mutex_unlock(&G.mu);
+	return 1;
+}
+
+NHRT_API void nhrt_get_inventory(struct nhrt_inv_list *out) {
+	if (!out) return;
+	if (!G_ptr || !G.initialized) {
+		memset(out, 0, sizeof(*out));
+		return;
+	}
+	nh_mutex_lock(&G.mu);
+	*out = G.inv_list;
+	nh_mutex_unlock(&G.mu);
+}
+
+NHRT_API void nhrt_get_spells(struct nhrt_spell_list *out) {
+	if (!out) return;
+	if (!G_ptr || !G.initialized) {
+		memset(out, 0, sizeof(*out));
+		return;
+	}
+	nh_mutex_lock(&G.mu);
+	*out = G.spell_list;
+	nh_mutex_unlock(&G.mu);
+}
+
+NHRT_API void nhrt_get_char_sheet(struct nhrt_char_sheet *out) {
+	if (!out) return;
+	if (!G_ptr || !G.initialized) {
+		memset(out, 0, sizeof(*out));
+		return;
+	}
+	nh_mutex_lock(&G.mu);
+	*out = G.char_sheet;
+	nh_mutex_unlock(&G.mu);
 }

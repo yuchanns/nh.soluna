@@ -188,6 +188,10 @@ function PlayScreen:on_mouse_scroll(dy)
 		return
 	end
 	if self.hud:is_overlay_open() then
+		local step <const> = dy > 0 and -2 or (dy < 0 and 2 or 0)
+		if step ~= 0 then
+			self.hud:on_scroll(step)
+		end
 		return
 	end
 	if self.hud.interact:is_open() then
@@ -211,6 +215,8 @@ function PlayScreen:on_touch_begin(x, y)
 		self._touch_moved = false
 		if self.dialogs:is_open() then
 			self.dialogs:reset_touch_drag()
+		elseif self.hud:is_overlay_open() then
+			self.hud:reset_touch_drag()
 		end
 	else
 		self._touch_ui = false
@@ -234,6 +240,12 @@ function PlayScreen:on_touch_moved(x, y)
 			self._touch_last_y = y
 			if dy ~= 0 then
 				self.dialogs:on_touch_drag(dy)
+			end
+		elseif self._touch_moved and self.hud:is_overlay_open() and y and self._touch_last_y then
+			local dy <const> = y - self._touch_last_y
+			self._touch_last_y = y
+			if dy ~= 0 then
+				self.hud:on_touch_drag(dy)
 			end
 		elseif y then
 			self._touch_last_y = y
@@ -275,14 +287,11 @@ local CMD_KEY_MAP <const> = {
 	extcmd = 35,  -- #
 	act_actions = 35,
 	options = string_byte("O"),
-	char_sheet = 24, -- ^X
 	swap_wep = string_byte("x"),
 	eat = string_byte("e"),
 	drop = string_byte("d"),
 	act_wait = 46, -- .
 	act_search = string_byte("s"),
-	act_bag = string_byte("i"),
-	act_spell = string_byte("Z"),
 	act_examine = string_byte(";"),
 	act_pickup = string_byte(","),
 	act_stairs_up = string_byte("<"),
@@ -301,10 +310,25 @@ local EXT_CMD_MAP <const> = {
 
 function PlayScreen:_handle_hud_button(id, tx, ty)
 	if id == "toggle_menu" then
+		self.hud.inv_drawer:close()
+		self.hud.spell_panel:close()
+		self.hud.char_sheet:close()
 		self.hud.top_right:toggle_menu()
 		return
 	elseif id == "toggle_map" then
+		self.hud.inv_drawer:close()
+		self.hud.spell_panel:close()
+		self.hud.char_sheet:close()
 		self.hud.top_right:toggle_map()
+		return
+	elseif id == "act_bag" then
+		self.hud:toggle_inv_drawer()
+		return
+	elseif id == "act_spell" then
+		self.hud:toggle_spell_panel()
+		return
+	elseif id == "char_sheet" then
+		self.hud:toggle_char_sheet()
 		return
 	elseif id == "close_overlays" then
 		self.hud:close_overlays()
@@ -414,6 +438,44 @@ function PlayScreen:_click_map_tile(mx, my)
 	end
 end
 
+function PlayScreen:_dispatch_panel_action(sub)
+	if not sub then return end
+	local k <const> = sub.kind
+	if k == "inv_act" then
+		if self.prompt.kind == "none" then
+			self.session:refresh(false)
+		end
+		if self.prompt.command and sub.act and sub.letter then
+			self.inp:clear_hold()
+			self.session:send_inv_action(sub.act, sub.letter, sub.count or 0)
+		end
+	elseif k == "cast_spell" then
+		self.hud.spell_panel:close()
+		if self.prompt.kind == "none" then
+			self.session:refresh(false)
+		end
+		if self.prompt.command and sub.letter then
+			self.inp:clear_hold()
+			self.session:cast_spell(sub.letter)
+		end
+	elseif k == "pin_item" then
+		self.hud.quickbar:toggle_pin_item(sub.item)
+	elseif k == "pin_spell" then
+		self.hud.quickbar:toggle_pin_spell(sub.spell)
+	elseif k == "qb_edit" then
+		self.hud.quickbar:toggle_edit()
+	elseif k == "qb_page" then
+		self.hud.quickbar:step_page(sub.delta)
+	elseif k == "qb_unpin" then
+		self.hud.quickbar:remove_pin_index(sub.pin_idx)
+	elseif k == "qb_add" then
+		self.hud.quickbar:close_edit()
+		self.hud:open_inv_drawer()
+	elseif k == "open_inv_books" then
+		self.hud:open_inv_drawer(4, sub.letter)
+	end
+end
+
 function PlayScreen:on_pointer_down(x, y)
 	if x and y then
 		self.hud:set_mouse(x, y)
@@ -438,8 +500,35 @@ function PlayScreen:on_pointer_down(x, y)
 		self._pending_step_act = nil
 		if hit.kind == "button" then
 			self:_handle_hud_button(hit.id, hit.tx, hit.ty)
+		elseif hit.kind == "sheet_hit" then
+			self.hud.char_sheet:apply_local_hit(hit.sub)
+		elseif hit.kind == "spell_hit" then
+			local sub <const> = hit.sub
+			if sub then
+				if sub.kind == "close" then
+					self.hud.spell_panel:close()
+				elseif sub.kind == "scroll" then
+					self.hud.spell_panel:scroll_by(sub.delta)
+				elseif sub.kind ~= "consume" then
+					self:_dispatch_panel_action(sub)
+				end
+			end
+		elseif hit.kind == "inv_hit" then
+			local sub <const> = hit.sub
+			if sub and not self.hud.inv_drawer:apply_local_hit(sub) then
+				self:_dispatch_panel_action(sub)
+			end
+		elseif hit.kind == "qb_hit" then
+			local sub <const> = hit.sub
+			if sub and sub.kind ~= "consume" then
+				self:_dispatch_panel_action(sub)
+			end
 		elseif hit.kind == "prompt_btn" then
-			self.prompt:on_button(hit.action, hit.byte, self.session)
+			if hit.action == "slot_page" then
+				self.hud.prompt_overlay:step_slot_page(hit.byte)
+			else
+				self.prompt:on_button(hit.action, hit.byte, self.session)
+			end
 		elseif hit.kind == "bubble_act" then
 			self.hud.interact:close()
 			if self.prompt.kind == "none" then
@@ -516,11 +605,15 @@ function PlayScreen:on_key_down(keycode, was_down)
 		return
 	end
 
-	-- Close HUD System Menu / Expanded Floor Map on Esc before forwarding keys to NetHack
+	-- Route Esc, Ctrl+X toggle, and navigation keys while a HUD overlay/panel is open
 	if self.hud:is_overlay_open() then
-		if not was_down and keycode == input_mod.K_ESCAPE then
-			self.hud:close_overlays()
+		local ctrl_b <const> = self.inp:ctrl_byte(keycode)
+		if not was_down and ctrl_b == 24 and self.hud.char_sheet:is_open() then
+			self._suppress_char = keycode
+			self.hud.char_sheet:close()
+			return
 		end
+		self.hud:on_overlay_key(keycode, was_down)
 		return
 	end
 
@@ -605,6 +698,10 @@ function PlayScreen:on_key_down(keycode, was_down)
 		if ctrl_b then
 			-- Suppress paired ASCII letter char emitted by X11 for Ctrl+A..Z before refresh/prompt dispatch.
 			self._suppress_char = keycode
+			if ctrl_b == 24 and self.prompt.command and not self.prompt.targeting then
+				self.hud:toggle_char_sheet()
+				return
+			end
 			self.session:send_key(ctrl_b)
 			return
 		end
@@ -648,6 +745,12 @@ function PlayScreen:on_char(codepoint)
 		return
 	end
 	if self.hud:is_overlay_open() then
+		if not is_repeat then
+			local sub <const> = self.hud:on_overlay_char(ch)
+			if sub then
+				self:_dispatch_panel_action(sub)
+			end
+		end
 		return
 	end
 	if self.hud.interact:is_open() then
@@ -662,6 +765,15 @@ function PlayScreen:on_char(codepoint)
 	if self.prompt.kind == "poskey" then
 		if is_repeat then
 			return
+		end
+		if self.prompt.command and not self.prompt.targeting then
+			if ch == "i" then
+				self.hud:toggle_inv_drawer()
+				return
+			elseif ch == "Z" then
+				self.hud:toggle_spell_panel()
+				return
+			end
 		end
 		local arm <const> = self.prompt.command and not self.session.paused
 			and self.inp.last_key ~= nil and self.inp:is_walk_char(codepoint)
