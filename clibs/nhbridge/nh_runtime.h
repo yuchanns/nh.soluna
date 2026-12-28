@@ -23,7 +23,6 @@
 #define NHRT_MAX_INV 52
 #define NHRT_MAX_SPELLS 52
 #define NHRT_MAX_SKILLS 40
-#define NHRT_MAX_SHEET_LIST 64
 #define NHRT_MAX_TILE_OBJS 8
 
 enum nhrt_terrain {
@@ -445,11 +444,8 @@ struct nhrt_char_sheet {
 	struct nhrt_skill_info skills[NHRT_MAX_SKILLS];
 	int32_t total_vanquished;
 	int32_t vanq_count;
-	struct nhrt_named_count vanquished[NHRT_MAX_SHEET_LIST];
 	int32_t geno_count;
-	char genocided[NHRT_MAX_SHEET_LIST][48];
 	int32_t disc_count;
-	struct nhrt_named_count discoveries[NHRT_MAX_SHEET_LIST];
 };
 
 struct nhrt_tile_info {
@@ -587,7 +583,13 @@ NHRT_API int32_t nhrt_visit_spells(nhrt_spell_cb cb, void *ud);
 typedef void (*nhrt_history_cb)(const struct nhrt_history_item *h, void *ud);
 NHRT_API int32_t nhrt_visit_history(nhrt_history_cb cb, void *ud);
 
+typedef void (*nhrt_named_count_cb)(const struct nhrt_named_count *item, void *ud);
+typedef void (*nhrt_str_cb)(const char *str, void *ud);
+
 NHRT_API void nhrt_get_char_sheet(struct nhrt_char_sheet *out);
+NHRT_API int32_t nhrt_visit_vanquished(nhrt_named_count_cb cb, void *ud);
+NHRT_API int32_t nhrt_visit_genocided(nhrt_str_cb cb, void *ud);
+NHRT_API int32_t nhrt_visit_discoveries(nhrt_named_count_cb cb, void *ud);
 NHRT_API void nhrt_inspect_tile(int32_t x, int32_t y, struct nhrt_tile_info *out);
 
 /* Read-only character creation metadata directly from NetHack's role.c tables. */

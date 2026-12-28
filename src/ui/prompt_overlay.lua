@@ -10,6 +10,7 @@ local math_ceil <const> = math.ceil
 local math_floor <const> = math.floor
 local math_max <const> = math.max
 local math_min <const> = math.min
+local pcall <const> = pcall
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_byte <const> = string.byte
@@ -22,6 +23,7 @@ local string_sub <const> = string.sub
 local table_create <const> = table.create
 local utf8_offset <const> = utf8.offset
 
+local soluna_app <const> = require "soluna.app"
 local matclip <const> = require "soluna.material.clip"
 local matquad <const> = require "soluna.material.quad"
 local lang <const> = require "core.language"
@@ -52,6 +54,23 @@ local FIX_IDS <const> = table_create(MAX_FIXED_BTNS, 0)
 for i = 1, MAX_FIXED_BTNS do FIX_IDS[i] = "pfix_" .. i end
 
 local FLOOR_PILLS <const> = { "1", "5", "10", "15", "20", "home" }
+
+local function apply_ime_rect(rect)
+	if not soluna_app.set_ime_rect then
+		return
+	end
+	if not rect then
+		pcall(soluna_app.set_ime_rect, nil)
+		return
+	end
+	pcall(soluna_app.set_ime_rect, {
+		x = rect.x,
+		y = rect.y,
+		width = rect.w,
+		height = rect.h,
+		text_color = 0xfff8faff,
+	})
+end
 
 -- Expand NetHack bracket letter ranges like "a-n", "k-zA-Z" into an array of single chars
 -- without misinterpreting standalone '-' (Hands/Fingers).
@@ -184,6 +203,10 @@ function PromptOverlay:hit_test(x, y, prompt, session)
 
 	local vm <const> = self._vm()
 	if m == "line" then
+		if r.input_box and r.input_box.w > 0 and pt_in(x, y, r.input_box) then
+			self:_sync_ime(r.input_box, true)
+			return "consume"
+		end
 		if vm.line_mode == "engrave" and pt_in(x, y, r.aux_ward) then
 			prompt:set_line_text("Elbereth")
 			return "consume"
@@ -328,6 +351,26 @@ function PromptOverlay:draw(batch, ctx, hover_x, hover_y, ui_font, mono_font)
 			pui.btn(batch, ctx, ui_font, bfs, rb, lbl, pri, pt_in(hover_x, hover_y, rb), false, false, b.icon)
 		end
 	end
+end
+
+function PromptOverlay:_sync_ime(rect, force)
+	if not rect or rect.w <= 0 or rect.h <= 0 then
+		if self._ime_on then
+			self._ime_on = false
+			self._ime_x = nil
+			apply_ime_rect(nil)
+		end
+		return
+	end
+	if force or not self._ime_on or self._ime_x ~= rect.x or self._ime_y ~= rect.y or self._ime_w ~= rect.w or self._ime_h ~= rect.h then
+		self._ime_on = true
+		self._ime_x, self._ime_y, self._ime_w, self._ime_h = rect.x, rect.y, rect.w, rect.h
+		apply_ime_rect(rect)
+	end
+end
+
+function PromptOverlay:clear_ime()
+	self:_sync_ime(nil)
 end
 
 local mod <const> = {}
@@ -688,6 +731,8 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 			btns[bn] = all_cands[i]
 		end
 
+		local ward_lbl <const> = lang.t("prompt.engrave_ward")
+		local ward_w <const> = math_min(inner_w, math_max(120, math_ceil(ctx:ui_text_width(ward_lbl, 11) + 38)))
 		return {
 			query_text = q_tr,
 			query_h = measured_qh,
@@ -696,7 +741,8 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 			btn_h = btn_h,
 			paranoid = ps.paranoid == true,
 			line_mode = ps.line_mode,
-			ward_lbl = lang.t("prompt.engrave_ward"),
+			ward_lbl = ward_lbl,
+			ward_w = ward_w,
 			confirm_risk_lbl = lang.t("prompt.confirm_risk"),
 			btns = btns,
 			btn_n = bn,
@@ -827,7 +873,7 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 				},
 				Box {
 					id = "aux_ward",
-					width = 148,
+					width = S.memo(function() return vm().ward_w or 160 end),
 					height = 24,
 					display = S.memo(function() return mode() == "line" and vm().line_mode == "engrave" and "flex" or "none" end),
 				},
@@ -842,6 +888,19 @@ function mod.new(layout, ctx, session, prompt, blink_sig, fatal_h_sig, dock_h_fn
 		return mode() ~= nil and layout.vw_sig() > 0 and layout.vh_sig() > 0 and ctx.ui_font() > 0
 	end)
 	local tree <const> = V.mount(view, { ready = ready })
+	-- Reactive IME input lifecycle for getlin (engrave/name/teleport/wish) matching ExtCmdDialog & CreateScreen
+	S.on_cleanup(function()
+		self:_sync_ime(nil)
+	end)
+	S.effect(function()
+		if mode() ~= "line" then
+			self:_sync_ime(nil)
+			return
+		end
+		if tree.layout_ver() > 0 then
+			self:_sync_ime(tree.rects.input_box)
+		end
+	end)
 	self._rects = tree.rects
 	return self
 end

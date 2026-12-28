@@ -83,9 +83,21 @@ function CharSheet:_max_scroll()
 		local vis <const> = math_max(1, math_floor(math_max(23, bh - 76) / 23))
 		return math_max(0, #skills - vis)
 	elseif cur_tab == "vanq" then
-		local vlist <const> = cs and cs.vanquished or {}
-		local vis <const> = math_max(1, math_floor(math_max(22, bh - 56) / 22))
-		return math_max(0, #vlist - vis)
+		local rows <const> = self._vanq_rows()
+		local n <const> = #rows
+		if n == 0 then return 0 end
+		local avail_h <const> = math_max(20, bh - 8)
+		local tail_h = 0
+		local tail_start = n
+		for i = n, 1, -1 do
+			local rh <const> = rows[i].h
+			if tail_h > 0 and tail_h + rh > avail_h then
+				break
+			end
+			tail_h = tail_h + rh
+			tail_start = i
+		end
+		return math_max(0, tail_start - 1)
 	elseif cur_tab == "log" then
 		local rows <const> = self._log_rows()
 		local n <const> = #rows
@@ -315,30 +327,30 @@ function CharSheet:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 		end
 
 	elseif cur_tab == "vanq" then
+		local rows <const> = self._vanq_rows()
 		local sy = body.y + 4
-		local tot <const> = cs and cs.total_vanquished or 0
-		pui.shadow_text(batch, ctx, ui_font, 12, lang.t("sheet.vanq_total", { n = tot }), body.x + 4, sy, body.w - 8, 20, pui.GOLD_HI, pui.INK, ALIGN_LV)
-		sy = sy + 24
-		local vlist <const> = cs and cs.vanquished or {}
-		for i = sc + 1, #vlist do
-			if sy + 22 > body.y + body.h - 32 then break end
-			local v <const> = vlist[i]
-			batch:add(quad(body.w - 14, 21, (i % 2 == 0) and 0xff121932 or 0xff161f3d), body.x + 4, sy)
-			pui.shadow_text(batch, ctx, ui_font, 11, L.monster(v.name), body.x + 10, sy, body.w - 72, 21, pui.TXT, pui.INK, ALIGN_LV)
-			pui.shadow_text(batch, ctx, ui_font, 11, "x" .. tostring(v.count or 1), body.x + body.w - 60, sy, 44, 21, pui.GOLD_HI, pui.INK, ALIGN_RV)
-			sy = sy + 22
-		end
-		local geno <const> = cs and cs.genocided or {}
-		if #geno > 0 then
-			local gy = body.y + body.h - 28
-			local gx = body.x + 4
-			for i = 1, math_min(6, #geno) do
-				local nm <const> = L.monster(geno[i])
-				local bw <const> = math_max(44, ctx:ui_text_width(nm, 10) + 12)
-				if gx + bw > body.x + body.w - 4 then break end
-				pui.badge(batch, ctx, ui_font, 10, gx, gy, bw, 20, nm, pui.RED_BG, pui.RED, 0xffffe6e8)
-				gx = gx + bw + 4
+		local bot <const> = body.y + body.h
+		for k = sc + 1, #rows do
+			local row <const> = rows[k]
+			if k > sc + 1 and sy + row.h > bot then break end
+			if row.kind == "total" then
+				pui.shadow_text(batch, ctx, ui_font, 12, row.text, body.x + 4, sy, body.w - 8, 20, pui.GOLD_HI, pui.INK, ALIGN_LV)
+			elseif row.kind == "mon" then
+				batch:add(quad(body.w - 14, 21, (row.idx % 2 == 0) and 0xff121932 or 0xff161f3d), body.x + 4, sy)
+				pui.shadow_text(batch, ctx, ui_font, 11, row.name, body.x + 10, sy, body.w - 72, 21, pui.TXT, pui.INK, ALIGN_LV)
+				pui.shadow_text(batch, ctx, ui_font, 11, row.cnt, body.x + body.w - 60, sy, 44, 21, pui.GOLD_HI, pui.INK, ALIGN_RV)
+			elseif row.kind == "geno_hdr" then
+				pui.shadow_text(batch, ctx, ui_font, 11, row.text, body.x + 4, sy + 2, body.w - 8, 18, pui.RED, pui.INK, ALIGN_LV)
+			elseif row.kind == "geno_row" then
+				local gx = body.x + 4
+				local pills <const> = row.pills
+				for j = 1, #pills do
+					local p <const> = pills[j]
+					pui.badge(batch, ctx, ui_font, 10, gx, sy, p.w, 20, p.name, pui.RED_BG, pui.RED, 0xffffe6e8)
+					gx = gx + p.w + 4
+				end
 			end
+			sy = sy + row.h
 		end
 
 	elseif cur_tab == "log" then
@@ -420,6 +432,56 @@ function mod.new(layout, ctx, session, open_sig, set_open)
 	end)
 	local short_sig <const> = S.memo(function() return layout.vh_sig() < 320 end)
 
+	-- Memoized uncapped Bestiary rows (slain list + full wrapped Genocided species badges)
+	local EMPTY_VANQ <const> = {}
+	local vanq_rows <const> = S.memo(function()
+		if not open_sig() or tab_sig() ~= "vanq" then return EMPTY_VANQ end
+		local cs <const> = session.sheet_sig()
+		local _ <const> = lang.current()
+		local vlist <const> = cs and cs.vanquished or {}
+		local geno <const> = cs and cs.genocided or {}
+		local out <const> = table_create(#vlist + 4, 0)
+		local n = 1
+		out[1] = { kind = "total", text = lang.t("sheet.vanq_total", { n = cs and cs.total_vanquished or 0 }), h = 24 }
+		for i = 1, #vlist do
+			local v <const> = vlist[i]
+			n = n + 1
+			out[n] = {
+				kind = "mon",
+				idx = i,
+				name = L.monster(v.name),
+				cnt = "x" .. tostring(v.count or 1),
+				h = 22,
+			}
+		end
+		if #geno > 0 then
+			n = n + 1
+			out[n] = { kind = "geno_hdr", text = lang.t("sheet.geno_hdr", { n = #geno }), h = 22 }
+			local pad_x <const> = short_sig() and 16 or 20
+			local max_w <const> = math_max(80, modal_w() - pad_x - 14)
+			local cur_pills = {}
+			local cur_x = 0
+			for i = 1, #geno do
+				local nm <const> = L.monster(geno[i])
+				local bw <const> = math_min(max_w, math_max(44, ctx:ui_text_width(nm, 10) + 12))
+				if #cur_pills > 0 and cur_x + bw > max_w then
+					n = n + 1
+					out[n] = { kind = "geno_row", pills = cur_pills, h = 24 }
+					cur_pills = {}
+					cur_x = 0
+				end
+				cur_pills[#cur_pills + 1] = { name = nm, w = bw }
+				cur_x = cur_x + bw + 4
+			end
+			if #cur_pills > 0 then
+				n = n + 1
+				out[n] = { kind = "geno_row", pills = cur_pills, h = 24 }
+			end
+		end
+		return out
+	end)
+	self._vanq_rows = vanq_rows
+
 	-- Memoized wrapped Chronicle rows with measured heights so 320x240 never clips long lines!
 	local EMPTY_LOGS <const> = {}
 	local log_rows <const> = S.memo(function()
@@ -430,6 +492,7 @@ function mod.new(layout, ctx, session, open_sig, set_open)
 		if ui_font <= 0 then return EMPTY_LOGS end
 		local _ <const> = lang.current()
 		local touch <const> = layout.touch_ui()
+		local is_tut <const> = session:is_tutorial()
 		local compact <const> = layout.compact()
 		local pad_x <const> = short_sig() and 16 or 20
 		local bw <const> = math_max(80, modal_w() - pad_x)
@@ -440,7 +503,7 @@ function mod.new(layout, ctx, session, open_sig, set_open)
 		local out <const> = table_create(n, 0)
 		for k = 1, n do
 			local entry <const> = hist[n - k + 1]
-			local msg <const> = L.message(entry.text or "", touch)
+			local msg <const> = L.message(entry.text or "", touch, is_tut)
 			local mh <const> = ctx:measure_height(ui_font, log_fs, msg, msg_w, 160)
 			out[k] = {
 				tstr = string_format("T%d", entry.turn or 0),

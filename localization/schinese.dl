@@ -342,6 +342,7 @@ schinese :
 	sheet.enhance : "可精进！"
 	sheet.vanq_total : "累计斩妖：${n}"
 	sheet.geno_title : "已灭绝妖族"
+	sheet.geno_hdr : "已灭绝妖族（${n}）"
 	sheet.empty_log : "暂无历练记录。"
 	sheet.empty_disc : "尚未鉴定任何器物。"
 
@@ -705,6 +706,18 @@ schinese :
 	nh.prompt.count_empty : "请输入数量："
 	nh.prompt.engrave_what : "你想在${loc}${act}什么？"
 	nh.prompt.no_return_climb : "注意，攀上此阶将无法返回秘境！仍要登阶离开吗？"
+	nh.prompt.name_this : "要为这件${item}取什么名号？"
+	nh.prompt.name_these : "要为这些${item}取什么名号？"
+	nh.prompt.name_obj : "要为${item}取什么名号？"
+	nh.prompt.name_level : "要为当前地宫层记录什么批注？"
+	nh.prompt.call_mon : "要为${target}赐予什么名号？"
+	nh.prompt.call_fluid : "要将这股${item}流体称作什么？"
+	nh.prompt.replace_annot : "要将当前批注「${text}」替换为？"
+	nh.prompt.dip_obj_into : "要将${item}浸入何种液体或药水？"
+	nh.prompt.dip_into_target : "要将哪件器物浸入${item}？"
+	nh.prompt.dip_into_one : "要将哪件器物浸入一瓶${item}？"
+	nh.menu.optmenu_cmd : "使用 ${cmd} 指令配置游戏选项"
+	nh.menu.optmenu_touch : "如何使用偏好设置菜单"
 	nh.msg.welcome_back : "欢迎重返更始道秘境！"
 	nh.msg.finish_disrobing : "你卸下了身上的穿戴。"
 	nh.msg.finish_disarming : "你卸下了所持兵刃。"
@@ -1940,12 +1953,35 @@ schinese :
 			{ "see what spells you know", "点击底栏「法术」即可查看已铭记的全部法诀。" }
 			{ "Pick up the spellbook", "拾取脚下的法术秘笈。" }
 			{ "Read the spellbook", "在行囊中选中秘笈点击「研读」习得法术。" }
-			{ "cast a spell", "打开底栏「法术」面板，点选法诀即可施放！" }
+			{ "to cast a spell", "打开底栏「法术」面板，点选法诀即可施放！" }
 			{ "quaff\" potions", "在行囊中选中灵药点击「饮服」。" }
 			{ "Outside the tutorial", "提示：正式秘境中各类指令均可直接通过界面按钮触发。" }
 		msg :
 			it_s_solid_stone : "眼前是坚硬岩壁。"
 			you_hear_a_faint_clicking_sound : "你听见一声轻微机括声。"
+			you_hear_bubbling_water : "你听见潺潺水声。"
+			you_hear_water_falling_on_coins : "你听见水滴落于铜钱之声。"
+			you_hear_the_splashing_of_a_naiad : "你听见水灵戏水溅起的水花声。"
+			you_hear_a_soda_fountain : "你听见冒泡汽水泉的嘶嘶声！"
+			you_hear_a_slow_drip : "你听见缓慢的滴水声。"
+			you_hear_a_gurgling_noise : "你听见咕噜咕噜的流水声。"
+			you_hear_dishes_being_washed : "你听见哗啦啦洗碗碟的声音！"
+			you_hear_mosquitoes : "你听见嗡嗡蚊鸣！"
+			you_smell_marsh_gas : "你闻到一股沼泽瘴气！"
+			you_hear_someone_counting_gold_coins : "你听见有人正在清点金币。"
+			you_hear_someone_searching : "你听见有人正在四处搜寻。"
+			you_hear_the_footsteps_of_a_guard_on_patrol : "你听见巡逻卫兵的脚步声。"
+			you_hear_blades_being_honed : "你听见磨刀霍霍之声。"
+			you_hear_loud_snoring : "你听见一阵响亮的鼾声。"
+			you_hear_dice_being_thrown : "你听见骰子滚动碰撞之声。"
+			you_hear_a_strange_wind : "你听见一阵诡异的风声。"
+			you_hear_convulsive_ravings : "你听见一阵癫狂的呓语声。"
+			you_hear_snoring_snakes : "你听见蛇群发出的鼾声。"
+			you_hear_a_loud_zot : "你听见一声震耳的霹雳轰鸣！"
+			you_cannot_drop_something_you_are_wearing : "你无法丢弃身上穿戴的器物。"
+			you_cannot_throw_something_you_are_wearing : "你无法投掷身上穿戴的器物。"
+			you_cannot_drop_something_welded_to_your_hand : "该器物已与你的手掌诅咒焊死，无法丢弃。"
+			you_cannot_drop_something_welded_to_your_hands : "该器物已与你的双手诅咒焊死，无法丢弃。"
 			nothing_happens : "什么也没有发生。"
 			you_feel_better : "你觉得好多了。"
 			you_feel_much_better : "你顿觉舒畅许多。"
@@ -2133,7 +2169,6 @@ schinese :
 			{ "Do you want to see an overview of the dungeon?", "是否查看诸界足迹总览？" }
 			{ "Do you want to see what creatures were vanquished?", "是否查看本局降妖名录？" }
 			{ "Do you want to see your conducts?", "是否查看本局清规戒律？" }
-			{ "What do you want to name", "要为哪件器物或生灵命名？" }
 			{ "Call a ", "为该类器物命名：" }
 			{ "What do you want to do?", "要执行何种操作？" }
 			{ "What do you want to look at:", "要察看何种内容：" }
@@ -2274,6 +2309,12 @@ schinese :
 			throw_something : "向此投掷物品"
 			travel_here : "寻路前往此处"
 			look_at_map_symbol : "检视地图符号"
+			a_monster : "一只可见的生灵"
+			a_particular_object_in_inventory : "行囊中的单件器物"
+			the_type_of_an_object_in_inventory : "行囊中的一类器物"
+			the_type_of_an_object_upon_the_floor : "地面上的一类器物"
+			the_type_of_an_object_on_discoveries_list : "见闻录中的一类器物"
+			record_an_annotation_for_the_current_level : "为当前地宫层记录批注"
 		getpos_goal :
 			a_monster_object_or_location : "目标生物、器物或地块"
 			desired_location : "目标位置"
@@ -2326,7 +2367,9 @@ schinese :
 			air : "虚空"
 			cloud : "云雾"
 			stone : "实心岩壁"
+			solid_rock : "实心岩石"
 			unexplored : "未探区域"
+			unreconnoitered : "未明区域"
 			valid_position : "有效落点"
 			you : "你自己"
 			yourself : "你自己"

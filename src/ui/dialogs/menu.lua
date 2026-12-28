@@ -496,7 +496,7 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 		local out <const> = table_create(n, 0)
 		for i = 1, n do
 			local it <const> = items[i]
-			out[i] = { item = it, text = L.menu_row(it.text or "", not it.selectable, vanq) }
+			out[i] = { item = it, text = L.menu_row(it.text or "", not it.selectable, vanq, touch) }
 		end
 		return out
 	end)

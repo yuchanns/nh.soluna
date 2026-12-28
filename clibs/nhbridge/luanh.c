@@ -52,6 +52,9 @@ struct nh_core_api {
 	int32_t (*visit_spells)(nhrt_spell_cb, void *);
 	int32_t (*visit_history)(nhrt_history_cb, void *);
 	void (*get_char_sheet)(struct nhrt_char_sheet *);
+	int32_t (*visit_vanquished)(nhrt_named_count_cb, void *);
+	int32_t (*visit_genocided)(nhrt_str_cb, void *);
+	int32_t (*visit_discoveries)(nhrt_named_count_cb, void *);
 	void (*inspect_tile)(int32_t, int32_t, struct nhrt_tile_info *);
 	void (*get_creation_info)(struct nhrt_creation_info *);
 	int32_t (*validate_player_name)(const char *);
@@ -160,6 +163,9 @@ static int ensure_core(lua_State *L) {
 	LOAD_SYM(visit_spells, "nhrt_visit_spells");
 	LOAD_SYM(visit_history, "nhrt_visit_history");
 	LOAD_SYM(get_char_sheet, "nhrt_get_char_sheet");
+	LOAD_SYM(visit_vanquished, "nhrt_visit_vanquished");
+	LOAD_SYM(visit_genocided, "nhrt_visit_genocided");
+	LOAD_SYM(visit_discoveries, "nhrt_visit_discoveries");
 	LOAD_SYM(inspect_tile, "nhrt_inspect_tile");
 	LOAD_SYM(get_creation_info, "nhrt_get_creation_info");
 	LOAD_SYM(validate_player_name, "nhrt_validate_player_name");
@@ -1030,6 +1036,36 @@ static int lhistory(lua_State *L) {
 	return 1;
 }
 
+static void push_vanq_cb(const struct nhrt_named_count *v, void *ud) {
+	struct ext_cb_ctx *ctx = (struct ext_cb_ctx *)ud;
+	lua_State *L = ctx->L;
+	ctx->count++;
+	lua_createtable(L, 0, 3);
+	lua_pushinteger(L, v->count); lua_setfield(L, -2, "count");
+	lua_pushboolean(L, v->flags != 0); lua_setfield(L, -2, "genocided");
+	lua_pushstring(L, v->name); lua_setfield(L, -2, "name");
+	lua_rawseti(L, ctx->tbl_idx, ctx->count);
+}
+
+static void push_geno_cb(const char *s, void *ud) {
+	struct ext_cb_ctx *ctx = (struct ext_cb_ctx *)ud;
+	lua_State *L = ctx->L;
+	ctx->count++;
+	lua_pushstring(L, s);
+	lua_rawseti(L, ctx->tbl_idx, ctx->count);
+}
+
+static void push_disc_cb(const struct nhrt_named_count *d, void *ud) {
+	struct ext_cb_ctx *ctx = (struct ext_cb_ctx *)ud;
+	lua_State *L = ctx->L;
+	ctx->count++;
+	lua_createtable(L, 0, 3);
+	lua_pushinteger(L, d->count); lua_setfield(L, -2, "oclass");
+	lua_pushboolean(L, d->flags != 0); lua_setfield(L, -2, "known");
+	lua_pushstring(L, d->name); lua_setfield(L, -2, "name");
+	lua_rawseti(L, ctx->tbl_idx, ctx->count);
+}
+
 static int lchar_sheet(lua_State *L) {
 #ifdef NH_DYNAMIC_CORE
 	if (!g_core_handle) { lua_pushnil(L); return 1; }
@@ -1081,29 +1117,23 @@ static int lchar_sheet(lua_State *L) {
 	lua_setfield(L, -2, "skills");
 
 	lua_createtable(L, cs->vanq_count, 0);
-	for (int i = 0; i < cs->vanq_count; i++) {
-		lua_createtable(L, 0, 3);
-		lua_pushinteger(L, cs->vanquished[i].count); lua_setfield(L, -2, "count");
-		lua_pushboolean(L, cs->vanquished[i].flags != 0); lua_setfield(L, -2, "genocided");
-		lua_pushstring(L, cs->vanquished[i].name); lua_setfield(L, -2, "name");
-		lua_rawseti(L, -2, i + 1);
+	{
+		struct ext_cb_ctx ctx = { L, lua_gettop(L), 0 };
+		CORE_CALL(visit_vanquished)(push_vanq_cb, &ctx);
 	}
 	lua_setfield(L, -2, "vanquished");
 
 	lua_createtable(L, cs->geno_count, 0);
-	for (int i = 0; i < cs->geno_count; i++) {
-		lua_pushstring(L, cs->genocided[i]);
-		lua_rawseti(L, -2, i + 1);
+	{
+		struct ext_cb_ctx ctx = { L, lua_gettop(L), 0 };
+		CORE_CALL(visit_genocided)(push_geno_cb, &ctx);
 	}
 	lua_setfield(L, -2, "genocided");
 
 	lua_createtable(L, cs->disc_count, 0);
-	for (int i = 0; i < cs->disc_count; i++) {
-		lua_createtable(L, 0, 3);
-		lua_pushinteger(L, cs->discoveries[i].count); lua_setfield(L, -2, "oclass");
-		lua_pushboolean(L, cs->discoveries[i].flags != 0); lua_setfield(L, -2, "known");
-		lua_pushstring(L, cs->discoveries[i].name); lua_setfield(L, -2, "name");
-		lua_rawseti(L, -2, i + 1);
+	{
+		struct ext_cb_ctx ctx = { L, lua_gettop(L), 0 };
+		CORE_CALL(visit_discoveries)(push_disc_cb, &ctx);
 	}
 	lua_setfield(L, -2, "discoveries");
 	free(cs);

@@ -3,6 +3,7 @@
 -- and hit_test read the exact same Yoga layout with zero draw-time rect tables and zero overlap
 -- even at 320x240!
 local math_abs <const> = math.abs
+local math_ceil <const> = math.ceil
 local math_floor <const> = math.floor
 local math_max <const> = math.max
 local math_min <const> = math.min
@@ -58,7 +59,11 @@ local SFLAG_HAS_UNPAID <const> = 256 -- NHRT_SFLAG_HAS_UNPAID = 1u << 8
 
 local MAX_TILE_ACTS <const> = 6
 local ACT_IDS <const> = table_create(MAX_TILE_ACTS, 0)
-for i = 1, MAX_TILE_ACTS do ACT_IDS[i] = "wi_act_" .. i end
+local GACT_IDS <const> = table_create(MAX_TILE_ACTS, 0)
+for i = 1, MAX_TILE_ACTS do
+	ACT_IDS[i] = "wi_act_" .. i
+	GACT_IDS[i] = "wi_gact_" .. i
+end
 
 local CMP_IDS <const> = table_create(8, 0)
 for i = 1, 8 do CMP_IDS[i] = "wi_cmp_" .. i end
@@ -82,18 +87,96 @@ local AUX_KEYS <const> = {
 	{ key = "hud.compass_down", byte = string_byte(">") },
 }
 
-local function compute_menu_anchor(world, tx, ty, mw, mh, vw, vh)
+local function compute_menu_layout(actions, n, title, world, tx, ty, vw, vh, top_safe_fn, dock_h, ctx)
 	local sx, sy = nil, nil
 	if world then
 		sx, sy = world:tile_to_screen(tx, ty, 0.35)
 	end
-	local bx = (sx or (vw // 2)) + 22
-	if bx + mw > vw - 10 then
-		bx = (sx or (vw // 2)) - mw - 22
+	local ok <const> = (sx ~= nil and sy ~= nil)
+	local cx <const> = sx or (vw // 2)
+	local cy <const> = sy or (vh // 2)
+	local bot_y <const> = vh - (dock_h or 68) - 4
+
+	-- 1. Try standard single-column menu first
+	local max_w1 <const> = math_min(210, vw - 16)
+	local mw1 = math_min(124, max_w1)
+	if title then
+		mw1 = math_max(mw1, math_min(max_w1, ctx:ui_text_width(title, 11) + 20))
 	end
-	bx = math_max(8, math_min(vw - mw - 8, bx))
-	local by <const> = math_max(56, math_min(vh - mh - 86, (sy or (vh // 2)) - (mh // 2)))
-	return bx, by, sx ~= nil and sy ~= nil
+	for i = 1, n do
+		local w_lbl <const> = ctx:ui_text_width(actions[i].label, 12) + 42
+		if w_lbl > mw1 then
+			mw1 = math_min(max_w1, w_lbl)
+		end
+	end
+	local mh1 <const> = 12 + (title and 24 or 0) + n * 28 + math_max(0, n - 1) * 3
+	local bx1 = cx + 22
+	if bx1 + mw1 > vw - 10 then
+		bx1 = cx - mw1 - 22
+	end
+	bx1 = math_max(8, math_min(vw - mw1 - 8, bx1))
+	local top_y1 <const> = top_safe_fn and top_safe_fn(bx1, mw1) or 56
+	local avail_h1 <const> = bot_y - top_y1
+
+	if mh1 <= avail_h1 or n <= 2 then
+		local row_h = 28
+		local title_h = title and 21 or 0
+		local pad = 6
+		local gap = 3
+		local fs = 12
+		local mh = mh1
+		if mh > avail_h1 and avail_h1 > 40 then
+			pad = 4; gap = 2; fs = 10
+			title_h = title and 18 or 0
+			local th_tot <const> = title and (title_h + gap) or 0
+			row_h = math_max(18, math_min(26, math_floor((avail_h1 - pad * 2 - th_tot - math_max(0, n - 1) * gap) / n)))
+			mh = pad * 2 + th_tot + n * row_h + math_max(0, n - 1) * gap
+		end
+		local by1 <const> = math_max(top_y1, math_min(bot_y - mh, cy - (mh // 2)))
+		return bx1, by1, mw1, mh, false, row_h, title_h, pad, gap, fs, ok
+	end
+
+	-- 2. Compact 2-column Yoga grid when 1-column menu exceeds usable height (e.g. 320x240 with 4-6 actions)
+	local pad <const> = 4
+	local gap <const> = 2
+	local fs <const> = 10
+	local title_h <const> = title and 18 or 0
+	local th_tot <const> = title and (title_h + gap) or 0
+	local rows <const> = math_ceil(n / 2)
+	local max_cell <const> = math_max(72, math_floor((vw - 16 - pad * 2 - gap) / 2))
+	local cell_w = math_min(96, max_cell)
+	for i = 1, n do
+		local w_lbl <const> = ctx:ui_text_width(actions[i].label, fs) + 34
+		if w_lbl > cell_w then
+			cell_w = math_min(max_cell, w_lbl)
+		end
+	end
+	local mw2 = math_min(vw - 16, cell_w * 2 + pad * 2 + gap)
+	if title then
+		mw2 = math_max(mw2, math_min(vw - 16, ctx:ui_text_width(title, 10) + 16))
+	end
+	local bx2 = cx + 18
+	if bx2 + mw2 > vw - 8 then
+		bx2 = cx - mw2 - 18
+	end
+	bx2 = math_max(8, math_min(vw - mw2 - 8, bx2))
+	local top_y2 = top_safe_fn and top_safe_fn(bx2, mw2) or 56
+	local min_need <const> = pad * 2 + th_tot + rows * 20 + math_max(0, rows - 1) * gap
+	if top_safe_fn and (bot_y - top_y2) < min_need then
+		local bx_right <const> = math_max(8, vw - mw2 - 8)
+		local top_r <const> = top_safe_fn(bx_right, mw2)
+		if top_r < top_y2 then
+			bx2 = bx_right
+			top_y2 = top_r
+		end
+	end
+	local avail_h2 <const> = math_max(54, bot_y - top_y2)
+	local eff_title_h <const> = title and (avail_h2 < 82 and 15 or title_h) or 0
+	local eff_th_tot <const> = title and (eff_title_h + gap) or 0
+	local row_h <const> = math_max(16, math_min(24, math_floor((avail_h2 - pad * 2 - eff_th_tot - math_max(0, rows - 1) * gap) / rows)))
+	local mh2 <const> = pad * 2 + eff_th_tot + rows * row_h + math_max(0, rows - 1) * gap
+	local by2 <const> = math_max(top_y2, math_min(bot_y - mh2, cy - (mh2 // 2)))
+	return bx2, by2, mw2, mh2, true, row_h, eff_title_h, pad, gap, fs, ok
 end
 
 local WorldInteract <const> = {}
@@ -112,6 +195,43 @@ end
 
 function WorldInteract:is_menu_visible()
 	return self._menu_sig() ~= nil and self._menu_vis == true
+end
+
+function WorldInteract:dismiss_if_open()
+	if self._menu_sig() ~= nil then
+		local was_vis <const> = self._menu_vis == true
+		self:close()
+		return was_vis
+	end
+	return false
+end
+
+-- Invalidate open tile context menu when hero moved, changed dungeon level, or target tile changed
+-- (e.g. keyboard move in stay5 or real-time monster/item drift in pet5).
+function WorldInteract:validate(session)
+	local m <const> = self._menu_sig()
+	if not m then return end
+	local snap <const> = session and session.snap or nil
+	local w <const> = snap and snap.world or nil
+	local hero <const> = w and w.hero or nil
+	if not hero or hero.x ~= m.hx or hero.y ~= m.hy
+		or (w.dnum or 0) ~= m.dnum or (w.dlevel or 0) ~= m.dlevel then
+		self:close()
+		return
+	end
+	local gen <const> = snap.gen or 0
+	if gen ~= m.snap_gen then
+		m.snap_gen = gen
+		local info <const> = session:inspect_tile(m.tx, m.ty)
+		if not info
+			or (info.has_mon == true) ~= m.had_mon
+			or (m.had_mon and info.mon_name ~= m.mon_name)
+			or (info.door_state or 0) ~= m.door_state
+			or (info.obj_total or 0) ~= m.obj_total
+			or (info.has_container == true) ~= m.had_container then
+			self:close()
+		end
+	end
 end
 
 function WorldInteract:try_open_tile(tx, ty, session, world, force_menu)
@@ -270,35 +390,43 @@ function WorldInteract:try_open_tile(tx, ty, session, world, force_menu)
 		return false
 	end
 
-	local mw = 124
-	if title then
-		mw = math_max(mw, math_min(210, self._ctx:ui_text_width(title, 11) + 20))
-	end
-	for i = 1, n do
-		local w_lbl <const> = self._ctx:ui_text_width(actions[i].label, 12) + 42
-		if w_lbl > mw then
-			mw = math_min(210, w_lbl)
-		end
-	end
-	local mh <const> = 12 + (title and 24 or 0) + n * 28 + math_max(0, n - 1) * 3
 	local vw <const>, vh <const> = self._layout.vw_sig(), self._layout.vh_sig()
-	local bx <const>, by <const>, ok <const> = compute_menu_anchor(world, tx, ty, mw, mh, vw, vh)
+	local dock_h <const> = self._dock_h_sig and self._dock_h_sig() or 68
+	local bx, by, mw, mh, is_2col, row_h, title_h, pad, gap, fs, ok = compute_menu_layout(
+		actions, n, title, world, tx, ty, vw, vh, self._top_safe_fn, dock_h, self._ctx)
 	if not ok then
 		self:close()
 		return false
 	end
 	self._menu_vis = true
 
+	local w <const> = snap and snap.world
 	S.begin_batch()
 	self._set_mw(mw)
 	self._set_bx(bx)
 	self._set_by(by)
+	self._set_2col(is_2col)
+	self._set_row_h(row_h)
+	self._set_title_h(title_h)
+	self._set_pad(pad)
+	self._set_gap(gap)
 	self._set_menu({
 		tx = tx, ty = ty,
+		hx = hx, hy = hy,
+		dnum = w and w.dnum or 0,
+		dlevel = w and w.dlevel or 0,
+		snap_gen = snap and snap.gen or 0,
+		had_mon = info.has_mon == true,
+		mon_name = info.mon_name,
+		door_state = info.door_state or 0,
+		obj_total = obj_total,
+		had_container = info.has_container == true,
 		title = title,
 		actions = actions,
 		count = n,
 		mh = mh,
+		is_2col = is_2col,
+		fs = fs,
 	})
 	S.end_batch()
 	return true
@@ -451,7 +579,8 @@ function WorldInteract:is_over(x, y, prompt)
 	return false
 end
 
-function WorldInteract:hit_test(x, y, prompt, session, inp)
+function WorldInteract:hit_test_inside(x, y, prompt, session, inp)
+	self:validate(session)
 	local r <const> = self._rects
 	-- 1. Yoga-mounted 8-dir isometric compass + 3 aux buttons
 	if prompt and prompt.is_dir and self._cmp_active_sig() then
@@ -472,13 +601,15 @@ function WorldInteract:hit_test(x, y, prompt, session, inp)
 		end
 	end
 
-	-- 2. Yoga-mounted tile context menu (only interactive when actually visible/projected)
+	-- 2. Yoga-mounted tile context menu (strictly hits inside visible wi_box so clicks on
+	-- visible HeroCard/ActionDock pass through cleanly after dismissing the menu)
 	local m <const> = self._menu_sig()
 	if m then
 		if self._menu_vis then
 			if r.wi_box and r.wi_box.w > 0 and pt_in(x, y, r.wi_box) then
+				local ids <const> = m.is_2col and GACT_IDS or ACT_IDS
 				for i = 1, m.count do
-					if pt_in(x, y, r[ACT_IDS[i]]) then
+					if pt_in(x, y, r[ids[i]]) then
 						local act <const> = m.actions[i]
 						local tx <const>, ty <const> = m.tx, m.ty
 						self:close()
@@ -492,8 +623,6 @@ function WorldInteract:hit_test(x, y, prompt, session, inp)
 				end
 				return "consume"
 			end
-			self:close()
-			return "consume"
 		else
 			self:close()
 		end
@@ -503,33 +632,48 @@ end
 
 function WorldInteract:draw(batch, ctx, world, session, prompt, inp, vw, vh, hover_x, hover_y, ui_font)
 	if not ui_font or ui_font <= 0 then return end
+	self:validate(session)
 	local r <const> = self._rects
 
-	-- 1. Vertical ornate tile context menu anchored BESIDE tapped tile via Yoga V.mount
+	-- 1. Ornate tile context menu anchored BESIDE tapped tile via Yoga V.mount
 	local m <const> = self._menu_sig()
 	if m then
-		local bx <const>, by <const>, ok <const> = compute_menu_anchor(world, m.tx, m.ty, self._mw_sig(), m.mh, vw, vh)
+		local dock_h <const> = self._dock_h_sig and self._dock_h_sig() or 68
+		local bx, by, mw, mh, is_2col, row_h, title_h, pad, gap, fs, ok = compute_menu_layout(
+			m.actions, m.count, m.title, world, m.tx, m.ty, vw, vh, self._top_safe_fn, dock_h, ctx)
 		self._menu_vis = ok
 		if ok then
-			if bx ~= self._bx_sig() or by ~= self._by_sig() then
+			m.mh = mh
+			m.is_2col = is_2col
+			m.fs = fs
+			if bx ~= self._bx_sig() or by ~= self._by_sig() or mw ~= self._mw_sig()
+				or is_2col ~= self._2col_sig() or row_h ~= self._row_h_sig()
+				or title_h ~= self._title_h_sig() or pad ~= self._pad_sig() or gap ~= self._gap_sig() then
 				S.begin_batch()
 				self._set_bx(bx)
 				self._set_by(by)
+				self._set_mw(mw)
+				self._set_2col(is_2col)
+				self._set_row_h(row_h)
+				self._set_title_h(title_h)
+				self._set_pad(pad)
+				self._set_gap(gap)
 				S.end_batch()
 			end
 			local rb <const> = r.wi_box
 			if rb and rb.w > 0 then
-				pui.indigo_panel(batch, rb.x, rb.y, rb.w, rb.h, true, false)
+				pui.indigo_panel(batch, rb.x, rb.y, rb.w, rb.h, not is_2col, false)
 				if m.title and r.wi_title and r.wi_title.w > 0 then
 					local rt <const> = r.wi_title
-					pui.shadow_text(batch, ctx, ui_font, 11, m.title, rt.x + 2, rt.y, rt.w - 4, rt.h - 2, pui.GOLD_HI, pui.INK, ALIGN_LV)
+					pui.shadow_text(batch, ctx, ui_font, is_2col and 10 or 11, m.title, rt.x + 2, rt.y, rt.w - 4, rt.h - 2, pui.GOLD_HI, pui.INK, ALIGN_LV)
 					pui.divider_h(batch, rb.x + 6, rb.x + rb.w - 6, rt.y + rt.h - 1)
 				end
+				local ids <const> = is_2col and GACT_IDS or ACT_IDS
 				for i = 1, m.count do
 					local act <const> = m.actions[i]
-					local rr <const> = r[ACT_IDS[i]]
+					local rr <const> = r[ids[i]]
 					if rr and rr.w > 0 then
-						pui.btn(batch, ctx, ui_font, 12, rr, act.label, act.primary, pt_in(hover_x, hover_y, rr), false, false, act.icon)
+						pui.btn(batch, ctx, ui_font, fs, rr, act.label, act.primary, pt_in(hover_x, hover_y, rr), false, false, act.icon)
 					end
 				end
 			end
@@ -558,20 +702,32 @@ end
 
 local mod <const> = {}
 
-function mod.new(layout, ctx)
-	local self <const> = setmetatable(table_create(0, 22), WorldInteract)
+function mod.new(layout, ctx, top_safe_fn, dock_h_sig)
+	local self <const> = setmetatable(table_create(0, 32), WorldInteract)
 	self._layout = layout
 	self._ctx = ctx
+	self._top_safe_fn = top_safe_fn
+	self._dock_h_sig = dock_h_sig
 	self._menu_vis = false
 
 	local menu_sig <const>, set_menu <const> = S.signal(nil)
 	local bx_sig <const>, set_bx <const> = S.signal(8)
 	local by_sig <const>, set_by <const> = S.signal(56)
 	local mw_sig <const>, set_mw <const> = S.signal(124)
+	local is_2col_sig <const>, set_2col <const> = S.signal(false)
+	local row_h_sig <const>, set_row_h <const> = S.signal(28)
+	local title_h_sig <const>, set_title_h <const> = S.signal(21)
+	local pad_sig <const>, set_pad <const> = S.signal(6)
+	local gap_sig <const>, set_gap <const> = S.signal(3)
 	self._menu_sig = menu_sig; self._set_menu = set_menu
 	self._bx_sig = bx_sig; self._set_bx = set_bx
 	self._by_sig = by_sig; self._set_by = set_by
 	self._mw_sig = mw_sig; self._set_mw = set_mw
+	self._2col_sig = is_2col_sig; self._set_2col = set_2col
+	self._row_h_sig = row_h_sig; self._set_row_h = set_row_h
+	self._title_h_sig = title_h_sig; self._set_title_h = set_title_h
+	self._pad_sig = pad_sig; self._set_pad = set_pad
+	self._gap_sig = gap_sig; self._set_gap = set_gap
 
 	local cmp_active_sig <const>, set_cmp_active <const> = S.signal(false)
 	local cmp_sz_sig <const>, set_cmp_sz <const> = S.signal(32)
@@ -598,37 +754,78 @@ function mod.new(layout, ctx)
 	self._cmp_py_buf = table_create(8, 0)
 	self._cmp_bytes = table_create(8, 0)
 
+	local col_props <const> = {
+		width = "100%",
+		gap = gap_sig,
+		display = S.memo(function() return (menu_sig() ~= nil and not is_2col_sig()) and "flex" or "none" end),
+	}
+	for i = 1, MAX_TILE_ACTS do
+		local idx <const> = i
+		col_props[#col_props + 1] = Box {
+			id = ACT_IDS[i],
+			width = "100%",
+			height = row_h_sig,
+			display = S.memo(function()
+				local m <const> = menu_sig()
+				return (m and not is_2col_sig() and idx <= m.count) and "flex" or "none"
+			end),
+		}
+	end
+
+	local grid_props <const> = {
+		width = "100%",
+		gap = gap_sig,
+		display = S.memo(function() return (menu_sig() ~= nil and is_2col_sig()) and "flex" or "none" end),
+	}
+	for r_i = 1, 3 do
+		local i1 <const> = (r_i - 1) * 2 + 1
+		local i2 <const> = i1 + 1
+		grid_props[#grid_props + 1] = Row {
+			width = "100%",
+			height = row_h_sig,
+			gap = gap_sig,
+			display = S.memo(function()
+				local m <const> = menu_sig()
+				return (m and is_2col_sig() and i1 <= m.count) and "flex" or "none"
+			end),
+			Box {
+				id = GACT_IDS[i1],
+				flex = 1,
+				height = "100%",
+			},
+			Box {
+				id = GACT_IDS[i2],
+				flex = 1,
+				height = "100%",
+				display = S.memo(function()
+					local m <const> = menu_sig()
+					return (m and i2 <= m.count) and "flex" or "none"
+				end),
+			},
+		}
+	end
+
 	local box_props <const> = {
 		id = "wi_box",
 		position = "absolute",
 		left = bx_sig,
 		top = by_sig,
 		width = mw_sig,
-		padding = "6 6 6 6",
-		gap = 3,
+		padding = S.memo(function() return pad_sig() == 4 and "4 4 4 4" or "6 6 6 6" end),
+		gap = gap_sig,
 		display = S.memo(function() return menu_sig() ~= nil and "flex" or "none" end),
 		Box {
 			id = "wi_title",
 			width = "100%",
-			height = 21,
+			height = title_h_sig,
 			display = S.memo(function()
 				local m <const> = menu_sig()
 				return (m and m.title ~= nil) and "flex" or "none"
 			end),
 		},
+		Column(col_props),
+		Column(grid_props),
 	}
-	for i = 1, MAX_TILE_ACTS do
-		local idx <const> = i
-		box_props[#box_props + 1] = Box {
-			id = ACT_IDS[i],
-			width = "100%",
-			height = 28,
-			display = S.memo(function()
-				local m <const> = menu_sig()
-				return (m and idx <= m.count) and "flex" or "none"
-			end),
-		}
-	end
 
 	local cmp_disp <const> = S.memo(function() return cmp_active_sig() and "flex" or "none" end)
 	local root_children <const> = {

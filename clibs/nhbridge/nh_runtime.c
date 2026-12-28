@@ -233,7 +233,14 @@ struct nhrt_state {
 	uint32_t last_spell_hash;
 
 	struct nhrt_char_sheet char_sheet;
+	struct nhrt_named_count *vanq_items;
+	int32_t vanq_cap;
+	char (*geno_names)[48];
+	int32_t geno_cap;
+	struct nhrt_named_count *disc_items;
+	int32_t disc_cap;
 	uint32_t last_sheet_hash;
+	uint32_t last_sheet_list_hash;
 
 	/* Option mirror & display/endgame metadata */
 	uint32_t option_flags;
@@ -627,23 +634,6 @@ static inline uint32_t fnv_str(uint32_t h, const char *s) {
 	return h;
 }
 
-static const char *nhrt_pm_name(const struct permonst *pm) {
-	if (!pm) return NULL;
-	if (pm->pmnames[NEUTRAL] && pm->pmnames[NEUTRAL][0]) return pm->pmnames[NEUTRAL];
-	if (pm->pmnames[MALE] && pm->pmnames[MALE][0]) return pm->pmnames[MALE];
-	if (pm->pmnames[FEMALE] && pm->pmnames[FEMALE][0]) return pm->pmnames[FEMALE];
-	return NULL;
-}
-
-static const char *nhrt_mon_name(const struct monst *mt, const char *fallback) {
-	if (!mt || !mt->data) return fallback;
-	const struct permonst *pm = mt->data;
-	int g = mt->female ? FEMALE : MALE;
-	if (pm->pmnames[g] && pm->pmnames[g][0]) return pm->pmnames[g];
-	const char *n = nhrt_pm_name(pm);
-	return n ? n : fallback;
-}
-
 /* 100% pure read-only object formatter: takes const struct obj* and NEVER calls
  * cxname/doname/xname_flags/obj_typename or mutates dknown/oc_encountered/obuf. */
 static void format_obj_readonly(const struct obj *o, char *out, size_t cap,
@@ -670,8 +660,8 @@ static void format_obj_readonly(const struct obj *o, char *out, size_t cap,
 		}
 	}
 	if (!base[0]) {
-		if ((otyp == CORPSE || otyp == STATUE) && o->corpsenm >= LOW_PM && o->corpsenm < NUMMONS) {
-			const char *mname = nhrt_pm_name(&mons[o->corpsenm]);
+		if ((otyp == CORPSE || otyp == STATUE) && ismnum(o->corpsenm)) {
+			const char *mname = obj_pmname((struct obj *)o);
 			snprintf(base, sizeof(base), "%s %s",
 				(mname && mname[0]) ? mname : "monster",
 				otyp == CORPSE ? "corpse" : "statue");
@@ -1308,7 +1298,8 @@ static void capture_world_locked(void) {
 	if (u.twoweap) sflags |= NHRT_SFLAG_TWOWEAP;
 	if (u.usteed) {
 		sflags |= NHRT_SFLAG_RIDING;
-		copy_utf8_clean(w->steed_name, sizeof(w->steed_name), nhrt_mon_name(u.usteed, "steed"));
+		const char *sn = u.usteed->data ? mon_pmname(u.usteed) : NULL;
+		copy_utf8_clean(w->steed_name, sizeof(w->steed_name), (sn && sn[0]) ? sn : "steed");
 		w->steed_hp = (int32_t)u.usteed->mhp;
 		w->steed_hpmax = (int32_t)u.usteed->mhpmax;
 	} else {
@@ -1318,15 +1309,16 @@ static void capture_world_locked(void) {
 	}
 	if (Upolyd) {
 		sflags |= NHRT_SFLAG_POLYD;
-		const char *pn = (u.umonnum >= LOW_PM && u.umonnum < NUMMONS) ? nhrt_pm_name(&mons[u.umonnum]) : NULL;
-		copy_utf8_clean(w->poly_name, sizeof(w->poly_name), pn ? pn : "monster");
+		const char *pn = ismnum(u.umonnum) ? pmname(&mons[u.umonnum], u.mfemale ? FEMALE : MALE) : NULL;
+		copy_utf8_clean(w->poly_name, sizeof(w->poly_name), (pn && pn[0]) ? pn : "monster");
 	} else {
 		w->poly_name[0] = '\0';
 	}
 	if (u.uswallow) sflags |= NHRT_SFLAG_SWALLOWED;
 	if (u.ustuck) {
 		sflags |= NHRT_SFLAG_GRABBED;
-		copy_utf8_clean(w->stuck_name, sizeof(w->stuck_name), nhrt_mon_name(u.ustuck, "monster"));
+		const char *kn = u.ustuck->data ? mon_pmname(u.ustuck) : NULL;
+		copy_utf8_clean(w->stuck_name, sizeof(w->stuck_name), (kn && kn[0]) ? kn : "monster");
 	} else {
 		w->stuck_name[0] = '\0';
 	}
@@ -1484,43 +1476,89 @@ static void capture_world_locked(void) {
 		}
 		cs->skill_count = sk_n;
 		cs->can_enhance_count = can_enh;
-		int32_t total_v = 0, vn = 0, gn = 0;
+		int32_t total_v = 0, vn = 0, gn = 0, dn = 0;
+		uint32_t list_h = 2166136261u;
 		for (int m = LOW_PM; m < NUMMONS; m++) {
-			const char *pmn = nhrt_pm_name(&mons[m]);
-			if (svm.mvitals[m].died > 0) {
-				total_v += (int32_t)svm.mvitals[m].died;
-				if (vn < NHRT_MAX_SHEET_LIST && pmn) {
-					cs->vanquished[vn].count = (int32_t)svm.mvitals[m].died;
-					cs->vanquished[vn].flags = (svm.mvitals[m].mvflags & G_GENOD) ? 1 : 0;
-					copy_utf8_clean(cs->vanquished[vn].name, sizeof(cs->vanquished[vn].name), pmn);
-					vn++;
-				}
+			int32_t died = (int32_t)svm.mvitals[m].died;
+			int geno = (svm.mvitals[m].mvflags & G_GENOD) ? 1 : 0;
+			if (died > 0) {
+				total_v += died;
+				vn++;
+				list_h = fnv_u32(list_h, (uint32_t)m ^ ((uint32_t)died << 12) ^ ((uint32_t)geno << 31));
 			}
-			if ((svm.mvitals[m].mvflags & G_GENOD) && gn < NHRT_MAX_SHEET_LIST && pmn) {
-				copy_utf8_clean(cs->genocided[gn], sizeof(cs->genocided[gn]), pmn);
+			if (geno) {
 				gn++;
+				list_h = fnv_u32(list_h, (uint32_t)m ^ 0x5a5a0000u);
 			}
 		}
-		cs->total_vanquished = total_v;
-		cs->vanq_count = vn;
-		cs->geno_count = gn;
-
-		int32_t dn = 0;
-		for (int oi = FIRST_OBJECT; oi < NUM_OBJECTS && dn < NHRT_MAX_SHEET_LIST; oi++) {
+		for (int oi = FIRST_OBJECT; oi < NUM_OBJECTS; oi++) {
 			const struct objclass *ocl = &objects[oi];
 			if ((ocl->oc_name_known || (ocl->oc_uname && ocl->oc_uname[0]))
 				&& OBJ_DESCR(*ocl) && OBJ_NAME(*ocl)) {
-				cs->discoveries[dn].count = (int32_t)ocl->oc_class;
-				cs->discoveries[dn].flags = ocl->oc_name_known ? 1 : 0;
-				if (ocl->oc_name_known)
-					copy_utf8_clean(cs->discoveries[dn].name, sizeof(cs->discoveries[dn].name), OBJ_NAME(*ocl));
-				else
-					snprintf(cs->discoveries[dn].name, sizeof(cs->discoveries[dn].name), "%s (%s)",
-						OBJ_DESCR(*ocl), ocl->oc_uname);
 				dn++;
+				list_h = fnv_u32(list_h, (uint32_t)oi ^ (ocl->oc_name_known ? 0x80000000u : 0u));
+				if (!ocl->oc_name_known && ocl->oc_uname) {
+					list_h = fnv_str(list_h, ocl->oc_uname);
+				}
 			}
 		}
-		cs->disc_count = dn;
+		int need_list_rebuild = (list_h != G.last_sheet_list_hash)
+			|| (vn != cs->vanq_count) || (gn != cs->geno_count) || (dn != cs->disc_count)
+			|| (vn > 0 && !G.vanq_items) || (gn > 0 && !G.geno_names) || (dn > 0 && !G.disc_items);
+		if (need_list_rebuild) {
+			int32_t out_vn = 0, out_gn = 0, out_dn = 0;
+			if (vn > G.vanq_cap) {
+				int32_t ncap = vn < 32 ? 32 : vn;
+				struct nhrt_named_count *nb = (struct nhrt_named_count *)realloc(G.vanq_items, (size_t)ncap * sizeof(*nb));
+				if (nb) { G.vanq_items = nb; G.vanq_cap = ncap; }
+			}
+			if (gn > G.geno_cap) {
+				int32_t ncap = gn < 32 ? 32 : gn;
+				char (*nb)[48] = (char (*)[48])realloc(G.geno_names, (size_t)ncap * sizeof(*nb));
+				if (nb) { G.geno_names = nb; G.geno_cap = ncap; }
+			}
+			if (dn > G.disc_cap) {
+				int32_t ncap = dn < 64 ? 64 : dn;
+				struct nhrt_named_count *nb = (struct nhrt_named_count *)realloc(G.disc_items, (size_t)ncap * sizeof(*nb));
+				if (nb) { G.disc_items = nb; G.disc_cap = ncap; }
+			}
+			for (int m = LOW_PM; m < NUMMONS; m++) {
+				int32_t died = (int32_t)svm.mvitals[m].died;
+				int geno = (svm.mvitals[m].mvflags & G_GENOD) ? 1 : 0;
+				if (died <= 0 && !geno) continue;
+				const char *pmn = pmname(&mons[m], NEUTRAL);
+				if (!pmn || !pmn[0]) continue;
+				if (died > 0 && out_vn < G.vanq_cap) {
+					G.vanq_items[out_vn].count = died;
+					G.vanq_items[out_vn].flags = geno;
+					copy_utf8_clean(G.vanq_items[out_vn].name, sizeof(G.vanq_items[out_vn].name), pmn);
+					out_vn++;
+				}
+				if (geno && out_gn < G.geno_cap) {
+					copy_utf8_clean(G.geno_names[out_gn], sizeof(G.geno_names[out_gn]), pmn);
+					out_gn++;
+				}
+			}
+			for (int oi = FIRST_OBJECT; oi < NUM_OBJECTS && out_dn < G.disc_cap; oi++) {
+				const struct objclass *ocl = &objects[oi];
+				if ((ocl->oc_name_known || (ocl->oc_uname && ocl->oc_uname[0]))
+					&& OBJ_DESCR(*ocl) && OBJ_NAME(*ocl)) {
+					G.disc_items[out_dn].count = (int32_t)ocl->oc_class;
+					G.disc_items[out_dn].flags = ocl->oc_name_known ? 1 : 0;
+					if (ocl->oc_name_known)
+						copy_utf8_clean(G.disc_items[out_dn].name, sizeof(G.disc_items[out_dn].name), OBJ_NAME(*ocl));
+					else
+						snprintf(G.disc_items[out_dn].name, sizeof(G.disc_items[out_dn].name), "%s (%s)",
+							OBJ_DESCR(*ocl), ocl->oc_uname);
+					out_dn++;
+				}
+			}
+			cs->vanq_count = out_vn;
+			cs->geno_count = out_gn;
+			cs->disc_count = out_dn;
+			G.last_sheet_list_hash = list_h;
+		}
+		cs->total_vanquished = total_v;
 
 		uint32_t sh_h = fnv_u32(2166136261u, cs->resists_mask);
 		sh_h = fnv_u32(sh_h, cs->conducts_mask);
@@ -1533,21 +1571,11 @@ static void capture_world_locked(void) {
 		sh_h = fnv_u32(sh_h, ((uint32_t)(uint16_t)cs->ac) | (((uint32_t)(uint16_t)cs->xl) << 16));
 		sh_h = fnv_u32(sh_h, (uint32_t)cs->exp ^ (uint32_t)cs->score ^ (uint32_t)cs->gold);
 		sh_h = fnv_u32(sh_h, ((uint32_t)(uint16_t)cs->align) | (((uint32_t)(uint16_t)cs->align_record) << 16));
-		sh_h = fnv_u32(sh_h, (uint32_t)total_v | ((uint32_t)gn << 16) | ((uint32_t)dn << 24));
+		sh_h = fnv_u32(sh_h, (uint32_t)total_v ^ ((uint32_t)cs->geno_count << 12) ^ ((uint32_t)cs->disc_count << 22));
+		sh_h = fnv_u32(sh_h, list_h);
 		sh_h = fnv_u32(sh_h, (uint32_t)can_enh | ((uint32_t)sk_n << 8));
 		for (int si_i = 0; si_i < sk_n; si_i++) {
 			sh_h = fnv_u32(sh_h, ((uint32_t)cs->skills[si_i].skill_id) | ((uint32_t)cs->skills[si_i].level << 16) | ((uint32_t)cs->skills[si_i].can_advance << 24));
-		}
-		for (int vi = 0; vi < vn; vi++) {
-			sh_h = fnv_u32(sh_h, ((uint32_t)cs->vanquished[vi].count) | (((uint32_t)cs->vanquished[vi].flags) << 24));
-			sh_h = fnv_str(sh_h, cs->vanquished[vi].name);
-		}
-		for (int gi_i = 0; gi_i < gn; gi_i++) {
-			sh_h = fnv_str(sh_h, cs->genocided[gi_i]);
-		}
-		for (int di = 0; di < dn; di++) {
-			sh_h = fnv_u32(sh_h, ((uint32_t)cs->discoveries[di].count) | (((uint32_t)cs->discoveries[di].flags) << 16));
-			sh_h = fnv_str(sh_h, cs->discoveries[di].name);
 		}
 		if (sh_h != G.last_sheet_hash) {
 			G.last_sheet_hash = sh_h;
@@ -2671,19 +2699,23 @@ static int dispatch_tile_action_worker(int32_t tx, int32_t ty, int32_t action, u
 	schar sdy = (schar)(dy < 0 ? -1 : (dy > 0 ? 1 : 0));
 	switch (action) {
 	case NHRT_TACT_OPEN:
+		if (sdx == 0 && sdy == 0) return '\033';
 		cmdq_add_dir(CQ_CANNED, sdx, sdy, 0);
 		return (int)(unsigned char)cmd_from_func(doopen);
 	case NHRT_TACT_CLOSE:
+		if (sdx == 0 && sdy == 0) return '\033';
 		cmdq_add_dir(CQ_CANNED, sdx, sdy, 0);
 		return (int)(unsigned char)cmd_from_func(doclose);
 	case NHRT_TACT_KICK:
+		if (sdx == 0 && sdy == 0) return '\033';
 		cmdq_add_dir(CQ_CANNED, sdx, sdy, 0);
 		return (int)(unsigned char)cmd_from_func(dokick);
 	case NHRT_TACT_CHAT:
+		if (sdx == 0 && sdy == 0) return '\033';
 		cmdq_add_dir(CQ_CANNED, sdx, sdy, 0);
 		return dispatch_ext_by_name("chat");
 	case NHRT_TACT_UNTRAP:
-		cmdq_add_dir(CQ_CANNED, sdx, sdy, 0);
+		cmdq_add_dir(CQ_CANNED, sdx, sdy, (sdx == 0 && sdy == 0) ? 1 : 0);
 		return dispatch_ext_by_name("untrap");
 	case NHRT_TACT_LOOT:
 		return dispatch_ext_by_name("loot");
@@ -2708,7 +2740,7 @@ static int dispatch_tile_action_worker(int32_t tx, int32_t ty, int32_t action, u
 		}
 		if (!kobj) return '\033';
 		cmdq_add_key(CQ_CANNED, kobj->invlet);
-		cmdq_add_dir(CQ_CANNED, sdx, sdy, 0);
+		cmdq_add_dir(CQ_CANNED, sdx, sdy, (sdx == 0 && sdy == 0) ? 1 : 0);
 		return (int)(unsigned char)cmd_from_func(doapply);
 	}
 	case NHRT_TACT_RIDE:
@@ -2721,7 +2753,13 @@ static int dispatch_tile_action_worker(int32_t tx, int32_t ty, int32_t action, u
 	case NHRT_TACT_STAIRS_U:
 		return (int)(unsigned char)cmd_from_func(doup);
 	case NHRT_TACT_LOOK:
-		return (int)(unsigned char)cmd_from_func(dolook);
+		if (dx == 0 && dy == 0) {
+			return (int)(unsigned char)cmd_from_func(dolook);
+		}
+		if (!isok(tx, ty)) return '\033';
+		gc.clicklook_cc.x = (coordxy)tx;
+		gc.clicklook_cc.y = (coordxy)ty;
+		return dispatch_ext_by_name("clicklook");
 	case NHRT_TACT_ATTACK:
 		if (sdx != 0 || sdy != 0) {
 			int d = xytodir(sdx, sdy);
@@ -3367,6 +3405,15 @@ static void join_and_cleanup_session(void) {
 	for (int i = 0; i < MAX_WINDOWS; i++) {
 		win_free(&G.windows[i]);
 	}
+	free(G.vanq_items);
+	G.vanq_items = NULL;
+	G.vanq_cap = 0;
+	free(G.geno_names);
+	G.geno_names = NULL;
+	G.geno_cap = 0;
+	free(G.disc_items);
+	G.disc_items = NULL;
+	G.disc_cap = 0;
 	free_start_argv_locked();
 	nh_mutex_unlock(&G.mu);
 }
@@ -3521,6 +3568,7 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 	G.last_spell_hash = 0;
 	memset(&G.char_sheet, 0, sizeof(G.char_sheet));
 	G.last_sheet_hash = 0;
+	G.last_sheet_list_hash = 0;
 	G.option_flags = 0;
 	G.pickup_types[0] = '\0';
 	G.disp_file[0] = '\0';
@@ -4051,6 +4099,45 @@ NHRT_API void nhrt_get_char_sheet(struct nhrt_char_sheet *out) {
 	nh_mutex_unlock(&G.mu);
 }
 
+NHRT_API int32_t nhrt_visit_vanquished(nhrt_named_count_cb cb, void *ud) {
+	if (!G_ptr || !G.initialized) return 0;
+	nh_mutex_lock(&G.mu);
+	int32_t n = G.char_sheet.vanq_count;
+	if (cb && G.vanq_items) {
+		for (int32_t i = 0; i < n; i++) {
+			cb(&G.vanq_items[i], ud);
+		}
+	}
+	nh_mutex_unlock(&G.mu);
+	return n;
+}
+
+NHRT_API int32_t nhrt_visit_genocided(nhrt_str_cb cb, void *ud) {
+	if (!G_ptr || !G.initialized) return 0;
+	nh_mutex_lock(&G.mu);
+	int32_t n = G.char_sheet.geno_count;
+	if (cb && G.geno_names) {
+		for (int32_t i = 0; i < n; i++) {
+			cb(G.geno_names[i], ud);
+		}
+	}
+	nh_mutex_unlock(&G.mu);
+	return n;
+}
+
+NHRT_API int32_t nhrt_visit_discoveries(nhrt_named_count_cb cb, void *ud) {
+	if (!G_ptr || !G.initialized) return 0;
+	nh_mutex_lock(&G.mu);
+	int32_t n = G.char_sheet.disc_count;
+	if (cb && G.disc_items) {
+		for (int32_t i = 0; i < n; i++) {
+			cb(&G.disc_items[i], ud);
+		}
+	}
+	nh_mutex_unlock(&G.mu);
+	return n;
+}
+
 NHRT_API void nhrt_inspect_tile(int32_t x, int32_t y, struct nhrt_tile_info *out) {
 	if (!out) return;
 	memset(out, 0, sizeof(*out));
@@ -4103,7 +4190,8 @@ NHRT_API void nhrt_inspect_tile(int32_t x, int32_t y, struct nhrt_tile_info *out
 					out->mon_can_ride = (mt->mtame && saddled && !u.usteed) ? 1 : 0;
 					out->mon_hp = (int32_t)mt->mhp;
 					out->mon_hpmax = (int32_t)mt->mhpmax;
-					copy_utf8_clean(out->mon_name, sizeof(out->mon_name), nhrt_mon_name(mt, "monster"));
+					const char *mn = mon_pmname((struct monst *)mt);
+					copy_utf8_clean(out->mon_name, sizeof(out->mon_name), (mn && mn[0]) ? mn : "monster");
 				}
 				int total = 0, shown = 0;
 				for (const struct obj *fo = svl.level.objects[x][y]; fo; fo = fo->nexthere) {

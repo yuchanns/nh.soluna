@@ -775,10 +775,10 @@ local ENGRAVE_FINISH_MSGS <const> = {
 	["You finish your weird engraving."] = true,
 }
 
--- Translate ONLY built-in tutorial engraving text; returns nil for player-authored text
--- so player engravings like "Elbereth" or "Never mind." stay verbatim.
-function L.tutorial_text(raw, touch_ui)
-	if not raw or raw == "" then return nil end
+-- Translate ONLY built-in tutorial engraving text (strictly gated on is_tutorial == true).
+-- Returns nil for normal games or player-authored text like "Elbereth", "Never mind.", or "cast a spell".
+function L.tutorial_text(raw, touch_ui, is_tutorial)
+	if not is_tutorial or not raw or raw == "" then return nil end
 	local cur <const> = ensure_cache()
 	local s <const> = string_gsub(trim(raw), "%s+", " ")
 	if cur == "english" then
@@ -807,7 +807,7 @@ function L.tutorial_text(raw, touch_ui)
 				return "Open Bag and tap worn armor to take it off."
 			elseif string_find(s, "Drop items with", 1, true) then
 				return "Open Bag and tap Drop on any item."
-			elseif string_find(s, "cast a spell", 1, true) then
+			elseif string_find(s, "to cast a spell", 1, true) then
 				return "Open Spells on the dock to cast known spells."
 			end
 		end
@@ -850,10 +850,11 @@ end
 
 -- Translate NetHack gameplay message / status feedback / tutorial engraving.
 -- `touch_ui`: when true, suppresses keyboard-specific phrases in tutorial hints, safety guards & slot letters.
-function L.message(raw, touch_ui)
+-- `is_tutorial`: when true, enables built-in tutorial engraving translation; normal games preserve all player text verbatim.
+function L.message(raw, touch_ui, is_tutorial)
 	if not raw or raw == "" then return "" end
 	local cur <const> = ensure_cache()
-	local key <const> = (touch_ui and "T:" or "D:") .. raw
+	local key <const> = (touch_ui and "T" or "D") .. (is_tutorial and "1:" or "0:") .. raw
 	if cur ~= "english" then
 		local hit <const> = cache_msg[key]
 		if hit then return hit end
@@ -880,8 +881,10 @@ function L.message(raw, touch_ui)
 			elseif string_match(s, "^%(For instructions type a '[^']+'%)$") then
 				return lang.t("nh.msg.getpos_instr_touch")
 			end
-			local tut_en <const> = L.tutorial_text(s, true)
-			if tut_en then return tut_en end
+			if is_tutorial then
+				local tut_en <const> = L.tutorial_text(s, true, true)
+				if tut_en then return tut_en end
+			end
 		end
 		return s
 	end
@@ -895,24 +898,15 @@ function L.message(raw, touch_ui)
 		return exact
 	end
 
-	-- 2. Tutorial engravings (strip trailing key hints cleanly in ZH/JP)
-	local tut_tr <const> = L.tutorial_text(s, touch_ui)
-	if tut_tr then
-		if cache_msg_n >= 512 then cache_msg = table_create(0, 128); cache_msg_n = 0 end
-		cache_msg[key] = tut_tr
-		cache_msg_n = cache_msg_n + 1
-		return tut_tr
-	end
-
 	local out = nil
 
-	-- 3. Structured NetHack gameplay message patterns
+	-- 2. Structured NetHack gameplay message patterns
 	local m1, m2, m3
 
 	-- Engraving read / feel / dynamic engrave.c messages (preserve player-written text verbatim!)
 	m1 = string_match(s, '^You read:%s*"(.+)"%.?$')
 	if m1 then
-		out = lang.t("nh.msg.you_read", { text = L.tutorial_text(m1, touch_ui) or m1 })
+		out = lang.t("nh.msg.you_read", { text = (is_tutorial and L.tutorial_text(m1, touch_ui, true)) or m1 })
 	end
 	if not out then
 		m1 = string_match(s, '^You feel the words:%s*"(.+)"%.?$')
@@ -929,7 +923,14 @@ function L.message(raw, touch_ui)
 	if not out then
 		m1 = string_match(s, '^Something is engraved here on the floor%.%s*You read:%s*"(.+)"%.?$')
 		if m1 then
-			out = lang.t("nh.msg.floor_engrave", { text = L.tutorial_text(m1, touch_ui) or m1 })
+			out = lang.t("nh.msg.floor_engrave", { text = (is_tutorial and L.tutorial_text(m1, touch_ui, true)) or m1 })
+		end
+	end
+	-- Tutorial-only bare floor engravings (never run in normal games or over You read: "..."!)
+	if not out and is_tutorial then
+		local tut_tr <const> = L.tutorial_text(s, touch_ui, true)
+		if tut_tr then
+			out = tut_tr
 		end
 	end
 	if not out then
@@ -1606,7 +1607,7 @@ function L.prompt(raw, touch_ui)
 	local nh <const> = nh_tbl()
 	if not nh then return cleaned end
 
-	-- Exact + substring prompt table lookup
+	-- 1. Exact prompt table lookup (strictly before patterns & substring fallback!)
 	if nh.prompt then
 		local pr <const> = nh.prompt
 		local raw_t <const> = trim(raw)
@@ -1616,17 +1617,52 @@ function L.prompt(raw, touch_ui)
 				return entry[2]
 			end
 		end
-		for i = 1, #pr do
-			local entry <const> = pr[i]
-			if entry and entry[1] and string_find(cleaned, entry[1], 1, true) then
-				return entry[2]
-			end
-		end
 	end
 
-	-- Pattern-based prompts (entrance climb, split, count, engrave, attack, eat, pay, call/name)
+	-- 2. Structured dynamic prompts (must run BEFORE fallback substring rules so specific objects/targets are preserved!)
 	if string_match(cleaned, "^Beware, there will be no return!%s+Still climb%?$") then
 		return lang.t("nh.prompt.no_return_climb")
+	end
+	local dip_into_one = string_match(cleaned, "^What do you want to dip into one of (.+)%?$")
+	if dip_into_one then
+		return lang.t("nh.prompt.dip_into_one", { item = L.item(dip_into_one) })
+	end
+	local dip_into = string_match(cleaned, "^What do you want to dip into (.+)%?$")
+	if dip_into then
+		return lang.t("nh.prompt.dip_into_target", { item = L.item(dip_into) })
+	end
+	local dip_obj = string_match(cleaned, "^What do you want to dip (.+) into%?$")
+	if dip_obj then
+		return lang.t("nh.prompt.dip_obj_into", { item = L.item(dip_obj) })
+	end
+	local name_this = string_match(cleaned, "^What do you want to name this (.+)%?$")
+	if name_this then
+		return lang.t("nh.prompt.name_this", { item = L.item(name_this) })
+	end
+	local name_these = string_match(cleaned, "^What do you want to name these (.+)%?$")
+	if name_these then
+		return lang.t("nh.prompt.name_these", { item = L.item(name_these) })
+	end
+	local name_obj = string_match(cleaned, "^What do you want to name (.+)%?$")
+	if name_obj then
+		return lang.t("nh.prompt.name_obj", { item = L.item(name_obj) })
+	end
+	if cleaned == "What do you want to call this dungeon level?" then
+		return lang.t("nh.prompt.name_level")
+	end
+	local call_mon = string_match(cleaned, "^What do you want to call (.+)%?$")
+	if call_mon then
+		local tm <const> = L.monster(call_mon)
+		local target_tr <const> = (tm ~= call_mon) and tm or L.item(call_mon)
+		return lang.t("nh.prompt.call_mon", { target = target_tr })
+	end
+	local rep_ann = string_match(cleaned, '^Replace annotation "(.+)" with%?$')
+	if rep_ann then
+		return lang.t("nh.prompt.replace_annot", { text = rep_ann })
+	end
+	local call_fl = string_match(cleaned, "^Call a stream of (.+) fluid:?$")
+	if call_fl then
+		return lang.t("nh.prompt.call_fluid", { item = L.item(call_fl) })
 	end
 	local split_n = string_match(cleaned, "^Split (%d+) to what")
 	if split_n then
@@ -1708,6 +1744,17 @@ function L.prompt(raw, touch_ui)
 	local c_stash = string_match(cleaned, "^stash one item into (.+)$")
 	if c_stash then
 		return lang.t("nh.prompt.stash_one_into", { item = L.item(c_stash) })
+	end
+
+	-- 3. Fallback substring prompt table lookup
+	if nh.prompt then
+		local pr <const> = nh.prompt
+		for i = 1, #pr do
+			local entry <const> = pr[i]
+			if entry and entry[1] and string_find(cleaned, entry[1], 1, true) then
+				return entry[2]
+			end
+		end
 	end
 
 	return L.message(cleaned, touch_ui)
@@ -2246,13 +2293,24 @@ local function translate_dbg_id_row(s)
 end
 
 -- Translate a menu item or menu section header row cleanly.
-function L.menu_row(raw, is_header, is_vanq)
+function L.menu_row(raw, is_header, is_vanq, touch_ui)
 	if not raw or raw == "" then return "" end
 	local cur <const> = ensure_cache()
+	local s <const> = trim(raw)
+	-- pager.c:2853 "Using the '#optionsfull' or 'm O' command to set options."
+	local opt_cmd = string_match(s, "^Using the (.-) command to set options%.?$")
+	if opt_cmd then
+		if touch_ui then
+			return lang.t("nh.menu.optmenu_touch")
+		end
+		if cur ~= "english" then
+			return lang.t("nh.menu.optmenu_cmd", { cmd = opt_cmd })
+		end
+		return raw
+	end
 	if cur == "english" then return raw end
 	local nh <const> = nh_tbl()
 	if not nh then return raw end
-	local s <const> = trim(raw)
 	local dbg_id <const> = translate_dbg_id_row(s)
 	if dbg_id then return dbg_id end
 	if is_header then
@@ -2266,7 +2324,7 @@ function L.menu_row(raw, is_header, is_vanq)
 		if dgn_hdr and nh.dungeon and dict_lookup(nh.dungeon, dgn_hdr) then
 			return dict_lookup(nh.dungeon, dgn_hdr) .. ":"
 		end
-		return L.prompt(s, false)
+		return L.prompt(s, touch_ui == true)
 	end
 	if nh.menu_row and nh.menu_row[norm_key(s)] then
 		return nh.menu_row[norm_key(s)]
@@ -2283,7 +2341,7 @@ function L.menu_row(raw, is_header, is_vanq)
 	if it ~= s then
 		return it
 	end
-	return L.prompt(s, false)
+	return L.prompt(s, touch_ui == true)
 end
 
 local function split_scroll_body(key, args)

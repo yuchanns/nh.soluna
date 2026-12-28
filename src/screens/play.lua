@@ -474,7 +474,7 @@ function PlayScreen:on_key_down(keycode, was_down)
 	end
 
 	-- Layer 1b: Stage 3 Drawers / Map / Context Menu Escape & Scroll
-	if self.hud:has_overlay_open() or self.hud.interact:is_open() then
+	if self.hud:has_overlay_open() then
 		if keycode == input_mod.K_ESCAPE and not was_down then
 			self.hud:close_overlays()
 			return
@@ -487,19 +487,20 @@ function PlayScreen:on_key_down(keycode, was_down)
 		elseif keycode == input_mod.K_PAGE_DOWN then
 			self.hud:on_scroll(5); return
 		end
-		if self.hud:has_overlay_open() then
-			local ctrl_b <const> = self.inp:ctrl_byte(keycode)
-			if ctrl_b and not was_down then
-				if (ctrl_b == 16 or ctrl_b == 24) and self.hud.active_drawer_sig() == "sheet" then
-					self._suppress_char = keycode
-					self.hud:close_overlays()
-				elseif ctrl_b == 15 and self.hud.top_right.map_open_sig() then
-					self._suppress_char = keycode
-					self.hud:close_overlays()
-				end
+		local ctrl_b <const> = self.inp:ctrl_byte(keycode)
+		if ctrl_b and not was_down then
+			if (ctrl_b == 16 or ctrl_b == 24) and self.hud.active_drawer_sig() == "sheet" then
+				self._suppress_char = keycode
+				self.hud:close_overlays()
+			elseif ctrl_b == 15 and self.hud.top_right.map_open_sig() then
+				self._suppress_char = keycode
+				self.hud:close_overlays()
 			end
-			return
 		end
+		return
+	elseif self.hud.interact:is_open() and keycode == input_mod.K_ESCAPE and not was_down then
+		self.hud.interact:close()
+		return
 	end
 
 	-- Alt+Q/E or Alt+Left/Right orbit 360° camera; Alt+R resets north
@@ -545,6 +546,7 @@ function PlayScreen:on_key_down(keycode, was_down)
 		if dir_poskey then
 			local dir_b <const>, dir_ext <const> = self.inp:dir_byte(keycode, self.world:camera_octant())
 			if dir_b then
+				self.hud.interact:close()
 				if self.prompt.erase_key and dir_ext and dir_b >= 48 and dir_b <= 57 then
 					self.session:request_count_move(dir_ext)
 					return
@@ -630,6 +632,7 @@ function PlayScreen:on_char(codepoint)
 	-- Layer 3: World exploration & Stage 3 drawer shortcuts
 	if self.prompt.kind == "poskey" then
 		if is_repeat then return end
+		self.hud.interact:close()
 		if self.prompt.command and not self.prompt.targeting then
 			if ch == "i" then self.hud:open_drawer("bag", "all"); return
 			elseif ch == "+" or ch == "Z" then self.hud:open_drawer("spells"); return

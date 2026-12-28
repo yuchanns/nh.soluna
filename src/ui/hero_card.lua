@@ -100,6 +100,26 @@ function HeroCard:is_over(x, y)
 	return false
 end
 
+function HeroCard:top_safe_for_span(c_left, c_right)
+	if self._layout_ver then self._layout_ver() end
+	local r <const> = self._rects
+	local vm <const> = self._vm()
+	local safe = 12
+	local function check(rect)
+		if rect and rect.w > 0 and rect.h > 0 and c_left < rect.x + rect.w + 4 and c_right > rect.x - 4 then
+			local b <const> = rect.y + rect.h + 4
+			if b > safe then safe = b end
+		end
+	end
+	if vm.ready then check(r.card) end
+	if vm.has_fatal then check(r.fatal) end
+	if vm.time_mode then check(r.time_bar) end
+	for i = 1, vm.badge_n do check(r[BADGE_IDS[i]]) end
+	local ti <const> = self._tip_idx()
+	if ti ~= nil and ti <= vm.badge_n then check(r.tip_box) end
+	return safe
+end
+
 function HeroCard:hit_test(x, y)
 	local r <const> = self._rects
 	local vm <const> = self._vm()
@@ -448,19 +468,6 @@ function mod.new(layout, ctx, session)
 	local bar_h <const> = S.memo(function()
 		return layout.compact() and 10 or 12
 	end)
-	self.card_w_sig = card_w
-	self.bottom_sig = S.memo(function()
-		local compact <const> = layout.compact()
-		local v <const> = vm()
-		local b = (compact and 8 or 12) + card_h()
-		if v.badge_n and v.badge_n > 0 then b = b + 22 end
-		if v.time_mode then b = b + 28 end
-		if v.has_fatal then
-			local fb <const> = (compact and 68 or 12) + 26
-			if fb > b then b = fb end
-		end
-		return b
-	end)
 
 	local view <const> = Box {
 		width = layout.vw_sig,
@@ -544,6 +551,7 @@ function mod.new(layout, ctx, session)
 	end)
 	local tree <const> = V.mount(view, { ready = ready })
 	self._rects = tree.rects
+	self._layout_ver = tree.layout_ver
 	return self
 end
 

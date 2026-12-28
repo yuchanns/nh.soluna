@@ -38,6 +38,7 @@ function Hud:reset()
 	self.quickbar:reset()
 	self.feedback:reset()
 	self.interact:close()
+	self.prompt_ov:clear_ime()
 	self.hero_card:clear_tooltip()
 end
 
@@ -80,7 +81,8 @@ function Hud:has_overlay_open()
 end
 
 function Hud:sync_snapshot(snap)
-	self.feedback:sync(snap, self._layout.touch_ui())
+	self.feedback:sync(snap, self._layout.touch_ui(), self._ctx)
+	self.interact:validate(self._session)
 end
 
 function Hud:update(dt)
@@ -168,6 +170,7 @@ function Hud:hit_test(x, y, prompt, session, inp)
 	-- 2. Expanded Floor Map or System Menu Popover or Top-Right Bar
 	local tr_act, tr_a, tr_b = self.top_right:hit_test(x, y, self._world)
 	if tr_act then
+		self.interact:close()
 		hit.kind = (tr_act == "consume") and "consume" or "action"
 		hit.id, hit.a, hit.b = tr_act, tr_a, tr_b
 		return hit
@@ -180,8 +183,8 @@ function Hud:hit_test(x, y, prompt, session, inp)
 		return hit
 	end
 
-	-- 4. WorldInteract (8-dir isometric compass / tile context menu)
-	local wi_act <const> = self.interact:hit_test(x, y, prompt, session, inp)
+	-- 4. WorldInteract (drawn above HeroCard/ActionDock; strictly hits compass or inside wi_box)
+	local wi_act <const> = self.interact:hit_test_inside(x, y, prompt, session, inp)
 	if wi_act then
 		hit.kind = "consume"
 		return hit
@@ -190,6 +193,7 @@ function Hud:hit_test(x, y, prompt, session, inp)
 	-- 5. HeroCard + Condition Badges + Time/Interrupt Badge
 	local hc_act <const> = self.hero_card:hit_test(x, y)
 	if hc_act then
+		self.interact:close()
 		hit.kind = (hc_act == "consume") and "consume" or "action"
 		hit.id = hc_act
 		return hit
@@ -198,12 +202,19 @@ function Hud:hit_test(x, y, prompt, session, inp)
 	-- 6. Bottom ActionDock
 	local ad_act, ad_a = self.action_dock:hit_test(x, y)
 	if ad_act then
+		self.interact:close()
 		hit.kind = (ad_act == "consume") and "consume" or "action"
 		hit.id, hit.a = ad_act, ad_a
 		return hit
 	end
 
-	-- 7. Dismissable bottom RPG dialogue / parchment engraving banner
+	-- 7. Outside bare-map tap while tile menu is visible: close menu and consume tap without walking
+	if self.interact:dismiss_if_open() then
+		hit.kind = "consume"
+		return hit
+	end
+
+	-- 8. Dismissable bottom RPG dialogue / parchment engraving banner
 	local fb_act <const> = self.feedback:hit_test(x, y)
 	if fb_act then
 		hit.kind = "consume"
@@ -224,17 +235,17 @@ function Hud:draw(batch, ctx, world, session, prompt, inp, world_drawn, mono_fon
 	local overlay_open <const> = self:has_overlay_open() or modal_open
 	local suppress_fb <const> = overlay_open or self.prompt_ov:has_bottom_card()
 
-	-- World-space overlays (floating popups, speech bubbles, subtitles, engraving, RPG dialogue, compass, tile menu)
+	-- World-space feedback (floating popups, speech bubbles, subtitles, engraving, RPG dialogue)
 	if world_drawn then
 		self.feedback:draw(batch, ctx, world, vw, vh, dock_h, ui_font, suppress_fb)
-		if not overlay_open then
-			self.interact:draw(batch, ctx, world, session, prompt, inp, vw, vh, hx, hy, ui_font)
-		end
 	end
 
-	-- Persistent Stage 3 HUD chrome
+	-- Persistent Stage 3 HUD chrome (below WorldInteract/PromptOverlay/TopRight in exact hit_test reverse order)
 	self.hero_card:draw(batch, ctx, world, hx, hy, ui_font)
 	self.action_dock:draw(batch, ctx, hx, hy, ui_font)
+	if world_drawn and not overlay_open then
+		self.interact:draw(batch, ctx, world, session, prompt, inp, vw, vh, hx, hy, ui_font)
+	end
 	self.prompt_ov:draw(batch, ctx, hx, hy, ui_font, mono_font)
 	self.top_right:draw(batch, ctx, world, hx, hy, ui_font)
 
@@ -269,6 +280,8 @@ function hud_mod.new(ui_layout, draw_ctx, session, prompt, world, modal_kind_sig
 	self.hover_y = -1
 	self._hit_result = table_create(0, 4)
 	self._layout = ui_layout
+	self._ctx = draw_ctx
+	self._session = session
 	self._world = world
 	self._vw = ui_layout.vw_sig
 	self._vh = ui_layout.vh_sig
@@ -285,28 +298,23 @@ function hud_mod.new(ui_layout, draw_ctx, session, prompt, world, modal_kind_sig
 		local tr <const> = top_right_mod.new(ui_layout, draw_ctx, session, world)
 		local ad <const> = action_dock_mod.new(ui_layout, draw_ctx, session, qb, active_drawer_sig)
 		local fb <const> = feedback_mod.new()
-		local wi <const> = interact_mod.new(ui_layout, draw_ctx)
-		local function top_safe_fn(card_w)
+		local function rect_top_safe(c_left, card_w)
 			local vw <const> = ui_layout.vw_sig()
 			local compact <const> = ui_layout.compact()
 			local edge <const> = compact and 8 or 12
-			local c_left <const> = (vw - card_w) // 2
 			local c_right <const> = c_left + card_w
-			local safe = 12
-			if hc.fatal_h_sig() > 0 then
-				local fb_bot <const> = (compact and 68 or 12) + 30
-				if fb_bot > safe then safe = fb_bot end
-			end
-			if c_left < edge + hc.card_w_sig() + 4 then
-				local hb <const> = hc.bottom_sig() + 4
-				if hb > safe then safe = hb end
-			end
+			local safe = hc:top_safe_for_span(c_left, c_right)
 			if c_right > vw - edge - tr.box_w_sig() - 4 then
 				local tb <const> = tr.bottom_sig() + 4
 				if tb > safe then safe = tb end
 			end
 			return safe
 		end
+		local function top_safe_fn(card_w)
+			local vw <const> = ui_layout.vw_sig()
+			return rect_top_safe((vw - card_w) // 2, card_w)
+		end
+		local wi <const> = interact_mod.new(ui_layout, draw_ctx, rect_top_safe, ad.dock_h_sig)
 		local po <const> = prompt_ov_mod.new(ui_layout, draw_ctx, session, prompt, blink_sig, hc.fatal_h_sig, ad.dock_h_sig, top_safe_fn)
 
 		local is_bag <const> = S.memo(function() return active_drawer_sig() == "bag" end)

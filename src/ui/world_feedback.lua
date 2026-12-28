@@ -9,6 +9,7 @@ local setmetatable <const> = setmetatable
 local string_find <const> = string.find
 local string_match <const> = string.match
 local table_create <const> = table.create
+local utf8_len <const> = utf8.len
 
 local matclip <const> = require "soluna.material.clip"
 local matquad <const> = require "soluna.material.quad"
@@ -31,6 +32,15 @@ local MAX_FLOATERS <const> = 10
 local FLOATER_TTL  <const> = 1.45
 local BUBBLE_TTL   <const> = 3.20
 local SUBTITLE_TTL <const> = 2.50
+local DLG_MIN_WIDTH <const> = 170 -- rendered px at 12px font (language-agnostic visible length threshold)
+
+local function measure_speech_width(ctx, text)
+	if not text or text == "" then return 0 end
+	if ctx and ctx.ui_text_width then
+		return ctx:ui_text_width(text, 12)
+	end
+	return (utf8_len(text) or #text) * 10
+end
 
 local function classify_floater(raw)
 	if string_find(raw, "hits you", 1, true) or string_find(raw, "bites you", 1, true)
@@ -60,6 +70,7 @@ function WorldFeedback:reset()
 	self._last_seq = 0
 	self._last_lang = nil
 	self._last_touch = false
+	self._last_tut = false
 	self._float_n = 0
 	self._bubble = nil
 	self._subtitle = nil
@@ -88,39 +99,41 @@ function WorldFeedback:dismiss_engrave()
 	self._engrave_literal = false
 end
 
-function WorldFeedback:_retranslate_if_needed(touch_ui)
+function WorldFeedback:_retranslate_if_needed(touch_ui, is_tut)
 	local cur_l <const> = lang.current()
-	if cur_l == self._last_lang and touch_ui == self._last_touch then
+	if cur_l == self._last_lang and touch_ui == self._last_touch and is_tut == self._last_tut then
 		return
 	end
 	self._last_lang = cur_l
 	self._last_touch = touch_ui
+	self._last_tut = is_tut
 	if self._subtitle_raw then
-		self._subtitle = L.message(self._subtitle_raw, touch_ui)
+		self._subtitle = L.message(self._subtitle_raw, touch_ui, is_tut)
 	end
 	if self._engrave_raw then
 		if self._engrave_literal then
 			self._engrave = self._engrave_raw
 		else
-			self._engrave = L.tutorial_text(self._engrave_raw, touch_ui) or L.message(self._engrave_raw, touch_ui)
+			self._engrave = L.tutorial_text(self._engrave_raw, touch_ui, is_tut) or L.message(self._engrave_raw, touch_ui, is_tut)
 		end
 	end
 	if self._bubble and self._bubble.raw then
-		self._bubble.text = L.message(self._bubble.raw, touch_ui)
+		self._bubble.text = L.message(self._bubble.raw, touch_ui, is_tut)
 		if self._bubble.spk_raw then
 			self._bubble.speaker = L.monster(self._bubble.spk_raw)
 		end
 	end
 	if self._npc_dlg and self._npc_dlg.raw then
-		self._npc_dlg.text = L.message(self._npc_dlg.raw, touch_ui)
+		self._npc_dlg.text = L.message(self._npc_dlg.raw, touch_ui, is_tut)
 		if self._npc_dlg.spk_raw then
 			self._npc_dlg.speaker = L.monster(self._npc_dlg.spk_raw)
 		end
 	end
 end
 
-function WorldFeedback:sync(snap, touch_ui)
-	self:_retranslate_if_needed(touch_ui)
+function WorldFeedback:sync(snap, touch_ui, ctx)
+	local is_tut <const> = (snap ~= nil and snap.world ~= nil and snap.world.tutorial == true)
+	self:_retranslate_if_needed(touch_ui, is_tut)
 	if not snap or not snap.messages or not snap.msg_meta then return end
 	local seq <const> = snap.msg_seq or 0
 	if seq == self._last_seq then return end
@@ -145,17 +158,17 @@ function WorldFeedback:sync(snap, touch_ui)
 		if mseq > prev_seq then
 			local raw <const> = msgs[i] or ""
 			local flags <const> = mm and mm.flags or 0
-			local tr <const> = L.message(raw, touch_ui)
+			local tr <const> = L.message(raw, touch_ui, is_tut)
 
 			-- 1. Engraving / tutorial floor text -> compact warm parchment banner
-			-- Only translate built-in tutorial engravings; preserve player-written text verbatim!
+			-- Only translate built-in tutorial engravings inside tutorial games; preserve player text verbatim!
 			if string_find(raw, "You read:", 1, true)
 				or string_find(raw, "You feel the words:", 1, true)
 				or string_find(raw, "The engraving now reads:", 1, true)
 				or string_find(raw, "engraved here", 1, true) then
 				local inner <const> = string_match(raw, '"(.+)"')
 				if inner then
-					local tut_tr <const> = L.tutorial_text(inner, touch_ui)
+					local tut_tr <const> = is_tut and L.tutorial_text(inner, touch_ui, true) or nil
 					self._engrave_raw = inner
 					if tut_tr then
 						self._engrave_literal = false
@@ -171,14 +184,17 @@ function WorldFeedback:sync(snap, touch_ui)
 				end
 				self._engrave_x = hx
 				self._engrave_y = hy
-			-- 2. NPC speech (PLINE_VERBALIZE or `X says "..."`)
+			-- 2. NPC speech (PLINE_VERBALIZE direct quotes OR `X says "..."`)
 			elseif (flags & FLAG_VERBALIZE) ~= 0 or string_find(raw, ' says', 1, true) or string_find(raw, ' says,', 1, true) then
 				local spk, speech = string_match(raw, '^(.+) says?,?%s*"(.+)"$')
 				local loc_x <const> = ((flags & FLAG_HAS_LOC) ~= 0 and mm.x > 0) and mm.x or hx
 				local loc_y <const> = ((flags & FLAG_HAS_LOC) ~= 0 and mm.y > 0) and mm.y or hy
+				if not speech and (flags & FLAG_VERBALIZE) ~= 0 then
+					speech = string_match(raw, '^"(.+)"$') or raw
+				end
 				if speech then
-					local tr_speech <const> = L.message(speech, touch_ui)
-					local spk_name <const> = L.monster(spk)
+					local tr_speech <const> = L.message(speech, touch_ui, is_tut)
+					local spk_name <const> = spk and L.monster(spk) or nil
 					self._bubble = {
 						tx = loc_x, ty = loc_y,
 						raw = speech, spk_raw = spk,
@@ -186,11 +202,14 @@ function WorldFeedback:sync(snap, touch_ui)
 						speaker = spk_name,
 						t = BUBBLE_TTL,
 					}
-					if #tr_speech > 36 then
+					if measure_speech_width(ctx, tr_speech) > DLG_MIN_WIDTH then
 						self._npc_dlg = { raw = speech, spk_raw = spk, speaker = spk_name, text = tr_speech, t = 5.5 }
 					end
 				else
 					self._bubble = { tx = loc_x, ty = loc_y, raw = raw, text = tr, speaker = nil, t = BUBBLE_TTL }
+					if measure_speech_width(ctx, tr) > DLG_MIN_WIDTH then
+						self._npc_dlg = { raw = raw, spk_raw = nil, speaker = nil, text = tr, t = 5.5 }
+					end
 				end
 			else
 				-- 3. Floating combat/loot text
@@ -266,7 +285,7 @@ end
 
 function WorldFeedback:draw(batch, ctx, world, vw, vh, dock_h, ui_font, suppress_bottom)
 	if not ui_font or ui_font <= 0 then return end
-	self:_retranslate_if_needed(self._last_touch)
+	self:_retranslate_if_needed(self._last_touch, self._last_tut)
 
 	-- 1. Floating overhead combat/loot popups
 	for i = 1, MAX_FLOATERS do

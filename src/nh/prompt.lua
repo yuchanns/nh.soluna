@@ -1,6 +1,6 @@
 -- NetHack protocol prompt state & unified inline prompt controller (yn, msgmenu, key, line).
--- Parses prompt choices once per prompt transition so keyboard and touch UI share a single
--- authoritative option model. Modal dialog state lives inside ui/dialogs/*.lua.
+-- Tracks reactive prompt state and handles keyboard input for inline prompts.
+-- Modal dialog state lives inside ui/dialogs/*.lua; inline button UI lives in ui/prompt_overlay.lua.
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_byte <const> = string.byte
@@ -64,40 +64,12 @@ local function detect_item_yn(q, resp)
 	return false
 end
 
-local KEY_PAD <const> = {
-	{ label = "NW", dir = 2 },
-	{ label = "N",  dir = 3 },
-	{ label = "NE", dir = 4 },
-	{ label = "W",  dir = 1 },
-	{ label = ".",  dir = 0 },
-	{ label = "E",  dir = 5 },
-	{ label = "SW", dir = 8 },
-	{ label = "S",  dir = 7 },
-	{ label = "SE", dir = 6 },
-}
-
-local function push_opt(out, n, label, label_key, action, byte_val, primary, kind)
-	local idx <const> = n + 1
-	local opt = out[idx]
-	if not opt then
-		opt = table_create(0, 6)
-		out[idx] = opt
+local function parse_yn_default(q, resp, def)
+	if #def > 0 then return def end
+	if #resp == 0 and #q > 0 then
+		return string_match(q, "%(([A-Za-z0-9])%)%s*$") or ""
 	end
-	opt.label = label
-	opt.label_key = label_key
-	opt.action = action
-	opt.byte = byte_val
-	opt.primary = primary
-	opt.kind = kind
-	return idx
-end
-
-local function push_dir_pad(out, n, inp)
-	for i = 1, #KEY_PAD do
-		local d <const> = KEY_PAD[i]
-		n = push_opt(out, n, d.label, nil, "key", inp:dir_slot_byte(d.dir, false), false, "dir")
-	end
-	return n
+	return ""
 end
 
 local Prompt <const> = {}
@@ -132,82 +104,7 @@ function Prompt:is_inline()
 	return k == "yn" or k == "line" or k == "key" or k == "msgmenu"
 end
 
-function Prompt:_rebuild_inline_options(inp)
-	local out <const> = self.options
-	local k <const> = self.kind
-	local n = 0
-	self.parsed_def = self.def
-
-	if k == "yn" then
-		if self.is_dir then
-			n = push_dir_pad(out, n, inp)
-		else
-			local q <const> = self.query
-			local resp = self.resp
-			local def = self.def
-			if #resp == 0 and #q > 0 then
-				resp = string_match(q, "%[([A-Za-z0-9]+)%]%s*$")
-					or string_match(q, "%[([A-Za-z0-9]+)%]%s*%([A-Za-z0-9]%)")
-					or ""
-				if #def == 0 then
-					def = string_match(q, "%(([A-Za-z0-9])%)%s*$") or ""
-				end
-			end
-			self.parsed_def = def
-
-			if #resp > 0 then
-				local seen <const> = table_create(0, #resp)
-				for i = 1, #resp do
-					local b <const> = string_byte(resp, i)
-					if b >= 33 and b <= 126 and not seen[b] then
-						seen[b] = true
-						local ch <const> = string_sub(resp, i, i)
-						n = push_opt(out, n, ch, nil, "key", b, ch == def or (#def == 0 and i == 1), "char")
-					end
-				end
-			elseif #q > 0 and string_find(q, "?*", 1, true) then
-				n = push_opt(out, n, "?", nil, "key", string_byte("?"), true, "char")
-				n = push_opt(out, n, "*", nil, "key", string_byte("*"), false, "char")
-			elseif #q > 0 and string_find(q, "[*]", 1, true) then
-				n = push_opt(out, n, "*", nil, "key", string_byte("*"), true, "char")
-			else
-				if #def > 0 then
-					n = push_opt(out, n, def, nil, "key", string_byte(def, 1), true, "char")
-				end
-				n = push_opt(out, n, nil, "prompt.ok", "key", 13, #def == 0, "action")
-			end
-		end
-		n = push_opt(out, n, nil, "prompt.cancel", "key", 27, false, "cancel")
-	elseif k == "msgmenu" then
-		-- Single-candidate selection prompt (PICK_NONE returns early in nh_runtime.c).
-		local def <const> = self.def
-		n = push_opt(out, n, def, nil, "key", string_byte(def, 1), true, "char")
-		n = push_opt(out, n, nil, "prompt.cancel", "key", 27, false, "cancel")
-	elseif k == "key" then
-		n = push_dir_pad(out, n, inp)
-		n = push_opt(out, n, nil, "prompt.continue", "key", 32, true, "wide")
-		n = push_opt(out, n, nil, "prompt.cancel", "key", 27, false, "cancel")
-	elseif k == "line" then
-		n = push_opt(out, n, nil, "prompt.ok", "line_ok", nil, true, "action")
-		n = push_opt(out, n, nil, "prompt.cancel", "line_cancel", nil, false, "cancel")
-	end
-
-	self.option_count = n
-end
-
 local function publish_state(self)
-	local opts_copy <const> = table_create(self.option_count, 0)
-	for i = 1, self.option_count do
-		local o <const> = self.options[i]
-		opts_copy[i] = {
-			label = o.label,
-			label_key = o.label_key,
-			action = o.action,
-			byte = o.byte,
-			primary = o.primary,
-			kind = o.kind,
-		}
-	end
 	S.begin_batch()
 	self._set_state({
 		kind = self.kind,
@@ -228,8 +125,6 @@ local function publish_state(self)
 		parsed_def = self.parsed_def,
 		items = self.items,
 		lines = self.lines,
-		options = opts_copy,
-		option_count = self.option_count,
 	})
 	self._set_ui_cmd(self:is_ui_command())
 	self._set_line_buf(self.line_buf)
@@ -290,6 +185,7 @@ function Prompt:sync(snap, inp)
 	self.query = pquery
 	self.resp = presp
 	self.def = pdef
+	self.parsed_def = (pkind == "yn" and not pdir) and parse_yn_default(pquery, presp, pdef) or pdef
 	self.line_buf = ""
 	self.paranoid = detect_paranoid(pquery, presp, pkind)
 	self.line_mode = (pkind == "line") and detect_line_mode(pquery) or nil
@@ -302,7 +198,6 @@ function Prompt:sync(snap, inp)
 		inp:clear_hold()
 	end
 
-	self:_rebuild_inline_options(inp)
 	publish_state(self)
 	return true
 end
@@ -439,7 +334,6 @@ local function init_prompt_state(self)
 	self.line_mode = nil
 	self.item_yn = false
 	self.engrave_add = false
-	self.option_count = 0
 end
 
 function Prompt:reset()
@@ -450,8 +344,7 @@ end
 local prompt_mod <const> = {}
 
 function prompt_mod.new()
-	local self <const> = setmetatable(table_create(0, 27), Prompt)
-	self.options = table_create(12, 0)
+	local self <const> = setmetatable(table_create(0, 25), Prompt)
 	local state_sig <const>, set_state <const> = S.signal(nil)
 	local ui_cmd_sig <const>, set_ui_cmd <const> = S.signal(false)
 	local line_buf_sig <const>, set_line_buf <const> = S.signal("")
