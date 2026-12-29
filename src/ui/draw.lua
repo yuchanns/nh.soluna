@@ -2,11 +2,13 @@
 -- cross-font glyph fallback via mattext.styles, bracket escaper, and button helper
 -- (zero steady-frame allocations, domain-agnostic).
 local math_max <const> = math.max
+local math_min <const> = math.min
 local pcall <const> = pcall
 local require <const> = require
 local setmetatable <const> = setmetatable
 local string_find <const> = string.find
 local string_gsub <const> = string.gsub
+local string_sub <const> = string.sub
 local table_concat <const> = table.concat
 local table_create <const> = table.create
 local utf8_char <const> = utf8.char
@@ -297,7 +299,8 @@ function DrawCtx:measure_height(font_id, size, text, width, max_h)
 		return size + 2
 	end
 	local w <const> = math_max(16, width)
-	local key <const> = (font_id * 64 + size) * 4096 + w
+	local mh <const> = max_h or 400
+	local key <const> = ((font_id * 64 + size) * 4096 + w) * 4096 + mh
 	local hcache <const> = c.height
 	local sub = hcache[key]
 	if sub then
@@ -309,7 +312,7 @@ function DrawCtx:measure_height(font_id, size, text, width, max_h)
 
 	local resolved <const>, multi <const> = self:resolve_text(font_id, text)
 	local lfn <const> = multi and self:_multi_layout_fn(c, font_id, size) or self:_layout_fn(c, font_id, size)
-	local lay <const> = lfn(resolved, w, max_h or 400)
+	local lay <const> = lfn(resolved, w, mh)
 	local h <const> = math_max(size + 3, lay:height() + 2)
 
 	if c.height_count >= 256 then
@@ -324,6 +327,60 @@ function DrawCtx:measure_height(font_id, size, text, width, max_h)
 	sub[text] = h
 	c.height_count = c.height_count + 1
 	return h
+end
+
+-- Wrap a single-paragraph string into visual lines using Soluna's native mattext.block layout.
+-- Returns (nil, single_h) when it fits on 1 line, or (lines_array, line_h) when wrapped.
+function DrawCtx:wrap_lines(font_id, size, text, width)
+	if not text or text == "" then
+		return nil, size + 2
+	end
+	local c <const> = self._caches()
+	local w <const> = math_max(16, width)
+	local resolved <const>, multi <const> = self:resolve_text(font_id, text)
+	local lfn <const> = multi and self:_multi_layout_fn(c, font_id, size) or self:_layout_fn(c, font_id, size)
+	local lay <const> = lfn(resolved, w, 16384)
+	local lc <const> = lay.line_count and lay:line_count() or 1
+	local lh <const> = math_max(size + 3, ((lay.line_height and lay:line_height()) or size) + 2)
+	if lc <= 1 then
+		return nil, math_max(lh, lay:height() + 2)
+	end
+	local bpos <const> = table_create(64, 0)
+	local cp_n = 0
+	local ok <const> = pcall(function()
+		for p in utf8_codes(text) do
+			cp_n = cp_n + 1
+			bpos[cp_n] = p
+		end
+	end)
+	if not ok or cp_n == 0 then
+		return nil, math_max(lh, lay:height() + 2)
+	end
+	bpos[cp_n + 1] = #text + 1
+	local out <const> = table_create(lc, 0)
+	local out_n = 0
+	local last_fin = 0
+	for i = 1, lc do
+		local ln <const> = lay:line(i)
+		if ln and ln.finish > ln.start and ln.start < cp_n then
+			local fin <const> = math_min(cp_n, ln.finish)
+			local s_idx <const> = bpos[ln.start + 1]
+			local e_idx <const> = (bpos[fin + 1] or (#text + 1)) - 1
+			if s_idx and e_idx >= s_idx then
+				out_n = out_n + 1
+				out[out_n] = string_sub(text, s_idx, e_idx)
+				last_fin = fin
+			end
+		end
+	end
+	if last_fin < cp_n and bpos[last_fin + 1] then
+		out_n = out_n + 1
+		out[out_n] = string_sub(text, bpos[last_fin + 1])
+	end
+	if out_n <= 1 then
+		return nil, math_max(lh, lay:height() + 2)
+	end
+	return out, lh
 end
 
 -- Exact unwrapped single-line pixel width using Soluna's native mattext.block layout engine (cached).

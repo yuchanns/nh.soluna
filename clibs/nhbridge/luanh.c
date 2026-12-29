@@ -313,7 +313,7 @@ static void push_text_line_cb(int32_t idx, int32_t attr, const char *text, void 
 static void push_menu_item_cb(const struct nhrt_menu_item_view *item, void *ud) {
 	struct text_cb_ctx *ctx = (struct text_cb_ctx *)ud;
 	lua_State *L = ctx->L;
-	lua_createtable(L, 0, 10);
+	lua_createtable(L, 0, 11);
 	lua_pushinteger(L, item->index);
 	lua_setfield(L, -2, "index");
 	lua_pushinteger(L, item->glyph);
@@ -340,6 +340,10 @@ static void push_menu_item_cb(const struct nhrt_menu_item_view *item, void *ud) 
 	lua_setfield(L, -2, "selected");
 	lua_pushinteger(L, item->max_count);
 	lua_setfield(L, -2, "max_count");
+	if (item->bill_price > 0) {
+		lua_pushinteger(L, item->bill_price);
+		lua_setfield(L, -2, "bill_price");
+	}
 	lua_pushstring(L, item->text);
 	lua_setfield(L, -2, "text");
 	lua_rawseti(L, ctx->tbl_idx, item->index + 1);
@@ -393,7 +397,7 @@ static int lsnapshot(lua_State *L) {
 	}
 
 	/* Prompt descriptor */
-	lua_createtable(L, 0, 13);
+	lua_createtable(L, 0, 15);
 	lua_pushstring(L, prompt_kind_name(snap->prompt_kind));
 	lua_setfield(L, -2, "kind");
 	lua_pushinteger(L, snap->prompt_win);
@@ -428,6 +432,12 @@ static int lsnapshot(lua_State *L) {
 	lua_setfield(L, -2, "def");
 	lua_pushstring(L, snap->modal_prompt);
 	lua_setfield(L, -2, "modal_prompt");
+	if (snap->modal_is_bill) {
+		lua_pushboolean(L, 1);
+		lua_setfield(L, -2, "is_bill");
+		lua_pushinteger(L, snap->modal_shop_credit);
+		lua_setfield(L, -2, "shop_credit");
+	}
 
 	if (snap->prompt_kind == NHRT_PROMPT_TEXT && snap->prompt_win > 0) {
 		lua_newtable(L);
@@ -991,7 +1001,7 @@ static void push_spell_cb(const struct nhrt_spell_info *sp, void *ud) {
 	struct ext_cb_ctx *ctx = (struct ext_cb_ctx *)ud;
 	lua_State *L = ctx->L;
 	ctx->count++;
-	lua_createtable(L, 0, 10);
+	lua_createtable(L, 0, 11);
 	lua_pushinteger(L, sp->idx); lua_setfield(L, -2, "idx");
 	lua_pushinteger(L, sp->sp_id); lua_setfield(L, -2, "sp_id");
 	lua_pushlstring(L, &sp->letter, 1); lua_setfield(L, -2, "letter");

@@ -673,16 +673,39 @@ function mod.new(layout, ctx, session, quickbar, open_sig, set_open)
 		local vis_slots <const> = compact and 4 or 5
 		local fs <const> = short and 9 or 10
 		local mask <const> = sel_item.actions_mask or 0
+		local is_wep_class <const> = sel_item.oclass == 2
 		local acts <const> = table_create(MAX_ACT_BTNS, 0)
 		local act_n = 0
+		-- Keep class-specific primary action first; demote non-weapon wield after natural actions.
+		local deferred_wield = nil
 		for ai = 1, #INV_ACTS do
 			local a <const> = INV_ACTS[ai]
 			if (mask & (1 << a.id)) ~= 0 and act_n < MAX_ACT_BTNS then
-				local lbl <const> = lang.t(a.key)
-				local bw <const> = math_max(short and 38 or 46, ctx:ui_text_width(lbl, fs) + (short and 10 or 14))
-				act_n = act_n + 1
-				acts[act_n] = { id = a.id, label = lbl, primary = a.primary, w = bw }
+				if a.id == 1 and not is_wep_class then
+					deferred_wield = a
+				else
+					local lbl <const> = lang.t(a.key)
+					local bw <const> = math_max(short and 38 or 46, ctx:ui_text_width(lbl, fs) + (short and 10 or 14))
+					act_n = act_n + 1
+					acts[act_n] = { id = a.id, label = lbl, primary = a.primary, w = bw }
+				end
 			end
+		end
+		if deferred_wield and act_n < MAX_ACT_BTNS then
+			local lbl <const> = lang.t(deferred_wield.key)
+			local bw <const> = math_max(short and 38 or 46, ctx:ui_text_width(lbl, fs) + (short and 10 or 14))
+			-- Insert non-weapon wield right before Name/Call/Whatis (after Drop/Split) so natural actions lead.
+			local ins = act_n + 1
+			for j = 1, act_n do
+				local aid <const> = acts[j].id
+				if aid == 22 or aid == 23 or aid == 27 then
+					ins = j
+					break
+				end
+			end
+			for j = act_n, ins, -1 do acts[j + 1] = acts[j] end
+			acts[ins] = { id = deferred_wield.id, label = lbl, primary = false, w = bw }
+			act_n = act_n + 1
 		end
 		local pinned <const> = quickbar and (quickbar:is_pinned("item", sel_item.o_id, vis_slots) ~= nil) or false
 		local pin_lbl <const> = lang.t(pinned and "inv.act.unpin" or "inv.act.pin")

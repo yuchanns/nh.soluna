@@ -350,6 +350,7 @@ struct nhrt_menu_item_view {
 	int32_t selectable;
 	int32_t preselected;
 	int32_t max_count;
+	int32_t bill_price;
 	const char *text;
 };
 
@@ -530,6 +531,8 @@ struct nhrt_snapshot {
 
 	/* Modal window text or menu views (valid while locked or copied out) */
 	char modal_prompt[NHRT_LINE_BUF];
+	int32_t modal_is_bill;
+	int32_t modal_shop_credit;
 
 	/* Structured read-only world snapshot (terrain, 3-state visibility, entities, hero) */
 	struct nhrt_world world;

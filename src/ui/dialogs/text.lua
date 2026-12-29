@@ -44,14 +44,10 @@ local ROW_IDS <const> = table_create(MAX_ROWS, 0)
 for i = 1, MAX_ROWS do ROW_IDS[i] = "row_" .. i end
 
 local EMPTY_PAGE <const> = { scroll = 0, count = 0, max_scroll = 0, row_hs = {}, lines = nil, total = 0 }
+local EMPTY_DOC <const> = { lines = nil, is_enc = false, is_topten = false }
 
-local function line_height(ctx, ui_font, fs, min_row_h, entry, tw)
-	local text <const> = (entry and entry.text) or ""
-	if text == "" then
-		return math_floor(min_row_h * 0.65)
-	end
-	local h <const> = ctx:measure_height(ui_font, fs, text, tw, 240)
-	return math_max(min_row_h, h + 4)
+local function wrapped_line_height(_ctx, _ui_font, _fs, min_row_h, entry, _tw)
+	return (entry and entry.h) or min_row_h
 end
 
 local TextDialog <const> = {
@@ -192,29 +188,85 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 		end
 	end)
 
-	local loc_lines <const> = S.memo(function()
-		if not is_active() then return nil end
+	local disp_file_sig <const> = S.memo(function()
+		local snap <const> = session.snap_sig()
+		return snap and snap.display_file or nil
+	end)
+	local role_code_sig <const> = S.memo(function()
+		local snap <const> = session.snap_sig()
+		return (snap and snap.world and snap.world.hero and snap.world.hero.role_code)
+			or (session.active_run and session.active_run.role) or "Wiz"
+	end)
+	local endgame_sig <const> = S.memo(function()
+		local snap <const> = session.snap_sig()
+		return snap ~= nil and snap.in_endgame == true
+	end)
+
+	-- Single-pass scroll localization + classification (avoids double encyclopedia scan and unrelated snap_sig churn).
+	local doc_vm <const> = S.memo(function()
+		if not is_active() then return EMPTY_DOC end
 		local ps <const> = prompt.state_sig()
 		local raw <const> = ps and ps.lines
-		if not raw or #raw == 0 then return nil end
-		local snap <const> = session.snap_sig()
+		if not raw or #raw == 0 then return EMPTY_DOC end
 		local _ <const> = lang.current()
-		local disp_file <const> = snap and snap.display_file or nil
-		local role_code <const> = (snap and snap.world and snap.world.hero and snap.world.hero.role_code) or (session.active_run and session.active_run.role) or "Wiz"
-		return L.scroll_lines(raw, disp_file, role_code, m.touch_ui())
+		local is_topten = false
+		for i = 1, math_min(4, #raw) do
+			if raw[i] and raw[i].text and string_match(raw[i].text, "No%s+Points") then
+				is_topten = true
+				break
+			end
+		end
+		local lines <const>, is_enc <const> = L.scroll_lines(raw, disp_file_sig(), role_code_sig(), m.touch_ui())
+		return { lines = lines, is_enc = is_enc == true, is_topten = is_topten }
+	end)
+
+	-- Expand paragraphs into native visual lines using Soluna's mattext.block layout so
+	-- long encyclopedia/lore entries paginate smoothly line-by-line on every viewport (incl. 320x240).
+	local wrapped_lines <const> = S.memo(function()
+		if not is_active() then return nil end
+		local lines <const> = doc_vm().lines
+		local n <const> = lines and #lines or 0
+		if n == 0 then return nil end
+		local ui_font <const> = ctx.ui_font()
+		if ui_font <= 0 then return nil end
+		local fs <const> = m.fs()
+		local min_row_h <const> = m.row_h()
+		local tw <const> = m.list_w()
+		local blank_h <const> = math_floor(min_row_h * 0.65)
+		local out <const> = table_create(n * 2, 0)
+		local on = 0
+		for i = 1, n do
+			local entry <const> = lines[i]
+			local text <const> = (entry and entry.text) or ""
+			if text == "" then
+				on = on + 1
+				out[on] = { text = "", h = blank_h }
+			else
+				local segs <const>, lh <const> = ctx:wrap_lines(ui_font, fs, text, tw)
+				if segs then
+					local sn <const> = #segs
+					for k = 1, sn do
+						on = on + 1
+						out[on] = { text = segs[k], h = (k == sn) and (lh + 3) or lh }
+					end
+				else
+					on = on + 1
+					out[on] = { text = text, h = math_max(min_row_h, lh + 2) }
+				end
+			end
+		end
+		return out
 	end)
 
 	local page <const> = S.memo(function()
 		if not is_active() then return EMPTY_PAGE end
-		local lines <const> = loc_lines()
+		local lines <const> = wrapped_lines()
 		local total <const> = lines and #lines or 0
 		if total == 0 then return EMPTY_PAGE end
-		local ui_font <const> = ctx.ui_font()
-		if ui_font <= 0 then return EMPTY_PAGE end
 		local row_hs <const> = table_create(MAX_ROWS, 0)
 		local sc <const>, cnt_raw <const>, max_sc <const> = draw_mod.measure_page(
 			scroll_sig(), total, m.body_h(), row_hs, lines,
-			line_height, ctx, ui_font, m.fs(), m.row_h(), m.list_w())
+			wrapped_line_height, ctx, 0, m.fs(), m.row_h(), m.list_w())
 		return {
 			scroll = sc,
 			count = math_min(MAX_ROWS, cnt_raw),
@@ -227,29 +279,19 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 
 	local title <const> = S.memo(function()
 		local _ <const> = lang.current()
-		local ps <const> = prompt.state_sig()
-		local raw <const> = ps and ps.lines
-		if raw then
-			for i = 1, math_min(4, #raw) do
-				if raw[i] and raw[i].text and string_match(raw[i].text, "No%s+Points") then
-					return lang.t("end.topten_title")
-				end
-			end
-			if L.is_encyclopedia_scroll(raw) then
-				return lang.t("nh.scroll.encyclopedia_title")
-			end
+		local d <const> = doc_vm()
+		if d.is_topten then
+			return lang.t("end.topten_title")
+		end
+		if d.is_enc then
+			return lang.t("nh.scroll.encyclopedia_title")
 		end
 		return lang.t("modal.default_title")
 	end)
 
-	local has_scroll <const> = S.memo(function()
-		local p <const> = page()
-		return p.total > 0 and (p.scroll > 0 or p.count < p.total)
-	end)
 	local close_btn <const> = S.memo(function()
-		local snap <const> = session.snap_sig()
 		local _ <const> = lang.current()
-		local endgame <const> = snap and snap.in_endgame == true
+		local endgame <const> = endgame_sig()
 		local bfs <const> = m.bfs()
 		local lbl <const> = lang.t(endgame and "end.next" or "hud.scroll_close")
 		local w <const> = math_max(68, ctx:ui_text_width(lbl, bfs) + 20)

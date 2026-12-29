@@ -122,59 +122,63 @@ function Quickbar:is_pinned(kind, id, visible_slots)
 	return nil
 end
 
+local function find_item(inv, oid)
+	if not inv then return nil end
+	for i = 1, #inv do
+		if inv[i].o_id == oid then return inv[i] end
+	end
+	return nil
+end
+
+local function find_spell(spells, sp_id)
+	if not spells then return nil end
+	for i = 1, #spells do
+		if spells[i].sp_id == sp_id then return spells[i] end
+	end
+	return nil
+end
+
 function Quickbar:prune_stale(inv, spells)
 	if not self._seeded or not inv then return false end
 	local snap <const> = self._session and self._session.snap
 	if snap and not snap.in_game then return false end
 	local pins <const> = self.pins_sig()
-	local changed = false
+	-- Zero-allocation read-only check first; only copy immutable pins table when a slot actually goes stale.
+	local dirty = false
+	for i = 1, MAX_SLOTS do
+		local p <const> = pins[i]
+		if p then
+			if p.kind == "item" then
+				if not find_item(inv, p.id) then dirty = true; break end
+			elseif p.kind == "spell" and spells then
+				if not find_spell(spells, p.id) then dirty = true; break end
+			end
+		end
+	end
+	if not dirty then return false end
 	local next_p <const> = table_create(MAX_SLOTS, 0)
 	local sel <const> = self.sel_slot_sig()
 	local next_sel = sel
 	for i = 1, MAX_SLOTS do
 		local p <const> = pins[i]
 		if p then
-			local alive = false
-			if p.kind == "item" then
-				for j = 1, #inv do
-					if inv[j].o_id == p.id then
-						alive = true
-						break
-					end
-				end
-			elseif p.kind == "spell" then
-				if not spells then
-					alive = true
-				else
-					for j = 1, #spells do
-						if spells[j].sp_id == p.id then
-							alive = true
-							break
-						end
-					end
-				end
-			end
+			local alive <const> = (p.kind == "item" and find_item(inv, p.id) ~= nil)
+				or (p.kind == "spell" and (not spells or find_spell(spells, p.id) ~= nil))
 			if alive then
 				next_p[i] = p
-			else
-				changed = true
-				if next_sel == i then next_sel = nil end
+			elseif next_sel == i then
+				next_sel = nil
 			end
 		end
 	end
-	if changed then
-		S.begin_batch()
-		self._set_pins(next_p)
-		if next_sel ~= sel then self._set_sel_slot(next_sel) end
-		S.end_batch()
-	end
-	return changed
+	S.begin_batch()
+	self._set_pins(next_p)
+	if next_sel ~= sel then self._set_sel_slot(next_sel) end
+	S.end_batch()
+	return true
 end
 
 function Quickbar:pin(kind, id, visible_slots)
-	if self._session then
-		self:prune_stale(self._session.inv_sig(), self._session.spells_sig())
-	end
 	local limit <const> = (visible_slots and visible_slots >= 1 and visible_slots <= MAX_SLOTS) and visible_slots or self:visible_slots()
 	local pins <const> = self.pins_sig()
 	local next_p <const> = table_create(MAX_SLOTS, 0)
@@ -340,13 +344,15 @@ function mod.new(session, layout)
 		self.sel_slot_sig = sel_slot_sig
 		self._set_sel_slot = set_sel_slot
 
-		-- Auto-seed once per run and prune consumed/dropped items so freed slots accept new pins immediately.
+		-- Auto-seed once per run and prune consumed/dropped items without subscribing to pins or slot selection.
 		S.effect(function()
 			local inv <const> = session.inv_sig()
 			local sp <const> = session.spells_sig()
 			if inv or sp then
-				self:auto_seed_if_empty(inv, sp)
-				self:prune_stale(inv, sp)
+				S.untrack(function()
+					self:auto_seed_if_empty(inv, sp)
+					self:prune_stale(inv, sp)
+				end)
 			end
 		end)
 
@@ -357,60 +363,67 @@ function mod.new(session, layout)
 			return hero and hero.pw or 0
 		end)
 
-		self.resolved_sig = S.memo(function()
+		-- Match pinned slots against live inv/spells once per data change (reused across MP/lang updates).
+		local matched_sig <const> = S.memo(function()
 			local pins <const> = pins_sig()
 			local inv <const> = session.inv_sig()
 			local spells <const> = session.spells_sig()
+			local out <const> = table_create(MAX_SLOTS, 0)
+			for i = 1, MAX_SLOTS do
+				local p <const> = pins[i]
+				if p and p.kind == "item" then
+					local it <const> = find_item(inv, p.id)
+					if it then out[i] = { kind = "item", data = it } end
+				elseif p and p.kind == "spell" then
+					local sp <const> = find_spell(spells, p.id)
+					if sp then out[i] = { kind = "spell", data = sp } end
+				end
+			end
+			return out
+		end)
+
+		self.resolved_sig = S.memo(function()
+			local matched <const> = matched_sig()
 			local cur_mp <const> = mp_sig()
 			local _ <const> = lang.current()
 			local out <const> = table_create(MAX_SLOTS, 0)
 
 			for i = 1, MAX_SLOTS do
-				local p <const> = pins[i]
-				if p and p.kind == "item" and inv then
-					for j = 1, #inv do
-						local it <const> = inv[j]
-						if it.o_id == p.id then
-							local tag = nil
-							if it.quan and it.quan > 1 then
-								tag = "x" .. it.quan
-							elseif it.known and (it.oclass == 11 or it.oclass == 6) and it.spe and it.spe >= 0 then
-								tag = tostring(it.spe)
-							end
-							local c_flg <const> = (it.flags and (it.flags & 16) ~= 0) and 4 or 0
-							local act <const> = default_item_action(it)
-							out[i] = {
-								kind = "item",
-								o_id = it.o_id,
-								action = act,
-								icon = icons.oclass_key(it.oclass, c_flg),
-								tag = tag,
-								label = L.item(it.name),
-								enabled = act ~= nil,
-								cursed = it.buc == -1,
-								blessed = it.buc == 1,
-							}
-							break
-						end
+				local m <const> = matched[i]
+				if m and m.kind == "item" then
+					local it <const> = m.data
+					local tag = nil
+					if it.quan and it.quan > 1 then
+						tag = "x" .. it.quan
+					elseif it.known and (it.oclass == 11 or it.oclass == 6) and it.spe and it.spe >= 0 then
+						tag = tostring(it.spe)
 					end
-				elseif p and p.kind == "spell" and spells then
-					for j = 1, #spells do
-						local sp <const> = spells[j]
-						if sp.sp_id == p.id then
-							local cost <const> = sp.cost or (sp.level * 5)
-							out[i] = {
-								kind = "spell",
-								sp_id = sp.sp_id,
-								spell_idx = sp.idx,
-								icon = icons.school_key(sp.school),
-								tag = string_format("%d", cost),
-								is_mp = true,
-								label = L.spell(sp.name),
-								enabled = cur_mp >= cost and (sp.know or 0) > 0,
-							}
-							break
-						end
-					end
+					local c_flg <const> = (it.flags and (it.flags & 16) ~= 0) and 4 or 0
+					local act <const> = default_item_action(it)
+					out[i] = {
+						kind = "item",
+						o_id = it.o_id,
+						action = act,
+						icon = icons.oclass_key(it.oclass, c_flg),
+						tag = tag,
+						label = L.item(it.name),
+						enabled = act ~= nil,
+						cursed = it.buc == -1,
+						blessed = it.buc == 1,
+					}
+				elseif m and m.kind == "spell" then
+					local sp <const> = m.data
+					local cost <const> = sp.cost or (sp.level * 5)
+					out[i] = {
+						kind = "spell",
+						sp_id = sp.sp_id,
+						spell_idx = sp.idx,
+						icon = icons.school_key(sp.school),
+						tag = string_format("%d", cost),
+						is_mp = true,
+						label = L.spell(sp.name),
+						enabled = cur_mp >= cost and (sp.know or 0) > 0,
+					}
 				end
 			end
 			return out

@@ -86,6 +86,7 @@ struct nh_menu_entry {
 	int32_t selectable;
 	int32_t preselected;
 	int32_t max_count;
+	int32_t bill_price;
 	char *text;
 };
 
@@ -96,6 +97,8 @@ struct nh_window {
 	int curs_y;
 	unsigned long mbehavior;
 	char prompt[NHRT_LINE_BUF];
+	int32_t is_bill;
+	int32_t shop_credit;
 
 	struct nh_text_entry *lines;
 	int32_t line_count;
@@ -793,17 +796,33 @@ static uint32_t obj_actions_mask_readonly(const struct obj *o) {
 
 	if (is_wep_slot) m |= 1u << NHRT_IACT_UNWIELD;
 	if (o == uquiver) m |= 1u << NHRT_IACT_FIRE;
-	if (o == uwep && uswapwep) m |= 1u << NHRT_IACT_SWAP;
-	if (o == uswapwep) m |= 1u << NHRT_IACT_SWAP;
-	if ((o == uwep || o == uswapwep) && (u.twoweap || (uwep && uswapwep))) {
+	if (o == uwep || o == uswapwep) m |= 1u << NHRT_IACT_SWAP;
+#define NHRT_MAYBETWOWEAP(obj) \
+	((((obj)->oclass == WEAPON_CLASS) \
+	  ? !(is_launcher(obj) || is_ammo(obj) || is_missile(obj)) \
+	  : is_weptool(obj)) \
+	 && !bimanual(obj))
+	if ((o == uwep || o == uswapwep)
+	    && (u.twoweap
+	        || (could_twoweap(gy.youmonst.data) && !uarms
+	            && uwep && NHRT_MAYBETWOWEAP(uwep)
+	            && uswapwep && NHRT_MAYBETWOWEAP(uswapwep)))) {
 		m |= 1u << NHRT_IACT_TWOWEAP;
 	}
+#undef NHRT_MAYBETWOWEAP
+
+	/* Match 3rd/nh/src/iactions.c & apply.c without leaking unidentified item types. */
+	if (o != uwep && !cantwield(gy.youmonst.data)
+	    && (o->oclass == WEAPON_CLASS || is_weptool(mo) || is_wet_towel(mo)
+	        || o->otyp == HEAVY_IRON_BALL || o->otyp == TIN_OPENER || !worn_arm)) {
+		m |= 1u << NHRT_IACT_WIELD;
+	}
+	if (!worn_arm) m |= 1u << NHRT_IACT_THROW;
+	if (o->otyp == TIN || is_edible(mo)) m |= 1u << NHRT_IACT_EAT;
 
 	switch (o->oclass) {
 	case WEAPON_CLASS:
-		if (o != uwep) m |= 1u << NHRT_IACT_WIELD;
 		if (o != uquiver) m |= 1u << NHRT_IACT_QUIVER;
-		if (!worn_arm) m |= 1u << NHRT_IACT_THROW;
 		if (is_pick(mo) || is_axe(mo) || is_pole(mo) || o->otyp == BULLWHIP) {
 			m |= 1u << NHRT_IACT_APPLY;
 		}
@@ -826,7 +845,7 @@ static uint32_t obj_actions_mask_readonly(const struct obj *o) {
 		else m |= 1u << NHRT_IACT_PUTON;
 		break;
 	case POTION_CLASS:
-		m |= (1u << NHRT_IACT_QUAFF) | (1u << NHRT_IACT_DIP) | (1u << NHRT_IACT_THROW);
+		m |= (1u << NHRT_IACT_QUAFF) | (1u << NHRT_IACT_DIP);
 		if (o->otyp == POT_OIL && objects[o->otyp].oc_name_known) {
 			m |= 1u << NHRT_IACT_APPLY;
 		}
@@ -838,9 +857,9 @@ static uint32_t obj_actions_mask_readonly(const struct obj *o) {
 		m |= 1u << NHRT_IACT_READ;
 		break;
 	case FOOD_CLASS:
-		if (o->otyp == TIN || is_edible(mo)) m |= 1u << NHRT_IACT_EAT;
 		if (o->otyp == FORTUNE_COOKIE) m |= 1u << NHRT_IACT_READ;
 		if (o->otyp == CREAM_PIE || o->otyp == EUCALYPTUS_LEAF) m |= 1u << NHRT_IACT_APPLY;
+		if (o->otyp == LUMP_OF_ROYAL_JELLY) m |= 1u << NHRT_IACT_RUB;
 		if (o->otyp == MEAT_RING) {
 			if (worn_arm) m |= 1u << NHRT_IACT_REMOVE;
 			else m |= 1u << NHRT_IACT_PUTON;
@@ -850,29 +869,39 @@ static uint32_t obj_actions_mask_readonly(const struct obj *o) {
 		m |= (1u << NHRT_IACT_ZAP) | (1u << NHRT_IACT_ENGRAVE) | (1u << NHRT_IACT_APPLY);
 		break;
 	case TOOL_CLASS:
-		m |= 1u << NHRT_IACT_APPLY;
+		if (o->otyp != BLINDFOLD && o->otyp != LENSES) {
+			m |= 1u << NHRT_IACT_APPLY;
+		}
 		if (o->otyp == BLINDFOLD || o->otyp == TOWEL || o->otyp == LENSES) {
 			if (worn_arm) m |= 1u << NHRT_IACT_REMOVE;
 			else m |= 1u << NHRT_IACT_PUTON;
 		}
 		if (o->otyp == TOWEL || o->otyp == MAGIC_MARKER) m |= 1u << NHRT_IACT_ENGRAVE;
-		if (Is_container(o)) m |= 1u << NHRT_IACT_TIP;
-		if (o->otyp == OIL_LAMP || o->otyp == MAGIC_LAMP) m |= 1u << NHRT_IACT_RUB;
-		if (is_weptool(o) && o != uwep) m |= 1u << NHRT_IACT_WIELD;
+		if ((Is_container(o) && (Has_contents(o) || !o->cknown))
+		    || (o->otyp == HORN_OF_PLENTY && (o->spe > 0 || !o->known))) {
+			m |= 1u << NHRT_IACT_TIP;
+		}
+		if (o->otyp == OIL_LAMP || o->otyp == MAGIC_LAMP || o->otyp == BRASS_LANTERN) {
+			m |= 1u << NHRT_IACT_RUB;
+		}
 		break;
 	case GEM_CLASS:
-		m |= (1u << NHRT_IACT_THROW) | (1u << NHRT_IACT_ENGRAVE);
+		m |= 1u << NHRT_IACT_ENGRAVE;
 		if (o != uquiver) m |= 1u << NHRT_IACT_QUIVER;
-		if (o->otyp == TOUCHSTONE) m |= 1u << NHRT_IACT_RUB;
+		if (is_graystone(mo)) m |= 1u << NHRT_IACT_RUB;
 		break;
 	case COIN_CLASS:
 		m |= 1u << NHRT_IACT_APPLY;
 		break;
 	default:
-		if (!worn_arm) m |= 1u << NHRT_IACT_THROW;
 		break;
 	}
-	if (o->oartifact > 0 && o->dknown) m |= 1u << NHRT_IACT_INVOKE;
+	if ((o->otyp == FAKE_AMULET_OF_YENDOR && !o->known)
+	    || (o->oartifact > 0 && o->dknown)
+	    || objects[o->otyp].oc_unique
+	    || o->otyp == CRYSTAL_BALL) {
+		m |= 1u << NHRT_IACT_INVOKE;
+	}
 	if (o->unpaid) {
 		struct monst *shkp = shop_keeper(*in_rooms(u.ux, u.uy, SHOPBASE));
 		if (shkp && inhishop(shkp)) {
@@ -1918,6 +1947,8 @@ static void win_clear_contents(struct nh_window *w) {
 	}
 	w->item_count = 0;
 	w->prompt[0] = '\0';
+	w->is_bill = 0;
+	w->shop_credit = 0;
 	w->curs_x = 0;
 	w->curs_y = 0;
 }
@@ -1993,7 +2024,7 @@ static void win_append_item_locked(
 				if (val > 2000000000LL) val = 2000000000LL;
 				p++;
 			}
-			if (*p == ' ' && val > 1 && strncmp(p, " Zm,", 4) != 0) {
+			if (*p == ' ' && val > 1) {
 				max_cnt = (int32_t)val;
 			}
 		}
@@ -2398,17 +2429,70 @@ static void nhw_add_menu(winid w, const glyph_info *g, const ANY_P *id,
 	nh_mutex_unlock(&G.mu);
 }
 
+static int32_t active_bill_shop_credit_readonly(void) {
+	struct monst *shkp = NULL, *nxtm = NULL, *resident = NULL, *billed = NULL;
+	int nexttosk = 0;
+	for (shkp = fmon; shkp; shkp = shkp->nmon) {
+		if (DEADMONSTER(shkp) || !shkp->isshk || !ESHK(shkp)) continue;
+		if (m_next2u(shkp)) {
+			if (!nxtm || nxtm->mpeaceful) {
+				nexttosk++;
+				nxtm = shkp;
+			}
+		}
+		if (inhishop(shkp) && *u.ushops && (*u.ushops == ESHK(shkp)->shoproom)) {
+			resident = shkp;
+		}
+		if (ESHK(shkp)->billct > 0 && (m_next2u(shkp) || inhishop(shkp))) {
+			billed = shkp;
+		}
+	}
+	struct monst *target = NULL;
+	if (nxtm && nexttosk == 1 && ESHK(nxtm)->billct > 0) target = nxtm;
+	else if (resident && ESHK(resident)->billct > 0) target = resident;
+	else if (billed) target = billed;
+	else if (nxtm && nexttosk == 1) target = nxtm;
+	else if (resident) target = resident;
+	if (target && target->isshk && ESHK(target) && ESHK(target)->credit > 0) {
+		long c = ESHK(target)->credit;
+		return (c > 2000000000L) ? 2000000000 : (int32_t)c;
+	}
+	return 0;
+}
+
+static int32_t parse_zm_price(const char *str) {
+	if (!str) return 0;
+	const char *p = str;
+	while (*p == ' ') p++;
+	if (*p < '0' || *p > '9') return 0;
+	long long val = 0;
+	while (*p >= '0' && *p <= '9') {
+		val = val * 10 + (*p - '0');
+		if (val > 2000000000LL) val = 2000000000LL;
+		p++;
+	}
+	if (strncmp(p, " Zm,", 4) == 0) {
+		return (int32_t)val;
+	}
+	return 0;
+}
+
 static void nhw_end_menu(winid w, const char *prompt) {
 	nh_mutex_lock(&G.mu);
 	struct nh_window *win = get_win_locked(w);
 	if (win) {
 		copy_str(win->prompt, NHRT_LINE_BUF, prompt);
 		int is_bill = (prompt && strcmp(prompt, "Pay for which items?") == 0);
+		win->is_bill = is_bill;
+		win->shop_credit = is_bill ? active_bill_shop_credit_readonly() : 0;
 		int next_let = 0;
 		for (int32_t i = 0; i < win->item_count; i++) {
 			struct nh_menu_entry *e = &win->items[i];
 			if (is_bill) {
 				e->max_count = 0;
+				e->bill_price = e->selectable ? parse_zm_price(e->text) : 0;
+			} else {
+				e->bill_price = 0;
 			}
 			if (e->selectable && e->ch == 0) {
 				if (next_let < 26) e->ch = (char)('a' + next_let);
@@ -3770,6 +3854,11 @@ NHRT_API void nhrt_get_snapshot(struct nhrt_snapshot *out) {
 	struct nh_window *w = get_win_locked(G.prompt_win);
 	if (w) {
 		copy_str(out->modal_prompt, NHRT_LINE_BUF, w->prompt);
+		out->modal_is_bill = w->is_bill;
+		out->modal_shop_credit = w->shop_credit;
+	} else {
+		out->modal_is_bill = 0;
+		out->modal_shop_credit = 0;
 	}
 	out->world = G.world;
 	nh_mutex_unlock(&G.mu);
@@ -3825,6 +3914,7 @@ NHRT_API int32_t nhrt_visit_modal_menu(int32_t wid, nhrt_menu_item_cb cb, void *
 			v.selectable = e->selectable;
 			v.preselected = e->preselected;
 			v.max_count = e->max_count;
+			v.bill_price = e->bill_price;
 			v.text = e->text ? e->text : "";
 			cb(&v, ud);
 		}

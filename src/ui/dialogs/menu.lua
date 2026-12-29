@@ -70,24 +70,8 @@ local EMPTY_SEL <const> = { map = {}, count = 0 }
 local EMPTY_ROWS <const> = {}
 local EMPTY_QTY <const> = {}
 
-local function parse_bill_cost(text)
-	if not text or text == "" then return nil end
-	local zm <const> = string_match(text, "^%s*(%d+)%s+Zm,%s*.+$")
-	return zm and tonumber(zm) or nil
-end
-
 local function is_bill_menu(ps)
-	if not ps or ps.how ~= PICK_ANY then return false end
-	if ps.query == "Pay for which items?" then return true end
-	local items <const> = ps.items
-	if items then
-		for i = 1, #items do
-			if items[i].selectable then
-				return parse_bill_cost(items[i].text) ~= nil
-			end
-		end
-	end
-	return false
+	return ps ~= nil and ps.how == PICK_ANY and (ps.is_bill == true or ps.query == "Pay for which items?")
 end
 
 local function is_vanquished_menu(ps)
@@ -581,6 +565,10 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 		local _ <const> = lang.current()
 		local base <const> = q ~= "" and L.prompt(q, m.touch_ui()) or lang.t("modal.default_title")
 		if is_bill_menu(ps) then
+			local credit <const> = ps.shop_credit or 0
+			if credit > 0 then
+				return lang.t("modal.pay_title_credit", { title = base, gold = gold_sig(), credit = credit })
+			end
 			return lang.t("modal.pay_title_gold", { title = base, gold = gold_sig() })
 		end
 		return base
@@ -609,14 +597,26 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 					for i = 1, #items do
 						local it <const> = items[i]
 						if it.selectable and sm[it.index] ~= nil then
-							local c <const> = parse_bill_cost(it.text)
-							if c then total = total + c end
+							local c <const> = it.bill_price
+							if c and c > 0 then total = total + c end
 						end
 					end
 				end
 				local gold <const> = gold_sig()
-				local pay_key <const> = (total > gold) and "modal.pay_short" or "modal.pay_confirm"
-				confirm_lbl = lang.t(pay_key, { total = total, count = sel.count })
+				local credit <const> = ps.shop_credit or 0
+				local avail <const> = gold + credit
+				if total > avail then
+					confirm_lbl = lang.t("modal.pay_short", { total = total, count = sel.count })
+				elseif credit > 0 and total > 0 then
+					local cash_due <const> = math_max(0, total - credit)
+					if cash_due == 0 then
+						confirm_lbl = lang.t("modal.pay_credit", { total = total, count = sel.count })
+					else
+						confirm_lbl = lang.t("modal.pay_mixed", { total = total, cash = cash_due, count = sel.count })
+					end
+				else
+					confirm_lbl = lang.t("modal.pay_confirm", { total = total, count = sel.count })
+				end
 			else
 				confirm_lbl = lang.t("modal.multi_confirm", { count = sel.count })
 			end
