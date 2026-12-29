@@ -100,23 +100,25 @@ function HeroCard:is_over(x, y)
 	return false
 end
 
+local function rect_safe_bottom(safe, rect, c_left, c_right)
+	if rect and rect.w > 0 and rect.h > 0 and c_left < rect.x + rect.w + 4 and c_right > rect.x - 4 then
+		local b <const> = rect.y + rect.h + 4
+		if b > safe then return b end
+	end
+	return safe
+end
+
 function HeroCard:top_safe_for_span(c_left, c_right)
 	if self._layout_ver then self._layout_ver() end
 	local r <const> = self._rects
 	local vm <const> = self._vm()
 	local safe = 12
-	local function check(rect)
-		if rect and rect.w > 0 and rect.h > 0 and c_left < rect.x + rect.w + 4 and c_right > rect.x - 4 then
-			local b <const> = rect.y + rect.h + 4
-			if b > safe then safe = b end
-		end
-	end
-	if vm.ready then check(r.card) end
-	if vm.has_fatal then check(r.fatal) end
-	if vm.time_mode then check(r.time_bar) end
-	for i = 1, vm.badge_n do check(r[BADGE_IDS[i]]) end
+	if vm.ready then safe = rect_safe_bottom(safe, r.card, c_left, c_right) end
+	if vm.has_fatal then safe = rect_safe_bottom(safe, r.fatal, c_left, c_right) end
+	if vm.time_mode then safe = rect_safe_bottom(safe, r.time_bar, c_left, c_right) end
+	for i = 1, vm.badge_n do safe = rect_safe_bottom(safe, r[BADGE_IDS[i]], c_left, c_right) end
 	local ti <const> = self._tip_idx()
-	if ti ~= nil and ti <= vm.badge_n then check(r.tip_box) end
+	if ti ~= nil and ti <= vm.badge_n then safe = rect_safe_bottom(safe, r.tip_box, c_left, c_right) end
 	return safe
 end
 
@@ -457,7 +459,9 @@ function mod.new(layout, ctx, session)
 	for i = 1, MAX_BADGES do badge_row_props[i] = badge_nodes[i] end
 
 	local card_w <const> = S.memo(function()
-		return layout.compact() and math_min(176, math_floor(layout.vw_sig() * 0.48)) or 264
+		local vw <const> = layout.vw_sig()
+		if vw < 360 then return math_min(148, math_floor(vw * 0.46)) end
+		return layout.compact() and math_min(176, math_floor(vw * 0.48)) or 264
 	end)
 	local card_h <const> = S.memo(function()
 		return layout.compact() and 56 or 78
@@ -530,18 +534,24 @@ function mod.new(layout, ctx, session)
 				},
 			},
 		},
-		-- Top-center Fatal Banner
+		-- Fatal Banner: top-center on desktop; top-right below TopRight on compact so it never
+		-- overlaps HeroCard, abnormal badges, or PAUSED on 320x240 / 390x664!
 		Row {
 			position = "absolute",
 			left = 0,
 			top = S.memo(function() return layout.compact() and 68 or 12 end),
 			width = layout.vw_sig,
-			justify = "center",
+			padding = S.memo(function() return layout.compact() and "0 8 0 0" or "0 0 0 0" end),
+			justify = S.memo(function() return layout.compact() and "flex-end" or "center" end),
 			display = S.memo(function() return vm().has_fatal and "flex" or "none" end),
 			Box {
 				id = "fatal",
-				width = S.memo(function() return math_min(layout.vw_sig() - 24, layout.compact() and 240 or 320) end),
-				height = 26,
+				width = S.memo(function()
+					local vw <const> = layout.vw_sig()
+					if not layout.compact() then return math_min(vw - 24, 320) end
+					return math_min(math_max(150, vw - 116), 240)
+				end),
+				height = S.memo(function() return (layout.compact() and layout.vw_sig() < 380) and 24 or 26 end),
 			},
 		},
 	}

@@ -792,6 +792,7 @@ static uint32_t obj_actions_mask_readonly(const struct obj *o) {
 	int is_wep_slot = (o == uwep || o == uswapwep || o == uquiver);
 
 	if (is_wep_slot) m |= 1u << NHRT_IACT_UNWIELD;
+	if (o == uquiver) m |= 1u << NHRT_IACT_FIRE;
 	if (o == uwep && uswapwep) m |= 1u << NHRT_IACT_SWAP;
 	if (o == uswapwep) m |= 1u << NHRT_IACT_SWAP;
 	if ((o == uwep || o == uswapwep) && (u.twoweap || (uwep && uswapwep))) {
@@ -802,8 +803,10 @@ static uint32_t obj_actions_mask_readonly(const struct obj *o) {
 	case WEAPON_CLASS:
 		if (o != uwep) m |= 1u << NHRT_IACT_WIELD;
 		if (o != uquiver) m |= 1u << NHRT_IACT_QUIVER;
-		if (o == uquiver) m |= 1u << NHRT_IACT_FIRE;
 		if (!worn_arm) m |= 1u << NHRT_IACT_THROW;
+		if (is_pick(mo) || is_axe(mo) || is_pole(mo) || o->otyp == BULLWHIP) {
+			m |= 1u << NHRT_IACT_APPLY;
+		}
 		m |= 1u << NHRT_IACT_ENGRAVE;
 		break;
 	case ARMOR_CLASS:
@@ -824,6 +827,9 @@ static uint32_t obj_actions_mask_readonly(const struct obj *o) {
 		break;
 	case POTION_CLASS:
 		m |= (1u << NHRT_IACT_QUAFF) | (1u << NHRT_IACT_DIP) | (1u << NHRT_IACT_THROW);
+		if (o->otyp == POT_OIL && objects[o->otyp].oc_name_known) {
+			m |= 1u << NHRT_IACT_APPLY;
+		}
 		break;
 	case SCROLL_CLASS:
 		m |= 1u << NHRT_IACT_READ;
@@ -834,6 +840,7 @@ static uint32_t obj_actions_mask_readonly(const struct obj *o) {
 	case FOOD_CLASS:
 		if (o->otyp == TIN || is_edible(mo)) m |= 1u << NHRT_IACT_EAT;
 		if (o->otyp == FORTUNE_COOKIE) m |= 1u << NHRT_IACT_READ;
+		if (o->otyp == CREAM_PIE || o->otyp == EUCALYPTUS_LEAF) m |= 1u << NHRT_IACT_APPLY;
 		if (o->otyp == MEAT_RING) {
 			if (worn_arm) m |= 1u << NHRT_IACT_REMOVE;
 			else m |= 1u << NHRT_IACT_PUTON;
@@ -854,7 +861,8 @@ static uint32_t obj_actions_mask_readonly(const struct obj *o) {
 		if (is_weptool(o) && o != uwep) m |= 1u << NHRT_IACT_WIELD;
 		break;
 	case GEM_CLASS:
-		m |= (1u << NHRT_IACT_THROW) | (1u << NHRT_IACT_QUIVER) | (1u << NHRT_IACT_ENGRAVE);
+		m |= (1u << NHRT_IACT_THROW) | (1u << NHRT_IACT_ENGRAVE);
+		if (o != uquiver) m |= 1u << NHRT_IACT_QUIVER;
 		if (o->otyp == TOUCHSTONE) m |= 1u << NHRT_IACT_RUB;
 		break;
 	case COIN_CLASS:
@@ -1985,7 +1993,7 @@ static void win_append_item_locked(
 				if (val > 2000000000LL) val = 2000000000LL;
 				p++;
 			}
-			if (*p == ' ' && val > 1) {
+			if (*p == ' ' && val > 1 && strncmp(p, " Zm,", 4) != 0) {
 				max_cnt = (int32_t)val;
 			}
 		}
@@ -2395,9 +2403,13 @@ static void nhw_end_menu(winid w, const char *prompt) {
 	struct nh_window *win = get_win_locked(w);
 	if (win) {
 		copy_str(win->prompt, NHRT_LINE_BUF, prompt);
+		int is_bill = (prompt && strcmp(prompt, "Pay for which items?") == 0);
 		int next_let = 0;
 		for (int32_t i = 0; i < win->item_count; i++) {
 			struct nh_menu_entry *e = &win->items[i];
+			if (is_bill) {
+				e->max_count = 0;
+			}
 			if (e->selectable && e->ch == 0) {
 				if (next_let < 26) e->ch = (char)('a' + next_let);
 				else if (next_let < 52) e->ch = (char)('A' + (next_let - 26));

@@ -347,7 +347,18 @@ function PlayScreen:_handle_hud_action(id, a, b)
 	elseif id == "toggle_qedit" then
 		self.hud.quickbar:toggle_edit()
 	elseif id == "quickslot" and a then
-		self.hud.quickbar:on_slot_click(a, self.session)
+		local qres <const> = self.hud.quickbar:on_slot_click(a, self.session)
+		if qres == "pick_slot" then
+			local inv <const> = self.session.inv_sig()
+			local sp <const> = self.session.spells_sig()
+			if inv and #inv > 0 then
+				self.hud:open_drawer("bag", "all")
+			elseif sp and #sp > 0 then
+				self.hud:open_drawer("spells")
+			else
+				self.hud:open_drawer("bag", "all")
+			end
+		end
 	elseif id == "primary_action" then
 		if self.prompt.kind == "none" then self.session:refresh(false) end
 		if not self.prompt.command then return end

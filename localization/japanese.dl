@@ -56,6 +56,9 @@ japanese :
 	debug.cycle_tod : "昼夜の光を切替"
 	modal.multi_confirm : "確定 (${count})"
 	modal.multi_confirm_s : "決定 (${count})"
+	modal.pay_confirm : "支払 $${total} (${count})"
+	modal.pay_short : "支払 $${total} (${count}・不足)"
+	modal.pay_title_gold : "${title}・所持 $${gold}"
 	modal.close : "閉じる"
 	modal.close_s : "閉じる"
 	modal.cancel : "取消"
@@ -738,6 +741,51 @@ japanese :
 	nh.lock.force_pry : "${item}を隙間に差し込んでこじ開けようとした。"
 	nh.lock.force_bash : "${item}で叩き割り始めた。"
 	nh.lock.cant_fix : "${item}では壊れた鍵は直せない。"
+	nh.bill.row : "$${cost} ・ ${item}"
+	nh.bill.row_each : "$${cost} ・ ${item}（単価 $${unit}）"
+	nh.bill.contents_of : "${item}の中身"
+	nh.bill.and_contents : "${item}とその中身"
+	nh.shop.welcome : "「ようこそ${shk}の${shop}へ、${name}！」"
+	nh.shop.welcome_again : "「またのお越しを歓迎します、${name}！${shk}の${shop}へようこそ！」"
+	nh.shop.enter : "${shk}の${shop}に入った！"
+	nh.shop.enter_again : "再び${shk}の${shop}に入った！"
+	nh.shop.thanks : "「${shk}の${shop}をご利用ありがとうございます！」"
+	nh.shop.thanks_nod : "${shk}は${shop}での買い物にうなずいて礼をした！"
+	nh.shop.quote_per : "「お客さんへの特価ですよ！${item}は1つ ${n} ゾークミッドです。」"
+	nh.shop.quote_this : "「お客さんへの特価ですよ！この${item}は ${n} ゾークミッドです。」"
+	nh.shop.quote_contents : "「お客さんへの特価ですよ！この${item}の中身は ${n} ゾークミッドです。」"
+	nh.shop.cost_each : "${item}は1つ ${n} ゾークミッドかかります。"
+	nh.shop.cost_one : "${item}は ${n} ゾークミッドかかります。"
+	nh.shop.list_each : "${item}の定価は1つ ${n} ゾークミッドです。"
+	nh.shop.list_one : "${item}の定価は ${n} ゾークミッドです。"
+	nh.shop.no_interest : "${shk}は${item}に興味がないようだ。"
+	nh.shop.not_notice : "${shk}は気づいていない。"
+	nh.shop.not_enough_for : "${item}の代金を支払うだけの所持金が足りない。"
+	nh.shop.not_enough_any : "品を買うための所持金が足りない。"
+	nh.shop.no_gold_credit : "所持金も店の預け金も残っていない。"
+	nh.shop.owe_destroyed : "破損した品の弁償として ${n} 金の負債が生じた。"
+	nh.shop.caused_damage : "${n} 金相当の損害を与えてしまった！"
+	nh.msg.now_wield : "${item}を装備した。"
+	nh.msg.welded_item : "${item}が手に呪われて張り付いた！"
+	nh.msg.welded_cant : "武器が手に張り付いているため、${item}に持ち替えられない。"
+	nh.msg.strangle_constricting : "首がだんだん締め付けられていく。"
+	nh.msg.strangle_pressure : "首にかかる締め付けがさらに強まった。"
+	nh.msg.strangle_relieved : "首の締め付けが解け、息ができるようになった！"
+	nh.msg.turning_color : "顔色がみるみる${col}に変わっていく。"
+	nh.msg.chest_needle : "指先に針が刺さる感触がした。"
+	nh.msg.chest_gas : "${item}から有毒なガスが噴き出した。"
+	nh.msg.chest_color_gas : "${item}から${col}ガスが噴き出した。"
+	nh.msg.firetrap_burst : "${item}から炎の柱が噴き上がった！"
+	nh.msg.steam_erupt : "${item}から熱い蒸気の泡が噴き出した！"
+	nh.msg.chest_explode : "${item}が大爆発した！"
+	nh.msg.new_energy : "脚に新たな力がみなぎった！"
+	nh.msg.rematerialize : "体が再び実体化した。"
+	nh.msg.cant_see_mon : "突然、${mon}の姿が見えなくなった。"
+	nh.msg.bought_for : "${item}を ${n} 枚の金貨で購入した。"
+	nh.msg.paid_for : "${item}の代金として ${n} 枚の金貨を支払った。"
+	nh.msg.sold_for : "${item}を ${n} 枚の金貨で売却した。"
+	nh.msg.owe_shk : "${shk}に ${n} 枚の金貨の未払いがある。"
+	nh.msg.owe_total : "合計 ${n} 枚の金貨の未払いがある。"
 	nh.msg.surface_engrave : "${loc}に文字が刻まれている：「${text}」"
 	nh.msg.welcome_back : "更始道の迷宮へおかえりなさい！"
 	nh.msg.finish_disrobing : "装備を外し終えた。"
@@ -1968,6 +2016,48 @@ japanese :
 			you_succeed_in_unlocking_the_box : "箱の鍵を開けることに成功した。"
 			you_succeed_in_locking_the_chest : "宝箱に鍵をかけることに成功した。"
 			you_succeed_in_locking_the_box : "箱に鍵をかけることに成功した。"
+			it_constricts_your_throat : "それが喉を強く締め付けた！"
+			you_find_it_hard_to_breathe : "息が苦しくなってきた。"
+			you_re_gasping_for_air : "空気を求めてあえいでいる。"
+			you_can_no_longer_breathe : "もはや息ができない！"
+			you_suffocate : "窒息して力尽きた。"
+			your_blood_is_having_trouble_reaching_your_brain : "脳へ血が届きにくくなっている。"
+			your_consciousness_is_fading : "意識が遠のいていく……"
+			you_trigger_a_trap : "わなを作動させてしまった！"
+			you_set_it_off : "うっかりわなを作動させてしまった！"
+			you_are_jolted_by_a_surge_of_electricity : "激しい電撃が体を貫いた！"
+			you_don_t_seem_to_be_affected : "特に影響は受けていないようだ。"
+			suddenly_you_are_frozen_in_place : "突然その場に凍りついて動けなくなった！"
+			you_momentarily_stiffen : "一瞬だけ体がこわばった。"
+			you_can_move_again : "再び動けるようになった。"
+			but_luckily_the_explosive_charge_is_a_dud : "幸いにも爆薬は不発だった！"
+			but_luckily_the_electric_charge_is_grounded : "幸いにも電撃は地面に逃げた！"
+			but_luckily_the_flame_fizzles_out : "幸いにも炎は立ち消えた！"
+			but_luckily_the_poisoned_needle_misses : "幸いにも毒針は外れた！"
+			but_luckily_the_gas_cloud_blows_away : "幸いにも毒ガスは風に流された！"
+			you_don_t_find_anything_here_to_loot : "ここには探れる容器や品が見当たらない。"
+			being_confused_you_find_nothing_to_loot : "混乱していて何も探り出せなかった。"
+			your_quickness_feels_very_natural : "体の素早さがごく自然に感じられる。"
+			your_quickness_feels_less_natural : "身のこなしの軽快さが少し鈍った気がする。"
+			you_are_suddenly_moving_faster : "突然、動きが素早くなった。"
+			you_are_suddenly_moving_much_faster : "突然、動きが見違えるほど素早くなった！"
+			your_knees_seem_more_flexible_now : "膝が以前よりしなやかに動く気がする。"
+			you_materialize_on_a_different_level : "別の階層へ瞬間転移した！"
+			you_materialize_in_a_different_location : "別の場所へ瞬間転移した！"
+			you_materialize_in_the_same_location : "同じ場所に再び現れた！"
+			suddenly_you_cannot_see_yourself : "突然、自分の姿が見えなくなった。"
+			you_still_cannot_see : "依然として目が見えない。"
+			you_have_no_credit_or_debt_in_here : "この店には預け金も未払いもない。"
+			you_have_no_credit_in_here : "この店には預け金がない。"
+			the_price_is_deducted_from_your_credit : "代金は預け金から差し引かれた。"
+			the_price_is_partially_covered_by_your_credit : "代金の一部が預け金で賄われた。"
+			your_debt_is_covered_by_your_credit : "負債は預け金で全額精算された。"
+			that_debt_is_partially_offset_by_your_credit : "その負債の一部が預け金で相殺された。"
+			there_appears_to_be_no_shopkeeper_here_to_receive_your_payment : "ここには代金を受け取る店主がいないようだ。"
+			you_don_t_owe_anybody_anything : "誰にも未払いはない。"
+			you_have_nothing_to_pay_for : "支払うべき品はない。"
+			you_regain_consciousness : "意識を取り戻した。"
+			where_do_you_want_to_be_teleported : "どこへ転移しますか？"
 			you_succeed_in_picking_the_lock : "解錠に成功した。"
 			you_succeed_in_forcing_the_lock : "鍵をこじ開けることに成功した。"
 			klick : "カチリ！"
@@ -2062,12 +2152,33 @@ japanese :
 			you_have_no_weapon_readied : "武器を構えていない。"
 			the_spellbook_crumbles_to_dust : "魔導書は塵となって崩れ去った！"
 			this_spellbook_is_too_difficult_for_you_to_comprehend : "この魔導書は難解すぎて読み解けない。"
+			sorry : "残念、失敗した。"
 		msg_sub :
 			{ "Since you were in wizard mode", "デバッグモードのため記録は記録表に登録されません。" }
 			{ "welded to your hand", "呪われて手から離れない！" }
 			{ "is cursed", "呪われている！" }
 			{ "You hear someone counting money", "遠くでお金を数える音が聞こえる。" }
 			{ "You hear someone counting gold coins", "遠くで金貨を数える音が聞こえる。" }
+			{ "You hear the chime of a cash register", "遠くから勘定箱の鳴る音が聞こえる。" }
+			{ "You hear a distant howling", "遠くから遠吠えが聞こえる。" }
+			{ "You hear a splash", "近くで水しぶきの音がした。" }
+			{ "You hear a chugging sound", "近くでごくごく飲む音が聞こえる。" }
+			{ "You hear a slurping sound", "近くですする音が聞こえる。" }
+			{ "You hear a crunching sound", "近くでバリバリと砕ける音が聞こえる。" }
+			{ "You hear a crushing sound", "近くで押しつぶされる音が聞こえる。" }
+			{ "You hear a crashing sound", "近くで激しい衝撃音が響いた。" }
+			{ "You hear a crumbling sound", "近くで崩れ落ちる音が聞こえる。" }
+			{ "You hear a clanging sound", "近くで金属の鳴る音が聞こえる。" }
+			{ "You hear a clank", "近くで金属音が響いた。" }
+			{ "You hear a thud", "近くで鈍い音がした。" }
+			{ "You hear a loud click", "近くで大きなカチリという音がした！" }
+			{ "You hear a soft click", "近くでかすかなカチリという音がした。" }
+			{ "You hear a rumbling noise", "遠くで地鳴りのような轟音が響く。" }
+			{ "You hear a door unlock and open", "近くで扉の鍵が開き、開く音がした。" }
+			{ "You hear a door crash open", "近くで扉が勢いよく蹴破られる音がした！" }
+			{ "You hear the footsteps of a guard on patrol", "近くで巡回する衛兵の足音が聞こえる。" }
+			{ "You hear a scream, \"Thief!\"", "近くで「泥棒！」という叫び声が聞こえた！" }
+			{ "You hear someone searching", "近くで誰かが探し回る気配がする。" }
 			{ "Do you want your possessions identified", "所持品を鑑定して確認しますか？" }
 			{ "Do you want to see your attributes", "最終能力を確認しますか？" }
 			{ "Do you want to see your conduct", "誓約・戒律を確認しますか？" }
@@ -2103,6 +2214,8 @@ japanese :
 			{ "What type of things do you want to take off?", "どの種類の装備を外しますか？" }
 			{ "What do you want to take off?", "どの装備を外しますか？" }
 			{ "What do you want to put on?", "どの装飾を着けますか？" }
+			{ "Pay for which items?", "どの品の代金を払いますか？" }
+			{ "Where do you want to be teleported?", "どこへ転移しますか？" }
 			{ "What do you want to remove?", "どの装飾を外しますか？" }
 			{ "What do you want to drop?", "どの品を置きますか？" }
 			{ "What do you want to throw?", "どの品を投げますか？" }
@@ -2178,6 +2291,10 @@ japanese :
 			final_characteristics : "最終能力値"
 			select_one_item : "閲覧する項目を選んでください："
 			your_inventory : "所持品一覧"
+			used_up_item : "消費済みの品："
+			used_up_items : "消費済みの品："
+			unpaid_item : "未払いの品："
+			unpaid_items : "未払いの品："
 			discoveries : "見聞録"
 			fighting_skills : "戦闘技"
 			weapon_skills : "武器技能"
@@ -2308,6 +2425,8 @@ japanese :
 		getpos_goal :
 			a_monster_object_or_location : "魔物・品・場所"
 			desired_location : "目的の場所"
+			the_desired_position : "目的の位置"
+			desired_position : "目的の位置"
 			where_you_want_to_travel : "移動したい場所"
 			a_monster : "魔物"
 			an_unknown_object : "調べる品"
@@ -2389,6 +2508,30 @@ japanese :
 			vibrating_square : "振動する床"
 			trapped_door : "わな付きの扉"
 			trapped_chest : "わな付きの箱"
+		shop_type :
+			general_store : "よろず屋"
+			used_armor_dealership : "中古防具店"
+			armor_shop : "防具屋"
+			second_hand_bookstore : "古本・巻物店"
+			scroll_shop : "巻物屋"
+			liquor_emporium : "薬と酒の店"
+			potion_shop : "薬屋"
+			antique_weapons_outlet : "古武器店"
+			weapon_shop : "武器屋"
+			delicatessen : "食料品店"
+			food_shop : "食料屋"
+			jewelers : "宝石・指輪店"
+			ring_shop : "指輪屋"
+			quality_apparel_and_accessories : "魔杖・装飾品店"
+			wand_shop : "杖屋"
+			hardware_store : "道具・金物店"
+			tool_shop : "道具屋"
+			rare_books : "希少魔導書専門店"
+			bookstore : "魔導書屋"
+			health_food_store : "自然食品店"
+			vegetarian_food_shop : "精進食品店"
+			lighting_store : "灯火具専門店"
+			lighting_shop : "灯火具屋"
 		insight_sub :
 			{ "Character rerolling was not enabled", "規則：能力の振り直しは無効でした。" }
 			{ "Your character was not rerolled", "規則：初期能力の振り直しはしていません。" }

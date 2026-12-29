@@ -503,7 +503,7 @@ function mod.new(layout, ctx, session, world)
 	for i = 1, MAX_SYS_ITEMS do sys_pop_props[i] = sys_nodes[i] end
 
 	local box_w <const> = S.memo(function()
-		if is_tiny() then return math_min(156, math_floor(layout.vw_sig() * 0.48)) end
+		if is_tiny() then return math_min(148, math_floor(layout.vw_sig() * 0.46)) end
 		return layout.compact() and math_min(176, math_floor(layout.vw_sig() * 0.46)) or 194
 	end)
 	local btn_sz <const> = S.memo(function()

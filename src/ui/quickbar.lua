@@ -109,17 +109,72 @@ end
 
 function Quickbar:is_pinned(kind, id, visible_slots)
 	local limit <const> = (visible_slots and visible_slots >= 1 and visible_slots <= MAX_SLOTS) and visible_slots or self:visible_slots()
-	local pins <const> = self.pins_sig()
+	local resolved <const> = self.resolved_sig()
+	if not resolved then return nil end
 	for i = 1, limit do
-		local p <const> = pins[i]
-		if p and p.kind == kind and p.id == id then
-			return i
+		local sl <const> = resolved[i]
+		if sl and sl.kind == kind then
+			if (kind == "item" and sl.o_id == id) or (kind == "spell" and sl.sp_id == id) then
+				return i
+			end
 		end
 	end
 	return nil
 end
 
+function Quickbar:prune_stale(inv, spells)
+	if not self._seeded or not inv then return false end
+	local snap <const> = self._session and self._session.snap
+	if snap and not snap.in_game then return false end
+	local pins <const> = self.pins_sig()
+	local changed = false
+	local next_p <const> = table_create(MAX_SLOTS, 0)
+	local sel <const> = self.sel_slot_sig()
+	local next_sel = sel
+	for i = 1, MAX_SLOTS do
+		local p <const> = pins[i]
+		if p then
+			local alive = false
+			if p.kind == "item" then
+				for j = 1, #inv do
+					if inv[j].o_id == p.id then
+						alive = true
+						break
+					end
+				end
+			elseif p.kind == "spell" then
+				if not spells then
+					alive = true
+				else
+					for j = 1, #spells do
+						if spells[j].sp_id == p.id then
+							alive = true
+							break
+						end
+					end
+				end
+			end
+			if alive then
+				next_p[i] = p
+			else
+				changed = true
+				if next_sel == i then next_sel = nil end
+			end
+		end
+	end
+	if changed then
+		S.begin_batch()
+		self._set_pins(next_p)
+		if next_sel ~= sel then self._set_sel_slot(next_sel) end
+		S.end_batch()
+	end
+	return changed
+end
+
 function Quickbar:pin(kind, id, visible_slots)
+	if self._session then
+		self:prune_stale(self._session.inv_sig(), self._session.spells_sig())
+	end
 	local limit <const> = (visible_slots and visible_slots >= 1 and visible_slots <= MAX_SLOTS) and visible_slots or self:visible_slots()
 	local pins <const> = self.pins_sig()
 	local next_p <const> = table_create(MAX_SLOTS, 0)
@@ -235,22 +290,28 @@ function Quickbar:auto_seed_if_empty(inv, spells)
 end
 
 function Quickbar:on_slot_click(idx, session)
+	local resolved <const> = self.resolved_sig()
+	local sl <const> = resolved and resolved[idx]
 	if self.edit_sig() then
 		local prev <const> = self.sel_slot_sig()
 		if not prev then
-			if self.pins_sig()[idx] then
+			if sl then
 				self._set_sel_slot(idx)
+			else
+				-- Tapping a genuinely empty '+' slot targets it and opens Bag/Spells picker
+				self._set_sel_slot(idx)
+				return "pick_slot"
 			end
 		elseif prev == idx then
-			self:clear_slot(idx)
+			if sl then
+				self:clear_slot(idx)
+			end
 			self._set_sel_slot(nil)
 		else
 			self:swap_slots(prev, idx)
 		end
 		return true
 	end
-	local resolved <const> = self.resolved_sig()
-	local sl <const> = resolved and resolved[idx]
 	if not sl or not sl.enabled then return false end
 	if sl.kind == "spell" then
 		return session:cast_spell(sl.spell_idx)
@@ -263,9 +324,10 @@ end
 local mod <const> = {}
 
 function mod.new(session, layout)
-	local self <const> = setmetatable(table_create(0, 11), Quickbar)
+	local self <const> = setmetatable(table_create(0, 12), Quickbar)
 	self._seeded = false
 	self._layout = layout
+	self._session = session
 
 	S.root(function()
 		local pins_sig <const>, set_pins <const> = S.signal(table_create(MAX_SLOTS, 0))
@@ -278,22 +340,28 @@ function mod.new(session, layout)
 		self.sel_slot_sig = sel_slot_sig
 		self._set_sel_slot = set_sel_slot
 
-		-- Auto-seed once per run when inventory/spells arrive.
+		-- Auto-seed once per run and prune consumed/dropped items so freed slots accept new pins immediately.
 		S.effect(function()
 			local inv <const> = session.inv_sig()
 			local sp <const> = session.spells_sig()
 			if inv or sp then
 				self:auto_seed_if_empty(inv, sp)
+				self:prune_stale(inv, sp)
 			end
+		end)
+
+		-- Scalar MP memo so resolved_sig skips recomputation on unrelated snap_sig updates.
+		local mp_sig <const> = S.memo(function()
+			local snap <const> = session.snap_sig()
+			local hero <const> = snap and snap.world and snap.world.hero
+			return hero and hero.pw or 0
 		end)
 
 		self.resolved_sig = S.memo(function()
 			local pins <const> = pins_sig()
 			local inv <const> = session.inv_sig()
 			local spells <const> = session.spells_sig()
-			local snap <const> = session.snap_sig()
-			local hero <const> = snap and snap.world and snap.world.hero
-			local cur_mp <const> = hero and hero.pw or 0
+			local cur_mp <const> = mp_sig()
 			local _ <const> = lang.current()
 			local out <const> = table_create(MAX_SLOTS, 0)
 

@@ -314,7 +314,11 @@ function hud_mod.new(ui_layout, draw_ctx, session, prompt, world, modal_kind_sig
 			local vw <const> = ui_layout.vw_sig()
 			return rect_top_safe((vw - card_w) // 2, card_w)
 		end
-		local wi <const> = interact_mod.new(ui_layout, draw_ctx, rect_top_safe, ad.dock_h_sig)
+		local function top_ver_fn()
+			local hv <const> = hc._layout_ver and hc._layout_ver() or 0
+			return hv * 65536 + tr.bottom_sig() * 256 + tr.box_w_sig()
+		end
+		local wi <const> = interact_mod.new(ui_layout, draw_ctx, rect_top_safe, ad.dock_h_sig, top_ver_fn)
 		local po <const> = prompt_ov_mod.new(ui_layout, draw_ctx, session, prompt, blink_sig, hc.fatal_h_sig, ad.dock_h_sig, top_safe_fn)
 
 		local is_bag <const> = S.memo(function() return active_drawer_sig() == "bag" end)

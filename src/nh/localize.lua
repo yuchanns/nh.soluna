@@ -6,6 +6,7 @@ local math_floor <const> = math.floor
 local math_min <const> = math.min
 local pairs <const> = pairs
 local require <const> = require
+local string_byte <const> = string.byte
 local string_find <const> = string.find
 local string_format <const> = string.format
 local string_gmatch <const> = string.gmatch
@@ -235,19 +236,24 @@ function L.item(raw)
 			tr = suf_tbl[norm_key(inner)]
 		end
 		if not tr then
-			local z = string_match(inner, "^unpaid,%s*(%d+)%s+zorkmid")
-			if z then
-				tr = lang.t("nh.tag.unpaid_cost", { n = z })
+			local z, z_each = string_match(inner, "^unpaid,%s*(%d+)%s+[a-z ]+()%s*$")
+			if z and (string_find(inner, "zorkmid", 1, true) or string_find(inner, "gold piece", 1, true)) then
+				local is_each <const> = string_find(inner, "each", 1, true) ~= nil
+				tr = lang.t(is_each and "nh.tag.unpaid_each" or "nh.tag.unpaid_cost", { n = z })
 			else
-				local fs = string_match(inner, "^for sale,%s*(%d+)%s+zorkmid")
-				local cc = not fs and string_match(inner, "^contents,%s*(%d+)%s+zorkmid")
+				local fs = (string_find(inner, "zorkmid", 1, true) or string_find(inner, "gold piece", 1, true))
+					and string_match(inner, "^for sale,%s*(%d+)%s+")
+				local cc = not fs and (string_find(inner, "zorkmid", 1, true) or string_find(inner, "gold piece", 1, true))
+					and string_match(inner, "^contents,%s*(%d+)%s+")
 				local am = not fs and not cc and string_match(inner, "^attached to%s+(.+)$")
 				local cl = not fs and not cc and not am and string_match(inner, "^(%d+)%s+of%s+7%s+candles?,%s*lit$")
 				local ca = not fs and not cc and not am and not cl and string_match(inner, "^(%d+)%s+of%s+7%s+candles?%s+attached$")
 				if fs then
-					tr = lang.t("nh.tag.for_sale_cost", { n = fs })
+					local is_each <const> = string_find(inner, "each", 1, true) ~= nil
+					tr = lang.t(is_each and "nh.tag.for_sale_each" or "nh.tag.for_sale_cost", { n = fs })
 				elseif cc then
-					tr = lang.t("nh.tag.contents_cost", { n = cc })
+					local is_each <const> = string_find(inner, "each", 1, true) ~= nil
+					tr = lang.t(is_each and "nh.tag.contents_each" or "nh.tag.contents_cost", { n = cc })
 				elseif am then
 					tr = lang.t("nh.tag.attached_to", { mon = L.monster(am) })
 				elseif cl then
@@ -864,6 +870,19 @@ local function localize_terrain_desc(raw, nh)
 	return nil
 end
 
+local function localize_shop_type(st, nh)
+	local t <const> = nh and nh.shop_type and dict_lookup(nh.shop_type, st)
+	return t or st
+end
+
+local function localize_shop_obj(raw_obj)
+	local co = string_match(raw_obj, "^the contents of (.+)$")
+	if co then return lang.t("nh.bill.contents_of", { item = L.item(co) }) end
+	local ac = string_match(raw_obj, "^(.+) and its contents$")
+	if ac then return lang.t("nh.bill.and_contents", { item = L.item(ac) }) end
+	return L.item(raw_obj)
+end
+
 -- Translate NetHack gameplay message / status feedback / tutorial engraving.
 -- `touch_ui`: when true, suppresses keyboard-specific phrases in tutorial hints, safety guards & slot letters.
 -- `is_tutorial`: when true, enables built-in tutorial engraving translation; normal games preserve all player text verbatim.
@@ -1081,6 +1100,200 @@ function L.message(raw, touch_ui, is_tutorial)
 	end
 	if not out and string_find(s, "chosen you to recover the Amulet of Yendor", 1, true) then
 		out = lang.t("nh.msg.chosen_amulet")
+	end
+	-- Wield / welded / strangulation / chest traps / speed / visibility / shop dialogue & receipts
+	if not out then
+		m1 = string_match(s, "^You now wield (.+)%.$")
+		if m1 then out = lang.t("nh.msg.now_wield", { item = L.item(m1) }) end
+	end
+	if not out then
+		m1 = string_match(s, "^(.+) welds? itself to your [a-z ]+!$")
+			or string_match(s, "^(.+) is welded to your [a-z ]+!$")
+			or string_match(s, "^(.+) are welded to your [a-z ]+!$")
+		if m1 then out = lang.t("nh.msg.welded_item", { item = L.item(m1) }) end
+	end
+	if not out then
+		m1 = string_match(s, "^Since your weapon is welded to your [a-z ]+, you cannot [a-z]+ th[a-z]+ (.+)%.$")
+		if m1 then out = lang.t("nh.msg.welded_cant", { item = L.item(m1) }) end
+	end
+	if not out then
+		if string_match(s, "^Your [a-z]+ is becoming constricted%.$") then
+			out = lang.t("nh.msg.strangle_constricting")
+		elseif string_match(s, "^The pressure on your [a-z]+ increases%.$") then
+			out = lang.t("nh.msg.strangle_pressure")
+		elseif string_match(s, "^Your [a-z]+ is no longer constricted!$") then
+			out = lang.t("nh.msg.strangle_relieved")
+		elseif string_match(s, "^You feel a needle prick your [a-z]+%.$") then
+			out = lang.t("nh.msg.chest_needle")
+		elseif string_match(s, "^Your [a-z]+ get new energy%.$") then
+			out = lang.t("nh.msg.new_energy")
+		elseif string_match(s, "^Your body rematerializes") then
+			out = lang.t("nh.msg.rematerialize")
+		end
+	end
+	if not out then
+		m1 = string_match(s, "^Suddenly you cannot see (.+)%.$")
+		if m1 and m1 ~= "yourself" then
+			out = lang.t("nh.msg.cant_see_mon", { mon = L.monster(m1) })
+		end
+	end
+	if not out then
+		m1 = string_match(s, "^You're turning ([a-z ]+)%.$")
+		if m1 then out = lang.t("nh.msg.turning_color", { col = localize_color_word(m1, nh) }) end
+	end
+	if not out then
+		m1 = string_match(s, "^A cloud of noxious gas billows from (.+)%.$")
+		if m1 then
+			out = lang.t("nh.msg.chest_gas", { item = L.item(m1) })
+		else
+			local gc, gsrc = string_match(s, "^A cloud of ([a-z ]+) gas billows from (.+)%.$")
+			if gc and gsrc then
+				out = lang.t("nh.msg.chest_color_gas", { col = localize_color_word(gc, nh), item = L.item(gsrc) })
+			end
+		end
+	end
+	if not out then
+		m1 = string_match(s, "^A tower of flame [a-z]+ from (.+)!$")
+		if m1 then out = lang.t("nh.msg.firetrap_burst", { item = L.item(m1) }) end
+	end
+	if not out then
+		m1 = string_match(s, "^A cascade of steamy bubbles erupts from (.+)!$")
+		if m1 then out = lang.t("nh.msg.steam_erupt", { item = L.item(m1) }) end
+	end
+	if not out then
+		m1 = string_match(s, "^The (.+) explodes!$")
+		if m1 then out = lang.t("nh.msg.chest_explode", { item = L.item(m1) }) end
+	end
+	-- Shopkeeper welcome, thank-you, unit price quotes, receipts, credit & insufficient funds (shk.c)
+	if not out then
+		local wn, wshk, wshop = string_match(s, '^"[^,]+,%s*(.-)!%s+Welcome%s+again%s+to%s+(.-)\'s?%s+([a-z%-%s]+)!"$')
+		if wn and wshk and wshop then
+			out = lang.t("nh.shop.welcome_again", { name = wn, shk = wshk, shop = localize_shop_type(wshop, nh) })
+		else
+			wn, wshk, wshop = string_match(s, '^"[^,]+,%s*(.-)!%s+Welcome%s+to%s+(.-)\'s?%s+([a-z%-%s]+)!"$')
+			if wn and wshk and wshop then
+				out = lang.t("nh.shop.welcome", { name = wn, shk = wshk, shop = localize_shop_type(wshop, nh) })
+			end
+		end
+		if not out then
+			local eshk, eshop = string_match(s, "^You enter (.-)'s? ([a-z%-%s]+) again!$")
+			if eshk and eshop then
+				out = lang.t("nh.shop.enter_again", { shk = eshk, shop = localize_shop_type(eshop, nh) })
+			else
+				eshk, eshop = string_match(s, "^You enter (.-)'s? ([a-z%-%s]+)!$")
+				if eshk and eshop then
+					out = lang.t("nh.shop.enter", { shk = eshk, shop = localize_shop_type(eshop, nh) })
+				end
+			end
+		end
+		if not out then
+			local tshk, tshop = string_match(s, '^"Thank you for shopping in (.-)\'s? ([a-z%-%s]+)[!%.]"$')
+			if tshk and tshop then
+				out = lang.t("nh.shop.thanks", { shk = tshk, shop = localize_shop_type(tshop, nh) })
+			else
+				tshk, tshop = string_match(s, "^(.+) nods.- at you for shopping in [a-z]+ ([a-z%-%s]+)[!%.]$")
+				if tshk and tshop then
+					out = lang.t("nh.shop.thanks_nod", { shk = tshk, shop = localize_shop_type(tshop, nh) })
+				end
+			end
+		end
+		if not out then
+			local qn, qrest = string_match(s, '^"For you,.-(%d+)%s+zorkmids?%s+(.+)%."$')
+			if not qn then qn, qrest = string_match(s, '^"For you,.-(%d+)%s+gold pieces?%s+(.+)%."$') end
+			if qn and qrest then
+				local qp = string_match(qrest, "^per%s+(.+)$")
+				if qp then
+					out = lang.t("nh.shop.quote_per", { n = qn, item = localize_shop_obj(qp) })
+				else
+					local qc = string_match(qrest, "^for the contents of this%s+(.+)$")
+					if qc then
+						out = lang.t("nh.shop.quote_contents", { n = qn, item = L.item(qc) })
+					else
+						local qt = string_match(qrest, "^for this%s+(.+)$")
+						if qt then
+							out = lang.t("nh.shop.quote_this", { n = qn, item = localize_shop_obj(qt) })
+						end
+					end
+				end
+			end
+		end
+		if not out then
+			local ci, cn = string_match(s, "^The (.+) will cost you (%d+) [a-z ]+ each%.$")
+			if ci and cn then
+				out = lang.t("nh.shop.cost_each", { item = L.item(ci), n = cn })
+			else
+				ci, cn = string_match(s, "^The (.+) will cost you (%d+) [a-z ]+%.$")
+				if ci and cn then
+					out = lang.t("nh.shop.cost_one", { item = L.item(ci), n = cn })
+				end
+			end
+		end
+		if not out then
+			local li, ln = string_match(s, "^The list price of (.+) is (%d+) [a-z ]+ each%.$")
+			if li and ln then
+				out = lang.t("nh.shop.list_each", { item = localize_shop_obj(li), n = ln })
+			else
+				li, ln = string_match(s, "^The list price of (.+) is (%d+) [a-z ]+%.$")
+				if li and ln then
+					out = lang.t("nh.shop.list_one", { item = localize_shop_obj(li), n = ln })
+				end
+			end
+		end
+		if not out then
+			local nshk, nobj = string_match(s, "^(.+) has no interest in (.+)%.$")
+			if nshk and nobj then
+				out = lang.t("nh.shop.no_interest", { shk = nshk, item = L.item(nobj) })
+			else
+				local dshk = string_match(s, "^(.+) does not notice%.$")
+				if dshk then out = lang.t("nh.shop.not_notice", { shk = dshk }) end
+			end
+		end
+		if not out then
+			local bi, bn = string_match(s, "^You bought (.+) for (%d+) gold pieces?%.")
+			if not bi then bi, bn = string_match(s, "^(.+); you bought [a-z]+ for (%d+) gold pieces?%.") end
+			if bi and bn then
+				out = lang.t("nh.msg.bought_for", { item = localize_shop_obj(bi), n = bn })
+			else
+				local pi, pn = string_match(s, "^You paid for (.+) at a cost of (%d+) gold pieces?%.")
+				if not pi then pi, pn = string_match(s, "^(.+); you paid for [a-z]+ at a cost of (%d+) gold pieces?%.") end
+				if pi and pn then
+					out = lang.t("nh.msg.paid_for", { item = localize_shop_obj(pi), n = pn })
+				else
+					local si, sn = string_match(s, "^You sold (.+) for (%d+) gold pieces?%.")
+					if not si then si, sn = string_match(s, "^(.+); you sold [a-z]+ for (%d+) gold pieces?%.") end
+					if si and sn then
+						out = lang.t("nh.msg.sold_for", { item = localize_shop_obj(si), n = sn })
+					else
+						local nei = string_match(s, "^You don't[ a-z]* have gold[ a-z]* enough to pay for (.+)%.$")
+						if nei then
+							out = lang.t("nh.shop.not_enough_for", { item = localize_shop_obj(nei) })
+						elseif string_match(s, "^You don't have enough gold to buy") then
+							out = lang.t("nh.shop.not_enough_any")
+						elseif string_match(s, "^You [a-z ]*have no gold or credit") then
+							out = lang.t("nh.shop.no_gold_credit")
+						else
+							local dn = string_match(s, "^You owe (%d+) [a-z ]+ for objects destroyed%.$")
+							if dn then
+								out = lang.t("nh.shop.owe_destroyed", { n = dn })
+							else
+								local dmg_n = string_match(s, "^You caused (%d+) [a-z ]+ worth of damage!$")
+								if dmg_n then
+									out = lang.t("nh.shop.caused_damage", { n = dmg_n })
+								else
+									local oshk, on = string_match(s, "^You owe (.-) (%d+) [a-z ]+[%.,!]")
+									if oshk and on then
+										out = lang.t("nh.msg.owe_shk", { shk = oshk, n = on })
+									else
+										local tn = string_match(s, "^You owe (%d+) [a-z ]+%.$")
+										if tn then out = lang.t("nh.msg.owe_total", { n = tn }) end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+		end
 	end
 	-- Potions / Scrolls / Spells dynamic feedback (potion.c, read.c)
 	if not out then
@@ -1506,9 +1719,13 @@ function L.message(raw, touch_ui, is_tutorial)
 			out = lang.t("nh.msg.door_crash")
 		elseif string_find(s, "You feel more confident", 1, true) then
 			out = lang.t("nh.msg.can_enhance")
-		elseif string_find(s, "You are beginning to feel hungry", 1, true) then
+		elseif string_find(s, "You are beginning to feel hungry", 1, true)
+			or string_find(s, "You feel hungry", 1, true)
+			or string_find(s, "You only feel hungry", 1, true) then
 			out = lang.t("nh.msg.hungry")
-		elseif string_find(s, "You are beginning to feel weak", 1, true) then
+		elseif string_find(s, "You are beginning to feel weak", 1, true)
+			or string_find(s, "You feel weak", 1, true)
+			or string_find(s, "You only feel weak", 1, true) then
 			out = lang.t("nh.msg.weak")
 		elseif string_find(s, "You faint from lack of food", 1, true) then
 			out = lang.t("nh.msg.faint")
@@ -2400,6 +2617,30 @@ function L.menu_row(raw, is_header, is_vanq, touch_ui)
 		end
 		return raw
 	end
+	-- Shop bill rows from shk.c:1748 ("%*ld Zm, %s") - formatted across EN/ZH/JA with unit price!
+	local bill_zm, bill_rest = string_match(s, "^(%d+)%s+Zm,%s*(.+)$")
+	if bill_zm and bill_rest then
+		local amt <const> = tonumber(bill_zm)
+		local qty <const> = tonumber(string_match(bill_rest, "^(%d+)%s+"))
+		local item_tr
+		if cur == "english" then
+			item_tr = bill_rest
+		else
+			local cont_of = string_match(bill_rest, "^the contents of (.+)$")
+			local and_cont = not cont_of and string_match(bill_rest, "^(.+) and its contents$")
+			if cont_of then
+				item_tr = lang.t("nh.bill.contents_of", { item = L.item(cont_of) })
+			elseif and_cont then
+				item_tr = lang.t("nh.bill.and_contents", { item = L.item(and_cont) })
+			else
+				item_tr = L.item(bill_rest)
+			end
+		end
+		if amt and qty and qty > 1 and amt % qty == 0 then
+			return lang.t("nh.bill.row_each", { cost = bill_zm, item = item_tr, unit = amt // qty })
+		end
+		return lang.t("nh.bill.row", { cost = bill_zm, item = item_tr })
+	end
 	if cur == "english" then
 		local sp_en <const> = translate_spell_menu_row(s, is_header)
 		return sp_en or raw
@@ -2506,11 +2747,43 @@ function L.menu_doc_lines(items, touch_ui)
 	return nil
 end
 
--- Detect NetHack data.base literary encyclopedia entries (`[ Title, by Author ]` citation lines)
--- so ZH/JA scrolls show a localized header and preserve literary quotations verbatim without
--- accidental nh.msg_sub rewrites.
+local function enc_hash(lines)
+	if not lines or #lines == 0 then return nil end
+	local h = 2166136261
+	local had = false
+	for i = 1, #lines do
+		local raw <const> = lines[i] and lines[i].text
+		if raw and raw ~= "" then
+			local t <const> = trim(raw)
+			if t ~= "" then
+				if had then
+					h = ((h ~ 10) * 16777619) & 0xffffffff
+				end
+				had = true
+				for j = 1, #t do
+					h = ((h ~ string_byte(t, j)) * 16777619) & 0xffffffff
+				end
+			end
+		end
+	end
+	if not had then return nil end
+	return string_format("e_%08x", h)
+end
+
+-- Detect NetHack data.base encyclopedia entries (all 515 entries via lazy on-demand
+-- encyclopedia catalog hash, with `[ Title, by Author ]` citation fallback for EN).
 function L.is_encyclopedia_scroll(lines)
 	if not lines or #lines == 0 then return false end
+	local cur <const> = ensure_cache()
+	if cur ~= "english" and lang.encyclopedia then
+		local enc_tbl <const> = lang.encyclopedia(cur)
+		if enc_tbl then
+			local eh <const> = enc_hash(lines)
+			if eh and enc_tbl[eh] ~= nil then
+				return true
+			end
+		end
+	end
 	for i = 1, #lines do
 		local t <const> = lines[i] and lines[i].text
 		if t and (string_match(t, "^%s*%[.+%]%s*$") or string_match(t, "^%s*%[%s*[^%]]+,%s*$")) then
@@ -2592,15 +2865,30 @@ function L.scroll_lines(lines, disp_file, role_code, touch_ui)
 		end
 	end
 
-	-- Preserve NetHack data.base literary encyclopedia entries verbatim under a localized header
-	if not file_key and L.is_encyclopedia_scroll(lines) then
-		local out <const> = table_create(#lines + 2, 0)
-		out[1] = { attr = 0, text = lang.t("nh.scroll.encyclopedia_hdr") }
-		out[2] = { attr = 0, text = "" }
-		for i = 1, #lines do
-			out[i + 2] = lines[i]
+	-- Translate NetHack data.base encyclopedia entries (all 515 entries via lazy on-demand
+	-- localization/encyclopedia_{schinese,japanese}.dl) and preserve original quote & attribution.
+	if not file_key then
+		local enc_tbl <const> = lang.encyclopedia and lang.encyclopedia(cur) or nil
+		local eh <const> = enc_tbl and enc_hash(lines) or nil
+		local enc_body <const> = eh and enc_tbl[eh] or nil
+		if type(enc_body) == "string" and enc_body ~= "" then
+			local out <const> = {}
+			local n = 0
+			for line in string_gmatch(enc_body .. "\n", "(.-)\n") do
+				n = n + 1
+				out[n] = { attr = 0, text = line }
+			end
+			return append_original_lines(out, lines)
 		end
-		return out
+		if L.is_encyclopedia_scroll(lines) then
+			local out <const> = table_create(#lines + 2, 0)
+			out[1] = { attr = 0, text = lang.t("nh.scroll.encyclopedia_hdr") }
+			out[2] = { attr = 0, text = "" }
+			for i = 1, #lines do
+				out[i + 2] = lines[i]
+			end
+			return out
+		end
 	end
 
 	-- Pre-join wrapped continuation lines for Hall of Fame (topten.c) scrolls before translating!

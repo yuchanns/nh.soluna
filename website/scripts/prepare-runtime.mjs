@@ -34,10 +34,12 @@ const BOOT_DL_FILES = [
 const LANGUAGE_PACKS = {
   schinese: [
     ['schinese.dl', 'localization/schinese.dl'],
+    ['encyclopedia_schinese.dl', 'localization/encyclopedia_schinese.dl'],
     ['FusionPixel12px-ZhHans.ttf', 'asset/font/FusionPixel12px-ZhHans.ttf'],
   ],
   japanese: [
     ['japanese.dl', 'localization/japanese.dl'],
+    ['encyclopedia_japanese.dl', 'localization/encyclopedia_japanese.dl'],
     ['FusionPixel12px-Ja.ttf', 'asset/font/FusionPixel12px-Ja.ttf'],
   ],
 }

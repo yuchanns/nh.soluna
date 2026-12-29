@@ -8,7 +8,9 @@ local require <const> = require
 local setmetatable <const> = setmetatable
 local string_find <const> = string.find
 local string_format <const> = string.format
+local string_match <const> = string.match
 local table_create <const> = table.create
+local tonumber <const> = tonumber
 
 local matquad <const> = require "soluna.material.quad"
 local matclip <const> = require "soluna.material.clip"
@@ -67,6 +69,26 @@ local EMPTY_PAGE <const> = { scroll = 0, count = 0, max_scroll = 0, row_hs = {},
 local EMPTY_SEL <const> = { map = {}, count = 0 }
 local EMPTY_ROWS <const> = {}
 local EMPTY_QTY <const> = {}
+
+local function parse_bill_cost(text)
+	if not text or text == "" then return nil end
+	local zm <const> = string_match(text, "^%s*(%d+)%s+Zm,%s*.+$")
+	return zm and tonumber(zm) or nil
+end
+
+local function is_bill_menu(ps)
+	if not ps or ps.how ~= PICK_ANY then return false end
+	if ps.query == "Pay for which items?" then return true end
+	local items <const> = ps.items
+	if items then
+		for i = 1, #items do
+			if items[i].selectable then
+				return parse_bill_cost(items[i].text) ~= nil
+			end
+		end
+	end
+	return false
+end
 
 local function is_vanquished_menu(ps)
 	if not ps then return false end
@@ -543,18 +565,31 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 		}
 	end)
 
+	local gold_sig <const> = S.memo(function()
+		local s <const> = session.snap_sig()
+		local h <const> = s and s.world and s.world.hero
+		return h and h.gold or 0
+	end)
+	local endgame_sig <const> = S.memo(function()
+		local s <const> = session.snap_sig()
+		return s ~= nil and s.in_endgame == true
+	end)
+
 	local title <const> = S.memo(function()
 		local ps <const> = prompt.state_sig()
 		local q <const> = ps and ps.query or ""
 		local _ <const> = lang.current()
-		return q ~= "" and L.prompt(q, m.touch_ui()) or lang.t("modal.default_title")
+		local base <const> = q ~= "" and L.prompt(q, m.touch_ui()) or lang.t("modal.default_title")
+		if is_bill_menu(ps) then
+			return lang.t("modal.pay_title_gold", { title = base, gold = gold_sig() })
+		end
+		return base
 	end)
 
 	local footer_btns <const> = S.memo(function()
 		local _ <const> = lang.current()
 		local ps <const> = prompt.state_sig()
-		local snap <const> = session.snap_sig()
-		local endgame <const> = snap and snap.in_endgame == true
+		local endgame <const> = endgame_sig()
 		local how <const> = ps and ps.how or PICK_NONE
 		local bfs <const> = m.bfs()
 		local is_none <const> = how == PICK_NONE
@@ -565,7 +600,26 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 		local close_w <const> = math_max(64, ctx:ui_text_width(close_lbl, bfs) + 18)
 		local confirm_lbl, confirm_w = nil, 0
 		if show_confirm then
-			confirm_lbl = lang.t("modal.multi_confirm", { count = sel_sig().count })
+			local sel <const> = sel_sig()
+			if is_bill_menu(ps) then
+				local total = 0
+				local items <const> = ps and ps.items
+				if items and sel.count > 0 then
+					local sm <const> = sel.map
+					for i = 1, #items do
+						local it <const> = items[i]
+						if it.selectable and sm[it.index] ~= nil then
+							local c <const> = parse_bill_cost(it.text)
+							if c then total = total + c end
+						end
+					end
+				end
+				local gold <const> = gold_sig()
+				local pay_key <const> = (total > gold) and "modal.pay_short" or "modal.pay_confirm"
+				confirm_lbl = lang.t(pay_key, { total = total, count = sel.count })
+			else
+				confirm_lbl = lang.t("modal.multi_confirm", { count = sel.count })
+			end
 			confirm_w = math_max(76, ctx:ui_text_width(confirm_lbl, bfs) + 18)
 		end
 		local skip_lbl, skip_w = nil, 0

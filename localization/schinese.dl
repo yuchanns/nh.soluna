@@ -56,6 +56,9 @@ schinese :
 	debug.cycle_tod : "切换昼夜光照"
 	modal.multi_confirm : "确认已选 (${count})"
 	modal.multi_confirm_s : "确定 (${count})"
+	modal.pay_confirm : "结账 $${total} (${count})"
+	modal.pay_short : "结账 $${total} (${count}·余额不足)"
+	modal.pay_title_gold : "${title} · 余 $${gold}"
 	modal.close : "关闭"
 	modal.close_s : "关闭"
 	modal.cancel : "取消"
@@ -738,6 +741,51 @@ schinese :
 	nh.lock.force_pry : "你将${item}插进缝隙用力撬动。"
 	nh.lock.force_bash : "你开始用${item}猛砸锁头。"
 	nh.lock.cant_fix : "你无法用${item}修好损坏的锁。"
+	nh.bill.row : "$${cost} · ${item}"
+	nh.bill.row_each : "$${cost} · ${item}（单价 $${unit}）"
+	nh.bill.contents_of : "${item}中的全部器物"
+	nh.bill.and_contents : "${item}及其内盛器物"
+	nh.shop.welcome : "「欢迎光临${shk}的${shop}，${name}！」"
+	nh.shop.welcome_again : "「欢迎再次光临${shk}的${shop}，${name}！」"
+	nh.shop.enter : "你踏入了${shk}的${shop}！"
+	nh.shop.enter_again : "你再次踏入了${shk}的${shop}！"
+	nh.shop.thanks : "「多谢惠顾${shk}的${shop}！」"
+	nh.shop.thanks_nod : "${shk}微笑点头，致谢你惠顾其${shop}！"
+	nh.shop.quote_per : "「承蒙惠顾！这件${item}每份仅售 ${n} 灵钱。」"
+	nh.shop.quote_this : "「承蒙惠顾！这件${item}仅售 ${n} 灵钱。」"
+	nh.shop.quote_contents : "「承蒙惠顾！这件${item}内的货物仅售 ${n} 灵钱。」"
+	nh.shop.cost_each : "${item}每份售价 ${n} 灵钱。"
+	nh.shop.cost_one : "${item}售价 ${n} 灵钱。"
+	nh.shop.list_each : "${item}标价每份 ${n} 灵钱。"
+	nh.shop.list_one : "${item}标价 ${n} 灵钱。"
+	nh.shop.no_interest : "${shk}对${item}毫无兴趣。"
+	nh.shop.not_notice : "${shk}并未留意。"
+	nh.shop.not_enough_for : "你身上的灵钱不足以支付${item}。"
+	nh.shop.not_enough_any : "你身上的灵钱不足以买下所选商品。"
+	nh.shop.no_gold_credit : "你身上已无灵钱或商铺赊账额度。"
+	nh.shop.owe_destroyed : "因损毁店内器物，你需赔偿 ${n} 灵钱。"
+	nh.shop.caused_damage : "你造成了价值 ${n} 灵钱的损毁！"
+	nh.msg.now_wield : "你改持${item}。"
+	nh.msg.welded_item : "${item}已与你的手掌诅咒焊死！"
+	nh.msg.welded_cant : "因兵刃已诅咒焊死于手掌，你无法改用${item}。"
+	nh.msg.strangle_constricting : "你的咽喉正被越勒越紧。"
+	nh.msg.strangle_pressure : "你颈部承受的窒息压力愈发剧烈。"
+	nh.msg.strangle_relieved : "你咽喉上的紧勒骤然消散，终于恢复呼吸！"
+	nh.msg.turning_color : "你的脸色正逐渐变为${col}。"
+	nh.msg.chest_needle : "你感到一枚毒针刺中了手指。"
+	nh.msg.chest_gas : "一团剧毒瘴气从${item}中滚滚涌出。"
+	nh.msg.chest_color_gas : "一团${col}毒雾从${item}中滚滚涌出。"
+	nh.msg.firetrap_burst : "一道炽烈火柱从${item}中轰然喷涌！"
+	nh.msg.steam_erupt : "一阵滚烫蒸汽水泡从${item}中喷涌而出！"
+	nh.msg.chest_explode : "${item}轰然炸裂！"
+	nh.msg.new_energy : "你只觉双腿涌入全新气力！"
+	nh.msg.rematerialize : "你的身形在异处重新凝聚成形。"
+	nh.msg.cant_see_mon : "刹那间你再也看不见${mon}的踪影。"
+	nh.msg.bought_for : "你花费 ${n} 枚灵钱买下了${item}。"
+	nh.msg.paid_for : "你支付 ${n} 枚灵钱结清了${item}的账款。"
+	nh.msg.sold_for : "你将${item}售出，获得 ${n} 枚灵钱。"
+	nh.msg.owe_shk : "你尚欠${shk} ${n} 枚灵钱。"
+	nh.msg.owe_total : "你尚欠 ${n} 枚灵钱。"
 	nh.msg.surface_engrave : "${loc}刻有字迹：「${text}」"
 	nh.msg.welcome_back : "欢迎重返更始道秘境！"
 	nh.msg.finish_disrobing : "你卸下了身上的穿戴。"
@@ -2028,6 +2076,48 @@ schinese :
 			you_succeed_in_unlocking_the_box : "你成功打开了木箱的锁。"
 			you_succeed_in_locking_the_chest : "你成功将大宝箱上锁。"
 			you_succeed_in_locking_the_box : "你成功将木箱上锁。"
+			it_constricts_your_throat : "它死死勒住了你的咽喉！"
+			you_find_it_hard_to_breathe : "你感到呼吸十分困难。"
+			you_re_gasping_for_air : "你正大口喘息挣扎求气。"
+			you_can_no_longer_breathe : "你已完全无法呼吸！"
+			you_suffocate : "你因窒息而断气身亡。"
+			your_blood_is_having_trouble_reaching_your_brain : "你感到大脑供血不足，眼前发黑。"
+			your_consciousness_is_fading : "你的神识正在飞速消散……"
+			you_trigger_a_trap : "你触发了机关陷阱！"
+			you_set_it_off : "你意外引爆了机关陷阱！"
+			you_are_jolted_by_a_surge_of_electricity : "一道强电流猛烈电击了你的全身！"
+			you_don_t_seem_to_be_affected : "你似乎未受其害。"
+			suddenly_you_are_frozen_in_place : "刹那间你浑身僵直，动弹不得！"
+			you_momentarily_stiffen : "你浑身微微一僵。"
+			you_can_move_again : "你恢复了行动能力。"
+			but_luckily_the_explosive_charge_is_a_dud : "幸好炸药成了哑炮！"
+			but_luckily_the_electric_charge_is_grounded : "幸好电流导入了大地！"
+			but_luckily_the_flame_fizzles_out : "幸好烈焰嗤的一声熄灭了！"
+			but_luckily_the_poisoned_needle_misses : "幸好毒针擦身而过！"
+			but_luckily_the_gas_cloud_blows_away : "幸好毒雾随风散去了！"
+			you_don_t_find_anything_here_to_loot : "这里没有可翻检的容器或器物。"
+			being_confused_you_find_nothing_to_loot : "神智混乱之下，你未能翻出任何东西。"
+			your_quickness_feels_very_natural : "你只觉身法迅捷如常，浑然天成。"
+			your_quickness_feels_less_natural : "你感到原本的迅捷身法略微迟滞。"
+			you_are_suddenly_moving_faster : "你顿时感到身轻如燕，步履飞快。"
+			you_are_suddenly_moving_much_faster : "你顿时感到疾行如风，步履倍增！"
+			your_knees_seem_more_flexible_now : "你感到膝关节格外轻灵矫健。"
+			you_materialize_on_a_different_level : "你瞬间凝聚现身于另一层秘境！"
+			you_materialize_in_a_different_location : "你瞬间凝聚现身于另一处地点！"
+			you_materialize_in_the_same_location : "你仍在原处重新现身！"
+			suddenly_you_cannot_see_yourself : "刹那间你竟看不见自己的身影了。"
+			you_still_cannot_see : "你依然双目难视。"
+			you_have_no_credit_or_debt_in_here : "你在这家铺子既无赊账也无欠款。"
+			you_have_no_credit_in_here : "你在这家铺子没有赊账余额。"
+			the_price_is_deducted_from_your_credit : "款项已从你的铺内抵用金中扣除。"
+			the_price_is_partially_covered_by_your_credit : "部分款项已由你的铺内抵用金抵扣。"
+			your_debt_is_covered_by_your_credit : "你的欠款已由铺内抵用金全额抵清。"
+			that_debt_is_partially_offset_by_your_credit : "这笔欠款已由你的铺内抵用金部分抵扣。"
+			there_appears_to_be_no_shopkeeper_here_to_receive_your_payment : "此处似乎没有店主可接收你的付款。"
+			you_don_t_owe_anybody_anything : "你目前并不欠任何人灵钱。"
+			you_have_nothing_to_pay_for : "你没有需要结账的器物。"
+			you_regain_consciousness : "你恢复了神智。"
+			where_do_you_want_to_be_teleported : "要传送至何处？"
 			you_succeed_in_picking_the_lock : "你成功撬开了这把锁。"
 			you_succeed_in_forcing_the_lock : "你强行撬开了这把锁。"
 			klick : "咔嗒！"
@@ -2093,6 +2183,7 @@ schinese :
 			you_hear_a_distant_crash : "远处传来一声闷响。"
 			you_hear_a_loud_crash : "附近传来一声巨响！"
 			you_succeed_in_opening_the_door : "你顺利推开了门。"
+			sorry : "可惜，未能如愿。"
 			you_succeed_in_closing_the_door : "你顺利关上了门。"
 			you_succeed_in_unlocking_the_door : "你顺利解开了门锁。"
 			you_succeed_in_locking_the_door : "你锁上了门。"
@@ -2133,6 +2224,23 @@ schinese :
 			{ "You hear the chime of a cash register", "远处传来商铺算盘与钱箱的轻响。" }
 			{ "You hear a distant howling", "幽深处传来阵阵狼嚎。" }
 			{ "You hear a splash", "附近传来水花溅落之声。" }
+			{ "You hear a chugging sound", "附近传来咕嘟饮药之声。" }
+			{ "You hear a slurping sound", "附近传来吸吮吞咽之声。" }
+			{ "You hear a crunching sound", "附近传来咔嚓碎裂之声。" }
+			{ "You hear a crushing sound", "附近传来沉闷碾压之声。" }
+			{ "You hear a crashing sound", "附近传来轰然撞击之声。" }
+			{ "You hear a crumbling sound", "附近传来石块崩落之声。" }
+			{ "You hear a clanging sound", "附近传来金铁交鸣之声。" }
+			{ "You hear a clank", "附近传来一声金属铿锵。" }
+			{ "You hear a thud", "附近传来一声闷响。" }
+			{ "You hear a loud click", "附近传来一声清脆的机括响动！" }
+			{ "You hear a soft click", "附近传来一声轻微的机括轻响。" }
+			{ "You hear a rumbling noise", "远处传来低沉的隆隆震响。" }
+			{ "You hear a door unlock and open", "附近传来开锁推门之声。" }
+			{ "You hear a door crash open", "附近传来撞门轰响！" }
+			{ "You hear the footsteps of a guard on patrol", "附近传来巡逻守卫整齐的脚步声。" }
+			{ "You hear a scream, \"Thief!\"", "附近传来一声厉喝：「抓贼啊！」" }
+			{ "You hear someone searching", "附近传来翻找搜寻之声。" }
 			{ "You feel a strange vibration", "脚下传来奇异的震动。" }
 			{ "Do you want your possessions identified", "是否鉴定本局全部遗留器物？" }
 			{ "Do you want to see your attributes", "是否查看本局修行属性？" }
@@ -2173,6 +2281,8 @@ schinese :
 			{ "What do you want to put on?", "请选择要佩戴的饰物：" }
 			{ "What do you want to remove?", "请选择要摘除的饰物：" }
 			{ "What do you want to drop?", "请选择要丢弃的器物：" }
+			{ "Pay for which items?", "要为哪些器物结账？" }
+			{ "Where do you want to be teleported?", "要传送至何处？" }
 			{ "What do you want to throw?", "请选择要投掷的器物：" }
 			{ "What do you want to fire?", "请选择要发射的弹药：" }
 			{ "What do you want to ready?", "请选择备入箭囊的弹药：" }
@@ -2263,6 +2373,10 @@ schinese :
 			final_characteristics : "终局六维根骨"
 			select_one_item : "请选择要查阅的项目："
 			your_inventory : "当前行囊器物"
+			used_up_item : "已耗用商品："
+			used_up_items : "已耗用商品："
+			unpaid_item : "未付款商品："
+			unpaid_items : "未付款商品："
 			discoveries : "器物见闻录"
 			fighting_skills : "搏击与战斗技"
 			weapon_skills : "兵刃武技"
@@ -2393,6 +2507,8 @@ schinese :
 		getpos_goal :
 			a_monster_object_or_location : "目标生物、器物或地块"
 			desired_location : "目标位置"
+			the_desired_position : "目标位置"
+			desired_position : "目标位置"
 			where_you_want_to_travel : "欲前往的目的地"
 			a_monster : "目标生物"
 			an_unknown_object : "要察看的器物"
@@ -2474,6 +2590,30 @@ schinese :
 			vibrating_square : "震颤石板"
 			trapped_door : "机关门"
 			trapped_chest : "机关箱"
+		shop_type :
+			general_store : "杂货铺"
+			used_armor_dealership : "旧甲胄行"
+			armor_shop : "甲胄铺"
+			second_hand_bookstore : "旧符卷书肆"
+			scroll_shop : "符卷铺"
+			liquor_emporium : "灵酒丹药行"
+			potion_shop : "丹药铺"
+			antique_weapons_outlet : "古兵刃铺"
+			weapon_shop : "兵刃铺"
+			delicatessen : "熟食干粮铺"
+			food_shop : "食肆"
+			jewelers : "珠宝灵戒阁"
+			ring_shop : "灵戒铺"
+			quality_apparel_and_accessories : "奇珍法杖行"
+			wand_shop : "法杖铺"
+			hardware_store : "铁器杂具铺"
+			tool_shop : "器具铺"
+			rare_books : "珍本秘笈阁"
+			bookstore : "秘笈书肆"
+			health_food_store : "养生斋食铺"
+			vegetarian_food_shop : "素食铺"
+			lighting_store : "灯烛行"
+			lighting_shop : "灯烛铺"
 		insight_sub :
 			{ "Character rerolling was not enabled", "规则：未开启角色属性重骰。" }
 			{ "Your character was not rerolled", "规则：未重骰初始属性。" }
