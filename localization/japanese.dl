@@ -956,6 +956,7 @@ japanese :
 	nh.pray.back_in_kansas : "幻覚が晴れ、現実の視界が戻った。"
 	nh.pray.tiger_in_tank : "活力が全身に満ち溢れた！"
 	nh.pray.eyes_better : "目の具合が良くなった。"
+	nh.pray.eyes_hear_better : "目の具合が良くなり、再び音が聞こえるようになった。"
 	nh.pray.hear_again : "再び音が聞こえるようになった。"
 	nh.pray.divine_music : "神聖な音楽が聞こえてくる……"
 	nh.pray.tune_sounds : "その調べは「${tune}」と響いた。"
@@ -1040,8 +1041,10 @@ japanese :
 	nh.msg.proj_misses_mon : "${proj}は${b}に外れた。"
 	nh.msg.mon_throws : "${mon}は${item}を投げた！"
 	nh.msg.mon_throws_at : "${mon}は${target}に向けて${item}を投げた！"
+	nh.msg.mon_throws_you : "${mon}はあなたに向けて${item}を投げた！"
 	nh.msg.mon_shoots : "${mon}は${item}を放った！"
 	nh.msg.mon_shoots_at : "${mon}は${target}に向けて${item}を放った！"
+	nh.msg.mon_shoots_you : "${mon}はあなたに向けて${item}を放った！"
 	nh.msg.mon_looks_better : "${mon}は少し元気を取り戻した。"
 	nh.msg.mon_looks_much_better : "${mon}はずいぶん元気を取り戻した！"
 	nh.msg.mon_healed_full : "${mon}は完全に回復したようだ。"
@@ -1354,6 +1357,28 @@ japanese :
 	nh.prinv.endgame_req_slot : "至宝 [${slot}]：${item}。"
 	nh.prinv.just_picked : "直前に拾った品：${item}"
 	nh.prinv.just_picked_slot : "直前に拾った品 [${slot}]：${item}"
+	nh.prinv.catch : "受け止めた：${item}。"
+	nh.prinv.catch_slot : "受け止めた [${slot}]：${item}。"
+	nh.prinv.steal : "くすねた：${item}。"
+	nh.prinv.steal_slot : "くすねた [${slot}]：${item}。"
+	nh.prinv.load1_lift : "少し苦労して拾い上げた：${item}。"
+	nh.prinv.load1_lift_slot : "少し苦労して拾い上げた [${slot}]：${item}。"
+	nh.prinv.load2_lift : "苦労して拾い上げた：${item}。"
+	nh.prinv.load2_lift_slot : "苦労して拾い上げた [${slot}]：${item}。"
+	nh.prinv.load3_lift : "かなり苦労して拾い上げた：${item}。"
+	nh.prinv.load3_lift_slot : "かなり苦労して拾い上げた [${slot}]：${item}。"
+	nh.prinv.load4_lift : "必死の思いで拾い上げた：${item}。"
+	nh.prinv.load4_lift_slot : "必死の思いで拾い上げた [${slot}]：${item}。"
+	nh.prinv.load1_rem : "少し苦労して取り出した：${item}。"
+	nh.prinv.load1_rem_slot : "少し苦労して取り出した [${slot}]：${item}。"
+	nh.prinv.load2_rem : "苦労して取り出した：${item}。"
+	nh.prinv.load2_rem_slot : "苦労して取り出した [${slot}]：${item}。"
+	nh.prinv.load3_rem : "かなり苦労して取り出した：${item}。"
+	nh.prinv.load3_rem_slot : "かなり苦労して取り出した [${slot}]：${item}。"
+	nh.prinv.load4_rem : "必死の思いで取り出した：${item}。"
+	nh.prinv.load4_rem_slot : "必死の思いで取り出した [${slot}]：${item}。"
+	nh.prinv.in_total : "（合計 ${n} 個）"
+	nh.msg.silly_thing_to : "それを${verb}のはおかしい。"
 	nh.engr.v_write : "書き記す"
 	nh.engr.v_add_write : "書き加える"
 	nh.engr.v_engrave : "刻む"
@@ -2025,6 +2050,7 @@ japanese :
 			arrow : "矢"
 			crossbow_bolt : "石弓の矢"
 			dart : "投げ矢"
+			little_dart : "小さなダーツ"
 			shuriken : "手裏剣"
 			unicorn_horn : "一角獣の角"
 			robe : "法衣"
@@ -3185,6 +3211,17 @@ japanese :
 			{ "What do you want to rub?", "何をこすりますか？" }
 			{ "What do you want to invoke?", "何の力を発動させますか？" }
 			{ "What do you want to tip?", "どの容器の中身を出しますか？" }
+			{ "What do you want to adjust?", "どの品の枠文字を変更しますか？" }
+			{ "What do you want to call?", "どの種別に呼び名を付けますか？" }
+			{ "What do you want to charge?", "どの道具に魔力を込めますか？" }
+			{ "What do you want to destroy?", "どの防具を破壊しますか？" }
+			{ "What do you want to grease?", "どの品に油を塗りますか？" }
+			{ "What do you want to identify?", "どの品を鑑定しますか？" }
+			{ "What do you want to open?", "どの缶や容器を開けますか？" }
+			{ "What do you want to split?", "どの品を分割しますか？" }
+			{ "What do you want to stash?", "どの品を容器にしまいますか？" }
+			{ "What do you want to untrap with?", "どの道具でわなを解除しますか？" }
+			{ "What do you want to rub the royal jelly on?", "どの品にローヤルゼリーを塗りますか？" }
 			{ "Specify what?", "どの記号・対象を調べますか？" }
 			{ "What key?", "調べたいキーを押してください：" }
 			{ "Really quit without saving?", "保存せずに冒険を終了しますか？" }
@@ -3455,6 +3492,13 @@ japanese :
 			where_you_want_to_jump : "跳躍先"
 			where_you_want_to_teleport : "転移先"
 			a_location : "場所"
+			the_monster_you_want_to_name : "名前を付ける魔物"
+			the_creature_you_want_to_pay : "支払う相手"
+			the_spot_to_hit : "狙う場所"
+			the_desired_destination : "目的地"
+			desired_destination : "目的地"
+			object_on_map_or_for_one_under_you : "地図上の品（. で足元を選択）"
+			object_on_map_or_for_one_over_you : "地図上の品（. で頭上を選択）"
 			a_target : "対象"
 			an_adjacent_location : "隣接する場所"
 		terrain :
@@ -3804,6 +3848,43 @@ japanese :
 			arrow_trap : "矢のわなで倒れた"
 			fire_trap : "炎のわなで焼け死んだ"
 			magic_trap : "魔法のわなで倒れた"
+		silly_verb :
+			adjust : "整理する"
+			call : "呼び名を付ける"
+			charge : "充填する"
+			destroy : "破壊する"
+			dip : "浸す"
+			drink : "飲む"
+			drop : "置く"
+			eat : "食べる"
+			engrave_with : "刻む"
+			fire : "撃つ"
+			grease : "油を塗る"
+			identify : "鑑定する"
+			invoke : "発動する"
+			name : "名前を付ける"
+			offer : "捧げる"
+			open : "開ける"
+			put_on : "着ける"
+			quaff : "飲む"
+			read : "読む"
+			ready : "矢筒に備える"
+			remove : "外す"
+			rub : "こする"
+			rub_the_royal_jelly_on : "ローヤルゼリーを塗る"
+			sacrifice : "捧げる"
+			split : "分割する"
+			stash : "しまう"
+			take_off : "脱ぐ"
+			throw : "投げる"
+			tip : "中身を出す"
+			untrap_with : "わな解除に使う"
+			use_or_apply : "使う"
+			wear : "身に着ける"
+			wield : "装備する"
+			write_on : "書き込む"
+			write_with : "刻む"
+			zap : "振る"
 	nh.topten.hdr : "順位  功績     修行者と結末"
 	nh.topten.row : "${no}  ${pts}点  ${name}（${role}）・${outcome}"
 	nh.insight.branch_range : "${dgn}：第${lo}〜${hi}階"

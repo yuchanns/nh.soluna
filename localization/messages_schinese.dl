@@ -13,12 +13,14 @@ messages :
 		bad : "难吃"
 		beak : "鸟喙"
 		bear_trap : "捕兽夹"
+		beautiful : "俊美"
 		better : "好转了"
 		bitter : "苦涩"
 		bland : "寡淡"
 		blind : "失明"
 		blood : "鲜血"
 		body : "身体"
+		bone : "骨头"
 		book : "典籍"
 		boots : "战靴"
 		boulder : "巨石"
@@ -35,6 +37,7 @@ messages :
 		climbing : "攀爬"
 		cloak : "斗篷"
 		clockwise : "顺时针"
+		cloth : "布料"
 		cloud : "云雾"
 		cold : "冰冷"
 		confused : "神志混乱"
@@ -83,14 +86,21 @@ messages :
 		floor : "地面"
 		flying : "飞行"
 		fog : "迷雾"
+		food : "食物"
 		foot : "脚"
 		forehead : "额头"
+		foreleg : "前腿"
+		forelegs : "前腿"
 		foul : "难以下咽"
 		fountain : "泉水"
 		fresh : "清冽"
 		frost : "寒霜"
 		funny : "奇异"
+		glass : "琉璃"
 		gloves : "护手"
+		gold : "黄金"
+		gold_piece : "灵钱"
+		gold_pieces : "灵钱"
 		good : "不错"
 		grass : "草地"
 		grave : "墓地"
@@ -100,12 +110,15 @@ messages :
 		hair : "头发"
 		hand : "手"
 		hands : "双手"
+		handsome : "英俊"
 		happier : "更加欢快"
 		head : "头"
 		heads : "头颅"
 		headstone : "墓碑"
 		helmet : "头盔"
 		high : "高亢"
+		hind_leg : "后腿"
+		hind_legs : "后腿"
 		hole : "地洞"
 		hoof : "蹄子"
 		hooves : "蹄子"
@@ -125,6 +138,7 @@ messages :
 		ladder_down : "下行梯子"
 		ladder_up : "上行梯子"
 		lava : "熔岩"
+		leather : "皮革"
 		left : "向左"
 		left_foot : "左脚"
 		left_hand : "左手"
@@ -138,8 +152,12 @@ messages :
 		low : "低沉"
 		lowered_drawbridge : "放下的吊桥"
 		lukewarm : "微温"
+		meal : "餐食"
+		meat : "肉块"
 		memorize : "铭记"
+		metal : "金属"
 		mist : "薄雾"
+		mithril : "秘银"
 		moat : "护城河"
 		molten_lava : "炽热熔岩"
 		mouth : "嘴"
@@ -157,17 +175,23 @@ messages :
 		opulent_throne : "华丽王座"
 		palm : "掌心"
 		palms : "双掌"
+		paper : "纸张"
 		paw : "爪子"
 		paws : "爪子"
 		pit : "陷坑"
+		plastic : "塑质"
+		platinum : "铂金"
 		poison : "剧毒"
 		pool : "水潭"
 		potion : "灵药"
 		put : "放入"
 		raised_drawbridge : "拉起的吊桥"
 		reading : "阅读"
+		rear_leg : "后腿"
+		rear_legs : "后腿"
 		refreshed : "已重新温习"
 		restored : "已完全恢复"
+		rich_food : "丰盛食粮"
 		riding : "骑乘"
 		right : "向右"
 		right_foot : "右脚"
@@ -182,6 +206,7 @@ messages :
 		salty : "咸涩"
 		sand : "沙地"
 		scalding_hot : "滚烫灼人"
+		scale : "鳞片"
 		scroll : "符卷"
 		sewage : "污水"
 		shield : "盾牌"
@@ -189,6 +214,7 @@ messages :
 		shoulder : "肩膀"
 		shoulders : "双肩"
 		sick : "虚弱染疾"
+		silver : "白银"
 		sink : "水池"
 		skin : "皮肤"
 		slime : "黏液"
@@ -211,7 +237,7 @@ messages :
 		stale : "变质"
 		statue : "石像"
 		stomach : "胃"
-		stone : "石壁"
+		stone : "石块"
 		strange : "古怪"
 		strong : "强健"
 		stronger : "更强健"
@@ -256,6 +282,7 @@ messages :
 		warm : "温暖"
 		warmer : "更暖和"
 		water : "水"
+		wax : "蜡块"
 		weak : "虚弱"
 		weaker : "更虚弱"
 		weapon : "兵器"
@@ -269,8 +296,11 @@ messages :
 		wings : "双翼"
 		wiping : "擦拭"
 		wonderful : "美妙"
+		wood : "木头"
 		worse : "更糟了"
 		writing : "书写"
+		zorkmid : "灵钱"
+		zorkmids : "灵钱"
 	exact :
 		{ "\"1 Zorkmid. 857 GUE. In Frobs We Trust.\"", "「1 Zorkmid。857 GUE。吾辈信奉弗罗布。」" }
 		{ "\"A curse upon thee for sitting upon this most holy throne!\"", "「竟敢僭坐于此至圣宝座，降咒于尔！」" }
@@ -348,9 +378,11 @@ messages :
 		{ "(It must have died too long ago to be safe to eat.)", "（它想必死得太久，已不宜食用。）" }
 		{ "(Tip: perhaps #untrap would help?)", "（提示：或许可以试试 #untrap 拆解机关？）" }
 		{ "(Tip: use the #enhance command to advance them.)", "（提示：使用 #enhance 指令可精进这些修为。）" }
+		{ "(monster in hero's way)", "（前方有妖魔挡路）" }
 		{ "... and returns to normal.", "……随即恢复了原状。" }
 		{ "... into a pile of dust.", "……化作了一捧尘土。" }
 		{ "A ball and chain appears, then falls away.", "一副铁链铁球凭空显现，旋即脱落消散。" }
+		{ "A bolt of lightning strikes down at you from above!", "一道雷霆从天而降劈向你！" }
 		{ "A chasm opens up under you!", "一道深渊裂隙在你脚下裂开！" }
 		{ "A cloud of darkness falls upon you.", "一团浓黑阴云笼罩了你的双目。" }
 		{ "A cloud of gas puts you to sleep!", "一团迷雾让你沉沉睡去！" }
@@ -358,17 +390,21 @@ messages :
 		{ "A door appears in the wall!", "墙上浮现出一扇门！" }
 		{ "A feeling of loss comes over you.", "一阵失落之感悄然袭上心头。" }
 		{ "A field of force surrounds you!", "一道力场将你团团笼罩！" }
-		{ "A foul stench makes you feel a little nauseated.", "一股刺鼻的恶臭让你略感反胃。" }
+		{ "A foul stench makes you feel a little nauseated.", "一阵恶臭熏得你略感作呕。" }
 		{ "A greasy liquid sprays all over you!", "一股油腻的液体喷了你一身！" }
+		{ "A gush of water hits you!", "一股急流猛地冲在你身上！" }
+		{ "A hail of magic missiles narrowly misses you!", "一阵密集的魔法飞弹堪堪擦身而过！" }
 		{ "A huge hole opens up...", "一道巨大的缺口裂了开来……" }
 		{ "A large bubble rises to the surface and pops.", "一个大水泡浮出水面，啪的一声破了。" }
 		{ "A lit field briefly surrounds you!", "一片明亮的光场短暂地将你笼罩！" }
 		{ "A lit field surrounds you!", "一片明亮的光场将你笼罩！" }
+		{ "A little dart shoots out at you!", "一枚小飞镖朝你疾射而来！" }
 		{ "A little goes a long way.", "只需些许，便能充饥良久。" }
 		{ "A map coalesces in your mind!", "一幅地图在你脑海中缓缓浮现！" }
 		{ "A mysterious force momentarily surrounds you...", "一股神秘力量刹那间笼罩了你……" }
 		{ "A mysterious force moves the gold into the vault.", "一股神秘力量将灵钱移入了金库。" }
 		{ "A mysterious force prevents you from teleporting!", "一股神秘力量阻断了你的瞬移！" }
+		{ "A pillar of fire strikes all around you!", "一道炽焰火柱在你周身轰然炸开！" }
 		{ "A secret corridor is revealed.", "一条隐秘廊道显露了出来。" }
 		{ "A secret door is revealed.", "一扇暗门显露了出来。" }
 		{ "A splash tetra you are not.", "你可不是能离水产卵的溅水鱼。" }
@@ -393,6 +429,7 @@ messages :
 		{ "All such monsters are already nonexistent.", "这一族妖魔早已荡然无存。" }
 		{ "An alarm sounds!", "警报骤然拉响！" }
 		{ "An angel appears near you.", "一位天使现身在你身旁。" }
+		{ "An arrow shoots out at you!", "一支暗箭朝你疾射而来！" }
 		{ "An energized cloud of dust begins to coalesce.", "一团充盈灵能的微尘开始重新凝聚。" }
 		{ "An image forms in your mind.", "一幅画面浮现在你的脑海中。" }
 		{ "An urge to take a bath overwhelms you.", "一股强烈想沐浴的冲动涌上心头。" }
@@ -485,6 +522,7 @@ messages :
 		{ "It can't become that.", "它无法变成那种形态。" }
 		{ "It comes loose.", "它松脱了出来。" }
 		{ "It contains spinach.", "里面装着菠菜。" }
+		{ "It develops a huge set of teeth and bites you!", "它骤然生出一口森然巨齿，狠狠咬了你一口！" }
 		{ "It doesn't come loose.", "它纹丝不动，没有松脱。" }
 		{ "It doesn't hurt.", "并不觉得疼。" }
 		{ "It doesn't seem at all sickening, though...", "不过这似乎一点也不令人反胃……" }
@@ -569,6 +607,8 @@ messages :
 		{ "Persistent inventory ('perm_invent' option) is not presently enabled.", "常驻行囊栏（「perm_invent」选项）当前未开启。" }
 		{ "Persistent inventory display is empty.", "常驻行囊栏中空无一物。" }
 		{ "Pheew! That was close.", "呼！好险哪。" }
+		{ "Pick a monster to hurtle.", "选择要击退的妖魔（调试）。" }
+		{ "Pick a monster to smell.", "选择要嗅探的妖魔（调试）。" }
 		{ "Plop!", "扑通！" }
 		{ "Probing exposes a secret corridor.", "探查发现了一条密道。" }
 		{ "Probing reveals a secret door.", "探查发现了一扇暗门。" }
@@ -589,6 +629,8 @@ messages :
 		{ "Someone else has entered the Vault.", "另有人进入了金库。" }
 		{ "Someone seems overdue for a serpent cut.", "某人似乎早该修修那一头蛇发了。" }
 		{ "Something happens.", "似乎发生了某种异变。" }
+		{ "Something smells moldy.", "有什么东西散发着霉味。" }
+		{ "Something stinks.", "有什么东西散发着恶臭。" }
 		{ "Sorry, I don't know how to use that.", "抱歉，我不知该如何使用此物。" }
 		{ "Spells:", "法术：" }
 		{ "Splash!", "哗啦！" }
@@ -750,6 +792,7 @@ messages :
 		{ "The wand is too worn out to engrave.", "这根法杖磨损得太严重，已经无法刻字了。" }
 		{ "The water is contaminated!", "这水已被污染！" }
 		{ "The water is foul! You gag and vomit.", "这水污浊发臭！你干呕不止，吐了出来。" }
+		{ "The web is destroyed!", "蛛网被扯碎了！" }
 		{ "The web sticks to you. You're caught too!", "蛛网黏到了你身上。你也陷进去了！" }
 		{ "The whip slips free.", "长鞭滑脱了。" }
 		{ "The zap doesn't shock you!", "这股电流伤不到你！" }
@@ -763,12 +806,15 @@ messages :
 		{ "There is an obstacle there.", "那里有障碍物阻挡。" }
 		{ "There is no command available to repeat.", "没有可供重复执行的上一步指令。" }
 		{ "There is no creature there.", "那里并没有任何生灵。" }
+		{ "There is no fountain here.", "这里并没有泉水。" }
+		{ "There is no monster there.", "那里并没有妖魔。" }
 		{ "There is no obvious way to close the drawbridge.", "眼下看不出关闭吊桥的办法。" }
 		{ "There is no obvious way to open the drawbridge.", "眼下看不出打开吊桥的办法。" }
 		{ "There is no one here to consult.", "此处无人可供请教。" }
 		{ "There is no one there to receive your payment.", "那里没有人可以收下你的付款。" }
 		{ "There is not enough oxygen to sustain a fire.", "这里的空气不足以维持火焰燃烧。" }
 		{ "There is not enough room to flick your bullwhip.", "空间太过狭小，挥不开长鞭。" }
+		{ "There is nothing to hide under here.", "这里没有任何可供藏身之处。" }
 		{ "There is nowhere to hide above you.", "头顶上方无处可藏。" }
 		{ "There is nowhere to hide beneath you.", "脚下无处可藏。" }
 		{ "There is too much resistance to flick your bullwhip.", "阻力太大，挥不动长鞭。" }
@@ -904,6 +950,7 @@ messages :
 		{ "You are getting even more confused.", "你感到思绪愈发混乱了。" }
 		{ "You are getting more and more confused.", "你感到意识越来越混乱了。" }
 		{ "You are granted an insight!", "你获得了一道灵光顿悟！" }
+		{ "You are hit by magic missiles appearing from thin air!", "凭空浮现的魔法飞弹击中了你！" }
 		{ "You are in the way!", "你自己挡在路上了！" }
 		{ "You are incapable of using the whistle.", "你无法吹响这只哨笛。" }
 		{ "You are jerked back by the iron ball!", "你被铁球猛地拽了回去！" }
@@ -971,6 +1018,7 @@ messages :
 		{ "You avoid harm.", "你躲过了伤害。" }
 		{ "You awake with a headache.", "你头疼欲裂地醒了过来。" }
 		{ "You bang into the saddle-horn.", "你一头撞在鞍桥上。" }
+		{ "You bash yourself!", "你砸中了自己！" }
 		{ "You become much too small for your shirt!", "你的身形变得太小，内衫已完全不合身！" }
 		{ "You begin to tumble in place.", "你开始在原地翻滚打转。" }
 		{ "You begin two-weapon combat.", "你摆开架势，进入双持战斗状态。" }
@@ -986,7 +1034,6 @@ messages :
 		{ "You call upon your brethren for help!", "你呼唤同族前来相助！" }
 		{ "You can breathe more easily!", "你终于能顺畅呼吸了！" }
 		{ "You can fly.", "你能够飞行。" }
-		{ "You can move again.", "你又能自由行动了。" }
 		{ "You can no longer hold your shield!", "你再也握不住盾牌了！" }
 		{ "You can see through yourself, but you are visible!", "你能看穿自己的身躯，但旁人仍看得见你！" }
 		{ "You can see yourself again!", "你又能看见自己的身影了！" }
@@ -1016,6 +1063,7 @@ messages :
 		{ "You can't pick yourself up!", "你可没法把自己拎起来！" }
 		{ "You can't play music underwater!", "你无法在水下演奏乐器！" }
 		{ "You can't polymorph into any of those.", "你无法变形为那类怪物。" }
+		{ "You can't reach the bottom to pick things up.", "你够不到底部，无法拾取器物。" }
 		{ "You can't ready only part of your gold.", "你无法只将部分灵钱备作投掷之用。" }
 		{ "You can't ride such a creature.", "你无法乘骑这种生物。" }
 		{ "You can't saddle such a creature.", "你无法为这种生物备鞍。" }
@@ -1076,6 +1124,8 @@ messages :
 		{ "You cough!", "你咳嗽了一声！" }
 		{ "You crash into some iron bars. Ouch!", "你一头撞上了铁栅栏。哎哟！" }
 		{ "You crash to the floor!", "你重重摔落在地！" }
+		{ "You detect a strong odor reminiscent of a stable.", "你闻到一股浓烈如马厩般的气味。" }
+		{ "You detect an odor reminiscent of a stable.", "你闻到一股宛如马厩般的气味。" }
 		{ "You detect an odor reminiscent of an animal's den.", "你闻到一股宛如野兽巢穴般的气味。" }
 		{ "You didn't know any spells.", "你此前未曾习得任何法术。" }
 		{ "You die from hunger and exhaustion.", "你因饥肠辘辘、筋疲力尽而亡。" }
@@ -1255,9 +1305,13 @@ messages :
 		{ "You feel you could be more dangerous!", "你隐隐觉得自己还能变得更为凌厉！" }
 		{ "You feel your life force draining away...", "你感到生机正不断流逝……" }
 		{ "You feel your luck is changing.", "你感到自己的气运正在转变。" }
+		{ "You find a hidden door.", "你发现了一扇暗门。" }
+		{ "You find a hidden passage.", "你发现了一条暗道。" }
 		{ "You find a ring in the sink!", "你在水池里找到了一枚戒指！" }
 		{ "You find a trap on the door!", "你在门上发现了一处机关！" }
 		{ "You find a trap!", "你发现了一处机关！" }
+		{ "You find no traps on the door.", "门上并未发现机关。" }
+		{ "You find the idea very satisfying.", "你觉得这个主意甚合心意。" }
 		{ "You find yourself on dry land again!", "你发现自己重新踏上了陆地！" }
 		{ "You finish your disrobing maneuver.", "你完成了脱甲卸装。" }
 		{ "You finish your dressing maneuver.", "你完成了着装动作。" }
@@ -1372,6 +1426,7 @@ messages :
 		{ "You hear the rumble of distant thunder...", "你听见远方传来沉闷的雷鸣……" }
 		{ "You hear the studio audience applaud!", "你听见演播厅的观众鼓起了掌！" }
 		{ "You hear your heart beat.", "你听见了自己的心跳声。" }
+		{ "You hit the door frame!", "你砸在了门框上！" }
 		{ "You hook yourself!", "你钩到了自己！" }
 		{ "You howl in anger!", "你怒不可遏地仰天咆哮！" }
 		{ "You identify this as an identify scroll.", "你鉴定出这是一张鉴定符卷。" }
@@ -1385,8 +1440,9 @@ messages :
 		{ "You lack the energy to use your special gaze!", "你的灵力不足，无法施展特殊凝视！" }
 		{ "You lack the strength to cast spells.", "你体力匮乏，无力施展法术。" }
 		{ "You lack the strength to jump!", "你力气不足，无法起跳！" }
-		{ "You land.", "你落回地面。" }
+		{ "You land.", "你落回了地面。" }
 		{ "You leap from the pit!", "你纵身跃出了陷阱坑！" }
+		{ "You learn more about your items by comparing them.", "经过一番比对，你对随身器物有了更多了解。" }
 		{ "You let go of the reins.", "你不慎松开了缰绳。" }
 		{ "You lose magical energy!", "你的灵力流失了！" }
 		{ "You lose your balance.", "你失去了平衡。" }
@@ -1396,6 +1452,7 @@ messages :
 		{ "You make the web thicker.", "你将蛛网织得更加厚实了。" }
 		{ "You may look for an object, monster, or special map symbol.", "你可以探寻器物、妖魔或特殊地图符号。" }
 		{ "You merge with your scaly armor.", "你与身上的鳞甲融为了一体。" }
+		{ "You miss wildly and stumble forwards.", "你一击挥空，脚下踉跄着向前冲去。" }
 		{ "You miss.", "你打空了。" }
 		{ "You miss; there is no one there to hit.", "你挥空了，那里根本没有人。" }
 		{ "You move into an adjacent pit.", "你挪进了邻近的陷阱坑中。" }
@@ -1434,7 +1491,6 @@ messages :
 		{ "You read:", "你读到：" }
 		{ "You realize that the gods are not like you and I.", "你恍然大悟，诸神与你我终究不是同类。" }
 		{ "You refuse.", "你拒绝了。" }
-		{ "You regain consciousness.", "你苏醒了过来。" }
 		{ "You regain your composure.", "你重新镇定了下来。" }
 		{ "You repair the squeaky board.", "你修好了吱呀响板。" }
 		{ "You resume your attempt to force the lock.", "你继续尝试强撬这把锁。" }
@@ -1474,6 +1530,7 @@ messages :
 		{ "You sit down in the pit.", "你在陷阱坑里坐了下来。" }
 		{ "You sit down on a spike. Ouch!", "你一屁股坐在了尖刺上。哎哟！" }
 		{ "You sit down on the muddy bottom.", "你在泥泞的水底坐了下来。" }
+		{ "You sit down.", "你坐了下来。" }
 		{ "You sit in the spider web and get entangled further!", "你坐进了蛛网里，结果被缠得更紧了！" }
 		{ "You skillfully catch the boomerang.", "你身手利落地接住了回旋镖。" }
 		{ "You slide to one side of the saddle.", "你朝马鞍一侧滑了下去。" }
@@ -1482,17 +1539,17 @@ messages :
 		{ "You slow down.", "你的步伐慢了下来。" }
 		{ "You slowly rise above the surface.", "你缓缓浮出水面。" }
 		{ "You smack into something!", "你啪地一声撞上了什么东西！" }
-		{ "You smell a dragon!", "你闻到了龙的气息！" }
+		{ "You smell a dragon!", "你闻到了巨龙的气息！" }
 		{ "You smell a peculiar odor...", "你闻到一股奇异的气味……" }
 		{ "You smell acrid fumes.", "你闻到一股刺鼻的辛辣烟气。" }
-		{ "You smell body odor.", "你闻到一股体臭。" }
-		{ "You smell fish.", "你闻到一股鱼腥味。" }
-		{ "You smell mushrooms.", "你闻到一股菌菇的气味。" }
+		{ "You smell body odor.", "你闻到了一股体味。" }
+		{ "You smell fish.", "你闻到了鱼腥味。" }
+		{ "You smell mushrooms.", "你闻到了菌菇的气味。" }
 		{ "You smell paper burning.", "你闻到纸张焦糊的气味。" }
-		{ "You smell rotting flesh.", "你闻到一股腐肉的恶臭。" }
+		{ "You smell rotting flesh.", "你闻到了腐肉的恶臭。" }
 		{ "You smell smoke.", "你闻到了烟味。" }
 		{ "You smell stale honey.", "你闻到一股陈旧的蜂蜜味。" }
-		{ "You smell steam.", "你闻到一股蒸汽的气息。" }
+		{ "You smell steam.", "你闻到了水蒸气的气息。" }
 		{ "You smell the odor of meat.", "你闻到一股肉味。" }
 		{ "You snap your whip through thin air.", "你在半空中甩出一记响亮的空鞭。" }
 		{ "You spin a web, covering up the pit.", "你吐丝织成一张蛛网，遮住了陷坑。" }
@@ -1512,7 +1569,6 @@ messages :
 		{ "You suddenly fall asleep!", "你骤然沉沉睡去！" }
 		{ "You suddenly feel weaker!", "你骤然感到浑身虚弱！" }
 		{ "You suddenly realize it is unnaturally quiet.", "你猛然发觉四周静得极不寻常。" }
-		{ "You survived that attempt on your life.", "你从那次致命一击中侥幸生还。" }
 		{ "You swish around a little.", "你在水中轻轻摆动了几下。" }
 		{ "You switch to your primary weapon.", "你切换回主手兵器。" }
 		{ "You tear it up.", "你把它撕了个粉碎。" }
@@ -1578,6 +1634,7 @@ messages :
 		{ "Your health currently feels amplified!", "你感到生机如电流般奔涌倍增！" }
 		{ "Your iron ball gets heavier.", "你脚上的铁球变得愈发沉重。" }
 		{ "Your jaw gapes convulsively.", "你的下颌剧烈抽搐着大张。" }
+		{ "Your keel hits the bottom.", "船底刮到了水底。" }
 		{ "Your knowledge of this spell is growing faint.", "你对此法术的领悟正日益模糊。" }
 		{ "Your knowledge of this spell is twisted.", "你对此法术的记忆已被扭曲。" }
 		{ "Your lantern is getting dim.", "你的灯笼渐渐暗淡下来。" }
@@ -1605,7 +1662,9 @@ messages :
 		{ "Your purse feels heavier.", "你觉得钱袋沉甸甸了些。" }
 		{ "Your purse feels lighter.", "你觉得钱袋轻了不少。" }
 		{ "Your recall of this spell is gradually fading.", "你对此法术的记忆正渐渐淡忘。" }
+		{ "Your sacrifice collapses into a cloud of dancing particles and fades away!", "你的祭品化作一团跃动的微尘，渐渐消散无踪！" }
 		{ "Your sacrifice puffs up, swelling bigger and bigger, and pops!", "你的祭品鼓胀起来，越膨越大，啪的一声炸裂了！" }
+		{ "Your sacrifice sprouts wings and a propeller and roars away!", "你的祭品长出翅膀和螺旋桨，轰鸣着飞走了！" }
 		{ "Your senses are dulled.", "你的感官变得迟钝了。" }
 		{ "Your senses fail!", "你的灵觉失灵了！" }
 		{ "Your shirt rips to shreds!", "你的内衫撕成了碎片！" }
@@ -1615,6 +1674,7 @@ messages :
 		{ "Your skin returns to its original form.", "你的皮肤恢复了原貌。" }
 		{ "Your slow motion kick doesn't hit anything.", "你这记慢吞吞的飞脚什么也没踢中。" }
 		{ "Your speech is unintelligible underwater.", "你在水下说的话含混不清，难以听懂。" }
+		{ "Your swing misses its mark.", "你这一击偏离了目标。" }
 		{ "Your sword shines brightly for a moment.", "你的长剑霎时熠熠生辉。" }
 		{ "Your temporary ability to survive burning has ended.", "你暂时的抗焚护体之力已然消散。" }
 		{ "Your temporary ability to walk on liquid has ended.", "你暂时的踏水而行之力已然消散。" }
@@ -1631,137 +1691,127 @@ messages :
 		{ "then mercilessly snuffs out your life.", "随即毫不留情地掐灭了你的生机。" }
 	patterns :
 		{ "\"You need to remove any unpaid items from that %o and buy them separately.\"", "「请先把那件${1}里未付款的货品取出来，分开结账。」" }
-		{ "You are not going to get anywhere trying to write in the %t with your dust.", "拿尘土往${1}里写字是徒劳无功的。" }
 		{ "As %m climbs the stairs, a mysterious force momentarily surrounds her...", "${1}踏上阶梯之时，一股神秘力量霎时笼罩了她……" }
 		{ "As %m climbs the stairs, a mysterious force momentarily surrounds him...", "${1}踏上阶梯之时，一股神秘力量霎时笼罩了他……" }
+		{ "You are not going to get anywhere trying to write in the %t with your dust.", "拿尘土往${1}里写字是徒劳无功的。" }
 		{ "As %m climbs the stairs, a mysterious force momentarily surrounds it...", "${1}踏上阶梯之时，一股神秘力量霎时笼罩了它……" }
 		{ "The wand does nothing more, and the tip of the wand can't reach the %t.", "法杖毫无反应，杖尖也够不到${1}。" }
 		{ "You struggle against the air currents and float to the edge of the %t.", "你逆着气流奋力漂向${1}边缘。" }
 		{ "\"That's in addition to the cost of your %o themselves, of course.\"", "「当然，这还不算你那${1}本身的价钱。」" }
-		{ "Sparks fly as you whack the %t. The axe-handle vibrates violently!", "你猛击${1}，溅起一串火花。斧柄剧烈震颤起来！" }
 		{ "Your %o are too slippery to remove, so you cannot put on the ring.", "你的${1}太滑脱不下来，因此无法戴上灵戒。" }
 		{ "You strain your %t, but you're still attached to the buried ball.", "你竭力绷紧${1}，却依然被埋藏的铁球牢牢锁住。" }
 		{ "Your %t stops tingling and your sense of smell returns to normal.", "你的${1}不再发麻，嗅觉恢复了正常。" }
 		{ "\"That's in addition to the cost of my %o themselves, of course.\"", "「当然，这还不算我那${1}本身的价钱。」" }
+		{ "Sparks fly as you whack the %t. The axe-handle vibrates violently!", "你猛击${1}，溅起一串火花。斧柄剧烈震颤起来！" }
 		{ "\"That's in addition to the cost of your %o itself, of course.\"", "「当然，这还不算你那${1}本身的价钱。」" }
 		{ "\"We will guard it in case it is ever needed again, %m forbid.\"", "「我们会妥善守护此物以防后患，但愿${1}保佑再无动用之日。」" }
 		{ "As you read the book, it radiates explosive energy in your %t!", "你正研读法书之际，它朝你的${1}骤然迸发出爆裂能量！" }
-		{ "Your tethered %o snaps back but the tether slips from your %t.", "绑绳的${1}猛地弹回，但系绳却从你的${2}上滑脱了。" }
 		{ "\"That's in addition to the cost of my %o itself, of course.\"", "「当然，这还不算我那${1}本身的价钱。」" }
 		{ "You accept %m's gift in the spirit in which it was intended.", "你欣然领受了${1}的一番心意。" }
 		{ "You are incapable of calling upon %m to turn aside evilness.", "你无力呼求${1}驱退邪祟。" }
 		{ "You are not wearing armor but have %o embedded in your skin.", "你未着甲胄，但肌肤之中嵌着${1}。" }
-		{ "You try to reach out your %t, but %m backs away skeptically.", "你试着伸出你的${1}，但${2}满腹狐疑地退后了。" }
 		{ "Your %t scale mail reverts to scales as you merge with them.", "你的${1}鳞甲化回龙鳞，与你的身躯融为一体。" }
+		{ "Your tethered %o snaps back but the tether slips from your %t.", "绑绳的${1}猛地弹回，但系绳却从你的${2}上滑脱了。" }
 		{ "You accept %m' gift in the spirit in which it was intended.", "你欣然领受了${1}的一番心意。" }
-		{ "\"Take off your %o; let me run my fingers through your %t.\"", "「脱掉你的${1}吧，让我用手指轻抚你的${2}。」" }
-		{ "A freezing mist rises from the %t and envelopes the sword.", "一股凛冽寒雾自${1}面升腾而起，将长剑笼罩其中。" }
 		{ "The blood floods the altar, which vanishes in an %t cloud!", "鲜血漫过祭坛，祭坛在一团${1}烟云中消失无踪！" }
-		{ "You are unable to take off your %t while wielding that %t.", "手持那件${2}时，你无法脱下${1}。" }
-		{ "You can't wear %o because you're wearing %o there already.", "你无法穿戴${1}，因为那里已经戴着${2}了。" }
+		{ "You try to reach out your %t, but %m backs away skeptically.", "你试着伸出你的${1}，但${2}满腹狐疑地退后了。" }
 		{ "The blood floods the altar, which vanishes in a %t cloud!", "鲜血漫过祭坛，祭坛在一团${1}烟云中消失无踪！" }
-		{ "You feel lighter, but your %t is still chained to the %t.", "你感到身体变轻，但你的${1}仍被铁链拴在${2}上。" }
-		{ "You float up slightly, but you are still stuck in the %t.", "你略微向上浮起，但仍被困在${1}中。" }
 		{ "You stop. %m won't fit into the same spot that you're at.", "你停下脚步。你所在的位置容不下${1}。" }
 		{ "\"Magic Marker(TM) %m Red Ink Marker Pen. Water Soluble.\"", "「魔法画笔·${1}朱砂墨水笔，水溶性。」" }
 		{ "%m asks whether you've seen any untended shops recently.", "${1}问你最近有没有见过无人看管的商铺。" }
-		{ "%m asks you for a contribution for the temple (base %n).", "${1}请你为神殿布施（基准 ${2} 灵钱）。" }
 		{ "(Tip: use '%w' prefix to step in if you really want to.)", "（提示：若执意踏入，可先按「${1}」键再移动。）" }
-		{ "Amount to split from current stack must be less than %n.", "从当前堆叠拆分的数量必须少于 ${1}。" }
 		{ "You are not able to call upon %m to turn aside evilness.", "你眼下无法呼求${1}驱退邪祟。" }
 		{ "You cannot take off your slippery %o to remove the ring.", "你无法脱下滑腻的${1}来取下灵戒。" }
 		{ "You cannot wear a shield while wielding a two-handed %t.", "双手持握${1}时无法佩戴盾牌。" }
 		{ "You cannot wield a two-handed %t while wearing a shield.", "佩戴盾牌时无法持握双手${1}。" }
 		{ "You strain your %t, but you're still stuck in the floor.", "你竭力绷紧${1}，却依然深陷在地面之中。" }
 		{ "Your corroded armor is too stiff to be able to mount %m.", "你受腐蚀的护甲太过僵硬，难以骑上${1}。" }
+		{ "\"Take off your %o; let me run my fingers through your %t.\"", "「脱掉你的${1}吧，让我用手指轻抚你的${2}。」" }
+		{ "You are unable to take off your %t while wielding that %t.", "手持那件${2}时，你无法脱下${1}。" }
+		{ "You can't wear %o because you're wearing %o there already.", "你无法穿戴${1}，因为那里已经戴着${2}了。" }
 		{ "%m listens cheerfully to the music, then seems quieter.", "${1}欣然聆听乐声，随后平静了下来。" }
 		{ "Tinning %o without wearing gloves is a fatal mistake...", "未戴护手就将${1}装罐实在是个致命的失误……" }
-		{ "You aren't sure whether %o has %m or its corpse inside.", "你无法确定${1}里究竟是活着的${2}，还是它的尸体。" }
+		{ "A freezing mist rises from the %t and envelopes the sword.", "一股凛冽寒雾自${1}面升腾而起，将长剑笼罩其中。" }
 		{ "\"Be careful, %t, or you might fall through the floor.\"", "「当心脚下，客官，否则你会从地板跌下去的。」" }
 		{ "Persistent inventory display is not supported by '%w'.", "界面「${1}」不支持常驻行囊显示。" }
 		{ "This book is so dull that you can't keep your %t open.", "这卷书实在枯燥乏味，你的${1}困得几乎睁不开。" }
 		{ "You are carrying too much stuff to pick up another %o.", "你身上携带的物品太多了，装不下又一件${1}。" }
-		{ "You gesture, with your wand, towards the %t below you.", "你举起法杖，朝脚下的${1}挥动了一下。" }
 		{ "You grab %m's gold, but find no room in your knapsack.", "你抓起${1}的灵钱，却发现行囊里已经装不下了。" }
-		{ "A rock is dislodged from the %t and falls on your %t.", "一块落石从${1}震落，正砸在你的${2}上。" }
-		{ "Magic spreads through your body as you digest the %t.", "随着你消化这枚${1}，一股灵力在体内缓缓散开。" }
-		{ "No longer petrify-resistant, you touch the %m corpse.", "失去石化抗性后，你触碰到了${1}尸骸。" }
-		{ "The %t crashes on %m's saddle and breaks into shards.", "${1}重重砸在${2}的马鞍上，碎成一地残片。" }
+		{ "%m asks you for a contribution for the temple (base %n).", "${1}请你为神殿布施（基准 ${2} 灵钱）。" }
+		{ "You float up slightly, but you are still stuck in the %t.", "你略微向上浮起，但仍被困在${1}中。" }
 		{ "The %t sloshes furiously for a moment, then subsides.", "${1}剧烈翻涌片刻，随即平息下来。" }
-		{ "You are stuck in the %t, and cannot pull your %t out.", "你陷在${1}里，拔不出自己的${2}。" }
 		{ "You can't see through all the sticky goop on your %t.", "黏稠的污垢糊满了你的${1}，令你什么也看不见。" }
-		{ "You cannot %t a two-handed %t while wearing a shield.", "佩戴盾牌时无法${1}双手${2}。" }
 		{ "You hear someone summoning something, and %m appears.", "你听见有人在召唤什么，随即${1}现身了。" }
 		{ "You thought %o got lost in the sink, but there it is!", "你本以为${1}掉进水池不见了，但它竟然还在那儿！" }
 		{ "Your rusty armor is too stiff to be able to mount %m.", "你生锈的护甲太过僵硬，难以骑上${1}。" }
+		{ "You aren't sure whether %o has %m or its corpse inside.", "你无法确定${1}里究竟是活着的${2}，还是它的尸体。" }
 		{ "%m's voice booms: \"How darest thou harm my servant!\"", "${1}之声如雷轰鸣：「汝竟敢伤吾仆从！」" }
 		{ "Instead of shattering, %o suddenly turns into flesh!", "${1}非但没有碎裂，反而骤然化作血肉之躯！" }
-		{ "The %t around you begins to shimmer with an %t haze.", "你四周的${1}开始泛起一层${2}微光薄雾。" }
-		{ "The %t crashes on %m' saddle and breaks into shards.", "${1}重重砸在${2}的马鞍上，碎成一地残片。" }
 		{ "The %t crashes on its saddle and breaks into shards.", "${1}重重砸在它的马鞍上，碎成一地残片。" }
 		{ "The bear trap prevents you from pulling your %t out.", "捕兽夹死死咬住，令你拔不出${1}。" }
-		{ "This %t creature is called %w and cannot be renamed.", "这位${1}生灵名为「${2}」，无法改名。" }
 		{ "You can't even see the bottom, let alone pick up %t.", "你连底都看不见，更别提去拾取了。" }
 		{ "You hear someone summoning something, and %m appear.", "你听见有人在召唤什么，随即${1}现身了。" }
-		{ "You try to appease %m by giving %w 1000 gold pieces.", "你试着奉上 1000 枚灵钱来安抚${1}。" }
 		{ "Your body pulls upward, but your %t are still stuck.", "你的身体向上浮拽，但你的${1}仍被卡住。" }
-		{ "%m accepts your gift, and gains dominion over %m...", "${1}收下了你的供奉，并借此凌驾于${2}之上……" }
 		{ "%m' voice booms: \"How darest thou harm my servant!\"", "${1}之声如雷轰鸣：「汝竟敢伤吾仆从！」" }
 		{ "%t springs up in the older, more primitive doorway.", "一团尘雾在古老简陋的门洞中腾起。" }
 		{ "Being confused, %m mispronounces the magic words...", "由于神志混乱，${1}念错了咒语……" }
-		{ "The %t around you begins to shimmer with a %t haze.", "你四周的${1}开始泛起一层${2}微光薄雾。" }
-		{ "The %t crashes on %m's body and breaks into shards.", "${1}重重砸在${2}的身上，碎成一地残片。" }
-		{ "The %t crashes on %m's head and breaks into shards.", "${1}重重砸在${2}的头上，碎成一地残片。" }
-		{ "There is %o here, but its lock is already unlocked.", "这里有${1}，但它的锁已经开了。" }
 		{ "What a pity - %m just ruined a future piece of art!", "真可惜——${1}方才毁掉了一件未来的艺术品！" }
-		{ "You add the \"%s\" spell to your repertoire, as '%w'.", "你已将法术「${1}」记入法诀，位列「${2}」。" }
 		{ "You are carrying too much stuff to pick up more %o.", "你身上携带的物品太多了，装不下更多${1}。" }
 		{ "You can't fit your %t into the mouth of the bottle!", "你的${1}伸不进瓶口里！" }
 		{ "You have a %t feeling for a moment, then it passes.", "你心头一瞬涌起一种${1}的感觉，旋即消散。" }
 		{ "You have already identified %w of your possessions.", "你身上的所有器物均已鉴定完毕。" }
 		{ "You've been through the dungeon on %m with no name.", "你骑着一匹无名的${1}穿越了这座地宫。" }
-		{ "Your vision seems to %t for a moment but is %t now.", "你的视线一时似乎${1}，但现已${2}。" }
+		{ "You feel lighter, but your %t is still chained to the %t.", "你感到身体变轻，但你的${1}仍被铁链拴在${2}上。" }
+		{ "The %t crashes on %m's saddle and breaks into shards.", "${1}重重砸在${2}的马鞍上，碎成一地残片。" }
+		{ "You cannot %t a two-handed %t while wearing a shield.", "佩戴盾牌时无法${1}双手${2}。" }
+		{ "You gesture, with your wand, towards the %t below you.", "你举起法杖，朝脚下的${1}挥动了一下。" }
 		{ "%m are too far away to see themselves in the dark.", "${1}离得太远，在黑暗中看不清自己的倒影。" }
 		{ "(But in fact it was biologically contaminated %t.)", "（但其实那是受到生物污染的${1}。）" }
-		{ "After losing your gloves, you touch the %m corpse.", "失去手套后，你触碰到了${1}尸骸。" }
-		{ "Far below you, you see coins glistening in the %t.", "你望向深处，看见${1}底有灵钱闪闪发光。" }
-		{ "The %t crashes on %m' body and breaks into shards.", "${1}重重砸在${2}的身上，碎成一地残片。" }
-		{ "The %t crashes on %m' head and breaks into shards.", "${1}重重砸在${2}的头上，碎成一地残片。" }
 		{ "The %t crashes on its body and breaks into shards.", "${1}重重砸在它的身上，碎成一地残片。" }
 		{ "The %t crashes on its head and breaks into shards.", "${1}重重砸在它的头上，碎成一地残片。" }
 		{ "You cannot free your weapon %t to put on the ring.", "你无法腾出握兵的${1}来戴上灵戒。" }
 		{ "You float up slightly, but your %t is still stuck.", "你略微向上浮起，但你的${1}仍被夹住。" }
 		{ "You hear a hollow sound. This must be a secret %t!", "你听见空洞的回响，这里必有暗${1}！" }
 		{ "You hurriedly regurgitate the sizzling in your %t.", "你急忙将${1}里滋滋作响的东西吐了出来。" }
+		{ "The %t around you begins to shimmer with an %t haze.", "你四周的${1}开始泛起一层${2}微光薄雾。" }
+		{ "The %t crashes on %m' saddle and breaks into shards.", "${1}重重砸在${2}的马鞍上，碎成一地残片。" }
+		{ "This %t creature is called %w and cannot be renamed.", "这位${1}生灵名为「${2}」，无法改名。" }
+		{ "You try to appease %m by giving %w 1000 gold pieces.", "你试着奉上 1000 枚灵钱来安抚${1}。" }
+		{ "Magic spreads through your body as you digest the %t.", "随着你消化这枚${1}，一股灵力在体内缓缓散开。" }
+		{ "No longer petrify-resistant, you touch the %m corpse.", "失去石化抗性后，你触碰到了${1}尸骸。" }
 		{ "Instead of shattering, %o suddenly comes to life!", "${1}非但没有碎裂，反而骤然活了过来！" }
-		{ "The %t crashes on your %t and breaks into shards.", "${1}重重砸在你的${2}上，碎成一地残片。" }
 		{ "The cold %t faucet flashes brightly for a moment.", "冷${1}龙头骤然闪烁出一道强光。" }
-		{ "There is %o here, but its lock is already broken.", "这里有${1}，但它的锁已经坏了。" }
 		{ "You adjust yourself in the saddle on your new %m.", "你在你的新${1}的鞍上坐稳身形。" }
-		{ "You are no longer trying to float up from the %t.", "你不再试图从${1}向上浮起。" }
 		{ "You can't sit down with your %t in the bear trap.", "你的${1}正被捕兽夹卡住，无法坐下。" }
 		{ "You make a motion towards the altar with your %t.", "你用${1}朝祭坛比划了一下。" }
 		{ "Your danger sense causes you to take a second %t.", "你的危机直觉促使你再度仔细察看四周。" }
+		{ "%m accepts your gift, and gains dominion over %m...", "${1}收下了你的供奉，并借此凌驾于${2}之上……" }
+		{ "The %t around you begins to shimmer with a %t haze.", "你四周的${1}开始泛起一层${2}微光薄雾。" }
+		{ "The %t crashes on %m's body and breaks into shards.", "${1}重重砸在${2}的身上，碎成一地残片。" }
+		{ "The %t crashes on %m's head and breaks into shards.", "${1}重重砸在${2}的头上，碎成一地残片。" }
+		{ "You add the \"%s\" spell to your repertoire, as '%w'.", "你已将法术「${1}」记入法诀，位列「${2}」。" }
+		{ "Your vision seems to %t for a moment but is %t now.", "你的视线一时似乎${1}，但现已${2}。" }
 		{ "\"You sneaky %t! Get out of here with that pick!\"", "「你这鬼祟的恶徒！拿着那把镐子给我滚出去！」" }
 		{ "A mysterious force prevents %m from teleporting!", "一股神秘力量阻止了${1}的传送！" }
 		{ "The hot %t faucet flashes brightly for a moment.", "热${1}龙头骤然闪烁出一道强光。" }
-		{ "To attach candles, apply them instead of the %o.", "若要安插灵烛，请直接使用灵烛，而非使用${1}。" }
-		{ "You make a motion towards the altar with the %o.", "你用${1}朝祭坛比划了一下。" }
 		{ "You swing %o, but the rubble has no place to go.", "你挥动${1}，但碎石无处可去。" }
 		{ "You try to grab %m, but cannot get a firm grasp.", "你试图抓住${1}，却没能抓稳。" }
+		{ "The %t crashes on %m' body and breaks into shards.", "${1}重重砸在${2}的身上，碎成一地残片。" }
+		{ "The %t crashes on %m' head and breaks into shards.", "${1}重重砸在${2}的头上，碎成一地残片。" }
 		{ "%o resists being held second to another weapon!", "${1}抗拒沦为另一件兵器的副手！" }
 		{ "A mysterious force prevents you teleporting %m!", "一股神秘力量阻止了你传送${1}！" }
 		{ "A trap door in %t opens, but nothing falls out!", "${1}上的翻板洞开，却什么也没掉下来！" }
-		{ "As %m opens the bottle, an enormous %m emerges!", "${1}打开瓶塞，一只庞大的${2}从中涌现而出！" }
 		{ "As you open the bottle, an enormous %m emerges!", "你刚打开瓶塞，一只巨大的${1}骤然涌出！" }
 		{ "For some reason, %m's presence is known to you.", "不知为何，你察觉到了${1}的存在。" }
 		{ "Gazing at the awake %m is not a very good idea.", "直视醒着的${1}实在不是什么明智之举。" }
-		{ "The ball and chain are buried firmly in the %t.", "铁球与锁链牢牢陷进了${1}之中。" }
-		{ "Thump! Your blow bounces harmlessly off the %t.", "咚！你的攻击从${1}上无功弹开。" }
 		{ "You cannot free a weapon %t to remove the ring.", "你无法腾出握兵的${1}来取下灵戒。" }
-		{ "You cannot loot things that are deep in the %t.", "你无法翻检深沉在${1}中的器物。" }
 		{ "You cannot take off your %o to remove the ring.", "你无法脱下${1}来取下灵戒。" }
 		{ "You hear the pages make an unpleasant %t sound.", "你听见书页发出令人不适的${1}声响。" }
+		{ "A rock is dislodged from the %t and falls on your %t.", "一块落石从${1}震落，正砸在你的${2}上。" }
+		{ "You are stuck in the %t, and cannot pull your %t out.", "你陷在${1}里，拔不出自己的${2}。" }
+		{ "The %t crashes on your %t and breaks into shards.", "${1}重重砸在你的${2}上，碎成一地残片。" }
+		{ "After losing your gloves, you touch the %m corpse.", "失去手套后，你触碰到了${1}尸骸。" }
+		{ "Far below you, you see coins glistening in the %t.", "你望向深处，看见${1}底有灵钱闪闪发光。" }
 		{ "\"Take off your %o; let's get a little closer.\"", "「脱掉你的${1}吧，让我们贴得更近些。」" }
 		{ "%m asks you for a contribution for the temple.", "${1}请你为神殿布施。" }
 		{ "%m demands that you pay her, but you refuse...", "${1}要求你付钱，但你拒绝了……" }
@@ -1774,38 +1824,30 @@ messages :
 		{ "%m seems horrified that you want to sell that.", "见你想卖掉那件东西，${1}显得惊恐万分。" }
 		{ "%o resist being held second to another weapon!", "${1}抗拒沦为另一件兵器的副手！" }
 		{ "For some reason, %m' presence is known to you.", "不知为何，你察觉到了${1}的存在。" }
-		{ "Grateful for %t release, %t grants you a wish!", "它对重获自由深表感激，赐予了你一个愿望！" }
 		{ "Instead of shattering, %o suddenly disappears!", "${1}非但没有碎裂，反而骤然消失了！" }
 		{ "The potion spills and covers your %t with oil.", "药水洒了出来，把你的${1}沾满了油污。" }
 		{ "You %t in agony as your body begins to warp...", "随着躯体开始扭曲，你痛苦万分……" }
 		{ "You can't. The saddle seems to be stuck to %m.", "办不到。鞍具似乎死死黏在了${1}身上。" }
-		{ "You cannot dive into the %t to pick things up.", "你无法潜入${1}中拾取物品。" }
-		{ "You cannot tip things that are deep in the %t.", "你无法倾倒深沉在${1}中的器物。" }
 		{ "You succeed in destroying %o. Congratulations!", "你成功毁掉了${1}。恭喜！" }
 		{ "You suddenly inhale an unhealthy amount of %t!", "你猛地呛入了一大口${1}！" }
-		{ "%m curses %w inability to grab your backpack!", "${1}气恼咒骂着自己抓不住你的行囊！" }
+		{ "You are no longer trying to float up from the %t.", "你不再试图从${1}向上浮起。" }
 		{ "%m demands that you pay it, but you refuse...", "${1}要求你付钱，但你拒绝了……" }
 		{ "%m is too far away to see itself in the dark.", "${1}离得太远，在黑暗中看不清自己的倒影。" }
-		{ "%m sinks as %t rushes in and flushes you out.", "${1}沉了下去，${2}奔涌而入将你冲了出来。" }
 		{ "Perhaps it is runoff from the nearby %t farm.", "或许这是附近${1}园流出的污水。" }
-		{ "Since you are in Gehennom, %m can't help you.", "身处幽冥炼狱，${1}无法相助于你。" }
-		{ "Since you are in Gehennom, %m won't help you.", "身处幽冥炼狱，${1}绝不会相助于你。" }
 		{ "The scroll catches fire and you burn your %t.", "卷轴骤然起火，灼伤了你的${1}。" }
 		{ "There are iron bars here but you %t eat them.", "这里有铁栅栏，但你${1}啃食它们。" }
 		{ "You cannot remove your %t to put on the ring.", "你无法脱下${1}来戴上灵戒。" }
 		{ "You slither through an opening in the new %o.", "你从新形成的${1}缺口中蜿蜒滑了出来。" }
-		{ "You would only make a small smudge on the %t.", "那样只会在${1}上留下一小块污迹。" }
 		{ "Your knowledge of the \"%s\" spell is restored.", "你恢复了对法术「${1}」的记忆。" }
+		{ "As %m opens the bottle, an enormous %m emerges!", "${1}打开瓶塞，一只庞大的${2}从中涌现而出！" }
+		{ "To attach candles, apply them instead of the %o.", "若要安插灵烛，请直接使用灵烛，而非使用${1}。" }
+		{ "You make a motion towards the altar with the %o.", "你用${1}朝祭坛比划了一下。" }
 		{ "%m gratefully inherits all your possessions.", "${1}欣然继承了你的全部家当。" }
 		{ "%m is almost hit by a falling piercer (you)!", "${1}险些被坠落的尖刺怪（就是你）砸中！" }
 		{ "%m mutters imprecations against shoplifters.", "${1}低声咒骂着行窃之徒。" }
 		{ "%m seems to have enjoyed it more than you...", "${1}似乎比你更加陶醉其中……" }
-		{ "%m stands firm as if %w knows you are there.", "${1}巍然不动，仿佛明知你就在那里。" }
-		{ "The %t crashes on %m and breaks into shards.", "${1}重重砸在${2}身上，碎成一地残片。" }
 		{ "The air around %m crackles with electricity.", "${1}周围的空气迸发出噼啪电弧。" }
-		{ "The atmosphere at %m's %t seems unwelcoming.", "${1}的${2}里气氛显得颇不友善。" }
 		{ "The lamp spills and covers your %t with oil.", "油灯倾洒，油渍沾满了你的${1}。" }
-		{ "The world spins and you slap against the %t.", "天旋地转之间，你重重摔在了${1}上。" }
 		{ "Without a free %t, you cannot loot anything.", "没有空闲的${1}，你无法翻检任何东西。" }
 		{ "You %t ineffectually at some of the strands.", "你朝几根蛛丝徒劳挥击。" }
 		{ "You %w diabolical laughter all around you...", "你感到四周回荡着阴森邪恶的狂笑……" }
@@ -1814,16 +1856,16 @@ messages :
 		{ "You can't resist the temptation to mimic %t.", "你按捺不住冲动，化形仿作了${1}。" }
 		{ "You can't ride that creature while under %t.", "身处${1}之中时，你无法乘骑那种生灵。" }
 		{ "You have already gone as far %t as possible.", "你往${1}方已走到尽头，无法再进。" }
-		{ "You see a strange vibration beneath %m's %t.", "你看见${1}的${2}下传来奇异的震颤。" }
 		{ "You wiggle through an opening in the new %o.", "你从新形成的${1}缺口中扭动着钻了出来。" }
 		{ "You're covered in %t, but it seems harmless.", "你浑身沾满了${1}，但似乎并无大碍。" }
-		{ "Your %n %t goes into the Magic Memory Vault.", "你的 ${1} 枚灵钱被送入了魔法记忆金库。" }
 		{ "Your %t spins as something blocks the spell!", "似乎有股力量阻挡了法术，你的${1}顿时天旋地转！" }
-		{ "Your possessions land on the %t with a thud.", "你的随身物品砰地散落在${1}上。" }
 		{ "Your sacrifice is consumed in a burst of %t!", "你的祭品在一团爆燃烈焰中化为灰烬！" }
 		{ "Your sacrifice is consumed in a flash of %t!", "你的祭品在一道耀眼闪光中化为乌有！" }
 		{ "Your sacrifice is consumed in a plume of %t!", "你的祭品化作一缕青烟消散无踪！" }
-		{ "%m is covered in %t, but it seems harmless.", "${1}浑身沾满了${2}，但似乎并无大碍。" }
+		{ "Grateful for %t release, %t grants you a wish!", "它对重获自由深表感激，赐予了你一个愿望！" }
+		{ "The ball and chain are buried firmly in the %t.", "铁球与锁链牢牢陷进了${1}之中。" }
+		{ "Thump! Your blow bounces harmlessly off the %t.", "咚！你的攻击从${1}上无功弹开。" }
+		{ "You cannot loot things that are deep in the %t.", "你无法翻检深沉在${1}中的器物。" }
 		{ "%o must be wielded before it can be thrown.", "${1}必须先握在手中才能投掷。" }
 		{ "%o protects you from the sharp iron spikes.", "${1}护住了你，免受锋利铁刺的伤害。" }
 		{ "%t bear trap closes harmlessly through you.", "捕兽夹咔哒合拢，却径直穿过你的身躯，毫发无伤。" }
@@ -1832,27 +1874,24 @@ messages :
 		{ "%t you can't chop while entangled in a web.", "可惜，身陷蛛网时你无法砍劈。" }
 		{ "%w the rattle of battle gear being readied.", "你听见远处传来整备兵甲的铿锵声。" }
 		{ "But since %w shop has been robbed recently,", "但由于这座商铺近来刚遭劫掠，" }
-		{ "The atmosphere at %m' %t seems unwelcoming.", "${1}的${2}里气氛显得颇不友善。" }
 		{ "You aren't skilled enough to reach from %m.", "你骑术尚浅，无法从${1}背上够到那里。" }
 		{ "You can't find anything to read on this %o.", "你在这件${1}上找不到任何可读的字迹。" }
 		{ "You can't lead %m through that closed door.", "门关着，你无法牵引${1}穿过去。" }
 		{ "You cannot %t something you are sitting on.", "你无法${1}正坐在身下的物品。" }
 		{ "You crawl through an opening in the new %o.", "你从新形成的${1}缺口中爬了出来。" }
 		{ "You don't have that many! You have only %n.", "你没有那么多！你只有 ${1} 个。" }
-		{ "You feel that eating the %m was a bad idea.", "你隐隐觉得吃掉${1}实在不是什么好主意。" }
 		{ "You float through an opening in the new %o.", "你从新形成的${1}缺口中飘了出来。" }
-		{ "You grab the trapped %m using your bare %t.", "你徒手伸出${2}抓住了受困的${1}。" }
 		{ "You have a very strange feeling in your %t.", "你感到${1}涌起一股极其奇异的感觉。" }
-		{ "You see a strange vibration beneath %m' %t.", "你看见${1}的${2}下传来奇异的震颤。" }
-		{ "You see a tower of flame erupt from the %t!", "你看见一道烈焰火柱从${1}喷涌而出！" }
 		{ "You seem to have enjoyed it more than %m...", "你似乎比${1}更加陶醉其中……" }
-		{ "You wrap your bullwhip around %o on the %t.", "你挥动长鞭，卷住了${2}上的${1}。" }
 		{ "Your knowledge of the \"%s\" spell is keener.", "你对法术「${1}」的领悟更为精深了。" }
+		{ "%m curses %w inability to grab your backpack!", "${1}气恼咒骂着自己抓不住你的行囊！" }
+		{ "%m sinks as %t rushes in and flushes you out.", "${1}沉了下去，${2}奔涌而入将你冲了出来。" }
+		{ "You cannot dive into the %t to pick things up.", "你无法潜入${1}中拾取物品。" }
+		{ "You cannot tip things that are deep in the %t.", "你无法倾倒深沉在${1}中的器物。" }
 		{ "%m has no extremities the leash would fit.", "${1}身上没有可供拴住灵宠绳的部位。" }
 		{ "%m is suddenly drawn into its former body!", "${1}骤然被吸入了它昔日的躯壳之中！" }
 		{ "%m talks about the problem of shoplifters.", "${1}聊起了商铺失窃的问题。" }
 		{ "%m's body takes on a strange transparency.", "${1}的身躯变得奇异地透明起来。" }
-		{ "%o glows a strange %t, but remains intact.", "${1}泛起诡异的${2}光芒，却完好无损。" }
 		{ "%t aren't able to use two weapons at once.", "${1}无法同时施展双持兵器。" }
 		{ "%t you can't dig while entangled in a web.", "可惜，身陷蛛网时你无法挖掘。" }
 		{ "As a blind %m, you cannot defend yourself.", "作为双目失明的${1}，你无法自卫。" }
@@ -1863,16 +1902,20 @@ messages :
 		{ "The crystal pulses with sinister %t light!", "水晶球脉动着诡谲的${1}幽光！" }
 		{ "There's something sticky all over your %t.", "你的${1}上糊满了黏糊糊的东西。" }
 		{ "Where do you and %m want to be teleported?", "你想和${1}一同传送到何处？" }
-		{ "You cannot release your %t to take off %o.", "你无法松开手中的${1}，因此卸不下${2}。" }
 		{ "You cover %o with a thick layer of grease.", "你在${1}上涂了厚厚一层油脂。" }
-		{ "You don't find anything to loot on the %t.", "你在${1}上找不到任何可翻检之物。" }
 		{ "You don't have enough leverage to push %o.", "你借不到足够的力，推不动${1}。" }
 		{ "You feel %m be knocked out of your saddle!", "你感到${1}被震落鞍下！" }
 		{ "You jump through an opening in the new %o.", "你从新形成的${1}缺口中跃了出来。" }
 		{ "You ooze through an opening in the new %o.", "你从新形成的${1}缺口中渗了出来。" }
 		{ "Your %o fuse, and become much sharper now.", "你的${1}融为一体，变得锋利无比。" }
-		{ "Your web fails to impede access to the %t.", "你的蛛网没能阻挡通往${1}的去路。" }
+		{ "%m stands firm as if %w knows you are there.", "${1}巍然不动，仿佛明知你就在那里。" }
+		{ "The %t crashes on %m and breaks into shards.", "${1}重重砸在${2}身上，碎成一地残片。" }
+		{ "The atmosphere at %m's %t seems unwelcoming.", "${1}的${2}里气氛显得颇不友善。" }
+		{ "You see a strange vibration beneath %m's %t.", "你看见${1}的${2}下传来奇异的震颤。" }
+		{ "Your %n %t goes into the Magic Memory Vault.", "你的 ${1} 枚灵钱被送入了魔法记忆金库。" }
+		{ "You would only make a small smudge on the %t.", "那样只会在${1}上留下一小块污迹。" }
 		{ "\"Take off your %o; let me rub your feet.\"", "「脱掉你的${1}吧，让我给你揉揉脚。」" }
+		{ "%m casts a spell at your displaced image!", "${1}朝你的残影施放了法术！" }
 		{ "%m doesn't seem to notice her reflection.", "${1}似乎没有注意到自己的倒影。" }
 		{ "%m doesn't seem to notice his reflection.", "${1}似乎没有注意到自己的倒影。" }
 		{ "%m doesn't seem to notice its reflection.", "${1}似乎没有注意到自己的倒影。" }
@@ -1884,12 +1927,8 @@ messages :
 		{ "Instead of shattering, %o suddenly moves!", "${1}非但没有碎裂，反而骤然动了起来！" }
 		{ "Some of the grease gets all over your %t.", "不少油脂沾满了你的${1}。" }
 		{ "The %t opens beneath you and you fall in!", "你脚下的${1}骤然裂开，你坠落进去！" }
-		{ "The %t opens up, but %m is not swallowed!", "${1}骤然裂开，但${2}并未被吞没！" }
-		{ "The objects on the %t tumble into a hole!", "${1}上的物品纷纷滚落进了洞中！" }
 		{ "Unfortunately, %w doesn't look satisfied.", "可惜，对方看起来并不满意。" }
-		{ "You add \"%s\" to your repertoire, as '%w'.", "你已将法术「${1}」记入法诀，位列「${2}」。" }
 		{ "You cannot do that while holding your %t.", "手持${1}时无法这么做。" }
-		{ "You cannot remove your %t to take off %o.", "你无法先脱下${1}，因此卸不下${2}。" }
 		{ "You couldn't ride %m, let alone its tail.", "你连${1}都骑不了，更别提骑在它尾巴上了。" }
 		{ "You don't %t anything in here to pick up.", "这里没有什么可供拾取的东西。" }
 		{ "You fly through an opening in the new %o.", "你从新形成的${1}缺口中飞了出来。" }
@@ -1897,19 +1936,21 @@ messages :
 		{ "You sense a pointy hat on top of your %t.", "你隐约感到${1}顶上戴着一顶尖顶巫师帽。" }
 		{ "You stop. %m doesn't want to swap places.", "你停下脚步。${1}不愿与你交换位置。" }
 		{ "Your %o fuse, and become much duller now.", "你的${1}融为一体，变得迟钝不堪。" }
-		{ "\"Back again, %w? I've got my %t on you.\"", "「又回来了，${1}？我的${2}可正盯着你呢。」" }
+		{ "%m is covered in %t, but it seems harmless.", "${1}浑身沾满了${2}，但似乎并无大碍。" }
+		{ "The atmosphere at %m' %t seems unwelcoming.", "${1}的${2}里气氛显得颇不友善。" }
+		{ "You grab the trapped %m using your bare %t.", "你徒手伸出${2}抓住了受困的${1}。" }
+		{ "You see a strange vibration beneath %m' %t.", "你看见${1}的${2}下传来奇异的震颤。" }
+		{ "The world spins and you slap against the %t.", "天旋地转之间，你重重摔在了${1}上。" }
+		{ "Your possessions land on the %t with a thud.", "你的随身物品砰地散落在${1}上。" }
 		{ "\"Thine audience hath been summoned, %t!\"", "「觐见之众已奉召而来，${1}！」" }
 		{ "%m doesn't like customers who don't pay.", "${1}可不喜欢不付钱的客人。" }
 		{ "%m doesn't want anything to do with you!", "${1}根本不想与你有任何瓜葛！" }
 		{ "%m is carrying too much for you to lift.", "${1}身上背负过重，你抬不起来。" }
-		{ "%m is combing through %w inventory list.", "${1}正在仔细核对店内的货品清册。" }
-		{ "%m pushes %o and suddenly it disappears!", "${1}推了推${2}，它竟骤然消失了！" }
 		{ "%m reaches towards your distorted image.", "${1}伸手探向你扭曲的倒影。" }
 		{ "%m roars: \"Thou dost profane my shrine!\"", "${1}怒声咆哮：「汝竟亵渎吾之圣坛！」" }
 		{ "%m starts to attack you, but pulls back.", "${1}正要袭击你，却又退缩了回去。" }
 		{ "%m' body takes on a normal transparency.", "${1}的身躯变得寻常地透明起来。" }
 		{ "%o cannot be confined in such trappings.", "${1}岂能被困于区区囊袋之中。" }
-		{ "%o hits the %t and returns to your hand!", "${1}撞上${2}后飞回到了你的手中！" }
 		{ "%t bear trap closes harmlessly over you.", "捕兽夹在你上方咔哒合拢，并未伤到你。" }
 		{ "%t is in remarkable health for a statue.", "作为一尊石像，${1}的状态着实非同一般。" }
 		{ "At your %w, the corpse suddenly moves...", "你刚一出手，那具尸骸竟突然动了起来……" }
@@ -1924,19 +1965,19 @@ messages :
 		{ "You cannot tin %w which is partly eaten.", "你无法将吃过一部分的尸骸装罐。" }
 		{ "You discern no obvious reaction from %m.", "你看不出${1}有什么明显反应。" }
 		{ "You don't have the strength to break %o!", "你的气力不足以折断${1}！" }
-		{ "You hear something crash through the %t.", "你听见有东西砸穿了${1}。" }
 		{ "You momentarily stiffen under %m's gaze!", "在${1}的凝视下，你一时僵住了！" }
-		{ "You pull yourself to the edge of the %t.", "你奋力爬到了${1}边缘。" }
 		{ "You stiffen momentarily under %m's gaze.", "在${1}的凝视下，你身躯微微一僵。" }
 		{ "Your attempt to surround %m is harmless.", "你试图包裹${1}，却未能伤及分毫。" }
 		{ "Your grasp passes harmlessly through %m.", "你的一抓毫无阻碍地穿过了${1}。" }
+		{ "%o glows a strange %t, but remains intact.", "${1}泛起诡异的${2}光芒，却完好无损。" }
+		{ "You cannot release your %t to take off %o.", "你无法松开手中的${1}，因此卸不下${2}。" }
+		{ "You feel that eating the %m was a bad idea.", "你隐隐觉得吃掉${1}实在不是什么好主意。" }
+		{ "You see a tower of flame erupt from the %t!", "你看见一道烈焰火柱从${1}喷涌而出！" }
 		{ "\"How dare you %w that gold, scoundrel!\"", "「贼子，你竟敢毁掉那些灵钱！」" }
 		{ "\"Take off your %o; let me massage you.\"", "「脱掉你的${1}吧，让我给你按按。」" }
 		{ "\"Take off your %o; they're too clumsy.\"", "「脱掉你的${1}吧，戴着太笨拙了。」" }
 		{ "%m curses you in anger and frustration!", "${1}又怒又急，对你破口大骂！" }
-		{ "%m decides she'd like %o, and takes it.", "${1}看中了${2}，顺手拿走了。" }
 		{ "%m roars in anger: \"Thou shalt suffer!\"", "${1}勃然怒吼：「汝必受苦厄！」" }
-		{ "%o hit the %t and returns to your hand!", "${1}撞上${2}后飞回到了你的手中！" }
 		{ "%o issues an unsettling shrill sound...", "${1}发出一阵令人心神不宁的尖啸……" }
 		{ "%o pulsates momentarily, then explodes!", "${1}骤然搏动片刻，旋即炸裂！" }
 		{ "I don't think %m would appreciate that.", "我想${1}不会乐意你这么做的。" }
@@ -1949,7 +1990,6 @@ messages :
 		{ "There doesn't seem to be any object %t.", "${1}似乎没有任何器物。" }
 		{ "This %t seems too hard to chop through.", "这道${1}似乎过于坚硬，劈不开。" }
 		{ "Unfortunately, %m is still genocided...", "可惜的是，${1}依然处于灭绝状态……" }
-		{ "You add %s to your repertoire, as '%w'.", "你习得了法术「${1}」，记于法诀「${2}」。" }
 		{ "You can't hold %o -- you have no hands!", "你没有双手，拿不住${1}！" }
 		{ "You feel an unholy blade drain your %t!", "你感到一把邪刃正在吸取你的${1}！" }
 		{ "You momentarily stiffen under %m' gaze!", "在${1}的凝视下，你一时僵住了！" }
@@ -1959,20 +1999,21 @@ messages :
 		{ "You stiffen momentarily under %m' gaze.", "在${1}的凝视下，你身躯微微一僵。" }
 		{ "You writhe a little in the grasp of %m!", "你在${1}的紧握中勉力扭动了一下！" }
 		{ "Your %o blocks the attack to your head.", "你的${1}挡住了袭向头部的攻击。" }
-		{ "Your %t are too slippery to pull on %o.", "你的${1}太滑了，戴不上${2}。" }
 		{ "Your %t is attached to the buried ball!", "你的${1}被埋在地下的铁球拴住了！" }
 		{ "Your body takes on a %t transparency...", "你的身躯泛起了一层${1}透明感……" }
+		{ "The %t opens up, but %m is not swallowed!", "${1}骤然裂开，但${2}并未被吞没！" }
+		{ "You add \"%s\" to your repertoire, as '%w'.", "你已将法术「${1}」记入法诀，位列「${2}」。" }
+		{ "You cannot remove your %t to take off %o.", "你无法先脱下${1}，因此卸不下${2}。" }
+		{ "You don't find anything to loot on the %t.", "你在${1}上找不到任何可翻检之物。" }
+		{ "Your web fails to impede access to the %t.", "你的蛛网没能阻挡通往${1}的去路。" }
 		{ "%m appears to be blowing you a kiss...", "${1}似乎正朝你送来一个飞吻……" }
 		{ "%m is affected by your flash of light!", "${1}受到了你强光的冲击！" }
 		{ "%m is too far to receive your payment.", "${1}离得太远，无法收下你的付款。" }
-		{ "%m rubs %w hands with enraged delight!", "${1}又怒又喜地搓着手！" }
-		{ "%m's body reintegrates before your %t!", "${1}的躯体就在你的${2}前重新凝聚成型！" }
 		{ "%o heat up as they hit the hot ground.", "${1}落到滚烫的地面上，骤然发烫。" }
 		{ "%o heats up as it hits the hot ground.", "${1}落到滚烫的地面上，骤然发烫。" }
 		{ "%o issue an unsettling shrill sound...", "${1}发出一阵令人心神不宁的尖啸……" }
 		{ "%t like something lootable over there.", "那边似乎有可供搜刮之物。" }
 		{ "A mysterious force %t cave around you!", "一股神秘的力量在你四周开辟出洞穴！" }
-		{ "Air currents pull you down into %t %t!", "气流将你向下拽入了${2}！" }
 		{ "Fortunately, %m permits you to live...", "万幸的是，${1}饶你一命……" }
 		{ "Obviously, you didn't like %m's taste.", "显然，你并不喜欢${1}的味道。" }
 		{ "Such creatures %t exist in this world.", "此界不存在此类生灵。" }
@@ -1983,16 +2024,18 @@ messages :
 		{ "Turbulence torpedoes your %t attempts.", "剧烈的湍流彻底搅黄了你的行动。" }
 		{ "Without limbs, you cannot %t anything.", "没有四肢，你什么也无法${1}。" }
 		{ "You %w move a handspan with this load!", "背负如此重担，你简直寸步难行！" }
-		{ "You cannot get your %t around this %o.", "你的${1}抱不住这块${2}。" }
 		{ "You feel a pleasant warmth in your %t.", "你感到${1}涌起一阵宜人的暖意。" }
 		{ "You have a feeling that %t is amiss...", "你隐隐觉得${1}不太对劲……" }
 		{ "You hear something hit %m with a thud!", "你听见有什么东西砰地一声砸中了${1}！" }
 		{ "You notice %m, swaying with the music.", "你注意到${1}正随乐声摇曳。" }
 		{ "You're currently as %t as you can get.", "你目前已经达到所能达到的极致${1}了。" }
 		{ "Your %t is already covered by a towel.", "你的${1}已经被巾帕蒙住了。" }
-		{ "Your %t no longer glow so brightly %t.", "你的${1}不再那么耀眼地泛着${2}光芒。" }
 		{ "Your %t suddenly aches very painfully!", "你的${1}骤然痛如刀绞！" }
 		{ "Your hug passes harmlessly through %m.", "你的拥抱毫无阻碍地穿过了${1}。" }
+		{ "\"Back again, %w? I've got my %t on you.\"", "「又回来了，${1}？我的${2}可正盯着你呢。」" }
+		{ "%m is combing through %w inventory list.", "${1}正在仔细核对店内的货品清册。" }
+		{ "%m pushes %o and suddenly it disappears!", "${1}推了推${2}，它竟骤然消失了！" }
+		{ "The objects on the %t tumble into a hole!", "${1}上的物品纷纷滚落进了洞中！" }
 		{ "\"Thou art chosen to %t for My Glory!\"", "「汝已获选，为吾之荣光收割生灵！」" }
 		{ "%m explodes at a spot in empty water!", "${1}在空荡的水中轰然炸裂！" }
 		{ "%m is after your hide, not your gold!", "${1}要扒了你的皮，而不是要你的灵钱！" }
@@ -2001,11 +2044,8 @@ messages :
 		{ "%m is hit by a falling piercer (you)!", "${1}被坠落的尖刺怪（就是你）砸中了！" }
 		{ "%m is not interested in your payment.", "${1}对你的付款毫无兴趣。" }
 		{ "%m isn't capable of jumping in place.", "${1}无法原地起跳。" }
-		{ "%m' body reintegrates before your %t!", "${1}的躯体就在你的${2}前重新凝聚成型！" }
 		{ "%o pulsate momentarily, then explode!", "${1}骤然搏动片刻，旋即炸裂！" }
-		{ "%t springs up in the doorway, but %t.", "一团尘雾在门洞中腾起，旋即消散无踪。" }
 		{ "(But in fact it was mildly stale %t.)", "（但其实那只是略微变质的${1}。）" }
-		{ "As you fall, you touch the %m corpse.", "坠落之际，你触碰到了${1}尸骸。" }
 		{ "In fact, you've totally destroyed %o.", "不仅如此，你把${1}彻底砸毁了。" }
 		{ "Its body reintegrates before your %t!", "它的躯体就在你的${1}前重新凝聚成型！" }
 		{ "Obviously %m doesn't like your taste.", "显然${1}并不喜欢你的味道。" }
@@ -2013,7 +2053,6 @@ messages :
 		{ "Oh no, %t's using the touch of death!", "不好，对方施展了死亡之触！" }
 		{ "Some %t liquid flows from the faucet.", "龙头里流出了些许${1}液体。" }
 		{ "Some writing vanishes from %m's head!", "${1}额上的铭文消失了一部分！" }
-		{ "Something is engraved here on the %t.", "这里的${1}上刻着些什么字迹。" }
 		{ "The magic-absorbing blade cancels %t!", "噬魔短刃驱散了${1}的魔力！" }
 		{ "The magic-absorbing blade tickles %t!", "噬魔短刃挠痒般轻拂了${1}！" }
 		{ "The poison doesn't seem to affect %m.", "毒素似乎对${1}不起作用。" }
@@ -2024,24 +2063,25 @@ messages :
 		{ "You float down, but you are still %t.", "你缓缓落回原处，但仍身陷其中。" }
 		{ "You lock in on %m's latent telepathy.", "你锁定了${1}潜藏的心灵感应。" }
 		{ "You notice some gold between your %t.", "你发觉你的${1}间有些灵钱。" }
-		{ "You stole %n %t worth of merchandise.", "你偷走了价值 ${1} 灵钱的商品。" }
 		{ "Your displaced image doesn't fool %m!", "你的幻影移形骗不过${1}！" }
+		{ "You wrap your bullwhip around %o on the %t.", "你挥动长鞭，卷住了${2}上的${1}。" }
+		{ "%m decides she'd like %o, and takes it.", "${1}看中了${2}，顺手拿走了。" }
+		{ "You add %s to your repertoire, as '%w'.", "你习得了法术「${1}」，记于法诀「${2}」。" }
+		{ "Your %t are too slippery to pull on %o.", "你的${1}太滑了，戴不上${2}。" }
+		{ "You hear something crash through the %t.", "你听见有东西砸穿了${1}。" }
+		{ "You pull yourself to the edge of the %t.", "你奋力爬到了${1}边缘。" }
 		{ "\"Take off your %o; it's in the way.\"", "「脱掉你的${1}吧，太碍事了。」" }
+		{ "%m casts a spell at a spot near you!", "${1}朝你身旁空处施放了法术！" }
 		{ "%m is shaken loose from the ceiling!", "${1}从顶棚上被震落下来！" }
 		{ "%m is there that you hadn't noticed.", "那里藏着一只你刚才没察觉的${1}。" }
 		{ "%m thinks it was nice of you to try.", "${1}觉得你能试着帮忙已是好意。" }
 		{ "%o flickers for a moment, then dies.", "${1}微微摇曳了片刻，旋即熄灭了。" }
-		{ "%o looks a little more polished now.", "${1}现在看起来光滑了一些。" }
-		{ "%o won't roll diagonally on this %t.", "${1}无法在这片${2}上斜向滚动。" }
-		{ "%o's contents spill out onto the %t.", "${1}里的物件倾洒到了${2}上。" }
 		{ "A dry rattle comes from %m's throat.", "${1}的喉咙里发出一阵干涩的喀喀声。" }
 		{ "An endless stream of %m pours forth!", "源源不断的${1}蜂拥而出！" }
-		{ "Being blind, you cannot read the %t.", "双目失明，你无法阅读上面的${1}。" }
 		{ "Despite your slippery %t, you can't.", "纵然你的${1}滑腻无比，还是脱不下来。" }
 		{ "Puzzled, %w turns around and leaves.", "对方满腹狐疑，转身离去了。" }
 		{ "Some dirty %t backs up in the drain.", "一些浑浊的${1}从排水口倒涌了出来。" }
 		{ "Some writing vanishes from %m' head!", "${1}额上的铭文消失了一部分！" }
-		{ "Something is written here in the %t.", "这里的${1}上写着些什么字迹。" }
 		{ "Startled, %m can no longer hold you!", "${1}受惊失手，再也抓不住你了！" }
 		{ "Suddenly, %o vanishes from the sink!", "骤然间，${1}从水池中凭空消失了！" }
 		{ "The %m suddenly seems more animated.", "那${1}突然显得活灵活现起来。" }
@@ -2058,25 +2098,23 @@ messages :
 		{ "You cannot wear gloves over your %t.", "握着${1}时无法套上护手。" }
 		{ "You feel rushing air tickle your %t.", "你感到急促的气流轻拂过你的${1}。" }
 		{ "You have too many hooves to wear %t.", "你的蹄子太多了，穿不上${1}。" }
-		{ "You hear %m attempting to incant %w.", "你听见${1}试图念诵咒文${2}。" }
 		{ "You lock in on %m' latent telepathy.", "你锁定了${1}潜藏的心灵感应。" }
 		{ "You squeeze yourself %t the boulder.", "你挤身越过了这块巨石。" }
 		{ "You think something brushed your %t.", "你觉得好像有什么擦过了你的${1}。" }
-		{ "You try to tunnel up through the %t.", "你试着向上掘穿${1}。" }
 		{ "You're already as %t as you can get.", "你已经达到所能达到的极致${1}了。" }
+		{ "%m rubs %w hands with enraged delight!", "${1}又怒又喜地搓着手！" }
+		{ "%m's body reintegrates before your %t!", "${1}的躯体就在你的${2}前重新凝聚成型！" }
+		{ "Air currents pull you down into %t %t!", "气流将你向下拽入了${2}！" }
+		{ "You cannot get your %t around this %o.", "你的${1}抱不住这块${2}。" }
+		{ "Your %t no longer glow so brightly %t.", "你的${1}不再那么耀眼地泛着${2}光芒。" }
 		{ "\"%t, do not damage the floor here!\"", "「客官，切勿损坏这里的地板！」" }
-		{ "\"%w, %w! Didn't you forget to pay?\"", "「喂，${2}！你是不是忘了付账？」" }
 		{ "%m briefly seems to be transparent.", "${1}的身形短暂变得透明起来。" }
 		{ "%m doesn't like being called names!", "${1}讨厌别人给它乱起名号！" }
 		{ "%m is frightened by its reflection.", "${1}被自己的倒影吓坏了。" }
-		{ "%m is too tired to look at your %o.", "${1}太困倦了，无暇看你的${2}。" }
 		{ "%m preaches the virtues of poverty.", "${1}宣讲起安贫乐道的美德。" }
 		{ "%m very hurriedly regurgitates you!", "${1}慌忙把你吐了出来！" }
-		{ "%o look a little more polished now.", "${1}现在看起来光滑了一些。" }
-		{ "%o' contents spill out onto the %t.", "${1}里的物件倾洒到了${2}上。" }
 		{ "A %t ooze gushes up from the drain!", "一团${1}黏液从排水口涌了出来！" }
 		{ "A dry rattle comes from %m' throat.", "${1}的喉咙里发出一阵干涩的喀喀声。" }
-		{ "A gush of water hits you on the %t!", "一股急流猛地冲在你的${1}上！" }
 		{ "A gush of water hits your right %t!", "一股急流猛地冲在你的右${1}上！" }
 		{ "A strange tingling runs up your %t.", "一阵奇异的酥麻感顺着你的${1}蔓延开来。" }
 		{ "As you open the bottle, %t emerges.", "你刚打开瓶塞，便有${1}从中钻了出来。" }
@@ -2090,9 +2128,7 @@ messages :
 		{ "This %t seems too hard to dig into.", "这道${1}似乎过于坚硬，挖不进去。" }
 		{ "Yecch! Your %t has more gunk on it!", "呕！你的${1}沾上了更多黏糊糊的污物！" }
 		{ "You %t onto the teleportation trap.", "你踏上了传送法阵。" }
-		{ "You and %m return gently to the %t.", "你与${1}轻盈地落回${2}。" }
 		{ "You are engulfed, and cannot go %t.", "你正被包裹其中，无法向${1}移动。" }
-		{ "You are floating high above the %t.", "你高高漂浮在${1}上方。" }
 		{ "You are not interested in %m' junk.", "你对${1}的破烂毫无兴趣。" }
 		{ "You begin bashing monsters with %o.", "你开始挥舞${1}猛击怪物。" }
 		{ "You detect %n more unseen monsters!", "你又侦测到了${1}只隐形魔物！" }
@@ -2101,17 +2137,15 @@ messages :
 		{ "You hear %t squeak in the distance.", "你听见远处传来一阵吱呀响声。" }
 		{ "You hear a zap and an explosion %t.", "你听见${1}传来法杖激射与爆裂之声。" }
 		{ "You slip while trying to get on %m.", "你试图骑上${1}时脚下一滑。" }
-		{ "You start chewing a hole in the %t.", "你开始在${1}上啃出一个洞。" }
 		{ "You stop. %m can't move diagonally.", "你停下脚步。${1}无法斜向移动。" }
 		{ "Your invisibility does not fool %m!", "你的隐身骗不过${1}！" }
-		{ "Your knowledge of \"%s\" is restored.", "你恢复了对法术「${1}」的记忆。" }
-		{ "\"%w %w! Didn't you forget to pay?\"", "「喂，${2}！你是不是忘了付账？」" }
-		{ "%m boasts about %t gem collection.", "${1}吹嘘着自己的宝石收藏。" }
+		{ "%m' body reintegrates before your %t!", "${1}的躯体就在你的${2}前重新凝聚成型！" }
+		{ "%t springs up in the doorway, but %t.", "一团尘雾在门洞中腾起，旋即消散无踪。" }
+		{ "You stole %n %t worth of merchandise.", "你偷走了价值 ${1} 灵钱的商品。" }
 		{ "%m explodes at a spot in thin air!", "${1}在半空虚处轰然炸裂！" }
 		{ "%m finally wrenches the ball free.", "${1}终于猛力将铁球扯脱出来。" }
 		{ "%m is there that you couldn't see.", "那里藏着一只你刚才没看见的${1}。" }
 		{ "%m pricks through your right boot!", "${1}刺穿了你的右靴！" }
-		{ "%m takes a picture of you with %o!", "${1}举起${2}对你拍了张照！" }
 		{ "%m's gaze makes you very sleepy...", "${1}的凝视令你困意沉沉……" }
 		{ "%o flicker for a moment, then die.", "${1}微微摇曳了片刻，旋即熄灭了。" }
 		{ "%t is in fine health for a statue.", "作为一尊石像，${1}的状态颇为良好。" }
@@ -2124,7 +2158,6 @@ messages :
 		{ "Such an action is an insult to %t!", "如此行径简直是对${1}的亵渎！" }
 		{ "Suddenly, %o vanish from the sink!", "骤然间，${1}从水池中凭空消失了！" }
 		{ "The %o are being rapidly consumed!", "${1}正在飞快地燃尽！" }
-		{ "The %o's tether comes off your %t.", "${1}的系绳从你的${2}上松脱了。" }
 		{ "The %t haze around you disappears.", "环绕你周身的${1}雾气消散了。" }
 		{ "The %t here is too hard to dig in.", "这里的${1}过于坚硬，根本挖不动。" }
 		{ "The book %t, but you are unharmed!", "法书迸发出爆裂能量，但你安然无恙！" }
@@ -2133,8 +2166,6 @@ messages :
 		{ "Where do %t want to be teleported?", "你想传送到何处？" }
 		{ "Yecch! Your %t now has gunk on it!", "呕！你的${1}沾上了黏糊糊的污物！" }
 		{ "You %t down through the trap door!", "你径直向下穿过翻板陷阱！" }
-		{ "You are carrying a total of %n %w.", "你身上总共携带着 ${1} 枚灵钱。" }
-		{ "You are no longer stuck in the %t.", "你不再被困在${1}之中了。" }
 		{ "You are no longer warned about %m.", "你不再感应到${1}的警示。" }
 		{ "You can't hold %w strongly enough.", "你握不稳这件器物。" }
 		{ "You can't kick %t that's in a pit!", "你踢不到陷坑里的东西！" }
@@ -2143,41 +2174,36 @@ messages :
 		{ "You cannot place a figurine in %t!", "你不能将灵偶放进${1}里！" }
 		{ "You feel that %o are ignoring you.", "你感到${1}正在无视你的呼唤。" }
 		{ "You lead %m onto a polymorph trap!", "你带着${1}踏上了变形法阵！" }
-		{ "You lead %m to the edge of the %t.", "你牵引${1}来到${2}边缘。" }
-		{ "You pop out of the %t like a cork!", "你像瓶塞般从${1}中猛地浮出！" }
-		{ "You reach out your %t and grab %m.", "你伸出${1}抓住了${2}。" }
 		{ "You see the pages glow faintly %t.", "你看见书页隐隐泛着${1}微光。" }
 		{ "You smear royal jelly all over %o.", "你把蜂王浆涂满了${1}。" }
 		{ "You take a sip of scalding hot %t.", "你抿了一口滚烫的${1}。" }
 		{ "You tin %o without wearing gloves.", "你未戴护手便将${1}装了罐。" }
 		{ "You're back to your %t self again.", "你又恢复了原本的状态。" }
+		{ "%o hits the %t and returns to your hand!", "${1}撞上${2}后飞回到了你的手中！" }
+		{ "%o won't roll diagonally on this %t.", "${1}无法在这片${2}上斜向滚动。" }
+		{ "You hear %m attempting to incant %w.", "你听见${1}试图念诵咒文${2}。" }
+		{ "As you fall, you touch the %m corpse.", "坠落之际，你触碰到了${1}尸骸。" }
 		{ "\"By thine Imperious order, %t...\"", "「谨遵陛下谕旨，${1}……」" }
-		{ "%m holds out %w palm demandingly!", "${1}伸出手掌，强硬地向你索要！" }
 		{ "%m inside the box is still alive!", "箱子里的${1}竟然还活着！" }
 		{ "%m is no longer in your clutches.", "${1}挣脱了你的掌控。" }
 		{ "%m pricks through your left boot!", "${1}刺穿了你的左靴！" }
 		{ "%m remits your gold to the vault.", "${1}将你的灵钱上缴入了金库。" }
 		{ "%m seems not to notice your gaze.", "${1}似乎并未察觉你的凝视。" }
 		{ "%m' gaze makes you very sleepy...", "${1}的凝视令你困意沉沉……" }
-		{ "%n %o got caught in the branches.", "有${1}个${2}卡在了树枝间。" }
 		{ "%o can't wipe out this engraving.", "${1}无法抹去这段刻字。" }
 		{ "A little %t around you vaporizes.", "你周身些许${1}瞬间汽化消散。" }
-		{ "Falling, you touch the %m corpse.", "坠落时，你触碰到了${1}尸骸。" }
 		{ "The %m appears to be angry too...", "${1}看上去也动怒了……" }
 		{ "The %o are merged with your skin!", "${1}已经与你的肌肤融为一体了！" }
 		{ "The %o is being rapidly consumed!", "${1}正在飞快地燃尽！" }
 		{ "The %o writhes out of your grasp!", "${1}扭动着挣脱了你的掌心！" }
-		{ "The %o' tether comes off your %t.", "${1}的系绳从你的${2}上松脱了。" }
 		{ "The %t will not fit on your body.", "这件${1}穿不到你的身上。" }
 		{ "The clasp on your %o breaks open!", "你${1}上的扣环崩开了！" }
-		{ "The engraving on the %t vanishes!", "${1}上的刻字消失了！" }
 		{ "The fire doesn't seem to burn %m!", "烈焰似乎伤不到${1}！" }
 		{ "The leash is tied around your %t.", "牵绳正拴在你的${1}上。" }
 		{ "The throne %t in a puff of logic.", "宝座在一缕逻辑青烟中消失了。" }
 		{ "There is an explosion in your %t!", "你的${1}里猛然发生剧爆！" }
 		{ "Touching %o is a fatal mistake...", "触碰${1}实在是个致命的失误……" }
 		{ "Using %o you try to open the tin.", "你试着用${1}撬开罐头。" }
-		{ "Wait! There's %m hiding under %o!", "且慢！${2}底下藏着${1}！" }
 		{ "You %t down into the gaping hole!", "你径直向下落入豁开的深洞！" }
 		{ "You %t no lock on the drawbridge.", "吊桥上找不到任何锁具。" }
 		{ "You %w in the opposite direction.", "你被反作用力推向了反方向。" }
@@ -2191,27 +2217,25 @@ messages :
 		{ "You know \"%s\" quite well already.", "你对「${1}」早已烂熟于心。" }
 		{ "You pretend to be friendly to %m.", "你假装对${1}示好。" }
 		{ "You produce a %t whistling sound.", "你吹出一声${1}口哨。" }
-		{ "You removed %n %t worth of goods!", "你带走了价值${1}枚${2}的货物！" }
-		{ "You see %t streaks on the stones.", "你看见石头上留下了${1}划纹。" }
-		{ "You touched %o with your bare %t.", "你赤着${2}触碰了${1}。" }
 		{ "You wrap your bullwhip around %t.", "你用长鞭卷住了${1}。" }
 		{ "You're too small to push that %o.", "你体型太小，推不动那块${1}。" }
-		{ "Your %t and %t are already clean.", "你的${1}和${2}已经很干净了。" }
 		{ "Your %t slip out of the stirrups.", "你的${1}从马镫里滑脱了出来。" }
 		{ "Your %t suddenly aches painfully!", "你的${1}骤然剧痛不止！" }
 		{ "Your knowledge of \"%s\" is keener.", "你对法术「${1}」的领悟更为精深了。" }
-		{ "Your left %t spasms and drops %o!", "你的左${1}猛然抽搐，失手掉落了${2}！" }
+		{ "%o hit the %t and returns to your hand!", "${1}撞上${2}后飞回到了你的手中！" }
+		{ "\"%w, %w! Didn't you forget to pay?\"", "「喂，${2}！你是不是忘了付账？」" }
+		{ "%m is too tired to look at your %o.", "${1}太困倦了，无暇看你的${2}。" }
+		{ "A gush of water hits %m's right %t!", "一股急流猛地冲在${1}的右${2}上！" }
+		{ "Being blind, you cannot read the %t.", "双目失明，你无法阅读上面的${1}。" }
+		{ "You try to tunnel up through the %t.", "你试着向上掘穿${1}。" }
 		{ "\"%o's part in this is finished.\"", "「${1}的使命至此已了。」" }
 		{ "\"Hey! Who left that %o in here?\"", "「喂！谁把那件${1}落在这儿了？」" }
-		{ "%m admire themselves in your %o.", "${1}对着你的${2}端详起自己的倒影。" }
-		{ "%m booms: \"%w, you are a thief!\"", "${1}厉声喝道：「${2}，你是个窃贼！」" }
 		{ "%m can't see anything right now.", "${1}此刻什么也看不见。" }
-		{ "%m doesn't like being called %w.", "${1}不喜欢被人叫作「${2}」。" }
+		{ "%m casts a spell at empty water!", "${1}朝空荡的水面施放了法术！" }
 		{ "%m finishes taking off her suit.", "${1}脱下了护甲。" }
 		{ "%m finishes taking off his suit.", "${1}脱下了护甲。" }
 		{ "%m finishes taking off its suit.", "${1}脱下了护甲。" }
 		{ "%m is too heavy for you to lift.", "${1}太沉了，你抬不起来。" }
-		{ "%m tries to move %o, but cannot.", "${1}试图推动${2}，却纹丝不动。" }
 		{ "%o already has a published name.", "${1}已有流传于世的既定书名。" }
 		{ "%o becomes entangled in the web.", "${1}缠在了蛛网上。" }
 		{ "%o suddenly rolls away from you!", "${1}猛地从你身前滚远了！" }
@@ -2219,12 +2243,10 @@ messages :
 		{ "Hmmm, %o turns out to be locked.", "嗯，原来${1}是锁着的。" }
 		{ "In a cloud of smoke, %m emerges!", "一团青烟腾起，${1}从中现身！" }
 		{ "Kerplunk! You no longer feel %o.", "扑通！你不再摸得到${1}了。" }
-		{ "One of %o forms a coating on %o.", "其中一瓶${1}在${2}表面凝成了一层薄衣。" }
 		{ "Snatching %o is a fatal mistake.", "徒手夺取${1}是个致命的失误。" }
 		{ "The %m appear to be angry too...", "${1}看上去也动怒了……" }
 		{ "The %o is merged with your skin!", "${1}已经与你的肌肤融为一体了！" }
 		{ "The %t here is too hard to chop.", "这里的${1}过于坚硬，根本劈不动。" }
-		{ "The %t opens up and swallows %m!", "${1}骤然裂开，将${2}一口吞没！" }
 		{ "The %t vanishes into the aether!", "${1}消散于虚空之中！" }
 		{ "The flash of light shines on %m.", "强光照耀在${1}身上。" }
 		{ "The tingling in your %t lessens.", "你${1}上的酥麻感减轻了。" }
@@ -2239,31 +2261,34 @@ messages :
 		{ "You can't. The saddle %w cursed.", "做不到，鞍具似乎已被诅咒。" }
 		{ "You cannot wear armor over a %t.", "你无法把甲胄穿在${1}外面。" }
 		{ "You continue your efforts to %t.", "你继续专心${1}。" }
-		{ "You crawl to the edge of the %t.", "你爬到了${1}边缘。" }
 		{ "You feel %m be knocked backward!", "你感到${1}被击飞退后！" }
-		{ "You have %n %t credit remaining.", "你尚余 ${1} 灵钱的本店抵用金。" }
 		{ "You hear Something land near %m.", "你听见有东西落在${1}附近。" }
 		{ "You hear a horn being played %t.", "你听见${1}传来号角吹响之声。" }
 		{ "You hear something land near %m.", "你听见有东西落在${1}附近。" }
 		{ "You release web fluid inside %m.", "你在${1}体内释放出黏稠的蛛丝液。" }
 		{ "You see %o hit lava and burn up!", "你看见${1}落入熔岩，瞬间焚毁！" }
-		{ "You see %t streaks on the stone.", "你看见石头上留下了${1}划纹。" }
 		{ "You try to move %o, but in vain.", "你竭力想推动${1}，却徒劳无功。" }
 		{ "Your %t gets stuck in a crevice.", "你的${1}卡进了一道岩缝里。" }
+		{ "\"%w %w! Didn't you forget to pay?\"", "「喂，${2}！你是不是忘了付账？」" }
+		{ "%m boasts about %t gem collection.", "${1}吹嘘着自己的宝石收藏。" }
+		{ "%m takes a picture of you with %o!", "${1}举起${2}对你拍了张照！" }
+		{ "A gush of water hits %m's left %t!", "一股急流猛地冲在${1}的左${2}上！" }
+		{ "The %o's tether comes off your %t.", "${1}的系绳从你的${2}上松脱了。" }
+		{ "You are carrying a total of %n %w.", "你身上总共携带着 ${1} 枚灵钱。" }
+		{ "You reach out your %t and grab %m.", "你伸出${1}抓住了${2}。" }
+		{ "A gush of water hits you on the %t!", "一股急流猛地冲在你的${1}上！" }
+		{ "You are floating high above the %t.", "你高高漂浮在${1}上方。" }
+		{ "You start chewing a hole in the %t.", "你开始在${1}上啃出一个洞。" }
 		{ "\"%o' part in this is finished.\"", "「${1}的使命至此已了。」" }
 		{ "%m is frozen by its reflection.", "${1}被自己的倒影定住了身形。" }
 		{ "%m is laden with your moisture.", "${1}浑身浸透了你的湿气。" }
 		{ "%m very hurriedly releases you!", "${1}慌忙把你放了出来！" }
-		{ "%m will not accept the name %w.", "${1}不愿接受「${2}」这个名字。" }
 		{ "%m's last thought fades away...", "${1}最后的意识渐渐消散……" }
 		{ "%o become entangled in the web.", "${1}缠在了蛛网上。" }
 		{ "%o begins to shine brilliantly!", "${1}绽放出耀眼的光芒！" }
 		{ "%o suddenly roll away from you!", "${1}猛地从你身前滚远了！" }
-		{ "%t bear trap closes on your %t!", "捕兽夹猛地咬住了你的${2}！" }
-		{ "Sparks fly as you whack the %t.", "你猛击${1}，溅起一串火花。" }
-		{ "The %t cannot get into your %o.", "${1}渗不进你的${2}。" }
+		{ "A little dart shoots out at %m!", "一枚小飞镖朝${1}疾射而去！" }
 		{ "The %t seems not to notice you.", "那${1}似乎没有注意到你。" }
-		{ "The hook slices through the %t.", "抓钩径直划过了${1}。" }
 		{ "The sink glows %t for a moment.", "水池一瞬泛起${1}灵光。" }
 		{ "The sink transforms into an %t!", "水池摇身一变，化作了${1}！" }
 		{ "Ulch - that %o was rustproofed!", "呕——那件${1}涂了防锈层！" }
@@ -2271,41 +2296,36 @@ messages :
 		{ "With little effort you move %o.", "你毫不费力地推动了${1}。" }
 		{ "You are now more skilled in %t.", "你在${1}上的造诣更加精进了。" }
 		{ "You are now most skilled in %t.", "你在${1}上的造诣已臻化境。" }
-		{ "You are unable to reach the %t!", "你够不到那个${1}！" }
 		{ "You can't hide while you're %t.", "你正处于${1}状态，无法藏身。" }
-		{ "You continue chewing on the %t.", "你继续啃咬${1}。" }
 		{ "You feel rather itchy under %o.", "你觉得${1}下面阵阵发痒。" }
-		{ "You feel that %m is displeased.", "你感到${1}已心生不悦。" }
 		{ "You find yourself on top of %t.", "你发现自己身处${1}之上。" }
 		{ "You flow through %t spider web.", "你径直流淌穿过了蛛网。" }
 		{ "You give up your attempt at %t.", "你放弃了继续操作锁具。" }
 		{ "You have no head to wear %o on.", "你没有头，无处佩戴${1}。" }
 		{ "You have summoned something %t!", "你召唤出了某种恐怖的存在！" }
 		{ "You materialize in %t location!", "你在${1}位置重新现身！" }
-		{ "You pull yourself above the %t!", "你奋力从${1}中拔身而出！" }
 		{ "You realize you have made a %t.", "你意识到自己犯下了一个大错。" }
 		{ "You reveal %n secret corridors!", "你发现了${1}条秘道！" }
-		{ "You ride to the edge of the %t.", "你骑乘着移至${1}边缘。" }
-		{ "You see %m %t out of your pack!", "你看见${1}从你的行囊里钻了出来！" }
-		{ "You snag an object from the %t!", "你从${1}上钩住了一件器物！" }
-		{ "You stop at the edge of the %t.", "你在${1}边缘停下了脚步。" }
 		{ "You stop. %m won't fit through.", "你停下脚步。${1}无法穿过去。" }
 		{ "You succeed in removing %t web.", "你成功清除了蛛网。" }
 		{ "You take a sip of very cold %t.", "你抿了一口冰凉的${1}。" }
 		{ "You take a sip of very warm %t.", "你抿了一口温热的${1}。" }
-		{ "You throw %o with your bare %t.", "你赤着${2}掷出了${1}。" }
-		{ "You try to crawl out of the %t.", "你试图从${1}中爬出来。" }
 		{ "You're covered in %t! It burns!", "你浑身沾满了${1}！灼痛难忍！" }
 		{ "You've got it all over your %t!", "那些东西糊满了你的${1}！" }
 		{ "Your %o are no longer poisoned.", "你的${1}上的毒性消散了。" }
-		{ "Your %t are in no shape for %t.", "你的${1}受了伤，不便${2}。" }
 		{ "Your %t are no longer slippery.", "你的${1}不再打滑了。" }
 		{ "Your affinity to %m disappears!", "你与${1}之间的共鸣消散了！" }
-		{ "%m admires herself in your %o.", "${1}对着你的${2}顾影自怜。" }
-		{ "%m admires himself in your %o.", "${1}对着你的${2}顾影自赏。" }
-		{ "%m jumps near you from the %t.", "${1}从${2}一跃而下，落在你身旁。" }
+		{ "%m holds out %w palm demandingly!", "${1}伸出手掌，强硬地向你索要！" }
+		{ "%n %o got caught in the branches.", "有${1}个${2}卡在了树枝间。" }
+		{ "The %o' tether comes off your %t.", "${1}的系绳从你的${2}上松脱了。" }
+		{ "Wait! There's %m hiding under %o!", "且慢！${2}底下藏着${1}！" }
+		{ "You removed %n %t worth of goods!", "你带走了价值${1}枚${2}的货物！" }
+		{ "You touched %o with your bare %t.", "你赤着${2}触碰了${1}。" }
+		{ "Your %t and %t are already clean.", "你的${1}和${2}已经很干净了。" }
+		{ "Your left %t spasms and drops %o!", "你的左${1}猛然抽搐，失手掉落了${2}！" }
+		{ "You are no longer stuck in the %t.", "你不再被困在${1}之中了。" }
+		{ "You pop out of the %t like a cork!", "你像瓶塞般从${1}中猛地浮出！" }
 		{ "%m looks sound and hale again.", "${1}看起来又生龙活虎了。" }
-		{ "%m suddenly drops from the %t!", "${1}突然从${2}坠落！" }
 		{ "%m was hidden under something!", "${1}藏在什么东西底下！" }
 		{ "%m was hidden under the water!", "${1}藏在水面之下！" }
 		{ "%m' last thought fades away...", "${1}最后的意识渐渐消散……" }
@@ -2323,7 +2343,6 @@ messages :
 		{ "The stairs are too hard to %t.", "阶梯过于坚硬，根本无从下手。" }
 		{ "This %t contains toxic wastes!", "这${1}里混着剧毒污物！" }
 		{ "With great effort you move %o.", "你费了九牛二虎之力才推动${1}。" }
-		{ "You are already sitting on %m.", "你已经骑坐在${1}身上了。" }
 		{ "You are already sitting on %o.", "你已经坐在${1}上了。" }
 		{ "You are blasted by %o's power!", "你被${1}的威能震伤了！" }
 		{ "You break %o. That's bad luck!", "你打碎了${1}。真是倒霉！" }
@@ -2334,28 +2353,30 @@ messages :
 		{ "You feel a little more %t now.", "你觉得自己如今稍微更${1}了些。" }
 		{ "You feel very attracted to %m.", "你觉得${1}令你深深着迷。" }
 		{ "You hear someone summoning %m.", "你听见有人正在召唤${1}。" }
-		{ "You hurt your teeth on the %t.", "你咬到${1}，磕疼了牙齿。" }
-		{ "You kick %o with your bare %t.", "你赤着${2}踹了${1}一脚。" }
 		{ "You lock in on %m's telepathy.", "你锁定了${1}的心灵感应。" }
-		{ "You loosen a rock from the %t.", "你从${1}上弄松了一块岩石。" }
 		{ "You resume your attempt at %t.", "你继续着手操作锁具。" }
 		{ "You reveal %n hidden monsters!", "你发现了${1}只潜藏的魔物！" }
 		{ "You see the ground vibrate %t.", "你看见${1}的地面一阵震颤。" }
 		{ "You sense a lack of %t nearby.", "你感应到附近缺乏${1}。" }
 		{ "You swing %o through thin air.", "你挥动${1}，却只劈中了空处。" }
-		{ "You take a picture of %m's %t.", "你用留影匣拍下了${1}的${2}。" }
 		{ "You will always remember %m...", "你将永远铭记${1}……" }
 		{ "Your %o is no longer poisoned.", "你的${1}上的毒性消散了。" }
-		{ "Your %t is in no shape for %t.", "你的${1}受了伤，不便${2}。" }
 		{ "Your %t spins in bewilderment.", "你的${1}一阵昏沉晕眩。" }
-		{ "Your blow glances off %m's %o.", "你的一击从${1}的${2}上滑开了。" }
 		{ "Your leash chokes %m to death!", "你的灵宠绳将${1}活活勒死了！" }
+		{ "%o's contents spill out onto the %t.", "${1}里的物件倾洒到了${2}上。" }
+		{ "%m admire themselves in your %o.", "${1}对着你的${2}端详起自己的倒影。" }
+		{ "%m booms: \"%w, you are a thief!\"", "${1}厉声喝道：「${2}，你是个窃贼！」" }
+		{ "%m doesn't like being called %w.", "${1}不喜欢被人叫作「${2}」。" }
+		{ "%m tries to move %o, but cannot.", "${1}试图推动${2}，却纹丝不动。" }
+		{ "One of %o forms a coating on %o.", "其中一瓶${1}在${2}表面凝成了一层薄衣。" }
+		{ "The %t opens up and swallows %m!", "${1}骤然裂开，将${2}一口吞没！" }
+		{ "Falling, you touch the %m corpse.", "坠落时，你触碰到了${1}尸骸。" }
+		{ "The engraving on the %t vanishes!", "${1}上的刻字消失了！" }
 		{ "\"Hey, stop damaging that %t!\"", "「喂，别破坏那${1}！」" }
-		{ "\"You burn %w, you bought %w!\"", "「点着了就得买下来！」" }
 		{ "\"You're such a %t; I wish...\"", "「你真是个${1}；真希望……」" }
-		{ "%m admires itself in your %o.", "${1}对着你的${2}端详起自己的倒影。" }
 		{ "%m attacks a spot beside you.", "${1}攻击了你身旁的空处。" }
 		{ "%m can no longer contain you.", "${1}再也无法将你困在体内。" }
+		{ "%m casts a spell at thin air!", "${1}朝虚空施放了法术！" }
 		{ "%m doesn't have a reflection.", "${1}在镜中没有倒影。" }
 		{ "%m very hurriedly expels you!", "${1}慌忙把你排了出来！" }
 		{ "%m' medallion begins to glow!", "${1}佩戴的护符开始发光！" }
@@ -2366,12 +2387,10 @@ messages :
 		{ "%o is too much to comprehend!", "${1}所现景象玄奥难解，远超你的理解！" }
 		{ "%o radiates a strange warmth!", "${1}散发出奇异的暖意！" }
 		{ "All you see is funky %t haze.", "你眼中只见一片迷幻的${1}雾气。" }
-		{ "Having fun sitting on the %t?", "坐在${1}上挺开心吧？" }
 		{ "It feels rather %t down here.", "这里感觉颇为潮湿。" }
 		{ "It looks rather %t down here.", "这里看起来颇为泥泞。" }
 		{ "Its blow glances off your %o.", "它的袭击擦过你的${1}滑开了。" }
 		{ "One of %o glows iridescently.", "其中一件${1}泛起一阵虹彩微光。" }
-		{ "Splat! %m is hit with %m egg!", "啪叽！${1}被一颗${2}蛋砸中了！" }
 		{ "Splat! %m is hit with an egg!", "啪叽！${1}被一颗蛋砸中了！" }
 		{ "The %t flow misses the drain.", "${1}流偏离了排水口。" }
 		{ "The %t splashes and subsides.", "${1}溅起一阵水花，旋即平息。" }
@@ -2384,8 +2403,6 @@ messages :
 		{ "You %t a level teleport trap!", "你触发了跨层传送阵！" }
 		{ "You and %m teleport together.", "你和${1}一同完成了传送。" }
 		{ "You are blasted by %o' power!", "你被${1}的威能震伤了！" }
-		{ "You are released from the %t!", "你从${1}中挣脱了！" }
-		{ "You are yanked toward the %t!", "你被猛地拽向了${1}！" }
 		{ "You coat your %t with grease.", "你把油脂涂在了自己的${1}上。" }
 		{ "You decipher the label on %o.", "你破译了${1}上的题签文字。" }
 		{ "You detect %t unseen monster!", "你侦测到了一只隐形魔物！" }
@@ -2395,24 +2412,25 @@ messages :
 		{ "You jump up and %w back down.", "你纵身跃起，又落回原地。" }
 		{ "You lock in on %m' telepathy.", "你锁定了${1}的心灵感应。" }
 		{ "You swing yourself around %m!", "你将身躯缠绕在${1}身上！" }
-		{ "You take a picture of %m' %t.", "你用留影匣拍下了${1}的${2}。" }
-		{ "You take a picture of the %t.", "你拍下了${1}的留影。" }
 		{ "Your %o does not protect you.", "你的${1}没能护住你。" }
 		{ "Your %o fails to protect you.", "你的${1}未能护住你。" }
-		{ "Your %t are frozen to the %t!", "你的${1}被死死冻在了${2}上！" }
 		{ "Your %t sword hums ominously!", "你的${1}魔剑发出不祥的低鸣！" }
-		{ "Your blow glances off %m' %o.", "你的一击从${1}的${2}上滑开了。" }
 		{ "Your blow glances off its %o.", "你的一击从它的${1}上滑开了。" }
-		{ "\"%t, %w, welcome to Delphi!\"", "「你好，${2}，欢迎来到德尔斐！」" }
+		{ "%o' contents spill out onto the %t.", "${1}里的物件倾洒到了${2}上。" }
+		{ "You and %m return gently to the %t.", "你与${1}轻盈地落回${2}。" }
+		{ "%m will not accept the name %w.", "${1}不愿接受「${2}」这个名字。" }
+		{ "%t bear trap closes on your %t!", "捕兽夹猛地咬住了你的${2}！" }
+		{ "The %t cannot get into your %o.", "${1}渗不进你的${2}。" }
+		{ "You throw %o with your bare %t.", "你赤着${2}掷出了${1}。" }
+		{ "Your %t are in no shape for %t.", "你的${1}受了伤，不便${2}。" }
+		{ "You crawl to the edge of the %t.", "你爬到了${1}边缘。" }
 		{ "%m absorbs the deadly blast!", "${1}吸收了这道致命吐息！" }
-		{ "%m breaks out of %w reverie!", "${1}从冥想中骤然惊醒！" }
 		{ "%m doesn't need another one.", "${1}不需要再套一个了。" }
 		{ "%m huffs and turns to leave.", "${1}气哼哼地转身离去。" }
 		{ "%m is after blood, not gold!", "${1}要的是见血索命，而不是灵钱！" }
 		{ "%m is covered with your goo!", "${1}浑身沾满了你的黏液！" }
 		{ "%m smirks with satisfaction.", "${1}心满意足地得意一笑。" }
 		{ "%m snarls and tries again...", "${1}怒吼一声，再次袭来……" }
-		{ "%m steals some gold from %m.", "${1}从${2}身上偷走了一些灵钱。" }
 		{ "%m's lantern is getting dim.", "${1}的提灯渐渐昏暗下来。" }
 		{ "%o are attached to your pet.", "${1}正拴在你的灵宠身上。" }
 		{ "%o begins to shine brightly!", "${1}开始散发出明亮的光芒！" }
@@ -2421,7 +2439,6 @@ messages :
 		{ "Eek! There's %t in the sink!", "呀！水池里藏着${1}！" }
 		{ "Ouch! %o bounce and hit you!", "哎哟！${1}反弹回来砸中了你！" }
 		{ "Somehow, you miss %m wildly.", "不知怎的，你这一击远远挥空，未能击中${1}。" }
-		{ "The %t blade drains your %t!", "那柄${1}利刃吸取了你的${2}！" }
 		{ "The %t cools and solidifies.", "${1}冷却并凝固成岩。" }
 		{ "The %t freezes for a moment.", "${1}短暂冻结了片刻。" }
 		{ "The %t seems healthy enough.", "这片${1}看起来还算结实健康。" }
@@ -2432,32 +2449,40 @@ messages :
 		{ "The silver sears %m's flesh!", "白银灼烧了${1}的血肉！" }
 		{ "This makes you feel like %t!", "这让你觉得自己仿佛化身为${1}！" }
 		{ "Wow! This makes you feel %t!", "哇！这让你感觉${1}！" }
-		{ "You and %m fall into %t pit!", "你和${1}一同坠入了陷坑！" }
 		{ "You are frozen by %m's gaze!", "你在${1}的凝视下动弹不得！" }
 		{ "You are no longer inside %m!", "你已脱离${1}体内！" }
-		{ "You are splashed by %m's %t!", "你被${1}的${2}溅了一身！" }
-		{ "You begin chewing on the %t.", "你开始啃咬${1}。" }
 		{ "You blow bubbles through %o.", "你对着${1}吹出了一串气泡。" }
 		{ "You can't polymorph into %m.", "你无法化形为${1}。" }
 		{ "You coil yourself around %m!", "你将身躯盘绕在${1}身上！" }
 		{ "You consume french fried %m.", "你吃下了油炸${1}条。" }
 		{ "You feel %m be knocked back!", "你感到${1}被震退了！" }
-		{ "You float up, out of the %t!", "你向上漂浮，脱离了${1}！" }
-		{ "You phase up through the %t.", "你虚化穿行，向上浮出${1}。" }
-		{ "You rise up, through the %t!", "你腾空而起，径直穿过了${1}！" }
 		{ "You see some %t in the sink.", "你看见水池里有些许${1}。" }
-		{ "You spit %o out onto the %t.", "你把${1}吐到了${2}上。" }
 		{ "Your %o is much sharper now.", "你的${1}现在锋利多了。" }
-		{ "Your %t are stuck in the %t!", "你的${1}深陷在${2}中！" }
 		{ "Your %t heaves convulsively!", "你的${1}剧烈翻涌痉挛！" }
 		{ "Your boots %w off your feet!", "你的靴子从脚上脱落了！" }
 		{ "Your innate %t has declined.", "你天生的${1}有所减退。" }
 		{ "Your innate %t has improved.", "你天生的${1}有所精进。" }
 		{ "Your ring slips off your %t.", "灵戒从你的${1}上滑落了下来。" }
 		{ "Your rings slip off your %t.", "灵戒从你的${1}上滑落了下来。" }
+		{ "A gush of water hits %m on the %t!", "一股急流猛地冲在${1}的${2}上！" }
+		{ "You lead %m to the edge of the %t.", "你牵引${1}来到${2}边缘。" }
+		{ "%m admires herself in your %o.", "${1}对着你的${2}顾影自怜。" }
+		{ "%m admires himself in your %o.", "${1}对着你的${2}顾影自赏。" }
+		{ "You kick %o with your bare %t.", "你赤着${2}踹了${1}一脚。" }
+		{ "You take a picture of %m's %t.", "你用留影匣拍下了${1}的${2}。" }
+		{ "Your %t is in no shape for %t.", "你的${1}受了伤，不便${2}。" }
+		{ "Your blow glances off %m's %o.", "你的一击从${1}的${2}上滑开了。" }
+		{ "Sparks fly as you whack the %t.", "你猛击${1}，溅起一串火花。" }
+		{ "The hook slices through the %t.", "抓钩径直划过了${1}。" }
+		{ "You are unable to reach the %t!", "你够不到那个${1}！" }
+		{ "You continue chewing on the %t.", "你继续啃咬${1}。" }
+		{ "You pull yourself above the %t!", "你奋力从${1}中拔身而出！" }
+		{ "You ride to the edge of the %t.", "你骑乘着移至${1}边缘。" }
+		{ "You snag an object from the %t!", "你从${1}上钩住了一件器物！" }
+		{ "You stop at the edge of the %t.", "你在${1}边缘停下了脚步。" }
+		{ "You try to crawl out of the %t.", "你试图从${1}中爬出来。" }
 		{ "%m are already nonexistent.", "${1}早已不复存在。" }
 		{ "%m attacks you by surprise!", "${1}朝你发动了突袭！" }
-		{ "%m fails to notice your %o.", "${1}没有注意到你的${2}。" }
 		{ "%m is blinded by the flash!", "${1}被强光闪瞎了双眼！" }
 		{ "%m is blinded by the venom.", "${1}被毒液致盲了。" }
 		{ "%m is now ready for battle!", "${1}现已整军备战！" }
@@ -2466,25 +2491,20 @@ messages :
 		{ "%m whispers an incantation.", "${1}低声念诵起一道咒语。" }
 		{ "%m' lantern is getting dim.", "${1}的提灯渐渐昏暗下来。" }
 		{ "%m's corpse ends up buried.", "${1}的尸骸最终被掩埋了。" }
-		{ "%o are a little wetter now.", "${1}现在变得略微潮湿了些。" }
 		{ "%o are beyond your control!", "${1}非你所能驾驭！" }
-		{ "%o can only scratch the %t.", "${1}只能在${2}上留下浅浅划痕。" }
-		{ "%o fails to wrap around %o.", "${1}未能缠住${2}。" }
 		{ "%o feels warm for a moment.", "${1}瞬间微微发热。" }
 		{ "%o is attached to your pet.", "${1}正拴在你的灵宠身上。" }
 		{ "%o jerks to an abrupt halt.", "${1}猛然刹住停了下来。" }
-		{ "%o slips from your left %t!", "${1}从你的左${2}中滑落了！" }
 		{ "%t seems to be holding you.", "${1}似乎正紧紧束缚着你。" }
 		{ "A shiver runs down your %t.", "一阵寒意顺着你的${1}直窜而下。" }
 		{ "But %m is as angry as ever.", "但${1}怒气未消，依旧怒不可遏。" }
 		{ "Some %o fall from the tree!", "几颗${1}从树上掉了下来！" }
 		{ "Some %t swirls beneath you.", "一阵${1}在你脚下盘旋飞舞。" }
 		{ "The %o are securely sealed.", "${1}封口严密。" }
-		{ "The %t crumbles into an %t.", "${1}崩塌成了一个${2}。" }
 		{ "The %t flow hits the drain.", "${1}流笔直落进了排水口。" }
 		{ "The %t is bridged with ice!", "${1}上结起了一道冰桥！" }
 		{ "The %t tastes like nothing.", "这${1}尝起来淡而无味。" }
-		{ "The air crackles around %m.", "${1}周身的空气噼啪作响。" }
+		{ "The air crackles around %m.", "${1}周围的空气噼啪作响。" }
 		{ "The frost doesn't chill %m!", "寒霜丝毫未能冻伤${1}！" }
 		{ "The silver sears %m' flesh!", "白银灼烧了${1}的血肉！" }
 		{ "The tin slips from your %t.", "罐头从你的${1}间滑落了。" }
@@ -2493,32 +2513,30 @@ messages :
 		{ "This scroll is marked \"%t\".", "这卷轴上盖着印记：「${1}」。" }
 		{ "This tepid %t is tasteless.", "这温吞的${1}索然无味。" }
 		{ "You %t over a boulder here.", "你越过了这里的巨石。" }
-		{ "You are anchored by the %t.", "你被${1}牢牢牵制住了。" }
-		{ "You are floating in the %t.", "你正漂浮在${1}之中。" }
 		{ "You are frozen by %m' gaze!", "你在${1}的凝视下动弹不得！" }
 		{ "You are put to sleep by %m!", "你被${1}催眠入睡了！" }
-		{ "You are splashed by %m' %t!", "你被${1}的${2}溅了一身！" }
 		{ "You are splashed by its %t!", "你被它的${1}溅了一身！" }
 		{ "You cannot disable %t trap.", "你无法解除这个陷阱。" }
 		{ "You dissolve %t spider web!", "你溶化了蛛网！" }
 		{ "You do not owe %m anything.", "你并不欠${1}任何灵钱。" }
 		{ "You feel %w leash go slack.", "你感到灵宠绳骤然一松。" }
-		{ "You feel that %m is bummed.", "你感到${1}兴致索然。" }
-		{ "You float away from the %t.", "你漂浮起来，离开了${1}。" }
-		{ "You float gently to the %t.", "你轻飘飘地落回了${1}。" }
 		{ "You know %o is not trapped.", "你已确知${1}上没有机关。" }
-		{ "You ooze up through the %t.", "你化作软质向上渗出${1}。" }
 		{ "You pull %m out of the pit.", "你把${1}从陷坑里拉了出来。" }
 		{ "You push your %t cock-eyed.", "你把${1}推歪了。" }
 		{ "You reveal %n secret doors!", "你发现了${1}扇暗门！" }
 		{ "You see %o about to go out.", "你看见${1}快要熄灭了。" }
 		{ "You stop in front of an %t.", "你在${1}前停下了脚步。" }
-		{ "You tickle %m with your %t.", "你用${2}挠了挠${1}。" }
 		{ "Your %o falls, unsupported!", "你的${1}失去支撑滑落在地！" }
 		{ "Your %o goes snicker-snack!", "你的${1}发出清越的斩鸣！" }
 		{ "Your %o is much duller now.", "你的${1}现在变钝多了。" }
 		{ "Your %t are still slippery.", "你的${1}依旧滑腻难握。" }
-		{ "Your knowledge of %s is %t.", "你对「${1}」的领悟${2}。" }
+		{ "\"You burn %w, you bought %w!\"", "「点着了就得买下来！」" }
+		{ "%m admires itself in your %o.", "${1}对着你的${2}端详起自己的倒影。" }
+		{ "Splat! %m is hit with %m egg!", "啪叽！${1}被一颗${2}蛋砸中了！" }
+		{ "You take a picture of %m' %t.", "你用留影匣拍下了${1}的${2}。" }
+		{ "Your blow glances off %m' %o.", "你的一击从${1}的${2}上滑开了。" }
+		{ "You hurt your teeth on the %t.", "你咬到${1}，磕疼了牙齿。" }
+		{ "You loosen a rock from the %t.", "你从${1}上弄松了一块岩石。" }
 		{ "\"Destroy %w, my servants!\"", "「吾之仆从们，诛灭此徒！」" }
 		{ "\"How dare you %t my door?\"", "「你竟敢破坏我的店门！？」" }
 		{ "\"How dare you %t my shop?\"", "「你竟敢破坏我的商铺！？」" }
@@ -2533,14 +2551,10 @@ messages :
 		{ "%o are instantly digested!", "${1}瞬间被消化殆尽！" }
 		{ "%o catches fire and burns.", "${1}起火燃烧起来。" }
 		{ "%o feel warm for a moment.", "${1}瞬间微微发热。" }
-		{ "%o is a little wetter now.", "${1}现在变得略微潮湿了些。" }
 		{ "%o is beyond your control!", "${1}非你所能驾驭！" }
-		{ "%o slices through your %t.", "${1}径直划过了你的${2}。" }
-		{ "%o slip from your left %t!", "${1}从你的左${2}中滑落了！" }
 		{ "A chill runs down your %t.", "一股寒意顺着你的${1}直窜而下。" }
-		{ "Some %t gets into your %o!", "有些${1}渗进了你的${2}！" }
+		{ "An arrow shoots out at %m!", "一支暗箭朝${1}疾射而去！" }
 		{ "The %o is securely sealed.", "${1}封口严密。" }
-		{ "The %t crumbles into a %t.", "${1}崩塌成了一个${2}。" }
 		{ "The %t glows for a moment.", "${1}微微发亮了一瞬。" }
 		{ "The %t now feels soothing.", "如今这${1}摸起来竟格外温润舒适。" }
 		{ "The %t opens up under you!", "你脚下的${1}骤然裂开！" }
@@ -2551,13 +2565,10 @@ messages :
 		{ "There are %t objects here.", "这里散落着${1}器物。" }
 		{ "You are already riding %m.", "你已经骑在${1}背上了。" }
 		{ "You begin to %t the runes.", "你开始${1}上面的符文。" }
-		{ "You brush against %m's %t.", "你擦碰到了${1}的${2}。" }
 		{ "You can no longer ride %m.", "你已无法继续乘骑${1}。" }
 		{ "You can't %w anyone there.", "你在那里察觉不到任何人。" }
 		{ "You can't do that with %o.", "你无法用${1}办到此事。" }
-		{ "You can't write on the %t!", "你无法在${1}上书写！" }
 		{ "You cannot escape from %m!", "你无法从${1}手中脱身！" }
-		{ "You cannot fit %o into %o.", "你无法将${1}装入${2}之中。" }
 		{ "You consume deep fried %m.", "你吃下了酥炸${1}。" }
 		{ "You consume stir fried %m.", "你吃下了爆炒${1}。" }
 		{ "You feel aggravated at %m.", "你对${1}感到恼火。" }
@@ -2572,32 +2583,34 @@ messages :
 		{ "You suddenly yearn for %t.", "你突然思念起了${1}。" }
 		{ "You take a sip of cold %t.", "你抿了一口凉${1}。" }
 		{ "You take a sip of warm %t.", "你抿了一口温${1}。" }
-		{ "You tickle %m with the %o.", "你用${2}挠了挠${1}。" }
 		{ "You trip over your own %t.", "你被自己的${1}绊了一下。" }
 		{ "You were unable to fit %t.", "你终究没能${1}通过。" }
 		{ "Yuk, this %t tastes awful.", "呸，这${1}难喝极了。" }
+		{ "\"%t, %w, welcome to Delphi!\"", "「你好，${2}，欢迎来到德尔斐！」" }
+		{ "%m breaks out of %w reverie!", "${1}从冥想中骤然惊醒！" }
+		{ "%m steals some gold from %m.", "${1}从${2}身上偷走了一些灵钱。" }
+		{ "The %t blade drains your %t!", "那柄${1}利刃吸取了你的${2}！" }
+		{ "You and %m fall into %t pit!", "你和${1}一同坠入了陷坑！" }
+		{ "You are splashed by %m's %t!", "你被${1}的${2}溅了一身！" }
+		{ "Having fun sitting on the %t?", "坐在${1}上挺开心吧？" }
+		{ "You are released from the %t!", "你从${1}中挣脱了！" }
+		{ "You are yanked toward the %t!", "你被猛地拽向了${1}！" }
+		{ "You take a picture of the %t.", "你拍下了${1}的留影。" }
 		{ "\"Thanks for the tip, %t.\"", "「多谢打赏，客官。」" }
 		{ "%m breaks out of the web.", "${1}挣脱了蛛网。" }
 		{ "%m is blinded by the pie.", "${1}被酥饼糊住了双眼。" }
 		{ "%m is burning to a crisp!", "${1}被烤得焦黑酥脆！" }
-		{ "%m is in no shape for %t.", "${1}伤势未愈，眼下不宜${2}。" }
-		{ "%m is pulled into the %t!", "${1}被拖入了${2}之中！" }
-		{ "%m is put to sleep by %m.", "${1}被${2}催眠入睡了。" }
 		{ "%m loses its grip on you.", "${1}抓不住你，松开了手。" }
 		{ "%m suddenly falls asleep!", "${1}突然沉沉睡去！" }
 		{ "%m suddenly seems weaker!", "${1}突然显得虚弱了许多！" }
 		{ "%m, confused, disappears.", "${1}一脸困惑地消失了。" }
-		{ "%o are welded to your %t!", "${1}牢牢焊死在了你的${2}上！" }
 		{ "%o begins to shine dimly!", "${1}开始透出幽微的光芒！" }
-		{ "%o forms a coating on %o.", "${1}在${2}表面凝成了一层薄衣。" }
 		{ "%o is instantly digested!", "${1}瞬间被消化殆尽！" }
 		{ "%o seems about to go out.", "${1}似乎快要熄灭了。" }
 		{ "%o slips as you throw it!", "投掷时${1}脱手打滑了！" }
 		{ "%o vibrates for a moment.", "${1}微微震颤了片刻。" }
-		{ "An %t glow surrounds you.", "一道${1}光芒笼罩了你。" }
 		{ "It slips between your %t.", "它从你的${1}缝间滑落了。" }
 		{ "She is already called %m.", "她本来就叫${1}。" }
-		{ "The %t falls into the %t!", "${1}掉进了${2}！" }
 		{ "The %t rumbles above you!", "你头顶的${1}轰隆作响！" }
 		{ "The door absorbs %w bolt!", "门吸收了这道法术射线！" }
 		{ "The fire doesn't burn %m!", "烈焰未能灼伤${1}！" }
@@ -2605,23 +2618,16 @@ messages :
 		{ "The zap doesn't shock %m!", "电流丝毫未能电伤${1}！" }
 		{ "There is %m hidden there.", "那里暗藏着${1}。" }
 		{ "Too bad you can't see %o.", "真可惜，你看不见${1}。" }
-		{ "You are almost hit by %m!", "你险些被${1}砸中！" }
-		{ "You are almost hit by %o.", "你险些被${1}击中。" }
+		{ "You are almost hit by %t!", "你险些被${1}击中！" }
+		{ "You are almost hit by %t.", "你险些被${1}击中。" }
 		{ "You are suddenly very %t!", "你突然变得格外${1}！" }
 		{ "You are thrown off of %m!", "你从${1}背上被甩了下来！" }
-		{ "You avoid %t into the %t.", "你及时止步，免得落入${2}。" }
 		{ "You briefly doff your %o.", "你略微摘下你的${1}致意。" }
-		{ "You brush against %m' %t.", "你擦碰到了${1}的${2}。" }
 		{ "You brush against its %t.", "你擦碰到了它的${1}。" }
 		{ "You bump into a %o. Ouch!", "你一头撞上了${1}。哎哟！" }
-		{ "You can't see your %t %t.", "你看不见自己那张${1}的${2}。" }
 		{ "You continue %t downward.", "你继续向下开凿。" }
-		{ "You could drink the %t...", "你倒是可以喝些${1}……" }
-		{ "You have %n %t in credit.", "你在店中尚有${1}枚${2}的存账。" }
 		{ "You hear a cough from %m!", "你听见${1}发出一声咳嗽！" }
 		{ "You lock in on %m's mind.", "你锁定了${1}的心智。" }
-		{ "You probe beneath the %t.", "你探查了${1}之下。" }
-		{ "You probe towards the %t.", "你朝${1}方向施展探查。" }
 		{ "You push your %t crooked.", "你把${1}推斜了。" }
 		{ "You put the saddle on %m.", "你为${1}备上了鞍具。" }
 		{ "You see %o start to roll.", "你看见${1}开始滚动起来。" }
@@ -2629,18 +2635,26 @@ messages :
 		{ "You take a sip of hot %t.", "你抿了一口热${1}。" }
 		{ "Your %t is already clean.", "你的${1}已经很干净了。" }
 		{ "Your %t starts to tingle.", "你的${1}隐隐发痒。" }
+		{ "%m fails to notice your %o.", "${1}没有注意到你的${2}。" }
+		{ "%o fails to wrap around %o.", "${1}未能缠住${2}。" }
+		{ "%o slips from your left %t!", "${1}从你的左${2}中滑落了！" }
+		{ "The %t crumbles into an %t.", "${1}崩塌成了一个${2}。" }
+		{ "You are splashed by %m' %t!", "你被${1}的${2}溅了一身！" }
+		{ "You tickle %m with your %t.", "你用${2}挠了挠${1}。" }
+		{ "Your knowledge of %s is %t.", "你对「${1}」的领悟${2}。" }
+		{ "You begin chewing on the %t.", "你开始啃咬${1}。" }
+		{ "You float up, out of the %t!", "你向上漂浮，脱离了${1}！" }
+		{ "You phase up through the %t.", "你虚化穿行，向上浮出${1}。" }
+		{ "You rise up, through the %t!", "你腾空而起，径直穿过了${1}！" }
 		{ "%m cannot defend itself.", "${1}无法自卫。" }
-		{ "%m cannot wield that %o.", "${1}无法持握那件${2}。" }
+		{ "%m casts a spell at you!", "${1}朝你施放了法术！" }
 		{ "%m doesn't seem to move!", "${1}似乎纹丝不动！" }
 		{ "%m finally lurches free.", "${1}终于猛然挣脱了束缚。" }
 		{ "%m is freezing to death!", "${1}快要被活活冻死了！" }
-		{ "%m pulls free of the %t.", "${1}挣脱了${2}。" }
 		{ "%m senses your presence.", "${1}察觉到了你的存在。" }
 		{ "%m triggers a fire trap!", "${1}触发了一处烈焰陷阱！" }
-		{ "%m's %o falls to the %t.", "${1}的${2}掉落在${3}上。" }
 		{ "%o assaults your vision.", "${1}冲击着你的视觉。" }
 		{ "%o feels as good as new!", "${1}摸起来完好如新！" }
-		{ "%o is welded to your %t!", "${1}牢牢焊死在了你的${2}上！" }
 		{ "%o looks as good as new!", "${1}看起来完好如新！" }
 		{ "%o returns to your hand!", "${1}飞回到了你的手中！" }
 		{ "%o seems less effective.", "${1}似乎威力大减。" }
@@ -2650,8 +2664,7 @@ messages :
 		{ "%t cuts deeply into you!", "${1}深深斩进了你的身体！" }
 		{ "%w beneath you shatters.", "你脚下有某物碎裂了。" }
 		{ "%w could not be enabled.", "无法启用 ${1}。" }
-		{ "A %t glow surrounds you.", "一道${1}光芒笼罩了你。" }
-		{ "An %t appears in the %t.", "${2}上出现了一个${1}。" }
+		{ "A gush of water hits %m!", "一股急流猛地冲在${1}身上！" }
 		{ "As %m, you cannot speak.", "身为${1}，你无法开口说话。" }
 		{ "Crash! %t a secret door!", "哗啦！你一脚踹出了一扇暗门！" }
 		{ "He is already called %m.", "他本来就叫${1}。" }
@@ -2665,9 +2678,7 @@ messages :
 		{ "There's no one %t there.", "${1}面空无一人。" }
 		{ "You %t a polymorph trap!", "你触发了一处变形法阵！" }
 		{ "You are not %w an altar.", "你并未身处祭坛之上。" }
-		{ "You are stuck in the %t.", "你陷在${1}中动弹不得。" }
 		{ "You can't set a trap %t!", "你无法在${1}布置陷阱！" }
-		{ "You cannot reach the %t.", "你够不到${1}。" }
 		{ "You carefully open %o...", "你小心翼翼地打开了${1}……" }
 		{ "You disarm %t bear trap.", "你拆除了捕兽夹。" }
 		{ "You disarm %t land mine.", "你拆除了地雷机关。" }
@@ -2677,35 +2688,38 @@ messages :
 		{ "You finish consuming %o.", "你吞噬完了${1}。" }
 		{ "You hear %t stop moving.", "你听见${1}停止了动静。" }
 		{ "You hear a %t explosion.", "你听见${1}传来一声爆炸。" }
-		{ "You lead %m into %t pit!", "你带着${1}一头栽进了陷坑！" }
 		{ "You lock in on %m' mind.", "你锁定了${1}的心智。" }
 		{ "You notice %o disappear!", "你察觉到${1}凭空消失了！" }
-		{ "You pierce %m's %t wall!", "你刺穿了${1}的${2}壁！" }
-		{ "You slither from the %t.", "你从${1}中蜿蜒滑出。" }
 		{ "You tear through %t web!", "你撕裂了蛛网！" }
-		{ "You touch the %m corpse.", "你触碰到了${1}尸骸。" }
 		{ "You uselessly attack %t.", "你徒劳地朝${1}发起了攻击。" }
 		{ "Your %o dilutes further.", "你的${1}被进一步稀释了。" }
-		{ "Your %o falls to the %t!", "你的${1}掉落在了${2}上！" }
 		{ "Your %t feels clean now.", "你的${1}现在感觉清爽干净了。" }
-		{ "Your %t stop glowing %t.", "你的${1}不再泛起${2}光芒。" }
 		{ "Your mind oscillates %t.", "你的心神${1}动荡了一下。" }
 		{ "Yow! The %o stares back!", "呀！${1}里的倒影反瞪了回来！" }
+		{ "%m jumps near you from the %t.", "${1}从${2}一跃而下，落在你身旁。" }
+		{ "%m suddenly drops from the %t!", "${1}突然从${2}坠落！" }
+		{ "%o slices through your %t.", "${1}径直划过了你的${2}。" }
+		{ "%o slip from your left %t!", "${1}从你的左${2}中滑落了！" }
+		{ "Some %t gets into your %o!", "有些${1}渗进了你的${2}！" }
+		{ "The %t crumbles into a %t.", "${1}崩塌成了一个${2}。" }
+		{ "You brush against %m's %t.", "你擦碰到了${1}的${2}。" }
+		{ "You cannot fit %o into %o.", "你无法将${1}装入${2}之中。" }
+		{ "You are anchored by the %t.", "你被${1}牢牢牵制住了。" }
+		{ "You are floating in the %t.", "你正漂浮在${1}之中。" }
+		{ "You float away from the %t.", "你漂浮起来，离开了${1}。" }
+		{ "You float gently to the %t.", "你轻飘飘地落回了${1}。" }
+		{ "You ooze up through the %t.", "你化作软质向上渗出${1}。" }
 		{ "\"Who dared %t my door?\"", "「是谁胆敢破坏我的店门！？」" }
 		{ "\"Who dared %t my shop?\"", "「是谁胆敢破坏我的商铺！？」" }
 		{ "\"You're in Delphi, %w.\"", "「你正身处德尔斐，${1}。」" }
-		{ "%m cuts deeply into %m!", "${1}深深斩进了${2}体内！" }
 		{ "%m doesn't seem harmed.", "${1}似乎并未受伤。" }
 		{ "%m is covered in frost!", "${1}浑身覆满寒霜！" }
 		{ "%m magically floats up!", "${1}在魔力托举下凌空浮起！" }
 		{ "%m reels from the blow.", "${1}被这一击震得踉跄后退。" }
-		{ "%m rummages through %o.", "${1}翻找着${2}。" }
 		{ "%m seems mildly chilly.", "${1}似乎略感微寒。" }
 		{ "%m slips away from you.", "${1}从你身旁滑脱开去。" }
 		{ "%m suddenly disappears!", "${1}骤然消失无踪！" }
 		{ "%m totally digests you!", "${1}将你彻底消化了！" }
-		{ "%m was hidden under %o!", "${1}藏在${2}底下！" }
-		{ "%m' %o falls to the %t.", "${1}的${2}掉落在${3}上。" }
 		{ "%m's brain is unharmed.", "${1}的大脑安然无恙。" }
 		{ "%m's leash snaps loose!", "拴着${1}的灵宠绳崩开了！" }
 		{ "%o assault your vision.", "${1}冲击着你的视觉。" }
@@ -2717,7 +2731,6 @@ messages :
 		{ "%o seem less effective.", "${1}似乎威力大减。" }
 		{ "%o would get too dirty.", "那样会把${1}弄得太脏。" }
 		{ "%t resists the attempt.", "${1}抗拒了你的举动。" }
-		{ "A %t appears in the %t.", "${2}上出现了一个${1}。" }
 		{ "A coating wears off %o.", "${1}表面的涂层消散了。" }
 		{ "Blood drips on your %t.", "鲜血滴落在你的${1}上。" }
 		{ "My, this is a primo %o!", "哇，这${1}简直极品！" }
@@ -2729,10 +2742,8 @@ messages :
 		{ "You %w no objects here.", "你在这里没有发现任何器物。" }
 		{ "You are floating in %t.", "你正漂浮在${1}之中。" }
 		{ "You are released by %m.", "${1}松开了你。" }
-		{ "You ascend from the %t.", "你从${1}中升了上来。" }
 		{ "You avoid gazing at %m.", "你避开了对${1}的凝视。" }
 		{ "You burn %t spider web!", "你烧毁了蛛网！" }
-		{ "You can't reach the %t.", "你够不到${1}。" }
 		{ "You cannot %t thin air.", "你无法对虚无的空气动手挖掘。" }
 		{ "You choke over your %t.", "你被口中的${1}卡住了喉咙。" }
 		{ "You cut through %t web.", "你斩断了蛛网。" }
@@ -2740,35 +2751,35 @@ messages :
 		{ "You feel rather %m-ish.", "你觉得自己隐约有些像${1}。" }
 		{ "You fumble and drop %o.", "你手一滑，失手掉落了${1}。" }
 		{ "You have nothing to %t.", "你身上没有可供${1}的器物。" }
-		{ "You hear %m reading %o.", "你听见${1}正在诵读${2}。" }
 		{ "You look as %t as ever.", "你看起来一如既往地${1}。" }
 		{ "You move right into %m.", "你径直撞上了${1}。" }
 		{ "You pass right over %t.", "你径直越过了${1}。" }
-		{ "You pierce %m' %t wall!", "你刺穿了${1}的${2}壁！" }
 		{ "You plunge into %t pit!", "你一头栽进了陷坑！" }
 		{ "You slice %m wide open!", "你一刀将${1}剖开了！" }
 		{ "You turn %m into slime.", "你将${1}化为了绿泥。" }
 		{ "Your %o dilute further.", "你的${1}被进一步稀释了。" }
-		{ "Your %t momentarily %t.", "你的${1}一时有些${2}。" }
 		{ "Your barbs stick to %m!", "你的倒刺扎在了${1}身上！" }
 		{ "Your tentacles suck %m.", "你的触手吸住了${1}。" }
+		{ "Your %t are frozen to the %t!", "你的${1}被死死冻在了${2}上！" }
+		{ "%m is in no shape for %t.", "${1}伤势未愈，眼下不宜${2}。" }
+		{ "%m is put to sleep by %m.", "${1}被${2}催眠入睡了。" }
+		{ "%o forms a coating on %o.", "${1}在${2}表面凝成了一层薄衣。" }
+		{ "You brush against %m' %t.", "你擦碰到了${1}的${2}。" }
+		{ "You can't see your %t %t.", "你看不见自己那张${1}的${2}。" }
+		{ "You can't write on the %t!", "你无法在${1}上书写！" }
 		{ "\"%w, you are a thief!\"", "「${1}，你这个窃贼！」" }
-		{ "%m brushes against %m.", "${1}擦碰到了${2}。" }
 		{ "%m can't see in there!", "${1}在里面什么也看不见！" }
 		{ "%m is not transformed.", "${1}并未发生变形。" }
 		{ "%m is stuck in a trap.", "${1}陷在陷阱里动弹不得。" }
 		{ "%m is turned to stone!", "${1}化作了石像！" }
 		{ "%m resists your magic!", "${1}抵御了你的法术！" }
-		{ "%m returns to %w shop.", "${1}回到了自己的商铺。" }
-		{ "%m taps you on the %t.", "${1}轻拍了一下你的${2}。" }
-		{ "%m won't offer %t lap.", "${1}不愿让你坐到膝上。" }
 		{ "%m' brain is unharmed.", "${1}的大脑安然无恙。" }
 		{ "%m' leash snaps loose!", "拴着${1}的灵宠绳崩开了！" }
 		{ "%o damage your vision!", "${1}灼伤了你的双目视力！" }
 		{ "%o glows iridescently.", "${1}泛起一阵虹彩微光。" }
 		{ "%o merges and hardens!", "${1}彼此熔合，变得坚硬无比！" }
 		{ "%o shatters on impact!", "${1}在撞击下寸寸碎裂！" }
-		{ "%o slips from your %t.", "${1}从你的${2}中滑落了。" }
+		{ "Creation of %t failed.", "生成${1}失败。" }
 		{ "For an instant you %t!", "一瞬间，你${1}！" }
 		{ "I think %m would mind.", "我看${1}怕是不会乐意的。" }
 		{ "May %m roast in peace.", "愿${1}在烈焰中安息。" }
@@ -2784,41 +2795,39 @@ messages :
 		{ "Yecch! This tastes %t.", "呸！这喝起来一股${1}味。" }
 		{ "You can't write in %t!", "你无法在${1}中书写！" }
 		{ "You cannot stay on %m.", "你无法继续稳坐于${1}背上。" }
-		{ "You climb from the %t.", "你从${1}中爬了出来。" }
 		{ "You coil up around %o.", "你盘绕在了${1}周围。" }
-		{ "You crawl from the %t.", "你从${1}中爬了出来。" }
 		{ "You find a trap on %o!", "你在${1}上发现了机关！" }
-		{ "You float from the %t.", "你从${1}中漂了出来。" }
-		{ "You fly out of the %t.", "你飞出了${1}。" }
-		{ "You hear %m incant %w.", "你听见${1}念诵咒文${2}。" }
 		{ "You hear a boulder %t.", "你听见一块巨石${1}的声响。" }
 		{ "You hear a muffled %t.", "你听见里面传来一声闷响。" }
 		{ "You pull free from %m.", "你从${1}的钳制中挣脱了出来。" }
 		{ "You spiral up into %m.", "你盘旋上升，撞进了${1}体内。" }
 		{ "You start %t downward.", "你开始向下开凿。" }
-		{ "You take %o off of %m.", "你从${2}身上卸下了${1}。" }
 		{ "You transform into %m.", "你化形为了${1}。" }
-		{ "You yank %o to the %t!", "你一把将${1}拽到了${2}上！" }
 		{ "Your %t stop tingling.", "你的${1}不再发麻了。" }
 		{ "Your gaze confuses %m!", "你的凝视令${1}神智混乱！" }
+		{ "You spit %o out onto the %t.", "你把${1}吐到了${2}上。" }
+		{ "Your %t are stuck in the %t!", "你的${1}深陷在${2}中！" }
+		{ "%m cannot wield that %o.", "${1}无法持握那件${2}。" }
+		{ "You lead %m into %t pit!", "你带着${1}一头栽进了陷坑！" }
+		{ "You pierce %m's %t wall!", "你刺穿了${1}的${2}壁！" }
+		{ "Your %t stop glowing %t.", "你的${1}不再泛起${2}光芒。" }
+		{ "You could drink the %t...", "你倒是可以喝些${1}……" }
+		{ "You probe beneath the %t.", "你探查了${1}之下。" }
+		{ "You probe towards the %t.", "你朝${1}方向施展探查。" }
 		{ "\"Just the facts, %t.\"", "「只讲事实，别废话。」" }
-		{ "%m falls into the %t!", "${1}跌入了${2}之中！" }
 		{ "%m is eating noisily.", "${1}正吧唧吧唧地大声进食。" }
 		{ "%m is not interested.", "${1}对此毫无兴趣。" }
 		{ "%m is still in a pit.", "${1}仍陷在坑里。" }
 		{ "%m leaps towards you!", "${1}朝你纵身扑来！" }
 		{ "%m remains entangled.", "${1}依旧被缠困着。" }
 		{ "%m seems disoriented.", "${1}似乎有些晕头转向。" }
-		{ "%m takes off your %o.", "${1}脱下了你的${2}。" }
 		{ "%m turns transparent!", "${1}变得透明了！" }
-		{ "%m writhes out of %o!", "${1}从${2}中扭动着钻了出来！" }
 		{ "%m's flesh is seared!", "${1}的血肉被灼伤了！" }
 		{ "%o bursts into flame!", "${1}轰然燃起烈火！" }
 		{ "%o evades your grasp!", "${1}挣脱了你的掌控！" }
 		{ "%o fits very tightly.", "${1}紧绷绷地贴合在身上。" }
 		{ "%o protects your leg.", "${1}护住了你的腿。" }
 		{ "%o seems to be empty.", "${1}似乎已经空了。" }
-		{ "%o slip from your %t.", "${1}从你的${2}中滑落了。" }
 		{ "%o suddenly vanishes!", "${1}突然凭空消失了！" }
 		{ "%t needs food, badly!", "${1}急需食物！" }
 		{ "He takes off your %o.", "他脱下了你的${1}。" }
@@ -2830,23 +2839,18 @@ messages :
 		{ "The mixture looks %t.", "调和后的液体呈现出${1}的色泽。" }
 		{ "There's a trap on %o.", "${1}上设有机关。" }
 		{ "This %o has no label.", "这个${1}上没有标签。" }
-		{ "This %o is delicious!", "这${1}香甜可口！" }
 		{ "You %t no door there.", "那里并没有门。" }
 		{ "You are frozen by %m!", "你被${1}冻僵了！" }
 		{ "You brush against %m.", "你擦碰到了${1}。" }
 		{ "You can't pick %o up.", "你无法拾起${1}。" }
 		{ "You can't. %w cursed.", "无法脱下，此物已被诅咒。" }
 		{ "You dive into %t pit!", "你俯冲栽进了陷坑！" }
-		{ "You fall down the %t.", "你失足滚下了${1}。" }
-		{ "You fall from the %t!", "你从${1}上跌落下来！" }
 		{ "You fall into %t pit!", "你掉进了陷坑！" }
-		{ "You fall into the %t!", "你坠入了${1}！" }
 		{ "You feel a little %t.", "你觉得有些${1}。" }
 		{ "You feel less %t now.", "你现在没那么${1}了。" }
 		{ "You fill %o with oil.", "你往${1}中注满了灯油。" }
 		{ "You finish arming %o.", "你布置好了${1}。" }
 		{ "You finish eating %o.", "你吃完了${1}。" }
-		{ "You fracture %m's %o.", "你震裂了${1}的${2}。" }
 		{ "You have summoned %m!", "你召唤出了${1}！" }
 		{ "You hear %m reviving.", "你听到${1}苏醒复生的动静。" }
 		{ "You hear a %t nearby.", "你听见附近传来一阵${1}。" }
@@ -2860,9 +2864,20 @@ messages :
 		{ "You wipe off your %t.", "你擦净了你的${1}。" }
 		{ "Your %t are occupied!", "你的${1}正占着空不出来！" }
 		{ "Your %t feels better.", "你的${1}感觉好多了。" }
+		{ "%o can only scratch the %t.", "${1}只能在${2}上留下浅浅划痕。" }
+		{ "%m cuts deeply into %m!", "${1}深深斩进了${2}体内！" }
+		{ "%m is almost hit by %o!", "${1}险些被${2}击中！" }
+		{ "%m rummages through %o.", "${1}翻找着${2}。" }
+		{ "%m was hidden under %o!", "${1}藏在${2}底下！" }
+		{ "You hear %m reading %o.", "你听见${1}正在诵读${2}。" }
+		{ "You pierce %m' %t wall!", "你刺穿了${1}的${2}壁！" }
+		{ "Your %t momentarily %t.", "你的${1}一时有些${2}。" }
+		{ "You are stuck in the %t.", "你陷在${1}中动弹不得。" }
+		{ "You cannot reach the %t.", "你够不到${1}。" }
+		{ "You slither from the %t.", "你从${1}中蜿蜒滑出。" }
+		{ "You touch the %m corpse.", "你触碰到了${1}尸骸。" }
 		{ "%m appears confused.", "${1}看上去神志混乱。" }
 		{ "%m is being crushed.", "${1}正被死死挤压。" }
-		{ "%m is blinded by %o.", "${1}被${2}致盲了。" }
 		{ "%m is disintegrated!", "${1}灰飞烟灭了！" }
 		{ "%m is frozen by you!", "${1}被你冻僵了！" }
 		{ "%m looks rather ill.", "${1}看上去病弱不堪。" }
@@ -2885,33 +2900,36 @@ messages :
 		{ "The %t doesn't hurt.", "这些${1}并未伤及你分毫。" }
 		{ "The %t is filled in.", "${1}被填平了。" }
 		{ "The silver sears %m!", "白银灼烧了${1}！" }
-		{ "This %o is terrible!", "这${1}难吃极了！" }
 		{ "This seems to be %t.", "这似乎是${1}。" }
 		{ "You %t an explosion!", "你察觉到了一场爆炸！" }
 		{ "You briefly feel %t.", "你片刻间感到心神笃定。" }
 		{ "You cannot reach %t.", "你够不到${1}。" }
 		{ "You finally %t free.", "你终于挣脱了束缚。" }
-		{ "You fly from the %t.", "你从${1}中飞了出来。" }
-		{ "You fracture %m' %o.", "你震裂了${1}的${2}。" }
 		{ "You have no free %t!", "你腾不出空闲的${1}！" }
 		{ "You have no free %t.", "你腾不出空闲的${1}。" }
 		{ "You hear %o shatter!", "你听见${1}碎裂了！" }
 		{ "You hear %t hissing!", "你听见${1}发出嘶嘶声！" }
-		{ "You hear %t shatter!", "你听见${1}碎裂的声音！" }
-		{ "You reflect %m's %t.", "镜面映出了${1}的${2}。" }
 		{ "You reveal %n traps!", "你发现了${1}处陷阱！" }
 		{ "You sense %t nearby.", "你感应到附近有${1}。" }
 		{ "You smell %t nearby.", "你闻到附近有${1}的气味。" }
 		{ "You smell rotten %t.", "你闻到一股腐烂的${1}气味。" }
-		{ "You web over the %t.", "你用蛛网封住了${1}。" }
 		{ "Your %o tears apart!", "你的${1}撕裂成了碎片！" }
 		{ "Your %t feel better.", "你的${1}感觉好多了。" }
 		{ "Your venom burns %m!", "你的毒液灼伤了${1}！" }
+		{ "You tickle %m with the %o.", "你用${2}挠了挠${1}。" }
+		{ "%m brushes against %m.", "${1}擦碰到了${2}。" }
+		{ "%m returns to %w shop.", "${1}回到了自己的商铺。" }
+		{ "%m won't offer %t lap.", "${1}不愿让你坐到膝上。" }
+		{ "%o slips from your %t.", "${1}从你的${2}中滑落了。" }
+		{ "You hear %m incant %w.", "你听见${1}念诵咒文${2}。" }
+		{ "You take %o off of %m.", "你从${2}身上卸下了${1}。" }
+		{ "%m's %o falls to the %t.", "${1}的${2}掉落在${3}上。" }
+		{ "You ascend from the %t.", "你从${1}中升了上来。" }
+		{ "You can't reach the %t.", "你够不到${1}。" }
 		{ "\"Thou durst %t me?\"", "「汝竟敢如此冒犯于吾？」" }
 		{ "%m avoids the trap.", "${1}避开了陷阱。" }
 		{ "%m confuses itself!", "${1}把自己弄糊涂了！" }
 		{ "%m doesn't respond.", "${1}没有任何回应。" }
-		{ "%m escapes from %o!", "${1}从${2}中逃脱了！" }
 		{ "%m is about to die.", "${1}命悬一线，即将殒命。" }
 		{ "%m is knocked back!", "${1}被击退了！" }
 		{ "%m is still eating.", "${1}仍在进食。" }
@@ -2920,7 +2938,6 @@ messages :
 		{ "%m stops galloping.", "${1}放缓了疾驰的步伐。" }
 		{ "%m' brain is eaten!", "${1}的大脑被吃掉了！" }
 		{ "%o fails to return!", "${1}没能飞回手中！" }
-		{ "%o falls to the %t.", "${1}坠落到了${2}上。" }
 		{ "%o glows and fades.", "${1}闪烁片刻后黯淡消退。" }
 		{ "%o twitches feebly.", "${1}微弱地抽搐了一下。" }
 		{ "%o warps strangely.", "${1}诡异地扭曲变形。" }
@@ -2933,14 +2950,23 @@ messages :
 		{ "You feel %t inside.", "你感到内心一片${1}。" }
 		{ "You feel %w headed.", "你感到一阵头晕目眩。" }
 		{ "You feel rather %t.", "你觉得颇为${1}。" }
-		{ "You leave the %t...", "你离开了${1}……" }
 		{ "You meet %m's gaze.", "你迎上了${1}的目光。" }
 		{ "You peer into %o...", "你凝神窥视${1}……" }
-		{ "You reflect %m' %t.", "镜面映出了${1}的${2}。" }
-		{ "You reflect the %t.", "镜面映出了${1}。" }
 		{ "You see %o shatter!", "你看见${1}碎裂了！" }
 		{ "You see Delphi, %t.", "你看见了德尔斐，位于${1}。" }
 		{ "Your %t is trapped!", "你的${1}被陷阱夹住了！" }
+		{ "%m is pulled into the %t!", "${1}被拖入了${2}之中！" }
+		{ "The %t falls into the %t!", "${1}掉进了${2}！" }
+		{ "You avoid %t into the %t.", "你及时止步，免得落入${2}。" }
+		{ "%m takes off your %o.", "${1}脱下了你的${2}。" }
+		{ "%m writhes out of %o!", "${1}从${2}中扭动着钻了出来！" }
+		{ "%o slip from your %t.", "${1}从你的${2}中滑落了。" }
+		{ "You fracture %m's %o.", "你震裂了${1}的${2}。" }
+		{ "%m' %o falls to the %t.", "${1}的${2}掉落在${3}上。" }
+		{ "You climb from the %t.", "你从${1}中爬了出来。" }
+		{ "You crawl from the %t.", "你从${1}中爬了出来。" }
+		{ "You float from the %t.", "你从${1}中漂了出来。" }
+		{ "You fly out of the %t.", "你飞出了${1}。" }
 		{ "%m becomes weaker!", "${1}变得虚弱了！" }
 		{ "%m blocks the way!", "${1}挡住了去路！" }
 		{ "%m bumps into you.", "${1}撞上了你。" }
@@ -2954,15 +2980,12 @@ messages :
 		{ "%m seems famished.", "${1}看起来饥肠辘辘。" }
 		{ "%m seems unharmed.", "${1}似乎安然无恙。" }
 		{ "%m shines briefly.", "${1}微光一闪。" }
-		{ "%m snatches up %o.", "${1}一把夺走了${2}。" }
 		{ "%m turns to stone!", "${1}化作了一尊石像！" }
-		{ "%m's %o falls off.", "${1}的${2}滑落了下来。" }
-		{ "%o drains your %t!", "${1}吸取了你的${2}！" }
 		{ "%o fail to return!", "${1}没能飞回手中！" }
-		{ "%o fall to the %t.", "${1}坠落到了${2}上。" }
 		{ "%o zaps your mind!", "${1}震荡了你的心智！" }
 		{ "%t -- core dumped.", "${1}——核心已转储。" }
 		{ "%t can't lay eggs!", "${1}可下不了蛋！" }
+		{ "Blecch! Rotten %t!", "呸！腐坏的${1}！" }
 		{ "Bummer! You've %t.", "真倒霉！你重重落了下来。" }
 		{ "It smells like %t.", "这闻起来像${1}的味道。" }
 		{ "It steals your %o!", "它偷走了你的${1}！" }
@@ -2972,10 +2995,8 @@ messages :
 		{ "The %t feels warm.", "${1}感觉暖烘烘的。" }
 		{ "The pages feel %t.", "书页摸起来感觉${1}。" }
 		{ "There is %m there.", "那里有${1}。" }
-		{ "This %o is gnarly!", "这${1}滋味妙不可言！" }
 		{ "You are rooted %t.", "你如生根般被钉在原地。" }
 		{ "You can't %t that!", "你不能${1}那个！" }
-		{ "You consume %t %m.", "你吃下了${1}${2}。" }
 		{ "You eat %m' brain!", "你吃掉了${1}的大脑！" }
 		{ "You engrave: \"%w\".", "你刻下了：「${1}」。" }
 		{ "You feel %o trill.", "你感到${1}在指间颤鸣。" }
@@ -2985,12 +3006,18 @@ messages :
 		{ "You kick %t loose!", "你一脚踢松了什么东西！" }
 		{ "You meet %m' gaze.", "你迎上了${1}的目光。" }
 		{ "You see %o go out.", "你看见${1}熄灭了。" }
-		{ "You sit in the %t!", "你坐进了${1}中！" }
-		{ "You sit in the %t.", "你坐进了${1}中。" }
-		{ "You sit on the %t.", "你坐到了${1}上。" }
 		{ "Your %o falls off!", "你的${1}滑落了下来！" }
+		{ "%m pulls free of the %t.", "${1}挣脱了${2}。" }
+		{ "An %t appears in the %t.", "${2}上出现了一个${1}。" }
+		{ "Your %o falls to the %t!", "你的${1}掉落在了${2}上！" }
+		{ "%m is blinded by %o.", "${1}被${2}致盲了。" }
+		{ "You fracture %m' %o.", "你震裂了${1}的${2}。" }
+		{ "You reflect %m's %t.", "镜面映出了${1}的${2}。" }
+		{ "You fall down the %t.", "你失足滚下了${1}。" }
+		{ "You fall from the %t!", "你从${1}上跌落下来！" }
+		{ "You fall into the %t!", "你坠入了${1}！" }
 		{ "%m becomes irate.", "${1}勃然大怒。" }
-		{ "%m bumps into %m.", "${1}撞上了${2}。" }
+		{ "%m casts a spell!", "${1}施放了法术！" }
 		{ "%m doesn't budge!", "${1}纹丝不动！" }
 		{ "%m doesn't budge.", "${1}纹丝不动。" }
 		{ "%m is in the way.", "${1}挡住了去路。" }
@@ -2998,22 +3025,17 @@ messages :
 		{ "%m is unaffected.", "${1}安然无恙。" }
 		{ "%m isn't trapped.", "${1}并未陷入陷阱。" }
 		{ "%m waves goodbye.", "${1}挥手道别。" }
-		{ "%m' %o falls off.", "${1}的${2}滑落了下来。" }
 		{ "%o turns to dust.", "${1}化作了一捧飞灰。" }
 		{ "%o zap your mind!", "${1}震荡了你的心智！" }
+		{ "Blecch! Awful %t!", "呸！难以下咽的${1}！" }
 		{ "The %m get angry!", "${1}震怒了！" }
 		{ "The %t burns you!", "${1}灼伤了你！" }
 		{ "This %o is bland.", "这${1}淡而无味。" }
-		{ "This %o is grody!", "这${1}恶心得要命！" }
 		{ "Wiped out all %m.", "已将世间所有${1}抹除殆尽。" }
 		{ "You %t your meal.", "你${1}方才的餐食。" }
-		{ "You %w off of %m!", "你从${2}背上跌落了下来！" }
 		{ "You are being %t.", "你正被${1}。" }
 		{ "You burn your %t.", "你灼伤了自己的${1}。" }
-		{ "You catch the %o.", "你接住了${1}。" }
-		{ "You escape %t %t.", "你避开了${2}。" }
 		{ "You feel %o toot.", "你感到${1}发出一声轻鸣。" }
-		{ "You feel here %o.", "你摸到这里放着${1}。" }
 		{ "You feel less %t!", "你感到自己不再那么${1}了！" }
 		{ "You free your %t.", "你把你的${1}抽了出来。" }
 		{ "You hear %o skip.", "你听到${1}在水面弹跳滑过的声音。" }
@@ -3022,14 +3044,17 @@ messages :
 		{ "You see %m hatch.", "你看见${1}破壳而出。" }
 		{ "You sink like %t.", "你如坠石般直往下沉。" }
 		{ "You snuff out %o.", "你熄灭了${1}。" }
-		{ "You snuff the %o.", "你熄灭了${1}。" }
 		{ "You trip over %t.", "你被${1}绊了一下。" }
 		{ "Your %o fall off!", "你的${1}滑落了下来！" }
 		{ "Your %t gets wet.", "你的${1}湿透了。" }
+		{ "A %t appears in the %t.", "${2}上出现了一个${1}。" }
+		{ "%m escapes from %o!", "${1}从${2}中逃脱了！" }
+		{ "You reflect %m' %t.", "镜面映出了${1}的${2}。" }
+		{ "You fly from the %t.", "你从${1}中飞了出来。" }
+		{ "You web over the %t.", "你用蛛网封住了${1}。" }
 		{ "%m burps loudly.", "${1}响亮地打了个饱嗝。" }
 		{ "%m falls asleep.", "${1}陷入了沉睡。" }
 		{ "%m is enraged...", "${1}震怒不已……" }
-		{ "%m is hit by %o!", "${1}被${2}击中了！" }
 		{ "%m is uninjured.", "${1}毫发无伤。" }
 		{ "%m seems unhurt.", "${1}似乎毫发无损。" }
 		{ "%o has gone out.", "${1}熄灭了。" }
@@ -3038,18 +3063,22 @@ messages :
 		{ "%t's in the way.", "有什么东西挡在路中。" }
 		{ "Crack! %t broke!", "咔嚓！有什么东西碎裂了！" }
 		{ "It's full of %t.", "里面装满了${1}。" }
-		{ "The %m wakes up.", "${1}醒来了。" }
-		{ "The %t burns %m!", "${1}灼烧了${2}！" }
 		{ "The %t shatters.", "${1}碎裂成片。" }
 		{ "The %t vanishes.", "${1}凭空消失了。" }
 		{ "You %w of smoke.", "你察觉到一缕烟气。" }
 		{ "You dismount %m.", "你从${1}背上翻身下鞍。" }
 		{ "You feel %t now.", "你现在感觉${1}。" }
 		{ "You fly down %t.", "你御风顺着${1}飞落而下。" }
-		{ "You see here %o.", "你看见这里放着${1}。" }
 		{ "You spit out %o.", "你吐出了${1}。" }
 		{ "You surprise %m!", "你惊动了${1}！" }
 		{ "Your %t tingles.", "你的${1}微微发麻。" }
+		{ "%m taps you on the %t.", "${1}轻拍了一下你的${2}。" }
+		{ "You yank %o to the %t!", "你一把将${1}拽到了${2}上！" }
+		{ "%m snatches up %o.", "${1}一把夺走了${2}。" }
+		{ "%m's %o falls off.", "${1}的${2}滑落了下来。" }
+		{ "%o drains your %t!", "${1}吸取了你的${2}！" }
+		{ "You leave the %t...", "你离开了${1}……" }
+		{ "You reflect the %t.", "镜面映出了${1}。" }
 		{ "\"Then die, %t!\"", "「那就受死吧，凡俗之辈！」" }
 		{ "%m is grateful.", "${1}满怀感激。" }
 		{ "%m spits venom!", "${1}喷吐出一口毒液！" }
@@ -3070,6 +3099,14 @@ messages :
 		{ "You release %m!", "你松开了${1}！" }
 		{ "You release %m.", "你松开了${1}。" }
 		{ "You unleash %m!", "你放出了${1}！" }
+		{ "%m falls into the %t!", "${1}跌入了${2}之中！" }
+		{ "%m bumps into %m.", "${1}撞上了${2}。" }
+		{ "%m' %o falls off.", "${1}的${2}滑落了下来。" }
+		{ "You %w off of %m!", "你从${2}背上跌落了下来！" }
+		{ "You escape %t %t.", "你避开了${2}。" }
+		{ "You sit in the %t!", "你坐进了${1}中！" }
+		{ "You sit in the %t.", "你坐进了${1}中。" }
+		{ "You sit on the %t.", "你坐到了${1}上。" }
 		{ "%m blinds you!", "${1}令你双目失明！" }
 		{ "%m calms down.", "${1}平静了下来。" }
 		{ "%m has no lap.", "${1}根本没有膝盖可坐。" }
@@ -3084,6 +3121,11 @@ messages :
 		{ "You sit on %o.", "你坐到了${1}上。" }
 		{ "You snatch %o!", "你一把夺过了${1}！" }
 		{ "You summon %m!", "你召来了${1}！" }
+		{ "%m is hit by %o!", "${1}被${2}击中了！" }
+		{ "%m is hit by %o.", "${1}被${2}击中了。" }
+		{ "The %t burns %m!", "${1}灼烧了${2}！" }
+		{ "You catch the %o.", "你接住了${1}。" }
+		{ "You snuff the %o.", "你熄灭了${1}。" }
 		{ "%m is seared!", "${1}被灼伤了！" }
 		{ "%m is zapped!", "${1}被电流击中了！" }
 		{ "%t is locked.", "${1}是锁着的。" }
@@ -3094,6 +3136,7 @@ messages :
 		{ "You mount %m.", "你骑上了${1}。" }
 		{ "You touch %m.", "你触碰了${1}。" }
 		{ "Your %t itch.", "你的${1}阵阵发痒。" }
+		{ "%o falls to the %t.", "${1}坠落到了${2}上。" }
 		{ "%o is empty.", "${1}是空的。" }
 		{ "%t takes it!", "${1}一把夺走了它！" }
 		{ "It burns %m!", "它灼伤了${1}！" }
@@ -3105,3 +3148,4 @@ messages :
 		{ "You kick %m.", "你踹了${1}一脚。" }
 		{ "You ring %o.", "你摇响了${1}。" }
 		{ "You whip %m!", "你一鞭抽在了${1}身上！" }
+		{ "%o fall to the %t.", "${1}坠落到了${2}上。" }

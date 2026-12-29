@@ -956,6 +956,7 @@ schinese :
 	nh.pray.back_in_kansas : "眼前的迷幻景象尽数消散，一切回归清明。"
 	nh.pray.tiger_in_tank : "你顿时感到精力充沛、生龙活虎！"
 	nh.pray.eyes_better : "你的双眼重新恢复清明。"
+	nh.pray.eyes_hear_better : "你的双眼重新恢复清明，听力也已复原。"
 	nh.pray.hear_again : "你重新听见了外界的声响。"
 	nh.pray.divine_music : "你听见一阵缥缈仙乐……"
 	nh.pray.tune_sounds : "旋律宛如：「${tune}」。"
@@ -1040,8 +1041,10 @@ schinese :
 	nh.msg.proj_misses_mon : "${proj}未能击中${b}。"
 	nh.msg.mon_throws : "${mon}掷出了${item}！"
 	nh.msg.mon_throws_at : "${mon}向${target}掷出了${item}！"
+	nh.msg.mon_throws_you : "${mon}向你掷出了${item}！"
 	nh.msg.mon_shoots : "${mon}射出了${item}！"
 	nh.msg.mon_shoots_at : "${mon}向${target}射出了${item}！"
+	nh.msg.mon_shoots_you : "${mon}向你射出了${item}！"
 	nh.msg.mon_looks_better : "${mon}的气色好转了一些。"
 	nh.msg.mon_looks_much_better : "${mon}的气色大为好转！"
 	nh.msg.mon_healed_full : "${mon}看起来已完全痊愈。"
@@ -1354,6 +1357,28 @@ schinese :
 	nh.prinv.endgame_req_slot : "飞升至宝 [${slot}]：${item}。"
 	nh.prinv.just_picked : "刚拾取：${item}"
 	nh.prinv.just_picked_slot : "刚拾取 [${slot}]：${item}"
+	nh.prinv.catch : "你接住了：${item}。"
+	nh.prinv.catch_slot : "你接住了 [${slot}]：${item}。"
+	nh.prinv.steal : "你顺手牵羊获得了：${item}。"
+	nh.prinv.steal_slot : "你顺手牵羊获得了 [${slot}]：${item}。"
+	nh.prinv.load1_lift : "你费了点劲才拾起：${item}。"
+	nh.prinv.load1_lift_slot : "你费了点劲才拾起 [${slot}]：${item}。"
+	nh.prinv.load2_lift : "你费力拾起了：${item}。"
+	nh.prinv.load2_lift_slot : "你费力拾起了 [${slot}]：${item}。"
+	nh.prinv.load3_lift : "你十分吃力地拾起了：${item}。"
+	nh.prinv.load3_lift_slot : "你十分吃力地拾起了 [${slot}]：${item}。"
+	nh.prinv.load4_lift : "你拼尽全力才拾起：${item}。"
+	nh.prinv.load4_lift_slot : "你拼尽全力才拾起 [${slot}]：${item}。"
+	nh.prinv.load1_rem : "你费了点劲才取出：${item}。"
+	nh.prinv.load1_rem_slot : "你费了点劲才取出 [${slot}]：${item}。"
+	nh.prinv.load2_rem : "你费力取出了：${item}。"
+	nh.prinv.load2_rem_slot : "你费力取出了 [${slot}]：${item}。"
+	nh.prinv.load3_rem : "你十分吃力地取出了：${item}。"
+	nh.prinv.load3_rem_slot : "你十分吃力地取出了 [${slot}]：${item}。"
+	nh.prinv.load4_rem : "你拼尽全力才取出：${item}。"
+	nh.prinv.load4_rem_slot : "你拼尽全力才取出 [${slot}]：${item}。"
+	nh.prinv.in_total : "（共 ${n} 件）"
+	nh.msg.silly_thing_to : "拿这件器物去${verb}未免太荒唐了。"
 	nh.engr.v_write : "写字"
 	nh.engr.v_add_write : "续写"
 	nh.engr.v_engrave : "刻字"
@@ -2048,6 +2073,7 @@ schinese :
 			ya : "和箭"
 			crossbow_bolt : "弩矢"
 			dart : "飞镖"
+			little_dart : "小飞镖"
 			shuriken : "手里剑"
 			boomerang : "回旋镖"
 			bullwhip : "长鞭"
@@ -3250,6 +3276,17 @@ schinese :
 			{ "What do you want to rub?", "要擦拭哪件物品？" }
 			{ "What do you want to invoke?", "要催动哪件宝物？" }
 			{ "What do you want to tip?", "要倾倒哪个容器？" }
+			{ "What do you want to adjust?", "要调整哪件器物的栏位？" }
+			{ "What do you want to call?", "要为哪类器物赐名？" }
+			{ "What do you want to charge?", "要为哪件法宝充能？" }
+			{ "What do you want to destroy?", "要销毁哪件甲胄？" }
+			{ "What do you want to grease?", "要为哪件器物涂油？" }
+			{ "What do you want to identify?", "要鉴定哪件器物？" }
+			{ "What do you want to open?", "要开启哪个罐头或容器？" }
+			{ "What do you want to split?", "要拆分哪叠器物？" }
+			{ "What do you want to stash?", "要将哪件器物收入容器？" }
+			{ "What do you want to untrap with?", "要使用哪件器具拆解机关？" }
+			{ "What do you want to rub the royal jelly on?", "要在哪件器物上涂抹蜂王浆？" }
 			{ "Specify what?", "要检视哪种符号或对象？" }
 			{ "What key?", "请按任意键查询其功能：" }
 			{ "Really quit without saving?", "确定不保存直接放弃本局冒险吗？" }
@@ -3537,6 +3574,13 @@ schinese :
 			where_you_want_to_jump : "欲跃向的位置"
 			where_you_want_to_teleport : "欲传送的位置"
 			a_location : "目标地块"
+			the_monster_you_want_to_name : "欲命名的生物"
+			the_creature_you_want_to_pay : "欲付账的对象"
+			the_spot_to_hit : "欲击打的位置"
+			the_desired_destination : "欲前往的目的地"
+			desired_destination : "欲前往的目的地"
+			object_on_map_or_for_one_under_you : "地图上的器物（按 . 选脚下）"
+			object_on_map_or_for_one_over_you : "地图上的器物（按 . 选上方）"
 			a_target : "目标"
 			an_adjacent_location : "相邻地块"
 		terrain :
@@ -3886,6 +3930,43 @@ schinese :
 			arrow_trap : "被暗箭机关射杀"
 			fire_trap : "被火炎机关焚杀"
 			magic_trap : "遭秘术机关反噬身亡"
+		silly_verb :
+			adjust : "调整栏位"
+			call : "赐予类别名"
+			charge : "充能"
+			destroy : "销毁"
+			dip : "浸蘸"
+			drink : "饮用"
+			drop : "丢弃"
+			eat : "食用"
+			engrave_with : "刻字"
+			fire : "发射"
+			grease : "涂油"
+			identify : "鉴定"
+			invoke : "催动"
+			name : "命名"
+			offer : "献祭"
+			open : "开启"
+			put_on : "佩戴"
+			quaff : "饮用"
+			read : "研读"
+			ready : "备入箭囊"
+			remove : "摘除"
+			rub : "擦拭"
+			rub_the_royal_jelly_on : "涂抹蜂王浆"
+			sacrifice : "献祭"
+			split : "拆分"
+			stash : "收入容器"
+			take_off : "卸下"
+			throw : "投掷"
+			tip : "倾倒"
+			untrap_with : "拆解机关"
+			use_or_apply : "使用"
+			wear : "穿戴"
+			wield : "持握"
+			write_on : "书写"
+			write_with : "刻字"
+			zap : "挥动施法"
 	nh.topten.hdr : "排名  功德     修行者与结局"
 	nh.topten.row : "${no}  ${pts}分  ${name}（${role}）· ${outcome}"
 	nh.insight.branch_range : "${dgn}：第${lo}至第${hi}层"

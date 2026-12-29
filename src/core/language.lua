@@ -28,8 +28,7 @@ local lang <const> = {}
 
 local DATA = {}
 local ENC_DATA <const> = {}
-local QUEST_DATA <const> = {}
-local MSG_DATA <const> = {}
+local SUBCAT_FAILED <const> = {}
 local CURRENT = "english"
 local ROOT_DIR = nil
 local IMPORTED_FILES <const> = {}
@@ -577,73 +576,53 @@ function lang.section(name)
 	return nil
 end
 
-function lang.encyclopedia(name)
+local function load_subcatalog(prefix, field, name, cache_tbl)
 	local key <const> = name or current_sig()
 	if key == "english" then
 		return nil
 	end
-	local cached <const> = ENC_DATA[key]
-	if cached ~= nil then
-		return cached or nil
+	if cache_tbl then
+		local cached <const> = cache_tbl[key]
+		if cached ~= nil then
+			return cached or nil
+		end
+	elseif SUBCAT_FAILED[prefix .. key] then
+		return nil
 	end
-	local raw <const> = load_raw("localization/encyclopedia_" .. key .. ".dl")
+	local path <const> = "localization/" .. prefix .. key .. ".dl"
+	local raw <const> = load_raw(path)
 	if not raw then
 		return nil
 	end
 	local ok <const>, parsed <const> = pcall(datalist.parse, raw)
-	if not ok or type(parsed) ~= "table" or type(parsed.encyclopedia) ~= "table" then
-		print("[nh.soluna] Failed to parse localization/encyclopedia_" .. key .. ".dl: " .. tostring(parsed))
-		ENC_DATA[key] = false
+	if not ok or type(parsed) ~= "table" or type(parsed[field]) ~= "table" then
+		print("[nh.soluna] Failed to parse " .. path .. ": " .. tostring(parsed))
+		if cache_tbl then
+			cache_tbl[key] = false
+		else
+			SUBCAT_FAILED[prefix .. key] = true
+		end
 		return nil
 	end
-	ENC_DATA[key] = parsed.encyclopedia
-	return parsed.encyclopedia
+	local tbl <const> = parsed[field]
+	if cache_tbl then
+		cache_tbl[key] = tbl
+	end
+	return tbl
 end
 
+function lang.encyclopedia(name)
+	return load_subcatalog("encyclopedia_", "encyclopedia", name, ENC_DATA)
+end
+
+-- Quest and message catalogs are indexed once by nh.localize into its own tables;
+-- do not retain a second raw copy here.
 function lang.quest(name)
-	local key <const> = name or current_sig()
-	if key == "english" then
-		return nil
-	end
-	local cached <const> = QUEST_DATA[key]
-	if cached ~= nil then
-		return cached or nil
-	end
-	local raw <const> = load_raw("localization/quest_" .. key .. ".dl")
-	if not raw then
-		return nil
-	end
-	local ok <const>, parsed <const> = pcall(datalist.parse, raw)
-	if not ok or type(parsed) ~= "table" or type(parsed.quest) ~= "table" then
-		print("[nh.soluna] Failed to parse localization/quest_" .. key .. ".dl: " .. tostring(parsed))
-		QUEST_DATA[key] = false
-		return nil
-	end
-	QUEST_DATA[key] = parsed.quest
-	return parsed.quest
+	return load_subcatalog("quest_", "quest", name, nil)
 end
 
 function lang.messages(name)
-	local key <const> = name or current_sig()
-	if key == "english" then
-		return nil
-	end
-	local cached <const> = MSG_DATA[key]
-	if cached ~= nil then
-		return cached or nil
-	end
-	local raw <const> = load_raw("localization/messages_" .. key .. ".dl")
-	if not raw then
-		return nil
-	end
-	local ok <const>, parsed <const> = pcall(datalist.parse, raw)
-	if not ok or type(parsed) ~= "table" or type(parsed.messages) ~= "table" then
-		print("[nh.soluna] Failed to parse localization/messages_" .. key .. ".dl: " .. tostring(parsed))
-		MSG_DATA[key] = false
-		return nil
-	end
-	MSG_DATA[key] = parsed.messages
-	return parsed.messages
+	return load_subcatalog("messages_", "messages", name, nil)
 end
 
 return lang
