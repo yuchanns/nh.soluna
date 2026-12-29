@@ -63,7 +63,7 @@ local ALIGN_KEY <const> = roles_mod.ALIGN_KEY
 
 local EMPTY_TITLE <const> = { name = "", desc = "", text_w = 0, font_sz = 24, box_left = 8, box_w = 0 }
 local TITLE_FONT_SIZES <const> = { 24, 20, 18, 16, 14, 12 }
-local EMPTY_NOTICE <const> = { msg = "", msg_w = 0, btn_lbl = "" }
+local EMPTY_NOTICE <const> = { msg = "", msg_w = 0, msg_h = 16, bar_h = 24, btn_w = 46, btn_lbl = "" }
 local EMPTY_DECK <const> = {
 	role_idx = 1,
 	name_label = "",
@@ -603,9 +603,8 @@ local function draw_notice_bar(self, rects, batch, ctx, ui_font)
 
 	pui.indigo_panel(batch, bar.x, bar.y, bar.w, bar.h, false, true)
 
-	local msg_w <const> = math_max(mr.w, nv.msg_w)
 	batch:add(matclip.rect(mr.w, mr.h), mr.x, mr.y)
-	pui.shadow_text(batch, ctx, ui_font, 10, nv.msg, mr.x, mr.y, msg_w, mr.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
+	pui.shadow_text(batch, ctx, ui_font, 10, nv.msg, mr.x, mr.y, mr.w, mr.h, pui.GOLD_HI, pui.INK, ALIGN_LV)
 	batch:add(matclip.rect())
 
 	local ahov <const> = pt_in(mx, my, ar)
@@ -1157,28 +1156,6 @@ local function setup_reactive_ui(self)
 			}
 		end)
 
-		local notice_view <const> = S.memo(function()
-			local n <const> = notice()
-			if not n then
-				return EMPTY_NOTICE
-			end
-			local msg
-			if n == "too_long" then
-				msg = lang.t("cc.name_too_long")
-			elseif n == "save_missing" then
-				msg = lang.t("cc.save_missing")
-			elseif n == "history_meta_failed" then
-				msg = lang.t("cc.save_history_meta_failed")
-			else
-				msg = lang.t("cc.name_invalid")
-			end
-			return {
-				msg = msg,
-				msg_w = ctx:ui_text_width(msg, 10) + 6,
-				btn_lbl = lang.t("prompt.ok"),
-			}
-		end)
-
 		local deck_view <const> = S.memo(function()
 			local r <const> = roles_sig()
 			if not r then
@@ -1257,6 +1234,46 @@ local function setup_reactive_ui(self)
 			}
 		end)
 
+		local notice_view <const> = S.memo(function()
+			local n <const> = notice()
+			if not n then
+				return EMPTY_NOTICE
+			end
+			local msg
+			if n == "too_long" then
+				msg = lang.t("cc.name_too_long")
+			elseif n == "save_missing" then
+				msg = lang.t("cc.save_missing")
+			elseif n == "history_meta_failed" then
+				msg = lang.t("cc.save_history_meta_failed")
+			else
+				msg = lang.t("cc.name_invalid")
+			end
+			local btn_lbl <const> = lang.t("prompt.ok")
+			local btn_w <const> = measure_w(btn_lbl, 12, 40)
+			local desktop <const> = is_desktop()
+			local pad_x <const> = desktop and 8 or 6
+			local gap <const> = desktop and 6 or 4
+			local bar_w <const> = desktop
+				and deck_metrics().deck_w
+				or math_min(350, math_max(180, vw() - screen_pad_x() * 2))
+			local avail_w <const> = math_max(60, bar_w - pad_x * 2 - gap - btn_w)
+			local min_mh <const> = ultra() and 14 or 16
+			local ui_font <const> = ctx.ui_font()
+			local mh <const> = (ui_font and ui_font > 0)
+				and ctx:measure_height(ui_font, 10, msg, avail_w, 44)
+				or min_mh
+			local msg_h <const> = math_max(min_mh, math_min(44, mh + 2))
+			return {
+				msg = msg,
+				msg_w = ctx:ui_text_width(msg, 10) + 6,
+				msg_h = msg_h,
+				bar_h = msg_h + (ultra() and 6 or 8),
+				btn_w = btn_w,
+				btn_lbl = btn_lbl,
+			}
+		end)
+
 		local role_count <const> = S.memo(function()
 			local r <const> = roles_sig()
 			return r and math_min(MAX_BEADS, r:role_count()) or 0
@@ -1310,14 +1327,20 @@ local function setup_reactive_ui(self)
 			notice_display = S.memo(function() return notice_active() and "flex" or "none" end),
 			notice_w = S.memo(function() return deck_metrics().deck_w end),
 			notice_max_w = S.memo(function() return deck_metrics().deck_max_w end),
-			notice_h = S.memo(function() return ultra() and 20 or 24 end),
-			notice_msg_h = S.memo(function() return ultra() and 14 or 16 end),
+			notice_h = S.memo(function()
+				if not notice() then return ultra() and 20 or 24 end
+				return notice_view().bar_h
+			end),
+			notice_msg_h = S.memo(function()
+				if not notice() then return ultra() and 14 or 16 end
+				return notice_view().msg_h
+			end),
 			notice_btn_h = S.memo(function() return ultra() and 16 or 18 end),
 			notice_pad = S.memo(function() return is_desktop() and "0 8" or "0 6" end),
 			notice_gap = S.memo(function() return is_desktop() and 6 or 4 end),
 			notice_btn_w = S.memo(function()
 				if not notice() then return 46 end
-				return measure_w(lang.t("prompt.ok"), 12, 40)
+				return notice_view().btn_w
 			end),
 			mobile_display = S.memo(function() return is_desktop() and "none" or "flex" end),
 			car_h = car_h,

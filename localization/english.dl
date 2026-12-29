@@ -151,7 +151,7 @@ english :
 	cc.name_too_long : "Name too long for save file - please shorten it"
 	cc.name_invalid : "Name unsupported for save file - please rename"
 	cc.save_missing : "Save no longer exists - list refreshed"
-	cc.save_history_meta_failed : "Saved, but chronicle metadata failed to write; older turns show as --"
+	cc.save_history_meta_failed : "Saved; chronicle turns unavailable (--)"
 	sl.title : "Resume Journey"
 	sl.depart : "Depart"
 	sl.count : "${n} saves"

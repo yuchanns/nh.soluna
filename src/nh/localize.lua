@@ -1297,6 +1297,7 @@ local ALL_QUEST_SECS <const> = {
 	"Kni", "Bar", "Mon", "Pri", "Arc", "Hea", "Cav",
 }
 local QUEST_IDX_CACHE <const> = {}
+local QUEST_TERMS_CACHE <const> = {}
 
 local function build_quest_section_index(src_map)
 	local out <const> = {}
@@ -1346,7 +1347,106 @@ local function ensure_quest_index(cur)
 	qdata.scrolls = nil
 	qdata.lines = nil
 	QUEST_IDX_CACHE[cur] = qidx
+	QUEST_TERMS_CACHE[cur] = qidx.terms
 	return qidx
+end
+
+local function ensure_quest_terms(cur)
+	if cur == "english" then return nil end
+	local cached <const> = QUEST_TERMS_CACHE[cur]
+	if cached ~= nil then
+		return cached or nil
+	end
+	local qidx <const> = QUEST_IDX_CACHE[cur]
+	if qidx then
+		QUEST_TERMS_CACHE[cur] = qidx.terms
+		return qidx.terms
+	end
+	local qdata <const> = lang.quest and lang.quest(cur) or nil
+	if not qdata or type(qdata.terms) ~= "table" then
+		QUEST_TERMS_CACHE[cur] = false
+		return nil
+	end
+	local terms <const> = qdata.terms
+	qdata.scrolls = nil
+	qdata.lines = nil
+	QUEST_TERMS_CACHE[cur] = terms
+	return terms
+end
+
+local HILITE_ENUM_FLDS <const> = {
+	hunger = true,
+	alignment = true,
+	["carrying-capacity"] = true,
+	title = true,
+}
+
+local function localize_status_hilite_val(nh, raw_s, keep_orig_title)
+	local k <const> = norm_key(raw_s)
+	local tr <const> = (nh.opt_sub and nh.opt_sub[k])
+		or (nh.align and nh.align[k])
+		or (nh.encumb and nh.encumb[k])
+	if tr then
+		return tr
+	end
+	if string_byte(raw_s, 1) == 34 then
+		local qterms <const> = ensure_quest_terms(lang.current())
+		if qterms then
+			local t1 <const>, t2 <const> = string_match(raw_s, '^"([^"]+)" or "([^"]+)"$')
+			if t1 and t2 then
+				local r1 <const> = qterms[norm_key(t1)]
+				local r2 <const> = qterms[norm_key(t2)]
+				if r1 or r2 then
+					local joined <const> = lang.t("nh.hl.or_join", { a = r1 or t1, b = r2 or t2 })
+					return keep_orig_title and (raw_s .. "  " .. joined) or joined
+				end
+			else
+				local t0 <const> = string_match(raw_s, '^"([^"]+)"$')
+				if t0 then
+					local r0 <const> = qterms[norm_key(t0)]
+					if r0 then
+						return keep_orig_title and (raw_s .. "  " .. r0) or r0
+					end
+				end
+			end
+		end
+	end
+	return raw_s
+end
+
+local function localize_hl_conditions(nh, cnd_s)
+	local opt_sub <const> = nh.opt_sub
+	if not opt_sub then return cnd_s end
+	local direct <const> = opt_sub["cond_" .. norm_key(cnd_s)]
+	if direct then return direct end
+	if not string_find(cnd_s, "+", 1, true) then
+		return cnd_s
+	end
+	local parts <const> = {}
+	local n = 0
+	for part in string_gmatch(cnd_s, "[^+]+") do
+		n = n + 1
+		parts[n] = opt_sub["cond_" .. norm_key(part)] or part
+	end
+	return table_concat(parts, "+")
+end
+
+local function localize_hl_is_cond(nh, fld, cond_s)
+	local v = string_match(cond_s, "^less than (.+)$")
+	if v then return lang.t("nh.hl.less_than", { v = v }) end
+	v = string_match(cond_s, "^more than (.+)$")
+	if v then return lang.t("nh.hl.more_than", { v = v }) end
+	v = string_match(cond_s, "^(.+) or less$")
+	if v then return lang.t("nh.hl.or_less", { v = v }) end
+	v = string_match(cond_s, "^(.+) or more$")
+	if v then return lang.t("nh.hl.or_more", { v = v }) end
+	if HILITE_ENUM_FLDS[fld] then
+		local inner <const> = string_match(cond_s, "^'(.+)'$")
+		if inner then
+			return localize_status_hilite_val(nh, inner, false)
+		end
+	end
+	return cond_s
 end
 
 local function localize_quest_capture(code, raw_val, qterms, hero_name)
@@ -4754,79 +4854,72 @@ function L.prompt(raw, touch_ui)
 	if bp_cmd then
 		return lang.t("nh.prompt.bind_param", { cmd = bp_cmd })
 	end
-	local function status_fld_name(raw_fld)
-		return (nh.opt_status_fld and nh.opt_status_fld[norm_key(raw_fld)]) or raw_fld
-	end
-	local function localize_hl_is_cond(cond_s)
-		local v = string_match(cond_s, "^less than (.+)$")
-		if v then return lang.t("nh.hl.less_than", { v = v }) end
-		v = string_match(cond_s, "^more than (.+)$")
-		if v then return lang.t("nh.hl.more_than", { v = v }) end
-		v = string_match(cond_s, "^(.+) or less$")
-		if v then return lang.t("nh.hl.or_less", { v = v }) end
-		v = string_match(cond_s, "^(.+) or more$")
-		if v then return lang.t("nh.hl.or_more", { v = v }) end
-		return cond_s
-	end
-	local hl_beh = string_match(cleaned, "^Select (.+) field hilite behavior:?$")
-	if hl_beh then
-		return lang.t("nh.prompt.hl_behavior", { fld = status_fld_name(hl_beh) })
-	end
-	local hl_val = string_match(cleaned, "^Select field (.+) value:?$")
-	if hl_val then
-		return lang.t("nh.prompt.hl_value", { fld = status_fld_name(hl_val) })
-	end
-	local hl_cur = string_match(cleaned, "^Current (.+) hilites:?$")
-	if hl_cur then
-		return lang.t("nh.prompt.hl_current", { fld = status_fld_name(hl_cur) })
-	end
-	local hl_ep = string_match(cleaned, "^Enter percentage value for (.+) threshold:?$")
-	if hl_ep then
-		return lang.t("nh.prompt.hl_enter_pct", { fld = status_fld_name(hl_ep) })
-	end
-	local hl_ev = string_match(cleaned, "^Enter value for (.+) threshold:?$")
-	if hl_ev then
-		return lang.t("nh.prompt.hl_enter_val", { fld = status_fld_name(hl_ev) })
-	end
-	local hl_ct = string_match(cleaned, "^Choose (.+) text value to match:?$")
-	if hl_ct then
-		return lang.t("nh.prompt.hl_choose_txt", { fld = status_fld_name(hl_ct) })
-	end
-	local hl_et = string_match(cleaned, "^Enter (.+) text value to match:?$")
-	if hl_et then
-		return lang.t("nh.prompt.hl_enter_txt", { fld = status_fld_name(hl_et) })
-	end
-	local hl_ca = string_match(cleaned, "^Choose a color to always hilite (.+):?$")
-	if hl_ca then
-		return lang.t("nh.prompt.hl_clr_always", { fld = status_fld_name(hl_ca) })
-	end
-	local hl_aa = string_match(cleaned, "^Choose attribute to always hilite (.+):?$")
-	if hl_aa then
-		return lang.t("nh.prompt.hl_atr_always", { fld = status_fld_name(hl_aa) })
-	end
-	local hl_cc_f, hl_cc_d = string_match(cleaned, "^Choose a color for when (.+) ([a-z]+):?$")
-	if hl_cc_f and (hl_cc_d == "changes" or hl_cc_d == "decreases" or hl_cc_d == "increases") then
-		return lang.t("nh.prompt.hl_clr_chg", { fld = status_fld_name(hl_cc_f), dir = lang.t("nh.hl.dir_" .. hl_cc_d) })
-	end
-	local hl_ac_f, hl_ac_d = string_match(cleaned, "^Choose attribute for when (.+) ([a-z]+):?$")
-	if hl_ac_f and (hl_ac_d == "changes" or hl_ac_d == "decreases" or hl_ac_d == "increases") then
-		return lang.t("nh.prompt.hl_atr_chg", { fld = status_fld_name(hl_ac_f), dir = lang.t("nh.hl.dir_" .. hl_ac_d) })
-	end
-	local hl_ci_f, hl_ci_c = string_match(cleaned, "^Choose a color for when (.+) is (.+):?$")
-	if hl_ci_f and hl_ci_c then
-		return lang.t("nh.prompt.hl_clr_is", { fld = status_fld_name(hl_ci_f), cond = localize_hl_is_cond(hl_ci_c) })
-	end
-	local hl_ai_f, hl_ai_c = string_match(cleaned, "^Choose attribute for when (.+) is (.+):?$")
-	if hl_ai_f and hl_ai_c then
-		return lang.t("nh.prompt.hl_atr_is", { fld = status_fld_name(hl_ai_f), cond = localize_hl_is_cond(hl_ai_c) })
-	end
-	local hl_cnd = string_match(cleaned, "^Choose a color for conditions (.+):?$")
-	if hl_cnd then
-		return lang.t("nh.prompt.hl_clr_cond", { cond = hl_cnd })
-	end
-	local hl_and = string_match(cleaned, "^Choose attribute for conditions (.+):?$")
-	if hl_and then
-		return lang.t("nh.prompt.hl_atr_cond", { cond = hl_and })
+	local b1 <const> = string_byte(cleaned, 1)
+	if b1 == 67 or b1 == 83 or b1 == 69 then
+		local stem <const> = (string_byte(cleaned, #cleaned) == 58) and string_sub(cleaned, 1, #cleaned - 1) or cleaned
+		local sf <const> = nh.opt_status_fld
+		if b1 == 83 then
+			local hl_beh <const> = string_match(stem, "^Select (.+) field hilite behavior$")
+			if hl_beh then
+				return lang.t("nh.prompt.hl_behavior", { fld = (sf and sf[norm_key(hl_beh)]) or hl_beh })
+			end
+			local hl_val <const> = string_match(stem, "^Select field (.+) value$")
+			if hl_val then
+				return lang.t("nh.prompt.hl_value", { fld = (sf and sf[norm_key(hl_val)]) or hl_val })
+			end
+		elseif b1 == 69 then
+			local hl_ep <const> = string_match(stem, "^Enter percentage value for (.+) threshold$")
+			if hl_ep then
+				return lang.t("nh.prompt.hl_enter_pct", { fld = (sf and sf[norm_key(hl_ep)]) or hl_ep })
+			end
+			local hl_ev <const> = string_match(stem, "^Enter value for (.+) threshold$")
+			if hl_ev then
+				return lang.t("nh.prompt.hl_enter_val", { fld = (sf and sf[norm_key(hl_ev)]) or hl_ev })
+			end
+			local hl_et <const> = string_match(stem, "^Enter (.+) text value to match$")
+			if hl_et then
+				return lang.t("nh.prompt.hl_enter_txt", { fld = (sf and sf[norm_key(hl_et)]) or hl_et })
+			end
+		else
+			local hl_cur <const> = string_match(stem, "^Current (.+) hilites$")
+			if hl_cur then
+				return lang.t("nh.prompt.hl_current", { fld = (sf and sf[norm_key(hl_cur)]) or hl_cur })
+			end
+			local hl_ct <const> = string_match(stem, "^Choose (.+) text value to match$")
+			if hl_ct then
+				return lang.t("nh.prompt.hl_choose_txt", { fld = (sf and sf[norm_key(hl_ct)]) or hl_ct })
+			end
+			local rest, pfx
+			if string_sub(stem, 1, 15) == "Choose a color " then
+				rest, pfx = string_sub(stem, 16), "nh.prompt.hl_clr_"
+			elseif string_sub(stem, 1, 17) == "Choose attribute " then
+				rest, pfx = string_sub(stem, 18), "nh.prompt.hl_atr_"
+			end
+			if rest then
+				local hl_alw <const> = string_match(rest, "^to always hilite (.+)$")
+				if hl_alw then
+					return lang.t(pfx .. "always", { fld = (sf and sf[norm_key(hl_alw)]) or hl_alw })
+				end
+				local hl_is_f <const>, hl_is_c <const> = string_match(rest, "^for when (.+) is (.+)$")
+				if hl_is_f and hl_is_c then
+					return lang.t(pfx .. "is", {
+						fld = (sf and sf[norm_key(hl_is_f)]) or hl_is_f,
+						cond = localize_hl_is_cond(nh, hl_is_f, hl_is_c),
+					})
+				end
+				local hl_ch_f <const>, hl_ch_d <const> = string_match(rest, "^for when (.+) ([a-z]+)$")
+				if hl_ch_f and (hl_ch_d == "changes" or hl_ch_d == "decreases" or hl_ch_d == "increases") then
+					return lang.t(pfx .. "chg", {
+						fld = (sf and sf[norm_key(hl_ch_f)]) or hl_ch_f,
+						dir = lang.t("nh.hl.dir_" .. hl_ch_d),
+					})
+				end
+				local hl_cnd <const> = string_match(rest, "^for conditions (.+)$")
+				if hl_cnd then
+					return lang.t(pfx .. "cond", { cond = localize_hl_conditions(nh, hl_cnd) })
+				end
+			end
+		end
 	end
 
 	-- 3. Fallback substring prompt table lookup
@@ -6039,11 +6132,7 @@ local function localize_opt_submenu_row(raw, s, cur, nh, touch_ui, menu_ctx)
 		if m then return lang.t("nh.hl.more_than", { v = m }) end
 		return s
 	elseif menu_ctx == "status_hilite_val" then
-		local k <const> = norm_key(s)
-		local tr <const> = (nh.opt_sub and nh.opt_sub[k])
-			or (nh.align and nh.align[k])
-			or (nh.encumb and nh.encumb[k])
-		return tr or s
+		return localize_status_hilite_val(nh, s, true)
 	end
 	-- Generic opt_sub: number_pad, menuobjsyms, menustyle, pickup_burden, sortdiscoveries,
 	-- sortvanquished, versinfo, whatis_coord, whatis_filter, Do what?, Disclosure options for ...
