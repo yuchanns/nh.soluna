@@ -29,6 +29,7 @@ local lang <const> = {}
 local DATA = {}
 local ENC_DATA <const> = {}
 local QUEST_DATA <const> = {}
+local MSG_DATA <const> = {}
 local CURRENT = "english"
 local ROOT_DIR = nil
 local IMPORTED_FILES <const> = {}
@@ -620,6 +621,29 @@ function lang.quest(name)
 	end
 	QUEST_DATA[key] = parsed.quest
 	return parsed.quest
+end
+
+function lang.messages(name)
+	local key <const> = name or current_sig()
+	if key == "english" then
+		return nil
+	end
+	local cached <const> = MSG_DATA[key]
+	if cached ~= nil then
+		return cached or nil
+	end
+	local raw <const> = load_raw("localization/messages_" .. key .. ".dl")
+	if not raw then
+		return nil
+	end
+	local ok <const>, parsed <const> = pcall(datalist.parse, raw)
+	if not ok or type(parsed) ~= "table" or type(parsed.messages) ~= "table" then
+		print("[nh.soluna] Failed to parse localization/messages_" .. key .. ".dl: " .. tostring(parsed))
+		MSG_DATA[key] = false
+		return nil
+	end
+	MSG_DATA[key] = parsed.messages
+	return parsed.messages
 end
 
 return lang

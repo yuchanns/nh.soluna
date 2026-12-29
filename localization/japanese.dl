@@ -1018,9 +1018,22 @@ japanese :
 	nh.ray.blast_acid : "酸のブレス"
 	nh.ray.beam_disint : "分解の光線"
 	nh.ray.stream_acid : "酸の飛沫"
+	nh.ray.zap_bolt : "魔力の矢"
+	nh.ray.zap_ray : "光線"
+	nh.ray.zap_beam : "光条"
+	nh.ray.zap_blast : "衝撃波"
+	nh.ray.zap_spell : "呪文"
+	nh.ray.zap_breath : "ブレス"
 	nh.msg.missiles_bounce_off : "魔法の矢が弾かれた！"
 	nh.msg.missiles_bounce : "魔法の矢が跳ね返った！"
 	nh.msg.ray_bounces : "${ray}が跳ね返った！"
+	nh.msg.ray_whizzes_you : "${ray}があなたのすぐ脇をかすめた！"
+	nh.msg.ray_whizzes_mon : "${ray}が${mon}のすぐ脇をかすめた！"
+	nh.msg.ray_vanishes_aether : "${ray}は虚空へと消え去った！"
+	nh.msg.your_ray_reveals_sdoor : "あなたの${ray}が隠し扉を暴き出した。"
+	nh.msg.ray_reveals_sdoor : "${ray}が隠し扉を暴き出した。"
+	nh.msg.door_absorbs_your : "扉があなたの${ray}を吸収した！"
+	nh.msg.door_absorbs_the : "扉が${ray}を吸収した！"
 	nh.msg.proj_hits_you : "${proj}があなたに命中した！"
 	nh.msg.proj_hits_mon : "${proj}が${b}に命中した！"
 	nh.msg.proj_misses_you : "${proj}はあなたをかすめて外れた。"
@@ -1848,6 +1861,7 @@ japanese :
 			your : "自分の"
 			tame : "飼い慣らした"
 			peaceful : "友好的な"
+			poor : "かわいそうな"
 			invisible : "透明な"
 			saddled : "鞍付きの"
 			giant : "巨大な"
@@ -3250,6 +3264,15 @@ japanese :
 			{ "Eat it?", "食べますか？" }
 			{ "Disarm it?", "このわなを解除しますか？" }
 			{ "Really save?", "本当にセーブして終了しますか？" }
+			{ "Create what kind of monster?", "どの魔物を生成しますか？（検証）" }
+			{ "Talk to whom? (in what direction)", "誰と話しますか？（方向を選択）" }
+			{ "Open in what direction?", "どの方向を開けますか？" }
+			{ "Close in what direction?", "どの方向を閉めますか？" }
+			{ "Kick in what direction?", "どの方向を蹴りますか？" }
+			{ "Untrap in what direction?", "どの方向のわなを解除しますか？" }
+			{ "Zap in what direction?", "どの方向に杖を振りますか？" }
+			{ "Throw in what direction?", "どの方向に投げますか？" }
+			{ "In what direction?", "どの方向ですか？" }
 			{ "Overwrite the old file?", "古いセーブを上書きしますか？" }
 			{ "Switch from the tutorial back to regular play?", "チュートリアルを終了し通常冒険へ移りますか？" }
 			{ "Really quit without saving?", "セーブせずに本当に終了しますか？" }

@@ -1018,9 +1018,22 @@ schinese :
 	nh.ray.blast_acid : "酸液吐息"
 	nh.ray.beam_disint : "湮灭射线"
 	nh.ray.stream_acid : "酸液激流"
+	nh.ray.zap_bolt : "法术光箭"
+	nh.ray.zap_ray : "射线"
+	nh.ray.zap_beam : "光束"
+	nh.ray.zap_blast : "冲击波"
+	nh.ray.zap_spell : "法术"
+	nh.ray.zap_breath : "吐息"
 	nh.msg.missiles_bounce_off : "魔法飞弹被弹开了！"
 	nh.msg.missiles_bounce : "魔法飞弹反弹了！"
 	nh.msg.ray_bounces : "${ray}反弹了！"
+	nh.msg.ray_whizzes_you : "${ray}呼啸着从你身旁擦过！"
+	nh.msg.ray_whizzes_mon : "${ray}呼啸着从${mon}身旁擦过！"
+	nh.msg.ray_vanishes_aether : "${ray}消散在虚空之中！"
+	nh.msg.your_ray_reveals_sdoor : "你的${ray}显露出一扇暗门。"
+	nh.msg.ray_reveals_sdoor : "${ray}显露出一扇暗门。"
+	nh.msg.door_absorbs_your : "门扉吸收了你的${ray}！"
+	nh.msg.door_absorbs_the : "门扉吸收了${ray}！"
 	nh.msg.proj_hits_you : "${proj}击中了你！"
 	nh.msg.proj_hits_mon : "${proj}击中了${b}！"
 	nh.msg.proj_misses_you : "${proj}与你擦身而过。"
@@ -1848,6 +1861,7 @@ schinese :
 			your : "你的"
 			tame : "驯服的"
 			peaceful : "和平的"
+			poor : "可怜的"
 			invisible : "隐形的"
 			saddled : "备鞍的"
 			giant : "巨型"
@@ -3324,6 +3338,15 @@ schinese :
 			{ "Eat it?", "要吃掉它吗？" }
 			{ "Disarm it?", "要拆解此机关吗？" }
 			{ "Really save?", "确定保存当前进度并退出吗？" }
+			{ "Create what kind of monster?", "要召唤哪种妖魔？（调试）" }
+			{ "Talk to whom? (in what direction)", "要与谁交谈？（请选择方向）" }
+			{ "Open in what direction?", "要朝哪个方向开门？" }
+			{ "Close in what direction?", "要朝哪个方向关门？" }
+			{ "Kick in what direction?", "要朝哪个方向踢击？" }
+			{ "Untrap in what direction?", "要朝哪个方向拆解机关？" }
+			{ "Zap in what direction?", "要朝哪个方向施放法杖？" }
+			{ "Throw in what direction?", "要朝哪个方向投掷？" }
+			{ "In what direction?", "请选择方向：" }
 			{ "Overwrite the old file?", "是否覆盖旧存档文件？" }
 			{ "Switch from the tutorial back to regular play?", "是否结束教学并切换至正式秘境？" }
 			{ "Really quit without saving?", "确定不保存进度直接退出吗？" }

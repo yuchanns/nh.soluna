@@ -101,8 +101,8 @@ function WorldFeedback:dismiss_engrave()
 	self._engrave_literal = false
 end
 
-local function translate_speech(raw, touch_ui, is_tut, role_code, hero_name)
-	local tr <const> = L.message(raw, touch_ui, is_tut, role_code, hero_name)
+local function translate_speech(raw, touch_ui, is_tut, role_code, hero_name, pre_tr)
+	local tr <const> = pre_tr or L.message(raw, touch_ui, is_tut, role_code, hero_name)
 	if tr ~= raw or lang.current() == "english" then
 		return tr
 	end
@@ -138,16 +138,26 @@ function WorldFeedback:_retranslate_if_needed(touch_ui, is_tut, role_code, hero_
 				or L.message(self._engrave_raw, touch_ui, is_tut, role_code, hero_name)
 		end
 	end
-	if self._bubble and self._bubble.raw then
-		self._bubble.text = translate_speech(self._bubble.raw, touch_ui, is_tut, role_code, hero_name)
-		if self._bubble.spk_raw then
-			self._bubble.speaker = L.monster(self._bubble.spk_raw)
+	local bub <const> = self._bubble
+	if bub and bub.raw then
+		bub.text = translate_speech(bub.raw, touch_ui, is_tut, role_code, hero_name)
+		if bub.spk_raw then
+			bub.speaker = L.monster(bub.spk_raw)
 		end
 	end
-	if self._npc_dlg and self._npc_dlg.raw then
-		self._npc_dlg.text = translate_speech(self._npc_dlg.raw, touch_ui, is_tut, role_code, hero_name)
-		if self._npc_dlg.spk_raw then
-			self._npc_dlg.speaker = L.monster(self._npc_dlg.spk_raw)
+	local dlg <const> = self._npc_dlg
+	if dlg and dlg.raw then
+		if bub and bub.raw == dlg.raw then
+			dlg.text = bub.text
+		else
+			dlg.text = translate_speech(dlg.raw, touch_ui, is_tut, role_code, hero_name)
+		end
+		if dlg.spk_raw then
+			if bub and bub.spk_raw == dlg.spk_raw then
+				dlg.speaker = bub.speaker
+			else
+				dlg.speaker = L.monster(dlg.spk_raw)
+			end
 		end
 	end
 end
@@ -155,7 +165,7 @@ end
 function WorldFeedback:sync(snap, touch_ui, ctx, role_code, hero_name)
 	local is_tut <const> = (snap ~= nil and snap.world ~= nil and snap.world.tutorial == true)
 	local hero <const> = snap and snap.world and snap.world.hero
-	local rc <const> = (hero and hero.role_code and hero.role_code ~= "") and hero.role_code or role_code
+	local rc <const> = role_code
 	self:_retranslate_if_needed(touch_ui, is_tut, rc, hero_name)
 	if not snap or not snap.messages or not snap.msg_meta then return end
 	local seq <const> = snap.msg_seq or 0
@@ -228,9 +238,8 @@ function WorldFeedback:sync(snap, touch_ui, ctx, role_code, hero_name)
 				else
 					-- Preserve full raw verbalize line (including quotes) and reuse already-localized `tr`
 					-- so shopkeeper & deity rules stay identical across overhead bubble, bottom dialogue,
-					-- chronicle, and live language switching.
-					local tr_v <const> = (tr ~= raw or lang.current() == "english") and tr
-						or translate_speech(raw, touch_ui, is_tut, rc, hero_name)
+					-- chronicle, and live language switching without re-translating `raw`.
+					local tr_v <const> = translate_speech(raw, touch_ui, is_tut, rc, hero_name, tr)
 					self._bubble = { tx = loc_x, ty = loc_y, raw = raw, spk_raw = nil, text = tr_v, speaker = nil, t = BUBBLE_TTL }
 					if measure_speech_width(ctx, tr_v) > DLG_MIN_WIDTH then
 						self._npc_dlg = { raw = raw, spk_raw = nil, speaker = nil, text = tr_v, t = 5.5 }
