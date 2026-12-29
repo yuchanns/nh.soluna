@@ -428,6 +428,7 @@ function mod.new(layout, ctx, session, world)
 		end
 		local tod_lbl <const>, tod_ico <const> = L.shichen(hd.cal_hour)
 		local floor_str <const> = L.dungeon(hd.level_desc, hd.dlevel)
+		local floor_short <const> = L.dungeon_short(hd.level_desc, hd.dlevel)
 		local turn_str <const> = lang.t("hud.turn_short", { n = hd.moves })
 		return {
 			ready = true,
@@ -439,7 +440,7 @@ function mod.new(layout, ctx, session, world)
 			tutorial = hd.tutorial,
 			tod_label = tod_lbl,
 			tod_ico = tod_ico,
-			floor_line = compact and (lang.t("hud.dlvl_short", { n = hd.dlevel }) .. " · " .. turn_str) or (floor_str .. "  " .. turn_str),
+			floor_line = compact and (floor_short .. " · " .. turn_str) or (floor_str .. "  " .. turn_str),
 			north_lbl = lang.t("hud.map_north"),
 			center_lbl = lang.t("hud.map_center"),
 			map_title = lang.t("hud.map_title"),

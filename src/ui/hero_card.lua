@@ -328,6 +328,7 @@ function mod.new(layout, ctx, session)
 
 		local hp_frac <const> = math_max(0, math_min(1, h.hp / h.hpmax))
 		local mp_frac <const> = h.enmax > 0 and math_max(0, math_min(1, h.en / h.enmax)) or 0
+		L.set_role(h.role_code)
 		local role_lbl <const> = lang.t("cc.role." .. h.role_code)
 		local name_line <const> = compact and h.name or (h.name .. " · " .. role_lbl)
 		local stats_line <const> = string_format("%s%d  %s%d  $%d",

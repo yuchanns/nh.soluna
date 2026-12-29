@@ -71,7 +71,7 @@ local EMPTY_ROWS <const> = {}
 local EMPTY_QTY <const> = {}
 
 local function is_bill_menu(ps)
-	return ps ~= nil and ps.how == PICK_ANY and (ps.is_bill == true or ps.query == "Pay for which items?")
+	return ps ~= nil and ps.how == PICK_ANY and ps.is_bill == true
 end
 
 local function is_vanquished_menu(ps)
@@ -499,10 +499,15 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 			end
 		end
 		local vanq <const> = is_vanquished_menu(ps)
+		local bill <const> = is_bill_menu(ps)
 		local out <const> = table_create(n, 0)
 		for i = 1, n do
 			local it <const> = items[i]
-			out[i] = { item = it, text = L.menu_row(it.text or "", not it.selectable, vanq, touch) }
+			if bill and it.selectable and (it.bill_price or 0) > 0 then
+				out[i] = { item = it, text = L.bill_row(it.text or "", it.bill_price) }
+			else
+				out[i] = { item = it, text = L.menu_row(it.text or "", not it.selectable, vanq, touch) }
+			end
 		end
 		return out
 	end)

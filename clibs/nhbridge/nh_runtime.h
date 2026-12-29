@@ -528,6 +528,7 @@ struct nhrt_snapshot {
 	int64_t outrip_score;
 	int64_t outrip_gold;
 	char outrip_killer[NHRT_LINE_BUF];
+	char outrip_level_desc[48];
 
 	/* Modal window text or menu views (valid while locked or copied out) */
 	char modal_prompt[NHRT_LINE_BUF];

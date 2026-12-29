@@ -262,6 +262,7 @@ struct nhrt_state {
 	int64_t outrip_score;
 	int64_t outrip_gold;
 	char outrip_killer[NHRT_LINE_BUF];
+	char outrip_level_desc[48];
 
 	/* Worker-thread atomic command/occupation helpers */
 	volatile int interrupt_occ;
@@ -1135,6 +1136,23 @@ static int infer_endgame_how_readonly(void) {
 	return DIED;
 }
 
+static void capture_outrip_level_desc_locked(void) {
+	char tmp[48];
+	tmp[0] = '\0';
+	if (u.uz.dlevel > 0) {
+		(void)describe_level(tmp, 0);
+	}
+	size_t n = strlen(tmp);
+	while (n > 0 && (tmp[n - 1] == ' ' || tmp[n - 1] == '\t')) tmp[--n] = '\0';
+	if (tmp[0]) {
+		copy_utf8_clean(G.outrip_level_desc, sizeof(G.outrip_level_desc), tmp);
+	} else if (G.status_level_desc[0]) {
+		copy_str(G.outrip_level_desc, sizeof(G.outrip_level_desc), G.status_level_desc);
+	} else {
+		G.outrip_level_desc[0] = '\0';
+	}
+}
+
 static void capture_endgame_outcome_locked(void) {
 	if (!program_state.gameover) return;
 	int how = infer_endgame_how_readonly();
@@ -1145,6 +1163,7 @@ static void capture_endgame_outcome_locked(void) {
 	G.outrip_score = (int64_t)u.urexp;
 	G.outrip_gold = (int64_t)gd.done_money;
 	copy_utf8_clean(G.outrip_killer, sizeof(G.outrip_killer), svk.killer.name);
+	capture_outrip_level_desc_locked();
 	G.in_endgame = 1;
 	G.generation++;
 }
@@ -2013,23 +2032,7 @@ static void win_append_item_locked(
 	e->color = color;
 	e->itemflags = itemflags;
 	e->preselected = (itemflags & MENU_ITEMFLAGS_SELECTED) ? 1 : 0;
-	int32_t max_cnt = 0;
-	if (e->selectable && g && g->glyph != NO_GLYPH && glyph_is_object(g->glyph) && str) {
-		const char *p = str;
-		while (*p == ' ') p++;
-		if (*p >= '1' && *p <= '9') {
-			long long val = 0;
-			while (*p >= '0' && *p <= '9') {
-				val = val * 10 + (*p - '0');
-				if (val > 2000000000LL) val = 2000000000LL;
-				p++;
-			}
-			if (*p == ' ' && val > 1) {
-				max_cnt = (int32_t)val;
-			}
-		}
-	}
-	e->max_count = max_cnt;
+	e->max_count = 0;
 	e->text = dup_utf8_clean(str);
 }
 
@@ -2429,40 +2432,38 @@ static void nhw_add_menu(winid w, const glyph_info *g, const ANY_P *id,
 	nh_mutex_unlock(&G.mu);
 }
 
+/* Upstream shk.c:1806,1902,1978 only lets the resident shopkeeper of the player's
+ * current shop room reach menu_pick_pay_items("Pay for which items?"). */
 static int32_t active_bill_shop_credit_readonly(void) {
-	struct monst *shkp = NULL, *nxtm = NULL, *resident = NULL, *billed = NULL;
-	int nexttosk = 0;
-	for (shkp = fmon; shkp; shkp = shkp->nmon) {
+	if (!*u.ushops) return 0;
+	for (struct monst *shkp = fmon; shkp; shkp = shkp->nmon) {
 		if (DEADMONSTER(shkp) || !shkp->isshk || !ESHK(shkp)) continue;
-		if (m_next2u(shkp)) {
-			if (!nxtm || nxtm->mpeaceful) {
-				nexttosk++;
-				nxtm = shkp;
-			}
+		if (inhishop(shkp) && (*u.ushops == ESHK(shkp)->shoproom)) {
+			long c = ESHK(shkp)->credit;
+			if (c <= 0) return 0;
+			return (c > 2000000000L) ? 2000000000 : (int32_t)c;
 		}
-		if (inhishop(shkp) && *u.ushops && (*u.ushops == ESHK(shkp)->shoproom)) {
-			resident = shkp;
-		}
-		if (ESHK(shkp)->billct > 0 && (m_next2u(shkp) || inhishop(shkp))) {
-			billed = shkp;
-		}
-	}
-	struct monst *target = NULL;
-	if (nxtm && nexttosk == 1 && ESHK(nxtm)->billct > 0) target = nxtm;
-	else if (resident && ESHK(resident)->billct > 0) target = resident;
-	else if (billed) target = billed;
-	else if (nxtm && nexttosk == 1) target = nxtm;
-	else if (resident) target = resident;
-	if (target && target->isshk && ESHK(target) && ESHK(target)->credit > 0) {
-		long c = ESHK(target)->credit;
-		return (c > 2000000000L) ? 2000000000 : (int32_t)c;
 	}
 	return 0;
 }
 
-static int32_t parse_zm_price(const char *str) {
+static int32_t parse_item_max_count(const char *str) {
 	if (!str) return 0;
 	const char *p = str;
+	while (*p == ' ') p++;
+	if (*p < '1' || *p > '9') return 0;
+	long long val = 0;
+	while (*p >= '0' && *p <= '9') {
+		val = val * 10 + (*p - '0');
+		if (val > 2000000000LL) val = 2000000000LL;
+		p++;
+	}
+	return (*p == ' ' && val > 1) ? (int32_t)val : 0;
+}
+
+static int32_t parse_zm_price_and_strip(char *str) {
+	if (!str) return 0;
+	char *p = str;
 	while (*p == ' ') p++;
 	if (*p < '0' || *p > '9') return 0;
 	long long val = 0;
@@ -2472,6 +2473,9 @@ static int32_t parse_zm_price(const char *str) {
 		p++;
 	}
 	if (strncmp(p, " Zm,", 4) == 0) {
+		p += 4;
+		while (*p == ' ') p++;
+		memmove(str, p, strlen(p) + 1);
 		return (int32_t)val;
 	}
 	return 0;
@@ -2490,9 +2494,11 @@ static void nhw_end_menu(winid w, const char *prompt) {
 			struct nh_menu_entry *e = &win->items[i];
 			if (is_bill) {
 				e->max_count = 0;
-				e->bill_price = e->selectable ? parse_zm_price(e->text) : 0;
+				e->bill_price = e->selectable ? parse_zm_price_and_strip(e->text) : 0;
 			} else {
 				e->bill_price = 0;
+				e->max_count = (e->selectable && e->glyph != NO_GLYPH && glyph_is_object(e->glyph))
+					? parse_item_max_count(e->text) : 0;
 			}
 			if (e->selectable && e->ch == 0) {
 				if (next_let < 26) e->ch = (char)('a' + next_let);
@@ -3222,6 +3228,7 @@ static void nhw_outrip(winid w, int how, time_t endtime) {
 	G.outrip_score = (int64_t)u.urexp;
 	G.outrip_gold = (int64_t)gd.done_money;
 	copy_utf8_clean(G.outrip_killer, sizeof(G.outrip_killer), svk.killer.name);
+	capture_outrip_level_desc_locked();
 	G.generation++;
 	nh_mutex_unlock(&G.mu);
 	genl_outrip(w, how, endtime);
@@ -3711,6 +3718,7 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 	G.outrip_score = 0;
 	G.outrip_gold = 0;
 	G.outrip_killer[0] = '\0';
+	G.outrip_level_desc[0] = '\0';
 	G.interrupt_occ = 0;
 	G.canned_ext_idx = -1;
 	G.canned_key_pos = 0;
@@ -3851,6 +3859,7 @@ NHRT_API void nhrt_get_snapshot(struct nhrt_snapshot *out) {
 	out->outrip_score = G.outrip_score;
 	out->outrip_gold = G.outrip_gold;
 	copy_str(out->outrip_killer, sizeof(out->outrip_killer), G.outrip_killer);
+	copy_str(out->outrip_level_desc, sizeof(out->outrip_level_desc), G.outrip_level_desc);
 	struct nh_window *w = get_win_locked(G.prompt_win);
 	if (w) {
 		copy_str(out->modal_prompt, NHRT_LINE_BUF, w->prompt);

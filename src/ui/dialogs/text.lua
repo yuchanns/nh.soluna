@@ -201,6 +201,10 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 		local snap <const> = session.snap_sig()
 		return snap ~= nil and snap.in_endgame == true
 	end)
+	local outrip_sig <const> = S.memo(function()
+		local snap <const> = session.snap_sig()
+		return snap and snap.outrip or nil
+	end)
 
 	-- Single-pass scroll localization + classification (avoids double encyclopedia scan and unrelated snap_sig churn).
 	local doc_vm <const> = S.memo(function()
@@ -216,7 +220,12 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 				break
 			end
 		end
-		local lines <const>, is_enc <const> = L.scroll_lines(raw, disp_file_sig(), role_code_sig(), m.touch_ui())
+		local rip <const> = outrip_sig()
+		local rip_ctx <const> = rip and {
+			rip = rip,
+			hero_name = session:hero_display_name(),
+		} or nil
+		local lines <const>, is_enc <const> = L.scroll_lines(raw, disp_file_sig(), role_code_sig(), m.touch_ui(), rip_ctx)
 		return { lines = lines, is_enc = is_enc == true, is_topten = is_topten }
 	end)
 

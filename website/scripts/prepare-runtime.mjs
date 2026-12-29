@@ -35,11 +35,13 @@ const LANGUAGE_PACKS = {
   schinese: [
     ['schinese.dl', 'localization/schinese.dl'],
     ['encyclopedia_schinese.dl', 'localization/encyclopedia_schinese.dl'],
+    ['quest_schinese.dl', 'localization/quest_schinese.dl'],
     ['FusionPixel12px-ZhHans.ttf', 'asset/font/FusionPixel12px-ZhHans.ttf'],
   ],
   japanese: [
     ['japanese.dl', 'localization/japanese.dl'],
     ['encyclopedia_japanese.dl', 'localization/encyclopedia_japanese.dl'],
+    ['quest_japanese.dl', 'localization/quest_japanese.dl'],
     ['FusionPixel12px-Ja.ttf', 'asset/font/FusionPixel12px-Ja.ttf'],
   ],
 }

@@ -488,13 +488,14 @@ static int lsnapshot(lua_State *L) {
 	}
 	lua_pushboolean(L, snap->in_endgame != 0); lua_setfield(L, -2, "in_endgame");
 	if (snap->outrip_seen) {
-		lua_createtable(L, 0, 7);
+		lua_createtable(L, 0, 8);
 		lua_pushinteger(L, snap->outrip_how); lua_setfield(L, -2, "how");
 		lua_pushinteger(L, snap->outrip_year); lua_setfield(L, -2, "year");
 		lua_pushinteger(L, snap->outrip_dlevel); lua_setfield(L, -2, "dlevel");
 		lua_pushinteger(L, (lua_Integer)snap->outrip_score); lua_setfield(L, -2, "score");
 		lua_pushinteger(L, (lua_Integer)snap->outrip_gold); lua_setfield(L, -2, "gold");
 		lua_pushstring(L, snap->outrip_killer); lua_setfield(L, -2, "killer");
+		lua_pushstring(L, snap->outrip_level_desc); lua_setfield(L, -2, "level_desc");
 		lua_setfield(L, -2, "outrip");
 	}
 

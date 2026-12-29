@@ -261,7 +261,9 @@ function exited_mod.new(layout, ctx, session, is_active)
 		local killer <const> = rip and rip.killer or ""
 		local score <const> = (rip and rip.score) or (h and h.score) or 0
 		local gold <const> = (rip and rip.gold) or (h and h.gold) or 0
-		local dlvl <const> = (rip and rip.dlevel and rip.dlevel > 0 and rip.dlevel) or (w and w.dlevel) or 1
+		local dlvl <const> = (rip and rip.dlevel) or (w and w.dlevel) or 1
+		local lvl_desc <const> = (rip and rip.level_desc and rip.level_desc ~= "" and rip.level_desc) or (w and w.level_desc) or ""
+		local loc_str <const> = L.dungeon(lvl_desc, dlvl)
 		local cause_txt <const> = (killer ~= "" or how ~= nil) and L.death_cause(killer, how) or lang.t("exit.hint")
 		return {
 			ascended = ascended,
@@ -270,7 +272,7 @@ function exited_mod.new(layout, ctx, session, is_active)
 			banner = lang.t(banner_key),
 			hero_name = session:hero_display_name(),
 			cause = cause_txt,
-			stats = lang.t("end.tomb_score", { s = score, g = gold, d = dlvl }),
+			stats = lang.t("end.tomb_score", { s = score, g = gold, d = loc_str }),
 			btn = lang.t("exit.return_btn"),
 			btn_topten = lang.t("end.view_topten"),
 			btn_back = lang.t("end.back_tomb"),

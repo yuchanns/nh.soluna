@@ -28,6 +28,7 @@ local lang <const> = {}
 
 local DATA = {}
 local ENC_DATA <const> = {}
+local QUEST_DATA <const> = {}
 local CURRENT = "english"
 local ROOT_DIR = nil
 local IMPORTED_FILES <const> = {}
@@ -596,6 +597,29 @@ function lang.encyclopedia(name)
 	end
 	ENC_DATA[key] = parsed.encyclopedia
 	return parsed.encyclopedia
+end
+
+function lang.quest(name)
+	local key <const> = name or current_sig()
+	if key == "english" then
+		return nil
+	end
+	local cached <const> = QUEST_DATA[key]
+	if cached ~= nil then
+		return cached or nil
+	end
+	local raw <const> = load_raw("localization/quest_" .. key .. ".dl")
+	if not raw then
+		return nil
+	end
+	local ok <const>, parsed <const> = pcall(datalist.parse, raw)
+	if not ok or type(parsed) ~= "table" or type(parsed.quest) ~= "table" then
+		print("[nh.soluna] Failed to parse localization/quest_" .. key .. ".dl: " .. tostring(parsed))
+		QUEST_DATA[key] = false
+		return nil
+	end
+	QUEST_DATA[key] = parsed.quest
+	return parsed.quest
 end
 
 return lang
