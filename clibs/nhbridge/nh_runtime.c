@@ -261,8 +261,8 @@ struct nhrt_state {
 	char outrip_killer[NHRT_LINE_BUF];
 	char outrip_level_desc[48];
 
-	/* Worker-thread atomic command/occupation helpers */
-	volatile int interrupt_occ;
+	/* Worker-thread atomic command/occupation helpers (interrupt_occ guarded by G.mu) */
+	int interrupt_occ;
 	int occ_paced;
 	int32_t canned_ext_idx;
 	uint8_t canned_keys[16];
@@ -1660,6 +1660,42 @@ static void capture_world_locked(void) {
 	if (can_enh > 0) sflags |= NHRT_SFLAG_CAN_ENHANCE;
 	w->state_flags = sflags;
 
+	/* Collect player-given names on current floor (non-M2_PNAME monsters without same-floor
+	 * real-unique collision) so bare-name localization preserves e.g. a kitten named "Medusa"
+	 * without breaking translation of the real Medusa boss. */
+	w->named_mons[0] = '\0';
+	{
+		size_t nm_pos = 0;
+		for (const struct monst *mt = fmon; mt; mt = mt->nmon) {
+			if (DEADMONSTER(mt) || mt->isshk || mt->ispriest || !mt->data) continue;
+			if (type_is_pname(mt->data) || !has_mgivenname(mt)) continue;
+			const char *gn = MGIVENNAME(mt);
+			if (!gn || !gn[0]) continue;
+			size_t glen = strlen(gn);
+			int collide = 0;
+			for (const struct monst *m2 = fmon; m2; m2 = m2->nmon) {
+				if (DEADMONSTER(m2) || !m2->data || !type_is_pname(m2->data)) continue;
+				const char *pn = mon_pmname((struct monst *)m2);
+				if (pn && !strcmpi(pn, gn)) { collide = 1; break; }
+			}
+			if (collide) continue;
+			int dup = 0;
+			const char *p = w->named_mons;
+			while (*p) {
+				const char *nl = strchr(p, '\n');
+				size_t tok_len = nl ? (size_t)(nl - p) : strlen(p);
+				if (tok_len == glen && !strncmpi(p, gn, glen)) { dup = 1; break; }
+				p = nl ? (nl + 1) : (p + tok_len);
+			}
+			if (dup) continue;
+			if (nm_pos + glen + (nm_pos ? 1u : 0u) + 1u > sizeof(w->named_mons)) break;
+			if (nm_pos > 0) w->named_mons[nm_pos++] = '\n';
+			memcpy(w->named_mons + nm_pos, gn, glen);
+			nm_pos += glen;
+			w->named_mons[nm_pos] = '\0';
+		}
+	}
+
 	w->underfoot_kind = NHRT_UF_NONE;
 	w->underfoot_count = 0;
 	w->underfoot_label[0] = '\0';
@@ -2225,6 +2261,13 @@ static void wait_interruptible_ms_locked(unsigned ms, int check_occ_interrupt) {
 #endif
 }
 
+static void publish_world_locked(void) {
+	commit_status_locked();
+	capture_world_locked();
+	G.generation++;
+	nh_cond_broadcast(&G.cv);
+}
+
 static void nhw_get_nh_event(void) {
 	G.turn_cmd_read = 0;
 	G.count_active = 0;
@@ -2246,10 +2289,7 @@ static void nhw_get_nh_event(void) {
 			G.interrupt_occ = 0;
 			do_stop = 1;
 		} else {
-			commit_status_locked();
-			capture_world_locked();
-			G.generation++;
-			nh_cond_broadcast(&G.cv);
+			publish_world_locked();
 			wait_interruptible_ms_locked(55u, 1);
 			G.occ_paced = 1;
 			if (G.interrupt_occ) {
@@ -2261,25 +2301,15 @@ static void nhw_get_nh_event(void) {
 		if (do_stop) {
 			stop_occupation();
 			nh_mutex_lock(&G.mu);
-			commit_status_locked();
-			capture_world_locked();
-			G.generation++;
-			nh_cond_broadcast(&G.cv);
+			publish_world_locked();
 			nh_mutex_unlock(&G.mu);
 		}
 	} else if (gm.multi < 0) {
 		nh_mutex_lock(&G.mu);
 		G.interrupt_occ = 0;
-		commit_status_locked();
-		capture_world_locked();
-		G.generation++;
-		nh_cond_broadcast(&G.cv);
+		publish_world_locked();
 		wait_interruptible_ms_locked(35u, 0);
 		G.occ_paced = 1;
-		nh_mutex_unlock(&G.mu);
-	} else if (G.interrupt_occ) {
-		nh_mutex_lock(&G.mu);
-		G.interrupt_occ = 0;
 		nh_mutex_unlock(&G.mu);
 	}
 }
@@ -3247,10 +3277,7 @@ static void nhw_delay_output(void) {
 	if (do_stop) {
 		stop_occupation();
 		nh_mutex_lock(&G.mu);
-		commit_status_locked();
-		capture_world_locked();
-		G.generation++;
-		nh_cond_broadcast(&G.cv);
+		publish_world_locked();
 		nh_mutex_unlock(&G.mu);
 	}
 }

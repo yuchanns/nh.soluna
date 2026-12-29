@@ -27,6 +27,7 @@ end
 
 local lang <const> = require "core.language"
 local saves <const> = require "core.saves"
+local L <const> = require "nh.localize"
 local S <const> = require "ui.signal"
 
 global <const> none
@@ -226,6 +227,8 @@ function Session:finalize_exit(loader)
 	self._pending_ext_cmd = nil
 	self._pending_keys = nil
 	self._pending_key_idx = 0
+	self._named_mons_str = ""
+	L.set_custom_mon_names(nil)
 	self._skip_endgame_disclosure = false
 	self._topten_win = nil
 	self._ext_all = nil
@@ -244,6 +247,21 @@ function Session:finalize_exit(loader)
 	self._set_topten(nil)
 	S.end_batch()
 	return captured, consumed_id
+end
+
+local function clear_pending_keys(self)
+	self._pending_keys = nil
+	self._pending_key_idx = 0
+end
+
+local function send_raw_key(self, byte_val)
+	if not self.started then return false end
+	self.idle_acc = 0
+	if self._nh.send_key(byte_val) then
+		self:refresh(false)
+		return true
+	end
+	return false
 end
 
 function Session:refresh(force)
@@ -328,26 +346,27 @@ function Session:refresh(force)
 		end
 	end
 
-	-- Auto-fulfill protocol-initiated multi-key sequences (e.g. 'm'+dir nopick, '20.' rest)
+	-- Auto-fulfill protocol-initiated multi-key prefix sequences (e.g. 'm'+dir nopick, '20.' rest)
+	-- strictly while NetHack remains in NHRT_INPUT_COMMAND_PREFIX; clear on any other state or failure.
 	if self._pending_keys then
 		local pkind <const> = self:prompt_kind()
 		local pr <const> = snap and snap.prompt
-		if pkind == "poskey" and not (pr and pr.targeting) then
+		if pkind == "poskey" and pr and pr.prefix then
 			local idx <const> = self._pending_key_idx
 			local b <const> = self._pending_keys[idx]
 			if idx >= #self._pending_keys then
-				self._pending_keys = nil
-				self._pending_key_idx = 0
+				clear_pending_keys(self)
 			else
 				self._pending_key_idx = idx + 1
 			end
 			if b then
-				self:send_key(b)
+				if not send_raw_key(self, b) then
+					clear_pending_keys(self)
+				end
 				return true
 			end
 		elseif pkind ~= "none" then
-			self._pending_keys = nil
-			self._pending_key_idx = 0
+			clear_pending_keys(self)
 		end
 	end
 
@@ -374,12 +393,17 @@ function Session:refresh(force)
 		end
 	end
 
+	local w <const> = snap and snap.world
+	local nm_str <const> = (w and w.ready and w.named_mons) or ""
+	if nm_str ~= self._named_mons_str then
+		self._named_mons_str = nm_str
+		L.set_custom_mon_names(nm_str ~= "" and nm_str or nil)
+	end
 	if self._on_snapshot then
 		self._on_snapshot(self.snap)
 	end
 	S.begin_batch()
 	self._set_snap(self.snap)
-	local w <const> = snap and snap.world
 	if w and w.ready and self._nh then
 		if w.inv_ver ~= self._inv_ver and self._nh.inventory then
 			self._inv_ver = w.inv_ver
@@ -464,16 +488,13 @@ end
 
 function Session:send_key(byte_val)
 	if not self.started then return false end
-	self.idle_acc = 0
-	if self._nh.send_key(byte_val) then
-		self:refresh(false)
-		return true
-	end
-	return false
+	clear_pending_keys(self)
+	return send_raw_key(self, byte_val)
 end
 
 function Session:send_pos(x, y, mod)
 	if not self.started then return false end
+	clear_pending_keys(self)
 	self.idle_acc = 0
 	if self._nh.send_pos(x, y, mod or 1) then
 		self:refresh(false)
@@ -484,6 +505,7 @@ end
 
 function Session:send_menu(chosen)
 	if not self.started then return false end
+	clear_pending_keys(self)
 	self.idle_acc = 0
 	local ok <const> = self._nh.send_menu(chosen)
 	self:refresh(false)
@@ -492,6 +514,7 @@ end
 
 function Session:send_line(text)
 	if not self.started then return false end
+	clear_pending_keys(self)
 	self.idle_acc = 0
 	local ok <const> = self._nh.send_line(text)
 	self:refresh(false)
@@ -521,6 +544,7 @@ end
 
 function Session:do_inv_action(o_id, action, count)
 	if not self.started or not self._nh or not self._nh.do_inv_action then return false end
+	clear_pending_keys(self)
 	self.idle_acc = 0
 	if self._nh.do_inv_action(o_id, action, count or 0) then
 		self:refresh(false)
@@ -531,6 +555,7 @@ end
 
 function Session:cast_spell(spell_idx)
 	if not self.started or not self._nh or not self._nh.cast_spell then return false end
+	clear_pending_keys(self)
 	self.idle_acc = 0
 	if self._nh.cast_spell(spell_idx) then
 		self:refresh(false)
@@ -541,6 +566,7 @@ end
 
 function Session:do_tile_action(tx, ty, action, o_id)
 	if not self.started or not self._nh or not self._nh.do_tile_action then return false end
+	clear_pending_keys(self)
 	self.idle_acc = 0
 	if self._nh.do_tile_action(tx, ty, action, o_id or 0) then
 		self:refresh(false)
@@ -556,6 +582,7 @@ end
 
 function Session:interrupt_occupation()
 	if not self.started or not self._nh or not self._nh.interrupt_occupation then return false end
+	clear_pending_keys(self)
 	self.idle_acc = 0
 	local ok <const> = self._nh.interrupt_occupation()
 	if ok then
@@ -583,22 +610,23 @@ function Session:toggle_pickup_type(ch_byte)
 end
 
 function Session:send_key_seq(keys)
-	if not self.started or not keys or #keys == 0 then return false end
+	if not self.started or not keys or #keys == 0 or not self:is_command() then return false end
 	if #keys == 1 then
 		return self:send_key(keys[1])
 	end
+	clear_pending_keys(self)
 	self._pending_keys = keys
 	self._pending_key_idx = 2
-	if self:send_key(keys[1]) then
+	if send_raw_key(self, keys[1]) then
 		return true
 	end
-	self._pending_keys = nil
-	self._pending_key_idx = 0
+	clear_pending_keys(self)
 	return false
 end
 
 function Session:send_ext_cmd(index)
 	if not self.started then return false end
+	clear_pending_keys(self)
 	self.idle_acc = 0
 	local ok <const> = self._nh.send_ext_cmd(index)
 	self:refresh(false)
@@ -674,6 +702,7 @@ function session_mod.new(is_debug, player_name, on_snapshot)
 	self._pending_ext_cmd = nil
 	self._pending_keys = nil
 	self._pending_key_idx = 0
+	self._named_mons_str = ""
 	self._topten_win = nil
 	self._nh = nil
 	self._ext_all = nil

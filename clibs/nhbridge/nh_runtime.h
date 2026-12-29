@@ -325,6 +325,7 @@ struct nhrt_world {
 	char main_wep[64];
 	char swap_wep[64];
 	char underfoot_label[64];
+	char named_mons[256];
 	uint32_t hero_step_seq;
 	uint32_t hero_snap_seq;
 	int16_t hero_step_x[NHRT_HERO_STEP_RING];

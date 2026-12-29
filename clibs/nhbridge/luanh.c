@@ -530,6 +530,10 @@ static int lsnapshot(lua_State *L) {
 		lua_setfield(L, world_idx, "cal_hour");
 		lua_pushinteger(L, w->cal_min);
 		lua_setfield(L, world_idx, "cal_min");
+		if (w->named_mons[0]) {
+			lua_pushstring(L, w->named_mons);
+			lua_setfield(L, world_idx, "named_mons");
+		}
 
 		/* Hero state */
 		lua_createtable(L, 0, 36);

@@ -118,6 +118,34 @@ local PROPER_OR_PRONOUN_MONS <const> = {
 	everyone = true, somebody = true, anybody = true,
 }
 
+-- Live floor player-given monster names (from nh_runtime.c MGIVENNAME on non-M2_PNAME monsters
+-- without same-floor real-unique collision), so a pet named e.g. "Medusa" stays verbatim in
+-- live gameplay while real boss Medusa still translates normally.
+local custom_mon_names = nil
+
+function L.set_custom_mon_names(raw)
+	if not raw or raw == "" then
+		if custom_mon_names ~= nil then
+			custom_mon_names = nil
+			cache_mon = table_create(0, 64)
+			cache_mon_n = 0
+		end
+		return
+	end
+	local tbl <const> = table_create(0, 8)
+	local count = 0
+	for tok in string_gmatch(raw, "[^\n]+") do
+		local k <const> = norm_key(tok)
+		if k ~= "" then
+			tbl[k] = true
+			count = count + 1
+		end
+	end
+	custom_mon_names = count > 0 and tbl or nil
+	cache_mon = table_create(0, 64)
+	cache_mon_n = 0
+end
+
 function L.monster(raw, preserve_bare_name)
 	if not raw or raw == "" then return "" end
 	local cur <const> = ensure_cache()
@@ -186,10 +214,11 @@ function L.monster(raw, preserve_bare_name)
 		s = base_m
 	end
 
-	-- Preserve player-given ARTICLE_NONE names (e.g. "Wolf", "Dragon", "Fox", "poor Wolf") verbatim
+	-- Preserve player-given ARTICLE_NONE names (e.g. "Wolf", "Dragon", "Fox", "poor Wolf",
+	-- and live custom-named pets even when colliding with an M2_PNAME like "Medusa") verbatim
 	if not had_article and not base_m and (preserve_bare_name or had_poor_bare) and s ~= "" then
 		local nk_bare <const> = norm_key(s)
-		if not PROPER_OR_PRONOUN_MONS[nk_bare] then
+		if not PROPER_OR_PRONOUN_MONS[nk_bare] or (custom_mon_names and custom_mon_names[nk_bare]) then
 			local out_named <const> = (pn > 0 and table_concat(prefix_parts) or "") .. s
 			if cache_mon_n >= 256 then
 				cache_mon = table_create(0, 64)
@@ -1439,7 +1468,7 @@ end
 -- Templates in messages_*.dl where %m is preceded by an external article/quantifier/modifier
 -- expect a bare species name rather than a Monnam()/mon_nam() phrase.
 local BARE_MON_PRE_SUFFIXES <const> = {
-	"the ", "The ", "a ", "A ", "an ", "An ", "enormous ", "stream of ",
+	"the ", "The ", "a ", "A ", "an ", "An ", "this ", "This ", "enormous ", "stream of ",
 	"made from ", "fried ", "new ", "awake ", "blind ", "trapped ",
 	"Vault's ", "rather ", "all ",
 }
@@ -1996,54 +2025,172 @@ local function localize_zap_verb(v)
 	return localize_ray(v) or v
 end
 
--- Shared compound item destruction parser (zap.c:5830, 5954-5960): preserves all 5 upstream stack
--- quantifiers ("", "One of ", "Some of ", "Both of ", "All of ") and runs before single-verb erode rules.
-local DESTROY_QTY_PREFIXES <const> = {
-	{ "One of your ",  12, "nh.qty.one" },
-	{ "Some of your ", 13, "nh.qty.some" },
-	{ "Both of your ", 13, "nh.qty.both" },
-	{ "All of your ",  12, "nh.qty.all" },
-	{ "Your ",          5, "nh.qty.your" },
-	{ "One of the ",   11, "nh.qty.the_one" },
-	{ "Some of the ",  12, "nh.qty.the_some" },
-	{ "Both of the ",  12, "nh.qty.the_both" },
-	{ "All of the ",   11, "nh.qty.the_all" },
-	{ "The ",           4, "nh.qty.the" },
+-- Shared owned-item subject parser (zap.c:5830, 5954-5960, shk.c:5909-5969, trap.c:178-315):
+-- separates optional stack quantifier ("", "One of ", "Some of ", "Both of ", "All of "),
+-- ownership ("your", "the", "my", "<monster/shopkeeper>'s"), and item noun.
+local QTY_PREFIXES <const> = {
+	{ "One of ",  7, "one" },
+	{ "Some of ", 8, "some" },
+	{ "Both of ", 8, "both" },
+	{ "All of ",  7, "all" },
 }
 
+local QTY_KEY_YOUR <const> = {
+	[""] = "nh.qty.your", one = "nh.qty.one", some = "nh.qty.some", both = "nh.qty.both", all = "nh.qty.all",
+}
+local QTY_KEY_THE <const> = {
+	[""] = "nh.qty.the", one = "nh.qty.the_one", some = "nh.qty.the_some", both = "nh.qty.the_both", all = "nh.qty.the_all",
+}
+local QTY_KEY_OWN <const> = {
+	[""] = "nh.qty.own", one = "nh.qty.own_one", some = "nh.qty.own_some", both = "nh.qty.own_both", all = "nh.qty.own_all",
+}
+
+local function parse_owned_item_subject(raw, allow_qty)
+	local qty = ""
+	local rem = raw
+	if allow_qty then
+		for i = 1, #QTY_PREFIXES do
+			local e <const> = QTY_PREFIXES[i]
+			if string_sub(rem, 1, e[2]) == e[1] then
+				qty = e[3]
+				rem = string_sub(rem, e[2] + 1)
+				break
+			end
+		end
+	end
+	local lo <const> = string_lower(string_sub(rem, 1, 5))
+	if lo == "your " then
+		return lang.t(QTY_KEY_YOUR[qty], { item = L.item(string_sub(rem, 6)) })
+	end
+	if string_sub(lo, 1, 3) == "my " then
+		return lang.t(QTY_KEY_OWN[qty], { owner = lang.t("nh.qty.my_owner"), item = L.item(string_sub(rem, 4)) })
+	end
+	if string_find(rem, "'", 2, true) then
+		local ow, it = string_match(rem, "^(.-)'s (.+)$")
+		if not ow then
+			ow, it = string_match(rem, "^(.-s)' (.+)$")
+		end
+		if ow and it and #ow <= 48 and not string_find(ow, " and ", 1, true) then
+			return lang.t(QTY_KEY_OWN[qty], { owner = L.monster(ow, true), item = L.item(it) })
+		end
+	end
+	if string_sub(lo, 1, 4) == "the " then
+		return lang.t(QTY_KEY_THE[qty], { item = L.item(string_sub(rem, 5)) })
+	end
+	return nil
+end
+
 local COMPOUND_DESTROY_VERBS <const> = {
-	{ "^(.+) freezes? and shatters?!$",     "nh.msg.item_freeze_shatter" },
-	{ "^(.+) boils? and explodes?!$",       "nh.msg.item_boil_explode" },
-	{ "^(.+) ignites? and explodes?!$",     "nh.msg.item_ignite_explode" },
-	{ "^(.+) catche?s? fire and burns?!$",  "nh.msg.item_catch_burn" },
+	{ "^(.+) freezes? and shatters?!$",       "nh.msg.item_freeze_shatter" },
+	{ "^(.+) boils? and explodes?!$",         "nh.msg.item_boil_explode" },
+	{ "^(.+) ignites? and explodes?!$",       "nh.msg.item_ignite_explode" },
+	{ "^(.+) catche?s? fire and burns?!$",    "nh.msg.item_catch_burn" },
 	{ "^(.+) turns? to dust and vanishe?s?!$", "nh.msg.item_dust_vanish" },
-	{ "^(.+) breaks? apart and explodes?!$", "nh.msg.item_break_explode" },
+	{ "^(.+) breaks? apart and explodes?!$",  "nh.msg.item_break_explode" },
 }
 
 local function localize_compound_destroy(s)
 	if not string_find(s, " and ", 4, true) then return nil end
-	local qkey, rest = nil, nil
-	for i = 1, #DESTROY_QTY_PREFIXES do
-		local entry <const> = DESTROY_QTY_PREFIXES[i]
-		if string_sub(s, 1, entry[2]) == entry[1] then
-			qkey = entry[3]
-			rest = string_sub(s, entry[2] + 1)
-			break
-		end
-	end
-	if not rest then return nil end
 	for i = 1, #COMPOUND_DESTROY_VERBS do
 		local vp <const> = COMPOUND_DESTROY_VERBS[i]
-		local obj_s <const> = string_match(rest, vp[1])
-		if obj_s then
-			local subj <const> = lang.t(qkey, { item = L.item(obj_s) })
-			return lang.t(vp[2], { item = subj })
+		local subj_raw <const> = string_match(s, vp[1])
+		if subj_raw then
+			local subj <const> = parse_owned_item_subject(subj_raw, true)
+			if subj then
+				return lang.t(vp[2], { item = subj })
+			end
 		end
 	end
 	return nil
 end
 
-local function localize_pray_and_env_msg(s, nh)
+local ERODE_BYTHE <const> = {
+	heat = true, oxidation = true, decay = true, corrosion = true, impact = true,
+}
+
+-- Shared erode_obj parser (trap.c:178-315): handles Your / The (ground) / <Monster>'s items.
+local function localize_erode_obj(s)
+	local last <const> = string_byte(s, #s)
+	if last == 33 then -- '!'
+		local subj_raw, er_aw = string_match(s, "^(.+) (%a+) away!$")
+		if subj_raw and er_aw and ERODE_AWAY_VERBS[er_aw] then
+			local subj <const> = parse_owned_item_subject(subj_raw, false)
+			if subj then return lang.t("nh.msg.erode_destroy", { item = subj }) end
+		end
+		subj_raw = string_match(s, "^(.+) shatters!$")
+		if subj_raw then
+			local subj <const> = parse_owned_item_subject(subj_raw, false)
+			if subj then return lang.t("nh.msg.erode_destroy", { item = subj }) end
+		end
+		local er_o, er_v = string_match(s, "^(.+) (%a+) further!$")
+		if not er_o then er_o, er_v = string_match(s, "^(.+) (%a+) completely!$") end
+		if not er_o then er_o, er_v = string_match(s, "^(.+) (%a+)!$") end
+		if er_o and er_v and ERODE_VERB_KEY[er_v] then
+			local subj <const> = parse_owned_item_subject(er_o, false)
+			if subj then return lang.t(ERODE_VERB_KEY[er_v], { item = subj }) end
+		end
+	elseif last == 46 then -- '.'
+		if string_sub(s, 1, 9) == "Somehow, " then
+			local safe_o, safe_by = string_match(s, "^Somehow, (.+) is not affected by the ([a-z]+)%.$")
+			if not safe_o then safe_o, safe_by = string_match(s, "^Somehow, (.+) are not affected by the ([a-z]+)%.$") end
+			if safe_o and safe_by and ERODE_BYTHE[safe_by] then
+				local subj <const> = parse_owned_item_subject(safe_o, false)
+				if subj then return lang.t("nh.msg.erode_safe", { item = subj }) end
+			end
+		elseif string_find(s, " not affected by ", 5, true) then
+			local na_o, na_by = string_match(s, "^(.+) is not affected by ([a-z]+)%.$")
+			if not na_o then na_o, na_by = string_match(s, "^(.+) are not affected by ([a-z]+)%.$") end
+			if na_o and na_by and ERODE_BYTHE[na_by] then
+				local subj <const> = parse_owned_item_subject(na_o, false)
+				if subj then return lang.t("nh.msg.erode_not_affected", { item = subj }) end
+			end
+		end
+	end
+	return nil
+end
+
+-- trap.c:4996-5072 back_on_ground() & rescued_from_terrain() (must precede generic "You find %s.")
+local function localize_back_on_ground(s, nh, cur)
+	local pfx_key, surf
+	if string_sub(s, 1, 18) == "You find yourself " then
+		local tail <const> = string_sub(s, 19)
+		if string_sub(tail, 1, 16) == "in the midst of " then
+			pfx_key, surf = "nh.msg.back_midst", string_match(tail, "^in the midst of (.+)%.$")
+		elseif string_sub(tail, 1, 10) == "on top of " then
+			pfx_key, surf = "nh.msg.back_top", string_match(tail, "^on top of (.+)%.$")
+		elseif string_sub(tail, 1, 3) == "on " then
+			pfx_key, surf = "nh.msg.back_on", string_match(tail, "^on (.+)%.$")
+		elseif string_sub(tail, 1, 5) == "over " then
+			pfx_key, surf = "nh.msg.back_over", string_match(tail, "^over (.+)%.$")
+		elseif string_sub(tail, 1, 3) == "in " then
+			pfx_key, surf = "nh.msg.back_in", string_match(tail, "^in (.+)%.$")
+		end
+	elseif string_sub(s, 1, 13) == "You are back " then
+		local tail <const> = string_sub(s, 14)
+		if string_sub(tail, 1, 3) == "on " then
+			pfx_key, surf = "nh.msg.return_on", string_match(tail, "^on (.+)%.$")
+		elseif string_sub(tail, 1, 5) == "over " then
+			pfx_key, surf = "nh.msg.return_over", string_match(tail, "^over (.+)%.$")
+		elseif string_sub(tail, 1, 3) == "in " then
+			pfx_key, surf = "nh.msg.return_in", string_match(tail, "^in (.+)%.$")
+		end
+	elseif string_sub(s, 1, 5) == "Back " then
+		local tail <const> = string_sub(s, 6)
+		if string_sub(tail, 1, 3) == "on " then
+			pfx_key, surf = "nh.msg.return_on", string_match(tail, "^on (.+)%.$")
+		elseif string_sub(tail, 1, 5) == "over " then
+			pfx_key, surf = "nh.msg.return_over", string_match(tail, "^over (.+)%.$")
+		elseif string_sub(tail, 1, 3) == "in " then
+			pfx_key, surf = "nh.msg.return_in", string_match(tail, "^in (.+)%.$")
+		end
+	end
+	if not pfx_key or not surf or surf == "" then return nil end
+	local cat <const> = ensure_msg_catalog(cur)
+	local s_tr = cat and localize_msg_term(surf, nh, cat) or surf
+	return lang.t(pfx_key, { surf = s_tr })
+end
+
+local function localize_pray_and_env_msg(s, nh, cur)
 	local ex <const> = PRAY_EXACT[s]
 	if ex then return lang.t(ex) end
 	local b1 <const> = string_byte(s, 1)
@@ -2057,6 +2204,10 @@ local function localize_pray_and_env_msg(s, nh)
 	end
 	local cd_tr <const> = localize_compound_destroy(s)
 	if cd_tr then return cd_tr end
+	local er_tr <const> = localize_erode_obj(s)
+	if er_tr then return er_tr end
+	local bg_tr <const> = localize_back_on_ground(s, nh, cur)
+	if bg_tr then return bg_tr end
 	local p4 <const> = string_sub(s, 1, 4)
 	if p4 == "The " then
 		if string_sub(s, 1, 13) == "The voice of " then
@@ -2227,18 +2378,6 @@ local function localize_pray_and_env_msg(s, nh)
 			or string_match(s, "^Your eyestalks? feels? better%.$") then
 			return lang.t("nh.pray.eyes_better")
 		else
-			local er_dest, er_aw = string_match(s, "^Your (.+) (%a+) away!$")
-			if er_dest and er_aw and ERODE_AWAY_VERBS[er_aw] then
-				return lang.t("nh.msg.erode_destroy", { item = L.item(er_dest) })
-			end
-			er_dest = string_match(s, "^Your (.+) shatters!$")
-			if er_dest then return lang.t("nh.msg.erode_destroy", { item = L.item(er_dest) }) end
-			local er_o, er_v = string_match(s, "^Your (.+) (%a+) further!$")
-			if not er_o then er_o, er_v = string_match(s, "^Your (.+) (%a+) completely!$") end
-			if not er_o then er_o, er_v = string_match(s, "^Your (.+) (%a+)!$") end
-			if er_o and er_v and ERODE_VERB_KEY[er_v] then
-				return lang.t(ERODE_VERB_KEY[er_v], { item = L.item(er_o) })
-			end
 			local wm_o = string_match(s, "^Your (.+) feels? warm%.$")
 			if wm_o then return lang.t("nh.msg.item_feels_warm", { item = L.item(wm_o) }) end
 			local cl_o = string_match(s, "^Your (.+) catche?s? light!$")
@@ -2271,9 +2410,6 @@ local function localize_pray_and_env_msg(s, nh)
 		local wm_i = string_match(s, "^Careful! The (.+) materializes? on the floor!$")
 		if wm_i then return lang.t("nh.msg.wish_materialize", { item = L.item(wm_i) }) end
 		return nil
-	elseif p4 == "Some" then
-		local er_safe = string_match(s, "^Somehow, your (.+) [ia][sr]e? not affected by the [a-z]+%.$")
-		if er_safe then return lang.t("nh.msg.erode_safe", { item = L.item(er_safe) }) end
 	elseif p4 == "Touc" then
 		local tf_o = string_match(s, "^Touching (.+) is a fatal mistake%.$")
 		if tf_o then return lang.t("nh.msg.touch_fatal", { item = L.item(tf_o) }) end
@@ -2748,7 +2884,7 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 		m1 = string_match(s, "^A cascade of steamy bubbles erupts from (.+)!$")
 		if m1 then out = lang.t("nh.msg.steam_erupt", { item = L.item(m1) }) end
 	end
-	if not out then
+	if not out and not string_find(s, " and ", 4, true) then
 		m1 = string_match(s, "^The (.+) explodes!$")
 		if m1 then out = lang.t("nh.msg.chest_explode", { item = L.item(m1) }) end
 	end
@@ -3113,7 +3249,7 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 	-- Prayer/environment rules, 13-role quest lines, and prefix-indexed gameplay templates
 	-- MUST precede broad generic combat catch-alls (`dies`, `explodes`, `hits`, `misses`, `zaps`, `You find`).
 	if not out then
-		out = localize_pray_and_env_msg(s, nh)
+		out = localize_pray_and_env_msg(s, nh, cur)
 	end
 	if not out then
 		local q_hit <const> = match_quest_line(s, role_code, hero_name)
@@ -3421,9 +3557,59 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 		m1 = string_match(s, "^A board beneath (.+) squeaks")
 		if m1 then out = lang.t("nh.msg.mon_squeak", { mon = L.monster(m1, true) }) end
 	end
+	-- teleport.c:1719-1731 appear/suddenly appear/arrive, apply.c:601-682 whistle, dogmove.c:355 starves
 	if not out then
-		m1 = string_match(s, "^(.+) appears? next to you[!%.]$")
-		if m1 then out = lang.t("nh.msg.mon_appears", { mon = L.monster(m1, true) }) end
+		m1 = string_match(s, "^(.+) suddenly appears next to you[!%.]$")
+			or string_match(s, "^(.+) suddenly arrives next to you[!%.]$")
+		if m1 then
+			out = lang.t("nh.msg.mon_suddenly_appears_next", { mon = L.monster(m1, true) })
+		else
+			m1 = string_match(s, "^(.+) suddenly appears near you[!%.]$")
+				or string_match(s, "^(.+) suddenly arrives near you[!%.]$")
+			if m1 then
+				out = lang.t("nh.msg.mon_suddenly_appears_near", { mon = L.monster(m1, true) })
+			else
+				m1 = string_match(s, "^(.+) suddenly appears[!%.]$")
+					or string_match(s, "^(.+) suddenly arrives[!%.]$")
+				if m1 then
+					out = lang.t("nh.msg.mon_suddenly_appears", { mon = L.monster(m1, true) })
+				end
+			end
+		end
+	end
+	if not out then
+		m1 = string_match(s, "^(.+) appears next to you[!%.]$")
+			or string_match(s, "^(.+) arrives next to you[!%.]$")
+		if m1 then
+			out = lang.t("nh.msg.mon_appears", { mon = L.monster(m1, true) })
+		else
+			m1 = string_match(s, "^(.+) appears near you[!%.]$")
+				or string_match(s, "^(.+) arrives near you[!%.]$")
+			if m1 then
+				out = lang.t("nh.msg.mon_appears_near", { mon = L.monster(m1, true) })
+			else
+				m1 = string_match(s, "^(.+) appears before you[!%.]$")
+				if m1 then
+					out = lang.t("nh.msg.mon_appears_before", { mon = L.monster(m1, true) })
+				end
+			end
+		end
+	end
+	if not out then
+		m1 = string_match(s, "^(.+) appears[!%.]$")
+		if m1 then
+			out = lang.t("nh.msg.mon_appears_plain", { mon = L.monster(m1, true) })
+		else
+			m1 = string_match(s, "^(.+) disappears[!%.]$")
+			if m1 then
+				out = lang.t("nh.msg.mon_disappears", { mon = L.monster(m1, true) })
+			else
+				m1 = string_match(s, "^(.+) starves[!%.]$")
+				if m1 then
+					out = lang.t("nh.msg.mon_starves", { mon = L.monster(m1, true) })
+				end
+			end
+		end
 	end
 	-- Attribute exercise / cap messages (attrib.c)
 	if not out then

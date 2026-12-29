@@ -69,13 +69,18 @@ function ActionsDrawer:handle_click(x, y, session)
 	end
 	if pt_in(x, y, r.btn_ext) then
 		self:close()
-		session:send_key(35) -- '#' opens full searchable extended command panel!
+		if session:is_command() then
+			session:send_key(35) -- '#' opens full searchable extended command panel!
+		end
 		return true
 	end
 	for i = 1, #ACTIONS do
 		if pt_in(x, y, r["act_" .. i]) then
 			local a <const> = ACTIONS[i]
 			self:close()
+			if not session:is_command() then
+				return true
+			end
 			if a.ext_cmd then
 				session:request_ext_cmd(a.ext_cmd)
 			elseif a.send_key then
