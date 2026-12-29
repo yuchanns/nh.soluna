@@ -96,6 +96,7 @@ struct nh_window {
 	char prompt[NHRT_LINE_BUF];
 	int32_t is_bill;
 	int32_t shop_credit;
+	int32_t is_prevmsg;
 
 	struct nh_text_entry *lines;
 	int32_t line_count;
@@ -1282,42 +1283,6 @@ static void commit_status_locked(void) {
 	G.status_buf_dirty = 0;
 }
 
-/* Single-pass O(N) scan of fmon for player-given names on non-M2_PNAME monsters
- * excluding names colliding with a real M2_PNAME unique on the same floor. */
-static int collect_floor_named_mons(const char **out_names, int max_names, int include_dying) {
-	const char *uniques[32];
-	const char *cands[64];
-	int n_uniq = 0, n_cand = 0;
-	for (const struct monst *mt = fmon; mt; mt = mt->nmon) {
-		if (!mt->data) continue;
-		if (!include_dying && DEADMONSTER(mt)) continue;
-		if (type_is_pname(mt->data)) {
-			const char *pn = mon_pmname((struct monst *)mt);
-			if (pn && pn[0] && n_uniq < 32) uniques[n_uniq++] = pn;
-			continue;
-		}
-		if (mt->isshk || mt->ispriest || !has_mgivenname(mt)) continue;
-		const char *gn = MGIVENNAME(mt);
-		if (gn && gn[0] && n_cand < 64) cands[n_cand++] = gn;
-	}
-	if (n_cand == 0) return 0;
-	int n_out = 0;
-	for (int i = 0; i < n_cand && n_out < max_names; i++) {
-		const char *gn = cands[i];
-		int skip = 0;
-		for (int j = 0; j < n_uniq; j++) {
-			if (!strcmpi(uniques[j], gn)) { skip = 1; break; }
-		}
-		if (skip) continue;
-		for (int j = 0; j < n_out; j++) {
-			if (!strcmp(out_names[j], gn)) { skip = 1; break; }
-		}
-		if (skip) continue;
-		out_names[n_out++] = gn;
-	}
-	return n_out;
-}
-
 static int msg_contains_name(const char *msg, const char *gn) {
 	size_t glen = strlen(gn);
 	if (glen == 0) return 0;
@@ -1334,34 +1299,92 @@ static int msg_contains_name(const char *msg, const char *gn) {
 	return 0;
 }
 
+/* Message-first single-pass O(N) fmon filter: only candidates whose name actually
+ * appears in msg are collected, so unrelated floor pets never crowd out real matches
+ * and the 99% of messages with no custom names do zero extra work. */
 static void match_msg_custom_names(const char *msg, char *out, size_t out_sz) {
 	out[0] = '\0';
 	if (!msg || !msg[0] || !fmon) return;
-	const char *nm[32];
-	int n = collect_floor_named_mons(nm, 32, 1);
-	if (n == 0) return;
+	const char *uniques[16];
+	const char *cands[16];
+	int n_uniq = 0, n_cand = 0;
+	for (const struct monst *mt = fmon; mt; mt = mt->nmon) {
+		if (!mt->data) continue;
+		if (type_is_pname(mt->data)) {
+			if (n_uniq < 16) {
+				const char *pn = mon_pmname((struct monst *)mt);
+				if (pn && pn[0] && msg_contains_name(msg, pn)) {
+					uniques[n_uniq++] = pn;
+				}
+			}
+			continue;
+		}
+		if (mt->isshk || mt->ispriest || !has_mgivenname(mt)) continue;
+		const char *gn = MGIVENNAME(mt);
+		if (!gn || !gn[0] || !msg_contains_name(msg, gn)) continue;
+		int dup = 0;
+		for (int j = 0; j < n_cand; j++) {
+			if (!strcmp(cands[j], gn)) { dup = 1; break; }
+		}
+		if (!dup && n_cand < 16) cands[n_cand++] = gn;
+	}
+	if (n_cand == 0) return;
 	size_t pos = 0;
-	for (int i = 0; i < n; i++) {
-		if (!msg_contains_name(msg, nm[i])) continue;
-		size_t glen = strlen(nm[i]);
+	for (int i = 0; i < n_cand; i++) {
+		const char *gn = cands[i];
+		int skip = 0;
+		for (int j = 0; j < n_uniq; j++) {
+			if (!strcmpi(uniques[j], gn)) { skip = 1; break; }
+		}
+		if (skip) continue;
+		size_t glen = strlen(gn);
 		if (pos + glen + (pos ? 1u : 0u) + 1u > out_sz) continue;
 		if (pos > 0) out[pos++] = '\n';
-		memcpy(out + pos, nm[i], glen);
+		memcpy(out + pos, gn, glen);
 		pos += glen;
 		out[pos] = '\0';
 	}
 }
 
+/* Single-pass O(N) floor snapshot of alive custom-named non-M2_PNAME monsters
+ * excluding names colliding with an alive real M2_PNAME unique on the same floor. */
 static void capture_world_named_mons(struct nhrt_world *w) {
 	w->named_mons[0] = '\0';
-	const char *nm[32];
-	int n = collect_floor_named_mons(nm, 32, 0);
+	if (!fmon) return;
+	const char *uniques[32];
+	const char *cands[64];
+	int n_uniq = 0, n_cand = 0;
+	for (const struct monst *mt = fmon; mt; mt = mt->nmon) {
+		if (!mt->data || DEADMONSTER(mt)) continue;
+		if (type_is_pname(mt->data)) {
+			const char *pn = mon_pmname((struct monst *)mt);
+			if (pn && pn[0] && n_uniq < 32) uniques[n_uniq++] = pn;
+			continue;
+		}
+		if (mt->isshk || mt->ispriest || !has_mgivenname(mt)) continue;
+		const char *gn = MGIVENNAME(mt);
+		if (gn && gn[0] && n_cand < 64) cands[n_cand++] = gn;
+	}
+	if (n_cand == 0) return;
+	const char *kept[32];
+	int n_kept = 0;
 	size_t pos = 0;
-	for (int i = 0; i < n; i++) {
-		size_t glen = strlen(nm[i]);
+	for (int i = 0; i < n_cand && n_kept < 32; i++) {
+		const char *gn = cands[i];
+		int skip = 0;
+		for (int j = 0; j < n_uniq; j++) {
+			if (!strcmpi(uniques[j], gn)) { skip = 1; break; }
+		}
+		if (skip) continue;
+		for (int j = 0; j < n_kept; j++) {
+			if (!strcmp(kept[j], gn)) { skip = 1; break; }
+		}
+		if (skip) continue;
+		kept[n_kept++] = gn;
+		size_t glen = strlen(gn);
 		if (pos + glen + (pos ? 1u : 0u) + 1u > sizeof(w->named_mons)) continue;
 		if (pos > 0) w->named_mons[pos++] = '\n';
-		memcpy(w->named_mons + pos, nm[i], glen);
+		memcpy(w->named_mons + pos, gn, glen);
 		pos += glen;
 		w->named_mons[pos] = '\0';
 	}
@@ -2056,6 +2079,7 @@ static void win_clear_contents(struct nh_window *w) {
 	w->prompt[0] = '\0';
 	w->is_bill = 0;
 	w->shop_credit = 0;
+	w->is_prevmsg = 0;
 	w->curs_x = 0;
 	w->curs_y = 0;
 }
@@ -3211,6 +3235,8 @@ static void nhw_nhbell(void) {
 static int nhw_doprev_message(void) {
 	winid tw = create_nhwindow(NHW_TEXT);
 	nh_mutex_lock(&G.mu);
+	struct nh_window *w = get_win_locked(tw);
+	if (w) w->is_prevmsg = 1;
 	int32_t count = G.history_count;
 	int32_t head = G.history_head;
 	char copy_hist[NHRT_MAX_HISTORY][NHRT_LINE_BUF];
@@ -4043,9 +4069,11 @@ NHRT_API void nhrt_get_snapshot(struct nhrt_snapshot *out) {
 		copy_str(out->modal_prompt, NHRT_LINE_BUF, w->prompt);
 		out->modal_is_bill = w->is_bill;
 		out->modal_shop_credit = w->shop_credit;
+		out->modal_is_prevmsg = w->is_prevmsg;
 	} else {
 		out->modal_is_bill = 0;
 		out->modal_shop_credit = 0;
+		out->modal_is_prevmsg = 0;
 	}
 	out->world = G.world;
 	nh_mutex_unlock(&G.mu);

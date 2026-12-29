@@ -440,6 +440,10 @@ static int lsnapshot(lua_State *L) {
 		lua_pushinteger(L, snap->modal_shop_credit);
 		lua_setfield(L, -2, "shop_credit");
 	}
+	if (snap->modal_is_prevmsg) {
+		lua_pushboolean(L, 1);
+		lua_setfield(L, -2, "is_prevmsg");
+	}
 
 	if (snap->prompt_kind == NHRT_PROMPT_TEXT && snap->prompt_win > 0) {
 		lua_newtable(L);

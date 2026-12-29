@@ -123,6 +123,7 @@ local function publish_state(self)
 		parsed_def = self.parsed_def,
 		is_bill = self.is_bill,
 		shop_credit = self.shop_credit,
+		is_prevmsg = self.is_prevmsg,
 		items = self.items,
 		lines = self.lines,
 	})
@@ -146,16 +147,19 @@ function Prompt:sync(snap, inp)
 	local pdef <const> = (p and p.def) or ""
 	local pis_bill <const> = (p and p.is_bill) == true
 	local pcredit <const> = (p and p.shop_credit) or 0
+	local pis_prevmsg <const> = (p and p.is_prevmsg) == true
 	local dser <const> = (snap and snap.dir_serial) or -1
 	local pitems <const> = p and p.items or nil
 	local plines <const> = p and p.lines or nil
 	local items_changed <const> = (pitems ~= self.items) or (plines ~= self.lines)
 		or (pis_bill ~= self.is_bill) or (pcredit ~= self.shop_credit)
+		or (pis_prevmsg ~= self.is_prevmsg)
 
 	self.items = pitems
 	self.lines = plines
 	self.is_bill = pis_bill
 	self.shop_credit = pcredit
+	self.is_prevmsg = pis_prevmsg
 
 	if pkind == self.kind and pwin == self.win and phow == self.how
 		and pcmd == self.command and pprefix == self.prefix and ptarget == self.targeting

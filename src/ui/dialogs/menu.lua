@@ -74,6 +74,12 @@ local function is_bill_menu(ps)
 	return ps ~= nil and ps.how == PICK_ANY and ps.is_bill == true
 end
 
+local function is_options_menu(ps)
+	if not ps then return false end
+	local q <const> = ps.query or ""
+	return q == "Options" or q == "Set what options?"
+end
+
 local function is_vanquished_menu(ps)
 	if not ps then return false end
 	local q <const> = ps.query or ""
@@ -500,6 +506,7 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 		end
 		local vanq <const> = is_vanquished_menu(ps)
 		local bill <const> = is_bill_menu(ps)
+		local is_opts <const> = is_options_menu(ps)
 		local role_code <const> = session:role_code()
 		local hero_name <const> = session:hero_display_name()
 		local out <const> = table_create(n, 0)
@@ -508,7 +515,7 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 			if bill and it.selectable and (it.bill_price or 0) > 0 then
 				out[i] = { item = it, text = L.bill_row(it.text or "", it.bill_price) }
 			else
-				out[i] = { item = it, text = L.menu_row(it.text or "", not it.selectable, vanq, touch, false, role_code, hero_name) }
+				out[i] = { item = it, text = L.menu_row(it.text or "", not it.selectable, vanq, touch, false, role_code, hero_name, is_opts) }
 			end
 		end
 		return out

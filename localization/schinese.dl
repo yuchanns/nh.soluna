@@ -1334,6 +1334,28 @@ schinese :
 	nh.menu.optfull_suppress : "（关闭 cmdassist 选项可隐藏此菜单帮助提示。）"
 	nh.menu.opt_cur_set : "当前已设 ${n} 项"
 	nh.menu.opt_for_autopickup : "（用于自动拾取）"
+	nh.menu.numpad_m1_touch : "-1（关闭，启用替代方向布局）"
+	nh.menu.opt_tbd : "（待实现）"
+	nh.menu.opt_none : "（无）"
+	nh.menu.opt_hilite_off : "0（关闭：不高亮状态栏）"
+	nh.menu.opt_hilite_on : "${n}（开启：高亮状态栏 ${n} 回合）"
+	nh.menu.opt_vers_name : "名称"
+	nh.menu.opt_vers_branch : "分支"
+	nh.menu.opt_vers_number : "版本号"
+	nh.enhance.slots_cur : "当前武技与法脉修为（余 ${n} 个槽位）"
+	nh.enhance.slots_pick : "选择一项可精进的修为：（余 ${n} 个槽位）"
+	nh.enhance.flag_star_exp : "（标有「*」的修为可在境界提升后精进。）"
+	nh.enhance.flag_star_slot : "（标有「*」的修为可在空出技能槽位后精进。）"
+	nh.enhance.flag_hash : "（标有「#」的修为已达上限，无法继续精进。）"
+	nh.ver.data_model : "${dm} 数据模型"
+	nh.ver.patmatch : "通过 ${m} 进行模式匹配"
+	nh.ver.prng_seed : "由 ${s} 提供强随机种子"
+	nh.ver.compat_range : "兼容 ${a} 至 ${b} 版本的存档与枯骨文件"
+	nh.ver.compat_only : "仅兼容 ${a} 版本的存档与枯骨文件"
+	nh.ver.sep : "、"
+	nh.ver.end : "。"
+	nh.ver.shim_win : "    \"shim\"（NetHack 窗口库适配层）。"
+	nh.ver.lua_uses : "NetHack ${v} 使用「Lua」解释器处理部分数据："
 	nh.menu.extlist_back_q : "退出搜索返回完整列表（「${q}」）"
 	nh.menu.extlist_m_pfx : "[m] 支持 '${key}' 前缀"
 	nh.spell_menu.hdr : "法诀名称  境  学派  失手率  记忆度"
@@ -3050,7 +3072,7 @@ schinese :
 			options : "打开偏好设置界面"
 			pay : "向商贩支付账单结账"
 			pickup : "拾取脚下散落的器物"
-			prevmsg : "回看上一条系统消息"
+			prevmsg : "查看近期系统消息记录"
 			puton : "佩戴灵戒、护符或目饰"
 			quaff : "饮服灵药或泉水"
 			quiver : "将弹药备入箭囊"
@@ -3637,6 +3659,10 @@ schinese :
 			{ "Pick a skill to advance", "选择一项可精进的修为：" }
 			{ "Choose a skill to enhance", "选择一项可精进的修为：" }
 			{ "You cannot enhance any skills right now.", "当前尚无任何修为可精进。" }
+			{ "Advance skills without practice?", "调试模式：无需修习直接精进技能吗？" }
+			{ "There is already a game in progress under your name.  Destroy old game?", "当前名下已有一局进行中的游戏，是否销毁旧局？" }
+			{ "There is already a game in progress under your name. Destroy old game?", "当前名下已有一局进行中的游戏，是否销毁旧局？" }
+			{ "Old game in progress. Destroy [y], Recover [r], or Cancel [n]?", "已有进行中的旧局，要销毁、恢复还是取消？" }
 			{ "Do you want to see an overview of the dungeon?", "是否查看诸界足迹总览？" }
 			{ "Do you want to see the dungeon overview?", "是否查看诸界足迹总览？" }
 			{ "Do you want to see your conduct and achievements?", "是否查看本局清规戒律与功绩？" }
@@ -4080,12 +4106,18 @@ schinese :
 			{ "You entered the Big Room", "功绩：步入万妖大殿。" }
 			{ "You defeated Medusa", "功绩：斩杀美杜莎。" }
 			{ "You learned the tune", "功绩：习得古堡吊桥通关乐章。" }
-			{ "the Bell of Opening", "功绩：曾执掌启门圣铃。" }
+			{ "You have the Bell of Opening", "功绩：曾执掌启门圣铃。" }
+			{ "handled the Bell of Opening", "功绩：曾执掌启门圣铃。" }
+			{ "You have entered Gehennom", "功绩：深入九幽炼狱。" }
 			{ "You entered Gehennom", "功绩：深入九幽炼狱。" }
-			{ "the Candelabrum of Invocation", "功绩：曾执掌唤神七烛台。" }
-			{ "the Book of the Dead", "功绩：曾执掌亡灵秘典。" }
-			{ "Moloch's Sanctum", "功绩：开启摩洛圣殿之门。" }
-			{ "the Amulet of Yendor", "功绩：曾取得炎陀护符。" }
+			{ "You have the Candelabrum of Invocation", "功绩：曾执掌唤神七烛台。" }
+			{ "handled the Candelabrum of Invocation", "功绩：曾执掌唤神七烛台。" }
+			{ "You have the Book of the Dead", "功绩：曾执掌亡灵秘典。" }
+			{ "handled the Book of the Dead", "功绩：曾执掌亡灵秘典。" }
+			{ "gained access to Moloch's Sanctum", "功绩：开启摩洛圣殿之门。" }
+			{ "You have the Amulet of Yendor", "功绩：曾取得炎陀护符。" }
+			{ "obtained the Amulet of Yendor", "功绩：曾取得炎陀护符。" }
+			{ "You delivered the Amulet of Yendor", "功绩：曾取得炎陀护符。" }
 			{ "reached the Elemental Planes", "功绩：踏入五行元素位面。" }
 			{ "reached the Astral Plane", "功绩：登临星界天坛。" }
 			{ "You ascended", "至高功绩：白日飞升，证道成仙！" }
@@ -4323,6 +4355,63 @@ schinese :
 			write_on : "书写"
 			write_with : "刻字"
 			zap : "挥动施法"
+		opt_val :
+			by_order_of_discovery_within_each_class : "各类别内按发现顺序排列"
+			sortloot_order_by_class_with_some_sub_class_groupings : "按拾取排序（按类别与部分子类别分组）"
+			alphabetical_within_each_class : "各类别内按字母顺序排列"
+			alphabetical_across_all_classes : "跨全部类别按字母顺序排列"
+			traditional_by_monster_level : "传统顺序：按妖魔阶位"
+			traditional_by_monster_level_by_internal_monster_index : "传统顺序：按妖魔阶位与内部编号"
+			by_monster_difficulty_rating : "按妖魔难度评级"
+			by_monster_difficulty_rating_by_internal_monster_index : "按妖魔难度评级与内部编号"
+			alphabetically_unique_monsters_separate : "按字母顺序，独特妖魔单列"
+			alphabetically_first_unique_monsters_then_others : "按字母顺序，先列独特妖魔再列其余"
+			alphabetically_unique_monsters_intermixed : "按字母顺序，独特妖魔混合排列"
+			alphabetically_unique_monsters_and_others_intermixed : "按字母顺序，独特妖魔与其余混合排列"
+			by_monster_class_high_to_low_level_in_class : "按妖魔族类，族内阶位从高到低"
+			by_monster_class_high_to_low_level_within_class : "按妖魔族类，族内阶位从高到低"
+			by_monster_class_low_to_high_level_in_class : "按妖魔族类，族内阶位从低到高"
+			by_monster_class_low_to_high_level_within_class : "按妖魔族类，族内阶位从低到高"
+			by_count_high_to_low : "按斩杀数量从多到少"
+			by_count_high_to_low_by_internal_index_within_tied_count : "按斩杀数量从多到少，同数按内部编号"
+			by_count_low_to_high : "按斩杀数量从少到多"
+			by_count_low_to_high_by_internal_index_within_tied_count : "按斩杀数量从少到多，同数按内部编号"
+		ver_opt :
+			color : "彩色显示"
+			data_file_compression : "数据文件压缩"
+			zlib_data_file_compression : "ZLIB 数据文件压缩"
+			data_librarian : "数据归档管理"
+			data_librarian_with_a_version_dependent_name : "带版本号的数据归档管理"
+			edit_getlin_some_prompts_remember_previous_response : "行输入记忆上次内容"
+			end_of_game_dumplogs : "终局日志导出"
+			exclusive_lock_on_level_0_file : "0 层锁文件独占锁"
+			deferred_handling_of_hangup_signal : "延迟处理挂断信号"
+			immediate_handling_of_hangup_signal : "即时处理挂断信号"
+			insurance_files_for_recovering_from_crashes : "崩溃恢复保险文件"
+			live_logging_support : "实时日志支持"
+			log_file : "日志文件"
+			extended_log_file : "扩展日志文件"
+			errors_and_warnings_log_file : "错误与警告日志文件"
+			news_file : "公告文件"
+			internal_pager_used_for_viewing_help_files : "内置分页器查看帮助文件"
+			external_pager_used_for_viewing_help_files : "外置分页器查看帮助文件"
+			pseudo_random_numbers_generated_by_isaac64 : "ISAAC64 伪随机数生成"
+			pseudo_random_numbers_generated_by_random : "random() 伪随机数生成"
+			pseudo_random_numbers_generated_by_c_rand : "C rand() 伪随机数生成"
+			restore_saved_games_via_menu : "通过菜单恢复存档"
+			score_on_status_line : "状态栏显示得分"
+			screen_clipping : "屏幕裁剪"
+			shell_command : "Shell 命令"
+			traditional_status_display : "传统状态栏显示"
+			status_via_windowport_with_highlighting : "支持高亮的窗口状态栏"
+			status_via_windowport_without_highlighting : "无高亮的窗口状态栏"
+			suspend_command : "挂起命令"
+			timed_wait_for_display_effects : "显示特效定时等待"
+			variable_playground : "可变运行目录"
+			system_configuration_at_run_time : "运行时系统配置"
+			show_stack_trace_on_error : "出错时显示堆栈跟踪"
+			launch_browser_to_report_issues : "启动浏览器回报问题"
+			and_basic_nethack_features : "以及基础 NetHack 特性"
 	nh.topten.hdr : "排名  功德     修行者与结局"
 	nh.topten.row : "${no}  ${pts}分  ${name}（${role}）· ${outcome}"
 	nh.insight.branch_range : "${dgn}：第${lo}至第${hi}层"

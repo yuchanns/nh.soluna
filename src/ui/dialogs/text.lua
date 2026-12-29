@@ -211,6 +211,37 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 		local raw <const> = ps and ps.lines
 		if not raw or #raw == 0 then return EMPTY_DOC end
 		local _ <const> = lang.current()
+		local hero_name <const> = session:hero_display_name()
+		if ps.is_prevmsg then
+			-- Reuse session.history_sig() and per-entry L.message(..., custom_names) directly
+			-- so #prevmsg matches Chronicle bit-for-bit across renames, duplicates, and language switches.
+			local hist <const> = session.history_sig()
+			local touch <const> = m.touch_ui()
+			local is_tut <const> = session:is_tutorial()
+			local rc <const> = role_code_sig()
+			if hist and #hist > 0 then
+				local hn <const> = #hist
+				local out <const> = table_create(hn, 0)
+				for i = 1, hn do
+					local entry <const> = hist[i]
+					out[i] = {
+						attr = 0,
+						text = L.message(entry.text or "", touch, is_tut, rc, hero_name, false, entry.custom_names or ""),
+					}
+				end
+				return { lines = out, is_enc = false, is_topten = false }
+			end
+			local rn <const> = #raw
+			local out <const> = table_create(rn, 0)
+			for i = 1, rn do
+				local entry <const> = raw[i]
+				out[i] = {
+					attr = (entry and entry.attr) or 0,
+					text = L.message((entry and entry.text) or "", touch, is_tut, rc, hero_name, false, ""),
+				}
+			end
+			return { lines = out, is_enc = false, is_topten = false }
+		end
 		local is_topten = false
 		for i = 1, math_min(4, #raw) do
 			if raw[i] and raw[i].text and string_match(raw[i].text, "No%s+Points") then
@@ -219,7 +250,6 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 			end
 		end
 		local rip <const> = outrip_sig()
-		local hero_name <const> = session:hero_display_name()
 		local rip_ctx <const> = rip and {
 			rip = rip,
 			hero_name = hero_name,

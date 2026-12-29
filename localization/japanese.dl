@@ -1334,6 +1334,28 @@ japanese :
 	nh.menu.optfull_suppress : "（cmdassist 設定をオフにするとこの案内を非表示にできます。）"
 	nh.menu.opt_cur_set : "現在 ${n} 件設定"
 	nh.menu.opt_for_autopickup : "（自動拾い用）"
+	nh.menu.numpad_m1_touch : "-1（オフ・代替移動レイアウト）"
+	nh.menu.opt_tbd : "（未実装）"
+	nh.menu.opt_none : "（なし）"
+	nh.menu.opt_hilite_off : "0（オフ：ステータス強調なし）"
+	nh.menu.opt_hilite_on : "${n}（オン：${n}ターン強調）"
+	nh.menu.opt_vers_name : "名称"
+	nh.menu.opt_vers_branch : "ブランチ"
+	nh.menu.opt_vers_number : "番号"
+	nh.enhance.slots_cur : "現在の武技・法脈（残り ${n} 枠）"
+	nh.enhance.slots_pick : "熟達させる技を選択：（残り ${n} 枠）"
+	nh.enhance.flag_star_exp : "（「*」付きの技はさらに経験を積むと熟達できます。）"
+	nh.enhance.flag_star_slot : "（「*」付きの技は技能枠が空くと熟達できます。）"
+	nh.enhance.flag_hash : "（「#」付きの技はこれ以上熟達できません。）"
+	nh.ver.data_model : "${dm} データモデル"
+	nh.ver.patmatch : "${m} によるパターン照合"
+	nh.ver.prng_seed : "${s} による強力な乱数シード"
+	nh.ver.compat_range : "バージョン ${a}〜${b} のセーブ・ボーンファイルに対応"
+	nh.ver.compat_only : "バージョン ${a} のセーブ・ボーンファイルのみ対応"
+	nh.ver.sep : "、"
+	nh.ver.end : "。"
+	nh.ver.shim_win : "    \"shim\"（NetHack ライブラリ・ウィンドウシム）。"
+	nh.ver.lua_uses : "NetHack ${v} は一部データの処理に「Lua」インタプリタを使用しています："
 	nh.menu.extlist_back_q : "検索を終了して一覧に戻る（「${q}」）"
 	nh.menu.extlist_m_pfx : "[m] '${key}' 接頭辞に対応"
 	nh.spell_menu.hdr : "呪文名  Lv  系統  失敗率  記憶度"
@@ -2994,7 +3016,7 @@ japanese :
 			options : "環境設定を開く"
 			pay : "店主に代金を支払う"
 			pickup : "足元の物を拾う"
-			prevmsg : "直前のメッセージを再表示"
+			prevmsg : "最近のメッセージ履歴を表示"
 			puton : "指輪や護符を身に着ける"
 			quaff : "薬や泉の水を飲む"
 			quiver : "飛び道具を矢筒に構える"
@@ -3566,6 +3588,10 @@ japanese :
 			{ "Pick a skill to advance", "熟達させる技を選択：" }
 			{ "Choose a skill to enhance", "熟達させる技を選択：" }
 			{ "You cannot enhance any skills right now.", "現在熟達できる技はありません。" }
+			{ "Advance skills without practice?", "検証モード：修練なしで技を熟達させますか？" }
+			{ "There is already a game in progress under your name.  Destroy old game?", "同じ名前で進行中のゲームがあります。古いゲームを破棄しますか？" }
+			{ "There is already a game in progress under your name. Destroy old game?", "同じ名前で進行中のゲームがあります。古いゲームを破棄しますか？" }
+			{ "Old game in progress. Destroy [y], Recover [r], or Cancel [n]?", "進行中の古いゲームがあります。破棄・復元・中止のどれにしますか？" }
 			{ "Do you want to see an overview of the dungeon?", "諸界足跡を確認しますか？" }
 			{ "Do you want to see the dungeon overview?", "迷宮の全体記録を見ますか？" }
 			{ "Do you want to see your conduct and achievements?", "誓約と実績を見ますか？" }
@@ -4001,12 +4027,18 @@ japanese :
 			{ "You entered the Big Room", "実績：大広間へ足を踏み入れました。" }
 			{ "You defeated Medusa", "実績：メデューサを討伐しました。" }
 			{ "You learned the tune", "実績：城の跳ね橋を開く旋律を習得しました。" }
-			{ "the Bell of Opening", "実績：開扉の鐘を手にしました。" }
+			{ "You have the Bell of Opening", "実績：開扉の鐘を手にしました。" }
+			{ "handled the Bell of Opening", "実績：開扉の鐘を手にしました。" }
+			{ "You have entered Gehennom", "実績：ゲヘナへ足を踏み入れました。" }
 			{ "You entered Gehennom", "実績：ゲヘナへ足を踏み入れました。" }
-			{ "the Candelabrum of Invocation", "実績：招来燭台を手にしました。" }
-			{ "the Book of the Dead", "実績：死者の書を手にしました。" }
-			{ "Moloch's Sanctum", "実績：モロクの聖域へ到達しました。" }
-			{ "the Amulet of Yendor", "実績：イェンダーの魔除けを手にしました。" }
+			{ "You have the Candelabrum of Invocation", "実績：招来燭台を手にしました。" }
+			{ "handled the Candelabrum of Invocation", "実績：招来燭台を手にしました。" }
+			{ "You have the Book of the Dead", "実績：死者の書を手にしました。" }
+			{ "handled the Book of the Dead", "実績：死者の書を手にしました。" }
+			{ "gained access to Moloch's Sanctum", "実績：モロクの聖域へ到達しました。" }
+			{ "You have the Amulet of Yendor", "実績：イェンダーの魔除けを手にしました。" }
+			{ "obtained the Amulet of Yendor", "実績：イェンダーの魔除けを手にしました。" }
+			{ "You delivered the Amulet of Yendor", "実績：イェンダーの魔除けを手にしました。" }
 			{ "reached the Elemental Planes", "実績：元素界へ到達しました。" }
 			{ "reached the Astral Plane", "実績：星界へ到達しました。" }
 			{ "You ascended", "至高実績：天界昇華を達成！" }
@@ -4244,6 +4276,63 @@ japanese :
 			write_on : "書き込む"
 			write_with : "刻む"
 			zap : "振る"
+		opt_val :
+			by_order_of_discovery_within_each_class : "種別ごとに発見順"
+			sortloot_order_by_class_with_some_sub_class_groupings : "拾得順（種別および一部小分類ごと）"
+			alphabetical_within_each_class : "種別ごとにアルファベット順"
+			alphabetical_across_all_classes : "全種別まとめてアルファベット順"
+			traditional_by_monster_level : "従来順：魔物レベル順"
+			traditional_by_monster_level_by_internal_monster_index : "従来順：魔物レベルおよび内部番号順"
+			by_monster_difficulty_rating : "魔物の難易度順"
+			by_monster_difficulty_rating_by_internal_monster_index : "魔物の難易度および内部番号順"
+			alphabetically_unique_monsters_separate : "アルファベット順（固有魔物を分離）"
+			alphabetically_first_unique_monsters_then_others : "アルファベット順（固有魔物を先頭に表示）"
+			alphabetically_unique_monsters_intermixed : "アルファベット順（固有魔物を混在）"
+			alphabetically_unique_monsters_and_others_intermixed : "アルファベット順（固有魔物と通常魔物を混在）"
+			by_monster_class_high_to_low_level_in_class : "種族別（同族内は高レベル順）"
+			by_monster_class_high_to_low_level_within_class : "種族別（同族内は高レベル順）"
+			by_monster_class_low_to_high_level_in_class : "種族別（同族内は低レベル順）"
+			by_monster_class_low_to_high_level_within_class : "種族別（同族内は低レベル順）"
+			by_count_high_to_low : "討伐数の多い順"
+			by_count_high_to_low_by_internal_index_within_tied_count : "討伐数の多い順（同数は内部番号順）"
+			by_count_low_to_high : "討伐数の少ない順"
+			by_count_low_to_high_by_internal_index_within_tied_count : "討伐数の少ない順（同数は内部番号順）"
+		ver_opt :
+			color : "カラー表示"
+			data_file_compression : "データファイル圧縮"
+			zlib_data_file_compression : "ZLIB データファイル圧縮"
+			data_librarian : "データアーカイブ管理"
+			data_librarian_with_a_version_dependent_name : "バージョン付きデータアーカイブ管理"
+			edit_getlin_some_prompts_remember_previous_response : "入力履歴の記憶"
+			end_of_game_dumplogs : "終了時ダンプログ"
+			exclusive_lock_on_level_0_file : "0 階ファイルの排他ロック"
+			deferred_handling_of_hangup_signal : "ハングアップ信号の遅延処理"
+			immediate_handling_of_hangup_signal : "ハングアップ信号の即時処理"
+			insurance_files_for_recovering_from_crashes : "クラッシュ復旧用保険ファイル"
+			live_logging_support : "ライブログ対応"
+			log_file : "ログファイル"
+			extended_log_file : "拡張ログファイル"
+			errors_and_warnings_log_file : "エラー・警告ログファイル"
+			news_file : "お知らせファイル"
+			internal_pager_used_for_viewing_help_files : "ヘルプ閲覧用内蔵ページャ"
+			external_pager_used_for_viewing_help_files : "ヘルプ閲覧用外部ページャ"
+			pseudo_random_numbers_generated_by_isaac64 : "ISAAC64 疑似乱数生成"
+			pseudo_random_numbers_generated_by_random : "random() 疑似乱数生成"
+			pseudo_random_numbers_generated_by_c_rand : "C rand() 疑似乱数生成"
+			restore_saved_games_via_menu : "メニューからのセーブ復元"
+			score_on_status_line : "ステータス行へのスコア表示"
+			screen_clipping : "画面クリッピング"
+			shell_command : "シェルコマンド"
+			traditional_status_display : "従来のステータス表示"
+			status_via_windowport_with_highlighting : "強調表示付きウィンドウステータス"
+			status_via_windowport_without_highlighting : "強調表示なしウィンドウステータス"
+			suspend_command : "一時停止コマンド"
+			timed_wait_for_display_effects : "演出用の時間待機"
+			variable_playground : "可変プレイグラウンド"
+			system_configuration_at_run_time : "実行時システム設定"
+			show_stack_trace_on_error : "エラー時のスタックトレース表示"
+			launch_browser_to_report_issues : "問題報告用のブラウザ起動"
+			and_basic_nethack_features : "および基本 NetHack 機能"
 	nh.topten.hdr : "順位  功績     修行者と結末"
 	nh.topten.row : "${no}  ${pts}点  ${name}（${role}）・${outcome}"
 	nh.insight.branch_range : "${dgn}：第${lo}〜${hi}階"

@@ -4497,6 +4497,14 @@ function L.prompt(raw, touch_ui)
 	if cleaned == "What do you want to call this dungeon level?" then
 		return lang.t("nh.prompt.name_level")
 	end
+	local enh_slots = string_match(cleaned, "^Current skills:%s*%((%d+) slots? available%)$")
+	if enh_slots then
+		return lang.t("nh.enhance.slots_cur", { n = enh_slots })
+	end
+	enh_slots = string_match(cleaned, "^Pick a skill to advance:%s*%((%d+) slots? available%)$")
+	if enh_slots then
+		return lang.t("nh.enhance.slots_pick", { n = enh_slots })
+	end
 	local call_mon = string_match(cleaned, "^What do you want to call (.+)%?$")
 	if call_mon then
 		local tm <const> = L.monster(call_mon, true)
@@ -4996,6 +5004,16 @@ local function translate_insight_line(s, nh, allow_vanq, hero_name)
 	if string_find(s, "midnight hour", 1, true) then
 		return lang.t("nh.insight.midnight_hour")
 	end
+	-- #enhance skill legends (weapon.c:1364-1375)
+	if string_match(s, '^%(Skills? flagged by "%*" may be enhanced when you\'re more experienced%.%)$') then
+		return lang.t("nh.enhance.flag_star_exp")
+	end
+	if string_match(s, '^%(Skills? flagged by "%*" may be enhanced if skill slots become available%.%)$') then
+		return lang.t("nh.enhance.flag_star_slot")
+	end
+	if string_match(s, '^%(Skills? flagged by "#" cannot be enhanced any further%.%)$') then
+		return lang.t("nh.enhance.flag_hash")
+	end
 	-- #enhance skill row: "dagger               [Basic] #"
 	local sk_nm, sk_lv, sk_tail = string_match(s, "^([A-Za-z][A-Za-z%s%-/]-)%s+%[([A-Za-z%s]+)%]%s*(.*)$")
 	if sk_nm and sk_lv then
@@ -5475,7 +5493,9 @@ function L.bill_row(item_text, bill_price)
 end
 
 -- Translate #options / #optionsfull rows while strictly preserving engine option keys and [values].
-local function localize_option_menu_row(raw, s, cur, touch_ui)
+-- is_options: true for confirmed Options / Set what options? menus; false for non-options menus (never intercepts #enhance);
+-- nil (standalone callers without menu context) still rejects skill-level rows ([Basic]/[Unskilled]/etc.).
+local function localize_option_menu_row(raw, s, cur, touch_ui, is_options)
 	if s == "Use command '#optionsfull' to get the complete options list." then
 		if touch_ui then return lang.t("nh.menu.opt_use_full_touch") end
 		return cur ~= "english" and lang.t("nh.menu.opt_use_full_cmd") or raw
@@ -5488,6 +5508,9 @@ local function localize_option_menu_row(raw, s, cur, touch_ui)
 	elseif s == "[To suppress this menu help, toggle off the 'cmdassist' option.]" then
 		return cur ~= "english" and lang.t("nh.menu.optfull_suppress") or raw
 	end
+	if is_options == false then
+		return nil
+	end
 	-- Preserve option name + [value] (options.c:8655, 8924): e.g. "number_pad              [0=off]",
 	-- "fruit                   [slime mold]", "status condition fields [(16 currently set)]", "autoopen [X]".
 	local lead, opt_name, sp, val_raw, tail = string_match(raw, "^(%s*)([A-Za-z0-9_ %-]-)(%s+)(%[[^%]]*%])(.*)$")
@@ -5497,11 +5520,53 @@ local function localize_option_menu_row(raw, s, cur, touch_ui)
 		if t_trim ~= "" and t_trim ~= "(for autopickup)" then
 			return nil
 		end
+		local val_inner <const> = string_sub(val_raw, 2, -2)
+		-- Guard standalone callers (is_options == nil) from intercepting #enhance skill rows ("[Basic]", "[Unskilled]", etc.)
+		if is_options == nil and SKILL_LVL_NAME[string_lower(trim(val_inner))] then
+			return nil
+		end
 		if cur == "english" then return raw end
+		local nh <const> = nh_tbl()
 		local val_out = val_raw
-		local cur_n = string_match(val_raw, "^%[%((%d+) currently set%)%]$")
+		local cur_n = string_match(val_inner, "^%((%d+) currently set%)$")
 		if cur_n then
 			val_out = "[" .. lang.t("nh.menu.opt_cur_set", { n = cur_n }) .. "]"
+		elseif val_inner == "(to be done)" then
+			val_out = "[" .. lang.t("nh.menu.opt_tbd") .. "]"
+		elseif val_inner == "(none)" then
+			val_out = "[" .. lang.t("nh.menu.opt_none") .. "]"
+		elseif opt_name == "sortdiscoveries" then
+			local tr <const> = nh and nh.opt_val and nh.opt_val[norm_key(val_inner)]
+			if tr then val_out = "[" .. tr .. "]" end
+		elseif opt_name == "sortvanquished" then
+			local vch, vdesc = string_match(val_inner, "^([tdaACcnz]):%s*(.+)$")
+			if vch and vdesc then
+				local tr <const> = nh and nh.opt_val and nh.opt_val[norm_key(vdesc)]
+				if tr then val_out = "[" .. vch .. ": " .. tr .. "]" end
+			end
+		elseif opt_name == "statushilites" then
+			if val_inner == "0 (off: don't highlight status fields)" then
+				val_out = "[" .. lang.t("nh.menu.opt_hilite_off") .. "]"
+			else
+				local hn = string_match(val_inner, "^(%d+) %(on: highlight status for %d+ turns?%)$")
+				if hn then
+					val_out = "[" .. lang.t("nh.menu.opt_hilite_on", { n = hn }) .. "]"
+				end
+			end
+		elseif opt_name == "versinfo" then
+			local vnum, vtags, vparen = string_match(val_inner, "^(%d+):%s*([a-z%+]+)%s*(%([^%)]+%))$")
+			if vnum and vtags and vparen then
+				local tparts <const> = {}
+				local tn = 0
+				for tok in string_gmatch(vtags, "[^%+]+") do
+					tn = tn + 1
+					if tok == "name" then tparts[tn] = lang.t("nh.menu.opt_vers_name")
+					elseif tok == "branch" then tparts[tn] = lang.t("nh.menu.opt_vers_branch")
+					elseif tok == "number" then tparts[tn] = lang.t("nh.menu.opt_vers_number")
+					else tparts[tn] = tok end
+				end
+				val_out = "[" .. vnum .. ": " .. table_concat(tparts, "+") .. " " .. vparen .. "]"
+			end
 		end
 		local tail_out = (t_trim == "(for autopickup)") and (" " .. lang.t("nh.menu.opt_for_autopickup")) or ""
 		return lead .. opt_name .. sp .. val_out .. tail_out
@@ -5541,10 +5606,14 @@ local function localize_extlist_row(s, cur, nh)
 end
 
 -- Translate a menu item or menu section header row cleanly.
-function L.menu_row(raw, is_header, is_vanq, touch_ui, no_item_fallback, role_code, hero_name)
+function L.menu_row(raw, is_header, is_vanq, touch_ui, no_item_fallback, role_code, hero_name, is_options)
 	if not raw or raw == "" then return "" end
 	local cur <const> = ensure_cache()
 	local s <const> = trim(raw)
+	-- Touch-safe number_pad -1 choice (options.c:5932): omit 'z'/'y' keybind prose on touch, keep full hint on desktop.
+	if touch_ui and s == "-1 (off, 'z' to move upper-left, 'y' to zap wands)" then
+		return lang.t("nh.menu.numpad_m1_touch")
+	end
 	-- pager.c:2853 "Using the '#optionsfull' or 'm O' command to set options."
 	local opt_cmd = string_match(s, "^Using the (.-) command to set options%.?$")
 	if opt_cmd then
@@ -5556,7 +5625,7 @@ function L.menu_row(raw, is_header, is_vanq, touch_ui, no_item_fallback, role_co
 		end
 		return raw
 	end
-	local opt_row <const> = localize_option_menu_row(raw, s, cur, touch_ui == true)
+	local opt_row <const> = localize_option_menu_row(raw, s, cur, touch_ui == true, is_options)
 	if opt_row then
 		return opt_row
 	end
@@ -6001,6 +6070,112 @@ function L.scroll_lines(lines, disp_file, role_code, touch_ui, rip_ctx, hero_nam
 		work_lines = merged
 	end
 
+	-- Localize #version compiled-features wrapped paragraph (mdlib.c:708-837) across platforms while
+	-- preserving build identifiers, version numbers, and the verbatim Lua MIT copyright notice.
+	local is_version_doc = false
+	for vi = 1, math_min(6, #work_lines) do
+		local vt <const> = work_lines[vi] and work_lines[vi].text or ""
+		if trim(vt) == "Options compiled into this edition:" then
+			is_version_doc = true
+			break
+		end
+	end
+	if is_version_doc then
+		local nh <const> = nh_tbl()
+		local vo <const> = nh and nh.ver_opt or nil
+		local out <const> = table_create(#work_lines, 0)
+		local on = 0
+		local i = 1
+		local wn <const> = #work_lines
+		while i <= wn do
+			local entry <const> = work_lines[i]
+			local txt <const> = entry and entry.text or ""
+			local tr_t <const> = trim(txt)
+			if tr_t == "Options compiled into this edition:" then
+				on = on + 1
+				out[on] = { attr = entry.attr or 0, text = L.menu_row(txt, false, false, touch_ui == true, true, role_code, hname, false) }
+				i = i + 1
+				local parts <const> = {}
+				local pn = 0
+				while i <= wn do
+					local ct <const> = work_lines[i] and work_lines[i].text or ""
+					if ct == "" or not string_match(ct, "^%s%s+") then break end
+					pn = pn + 1
+					parts[pn] = trim(ct)
+					i = i + 1
+				end
+				if pn > 0 then
+					local joined <const> = string_gsub(table_concat(parts, " "), "%.$", "")
+					local fparts <const> = {}
+					local fn = 0
+					for item in string_gmatch(joined .. ", ", "(.-),%s+") do
+						local f <const> = trim(item)
+						if f ~= "" then
+							local ftr = nil
+							local dm = string_match(f, "^([A-Z0-9]+) data model$")
+							if dm then
+								ftr = lang.t("nh.ver.data_model", { dm = dm })
+							else
+								local pm = string_match(f, "^pattern matching via (.+)$")
+								if pm then
+									ftr = lang.t("nh.ver.patmatch", { m = pm })
+								else
+									local ps = string_match(f, "^strong PRNG seed from (.+)$")
+									if ps then
+										ftr = lang.t("nh.ver.prng_seed", { s = ps })
+									else
+										local va, vb = string_match(f, "^save and bones files accepted from versions ([0-9%.]+) through ([0-9%.]+)$")
+										if va and vb then
+											ftr = lang.t("nh.ver.compat_range", { a = va, b = vb })
+										else
+											local vo1 = string_match(f, "^save and bones files accepted from version ([0-9%.]+) only$")
+											if vo1 then
+												ftr = lang.t("nh.ver.compat_only", { a = vo1 })
+											elseif vo then
+												ftr = vo[norm_key(f)]
+											end
+										end
+									end
+								end
+							end
+							fn = fn + 1
+							fparts[fn] = ftr or f
+						end
+					end
+					on = on + 1
+					out[on] = { attr = 0, text = "    " .. table_concat(fparts, lang.t("nh.ver.sep")) .. lang.t("nh.ver.end") }
+				end
+			elseif tr_t == '"shim" (NetHack Library Windowing Shim).' then
+				on = on + 1
+				out[on] = { attr = entry.attr or 0, text = lang.t("nh.ver.shim_win") }
+				i = i + 1
+			else
+				local luav = string_match(tr_t, "^NetHack ([0-9%.%*]+) uses the 'Lua' interpreter to process some data:$")
+				if luav then
+					on = on + 1
+					out[on] = { attr = entry.attr or 0, text = lang.t("nh.ver.lua_uses", { v = luav }) }
+				elseif tr_t == "" or string_find(txt, "Copyright (C)", 1, true)
+					or string_find(txt, "Permission is hereby", 1, true)
+					or string_find(txt, "Software", 1, true)
+					or string_find(txt, "without limitation", 1, true)
+					or string_find(txt, "distribute, sublicense", 1, true)
+					or string_find(txt, "permit persons", 1, true)
+					or string_find(txt, "the following conditions", 1, true)
+					or string_find(txt, "The above copyright", 1, true)
+					or string_find(txt, "included in all copies", 1, true)
+					or string_find(txt, "a copy of this software", 1, true) then
+					on = on + 1
+					out[on] = entry
+				else
+					on = on + 1
+					out[on] = { attr = entry.attr or 0, text = L.menu_row(txt, false, false, touch_ui == true, true, role_code, hname, false) }
+				end
+				i = i + 1
+			end
+		end
+		return out, false
+	end
+
 	-- Otherwise translate line-by-line (endgame disclosures, attributes, conducts, vanquished, topten, etc.).
 	-- Pass no_item_fallback=true on narrative prose scrolls so unrecognized prose stays verbatim,
 	-- while keeping no_item_fallback=false on item-list scrolls ("Things that are here", "Contents of ...").
@@ -6011,7 +6186,7 @@ function L.scroll_lines(lines, disp_file, role_code, touch_ui, rip_ctx, hero_nam
 		if txt == "" then
 			out[i] = entry
 		else
-			out[i] = { attr = entry.attr or 0, text = L.menu_row(txt, false, is_vanq_scroll, touch_ui == true, not is_item_list, role_code, hname) }
+			out[i] = { attr = entry.attr or 0, text = L.menu_row(txt, false, is_vanq_scroll, touch_ui == true, not is_item_list, role_code, hname, false) }
 		end
 	end
 	return out, false

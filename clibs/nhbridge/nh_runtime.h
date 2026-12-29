@@ -538,6 +538,7 @@ struct nhrt_snapshot {
 	char modal_prompt[NHRT_LINE_BUF];
 	int32_t modal_is_bill;
 	int32_t modal_shop_credit;
+	int32_t modal_is_prevmsg;
 
 	/* Structured read-only world snapshot (terrain, 3-state visibility, entities, hero) */
 	struct nhrt_world world;
