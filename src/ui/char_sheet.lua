@@ -515,6 +515,8 @@ function mod.new(layout, ctx, session, open_sig, set_open)
 		local _ <const> = lang.current()
 		local touch <const> = layout.touch_ui()
 		local is_tut <const> = session:is_tutorial()
+		local role_code <const> = session:role_code()
+		local hero_name <const> = session:hero_display_name()
 		local compact <const> = layout.compact()
 		local pad_x <const> = short_sig() and 16 or 20
 		local bw <const> = math_max(80, modal_w() - pad_x)
@@ -525,7 +527,7 @@ function mod.new(layout, ctx, session, open_sig, set_open)
 		local out <const> = table_create(n, 0)
 		for k = 1, n do
 			local entry <const> = hist[n - k + 1]
-			local msg <const> = L.message(entry.text or "", touch, is_tut)
+			local msg <const> = L.message(entry.text or "", touch, is_tut, role_code, hero_name)
 			local mh <const> = ctx:measure_height(ui_font, log_fs, msg, msg_w, 160)
 			out[k] = {
 				tstr = string_format("T%d", entry.turn or 0),

@@ -193,9 +193,7 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 		return snap and snap.display_file or nil
 	end)
 	local role_code_sig <const> = S.memo(function()
-		local snap <const> = session.snap_sig()
-		return (snap and snap.world and snap.world.hero and snap.world.hero.role_code)
-			or (session.active_run and session.active_run.role) or "Wiz"
+		return session:role_code()
 	end)
 	local endgame_sig <const> = S.memo(function()
 		local snap <const> = session.snap_sig()
@@ -221,11 +219,12 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 			end
 		end
 		local rip <const> = outrip_sig()
+		local hero_name <const> = session:hero_display_name()
 		local rip_ctx <const> = rip and {
 			rip = rip,
-			hero_name = session:hero_display_name(),
+			hero_name = hero_name,
 		} or nil
-		local lines <const>, is_enc <const> = L.scroll_lines(raw, disp_file_sig(), role_code_sig(), m.touch_ui(), rip_ctx)
+		local lines <const>, is_enc <const> = L.scroll_lines(raw, disp_file_sig(), role_code_sig(), m.touch_ui(), rip_ctx, hero_name)
 		return { lines = lines, is_enc = is_enc == true, is_topten = is_topten }
 	end)
 

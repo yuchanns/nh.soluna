@@ -500,13 +500,15 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 		end
 		local vanq <const> = is_vanquished_menu(ps)
 		local bill <const> = is_bill_menu(ps)
+		local role_code <const> = session:role_code()
+		local hero_name <const> = session:hero_display_name()
 		local out <const> = table_create(n, 0)
 		for i = 1, n do
 			local it <const> = items[i]
 			if bill and it.selectable and (it.bill_price or 0) > 0 then
 				out[i] = { item = it, text = L.bill_row(it.text or "", it.bill_price) }
 			else
-				out[i] = { item = it, text = L.menu_row(it.text or "", not it.selectable, vanq, touch) }
+				out[i] = { item = it, text = L.menu_row(it.text or "", not it.selectable, vanq, touch, false, role_code, hero_name) }
 			end
 		end
 		return out

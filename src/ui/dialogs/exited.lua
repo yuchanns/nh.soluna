@@ -292,9 +292,7 @@ function exited_mod.new(layout, ctx, session, is_active)
 		local raw <const> = session.topten_sig()
 		if not raw or #raw == 0 then return nil end
 		local _ <const> = lang.current()
-		local snap <const> = session.snap_sig()
-		local role_code <const> = (snap and snap.world and snap.world.hero and snap.world.hero.role_code) or (session.active_run and session.active_run.role) or "Wiz"
-		return L.scroll_lines(raw, nil, role_code)
+		return L.scroll_lines(raw, nil, session:role_code(), false, nil, session:hero_display_name())
 	end)
 
 	local tt_page <const> = S.memo(function()

@@ -71,6 +71,8 @@ function WorldFeedback:reset()
 	self._last_lang = nil
 	self._last_touch = false
 	self._last_tut = false
+	self._last_role = nil
+	self._last_hero_name = nil
 	self._float_n = 0
 	self._bubble = nil
 	self._subtitle = nil
@@ -99,41 +101,47 @@ function WorldFeedback:dismiss_engrave()
 	self._engrave_literal = false
 end
 
-function WorldFeedback:_retranslate_if_needed(touch_ui, is_tut)
+function WorldFeedback:_retranslate_if_needed(touch_ui, is_tut, role_code, hero_name)
 	local cur_l <const> = lang.current()
-	if cur_l == self._last_lang and touch_ui == self._last_touch and is_tut == self._last_tut then
+	if cur_l == self._last_lang and touch_ui == self._last_touch and is_tut == self._last_tut
+		and role_code == self._last_role and hero_name == self._last_hero_name then
 		return
 	end
 	self._last_lang = cur_l
 	self._last_touch = touch_ui
 	self._last_tut = is_tut
+	self._last_role = role_code
+	self._last_hero_name = hero_name
 	if self._subtitle_raw then
-		self._subtitle = L.message(self._subtitle_raw, touch_ui, is_tut)
+		self._subtitle = L.message(self._subtitle_raw, touch_ui, is_tut, role_code, hero_name)
 	end
 	if self._engrave_raw then
 		if self._engrave_literal then
 			self._engrave = self._engrave_raw
 		else
-			self._engrave = L.tutorial_text(self._engrave_raw, touch_ui, is_tut) or L.message(self._engrave_raw, touch_ui, is_tut)
+			self._engrave = L.tutorial_text(self._engrave_raw, touch_ui, is_tut)
+				or L.message(self._engrave_raw, touch_ui, is_tut, role_code, hero_name)
 		end
 	end
 	if self._bubble and self._bubble.raw then
-		self._bubble.text = L.message(self._bubble.raw, touch_ui, is_tut)
+		self._bubble.text = L.message(self._bubble.raw, touch_ui, is_tut, role_code, hero_name)
 		if self._bubble.spk_raw then
 			self._bubble.speaker = L.monster(self._bubble.spk_raw)
 		end
 	end
 	if self._npc_dlg and self._npc_dlg.raw then
-		self._npc_dlg.text = L.message(self._npc_dlg.raw, touch_ui, is_tut)
+		self._npc_dlg.text = L.message(self._npc_dlg.raw, touch_ui, is_tut, role_code, hero_name)
 		if self._npc_dlg.spk_raw then
 			self._npc_dlg.speaker = L.monster(self._npc_dlg.spk_raw)
 		end
 	end
 end
 
-function WorldFeedback:sync(snap, touch_ui, ctx)
+function WorldFeedback:sync(snap, touch_ui, ctx, role_code, hero_name)
 	local is_tut <const> = (snap ~= nil and snap.world ~= nil and snap.world.tutorial == true)
-	self:_retranslate_if_needed(touch_ui, is_tut)
+	local hero <const> = snap and snap.world and snap.world.hero
+	local rc <const> = role_code or (hero and hero.role_code) or nil
+	self:_retranslate_if_needed(touch_ui, is_tut, rc, hero_name)
 	if not snap or not snap.messages or not snap.msg_meta then return end
 	local seq <const> = snap.msg_seq or 0
 	if seq == self._last_seq then return end
@@ -142,7 +150,6 @@ function WorldFeedback:sync(snap, touch_ui, ctx)
 
 	local msgs <const> = snap.messages
 	local meta <const> = snap.msg_meta
-	local hero <const> = snap.world and snap.world.hero
 	local hx <const> = hero and hero.x or 0
 	local hy <const> = hero and hero.y or 0
 
@@ -158,7 +165,7 @@ function WorldFeedback:sync(snap, touch_ui, ctx)
 		if mseq > prev_seq then
 			local raw <const> = msgs[i] or ""
 			local flags <const> = mm and mm.flags or 0
-			local tr <const> = L.message(raw, touch_ui, is_tut)
+			local tr <const> = L.message(raw, touch_ui, is_tut, rc, hero_name)
 
 			-- 1. Engraving / tutorial floor text -> compact warm parchment banner
 			-- Only translate built-in tutorial engravings inside tutorial games; preserve player text verbatim!
@@ -193,7 +200,7 @@ function WorldFeedback:sync(snap, touch_ui, ctx)
 					speech = string_match(raw, '^"(.+)"$') or raw
 				end
 				if speech then
-					local tr_speech <const> = L.message(speech, touch_ui, is_tut)
+					local tr_speech <const> = L.message(speech, touch_ui, is_tut, rc, hero_name)
 					local spk_name <const> = spk and L.monster(spk) or nil
 					self._bubble = {
 						tx = loc_x, ty = loc_y,

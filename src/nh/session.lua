@@ -480,6 +480,19 @@ function Session:hero_display_name()
 	return lang.t("cc.default_name")
 end
 
+function Session:role_code()
+	local snap <const> = self.snap_sig()
+	local rc <const> = snap and snap.world and snap.world.hero and snap.world.hero.role_code
+	if rc and rc ~= "" then
+		return rc
+	end
+	local run <const> = self.active_run
+	if run and run.role and run.role ~= "" then
+		return run.role
+	end
+	return nil
+end
+
 function Session:do_inv_action(o_id, action, count)
 	if not self.started or not self._nh or not self._nh.do_inv_action then return false end
 	self.idle_acc = 0

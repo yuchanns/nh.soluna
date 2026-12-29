@@ -544,6 +544,16 @@ function L.item(raw)
 		end
 	end
 
+	if not core and mn == 0 and ench == "" and nn == 0 and not user_name and slot_pfx == "" and qty_pfx == "" then
+		if cache_item_n >= 512 then
+			cache_item = table_create(0, 128)
+			cache_item_n = 0
+		end
+		cache_item[raw] = raw
+		cache_item_n = cache_item_n + 1
+		return raw
+	end
+
 	local out = slot_pfx .. qty_pfx .. ench .. table_concat(mods, "") .. (core or s) .. tail_qty
 	if user_name then
 		out = out .. " (" .. user_name .. ")"
@@ -783,11 +793,57 @@ local HIT_VERBS <const> = {
 local MON_HIT_VERBS <const> = {
 	hits = true, claws = true, scratches = true, kicks = true, butts = true,
 	stings = true, touches = true, strikes = true, squeezes = true, headbutts = true,
+	hugs = true, engulfs = true,
 }
 local MON_MM_PATTERNS <const> = {
 	" hits ", " bites ", " claws ", " scratches ", " kicks ",
 	" stings ", " strikes ", " butts ", " touches ", " hugs ",
 }
+local POIS_PART_KEYS <const> = {
+	bite = "nh.msg.pois_bite",
+	sting = "nh.msg.pois_sting",
+	weapon = "nh.msg.pois_weapon",
+	attack = "nh.msg.pois_attack",
+	contact = "nh.msg.pois_contact",
+	gaze = "nh.msg.pois_gaze",
+	claw = "nh.msg.pois_claw",
+	claws = "nh.msg.pois_claw",
+	kick = "nh.msg.pois_kick",
+	butt = "nh.msg.pois_butt",
+	touch = "nh.msg.pois_contact",
+}
+local FALL_TRAP_KEYS <const> = {
+	pit = "nh.trap.pit",
+	["spiked pit"] = "nh.trap.spiked_pit",
+	hole = "nh.trap.hole",
+	chasm = "nh.trap.chasm",
+	water = "nh.trap.water",
+	lava = "nh.trap.lava",
+	pool = "nh.trap.pool",
+}
+local END_VERB_LIST <const> = {
+	{ "dissolved in the lava", "nh.end.v_dissolved" },
+	{ "turned into slime",     "nh.end.v_slimed" },
+	{ "turned to stone",       "nh.end.v_petrified" },
+	{ "were genocided",        "nh.end.v_genocided" },
+	{ "were poisoned",         "nh.end.v_poisoned" },
+	{ "were crushed",          "nh.end.v_crushed" },
+	{ "were tricked",          "nh.end.v_tricked" },
+	{ "passed away",           "nh.end.v_died" },
+	{ "panicked",              "nh.end.v_panicked" },
+	{ "ascended",              "nh.end.v_ascended" },
+	{ "starved",               "nh.end.v_starved" },
+	{ "drowned",               "nh.end.v_drowned" },
+	{ "escaped",               "nh.end.v_escaped" },
+	{ "choked",                "nh.end.v_choked" },
+	{ "burned",                "nh.end.v_burned" },
+	{ "died",                  "nh.end.v_died" },
+	{ "quit",                  "nh.end.v_quit" },
+}
+local END_VERB_MAP <const> = {}
+for i = 1, #END_VERB_LIST do
+	END_VERB_MAP[END_VERB_LIST[i][1]] = END_VERB_LIST[i][2]
+end
 local HAVE_PAST_VERBS <const> = {
 	attempted = true, followed = true, genocided = true, entered = true, completed = true,
 	defeated = true, learned = true, consulted = true, read = true, gained = true,
@@ -1053,12 +1109,34 @@ local ALL_QUEST_SECS <const> = {
 }
 local quest_idx_lang = nil
 local quest_idx_cache = nil
-local active_role_code = nil
 
-function L.set_role(rc)
-	if rc and rc ~= "" then
-		active_role_code = rc
+local function build_quest_section_index(src_map)
+	local out <const> = {}
+	if type(src_map) ~= "table" then return out end
+	for sec, list in pairs(src_map) do
+		if type(list) == "table" then
+			local by_pfx <const> = {}
+			local wild <const> = {}
+			local wn = 0
+			for i = 1, #list do
+				local entry <const> = list[i]
+				local pfx <const> = entry and entry[1] or ""
+				if pfx ~= "" then
+					local b = by_pfx[pfx]
+					if not b then
+						b = {}
+						by_pfx[pfx] = b
+					end
+					b[#b + 1] = entry
+				else
+					wn = wn + 1
+					wild[wn] = entry
+				end
+			end
+			out[sec] = { by_pfx = by_pfx, wild = wild }
+		end
 	end
+	return out
 end
 
 local function ensure_quest_index(cur)
@@ -1072,44 +1150,25 @@ local function ensure_quest_index(cur)
 		quest_idx_cache = false
 		return nil
 	end
-	local lines_idx <const> = {}
-	if type(qdata.lines) == "table" then
-		for sec, list in pairs(qdata.lines) do
-			if type(list) == "table" then
-				local by_pfx <const> = {}
-				local wild <const> = {}
-				local wn = 0
-				for i = 1, #list do
-					local entry <const> = list[i]
-					local pfx <const> = entry and entry[1] or ""
-					if pfx ~= "" then
-						local b = by_pfx[pfx]
-						if not b then
-							b = {}
-							by_pfx[pfx] = b
-						end
-						b[#b + 1] = entry
-					else
-						wn = wn + 1
-						wild[wn] = entry
-					end
-				end
-				lines_idx[sec] = { by_pfx = by_pfx, wild = wild }
-			end
-		end
-	end
 	quest_idx_cache = {
 		terms = qdata.terms or {},
-		scrolls = qdata.scrolls or {},
-		lines = lines_idx,
+		scrolls = build_quest_section_index(qdata.scrolls),
+		lines = build_quest_section_index(qdata.lines),
 	}
 	return quest_idx_cache
 end
 
-local function localize_quest_capture(code, raw_val, qterms)
+local function localize_quest_capture(code, raw_val, qterms, hero_name)
 	local base <const> = string_sub(code, 1, 1)
 	local suf <const> = string_sub(code, 2, 2)
 	if base == "p" then
+		local pv <const> = trim(raw_val or "")
+		if hero_name and hero_name ~= "" then
+			local low_p <const> = string_lower(pv)
+			if low_p == "wizard" or low_p == "wizard's" then
+				return hero_name
+			end
+		end
 		return raw_val
 	end
 	local v = trim(raw_val or "")
@@ -1122,8 +1181,22 @@ local function localize_quest_capture(code, raw_val, qterms)
 	elseif suf == "a" or suf == "A" then
 		v = string_gsub(v, "^[Aa]n?%s+", "")
 	end
-	local hit <const> = qterms and qterms[norm_key(v)] or nil
+	local hit = qterms and qterms[norm_key(v)] or nil
 	if hit then return hit end
+	if (suf == "p" or suf == "P") and qterms then
+		local nk <const> = norm_key(v)
+		if string_sub(nk, -3) == "ies" then
+			hit = qterms[string_sub(nk, 1, -4) .. "y"]
+		elseif string_sub(nk, -3) == "ves" then
+			hit = qterms[string_sub(nk, 1, -4) .. "f"]
+		elseif string_sub(nk, -2) == "es" then
+			hit = qterms[string_sub(nk, 1, -3)]
+		end
+		if not hit and string_sub(nk, -1) == "s" then
+			hit = qterms[string_sub(nk, 1, -2)]
+		end
+		if hit then return hit end
+	end
 	if base == "o" or base == "O" then
 		local it <const> = L.item(v)
 		if it ~= v then return it end
@@ -1139,19 +1212,24 @@ local function localize_quest_capture(code, raw_val, qterms)
 	return v
 end
 
-local function match_quest_entry(norm_s, pfx4, entry, qterms)
+local function match_quest_entry(norm_s, pfx4, entry, qterms, hero_name)
 	local epfx <const> = entry[1]
 	if epfx ~= "" and pfx4 ~= epfx then
 		return nil
 	end
+	local pat <const> = entry[2]
 	local toks_csv <const> = entry[3]
 	if toks_csv == "" then
-		if not string_match(norm_s, entry[2]) then
+		if not string_find(norm_s, pat) then
 			return nil
 		end
 		return string_gsub(entry[4], "%%%%", "%%")
 	end
-	local caps <const> = { string_match(norm_s, entry[2]) }
+	-- Fast rejection with zero capture-table allocation on miss
+	if not string_find(norm_s, pat) then
+		return nil
+	end
+	local caps <const> = { string_match(norm_s, pat) }
 	if caps[1] == nil then
 		return nil
 	end
@@ -1161,7 +1239,7 @@ local function match_quest_entry(norm_s, pfx4, entry, qterms)
 		ci = ci + 1
 		local rv <const> = caps[ci]
 		if rv ~= nil then
-			local tr <const> = localize_quest_capture(code, rv, qterms)
+			local tr <const> = localize_quest_capture(code, rv, qterms, hero_name)
 			vals[code] = tr
 			local base <const> = string_sub(code, 1, 1)
 			local suf <const> = string_sub(code, 2, 2)
@@ -1171,99 +1249,68 @@ local function match_quest_entry(norm_s, pfx4, entry, qterms)
 			end
 		end
 	end
-	local res <const> = string_gsub(entry[4], "%%([A-Za-z%%])", function(ch)
+	return string_gsub(entry[4], "%%([A-Za-z%%])", function(ch)
 		if ch == "%" then return "%" end
 		return vals[ch] or ("%" .. ch)
 	end)
-	return res
 end
 
-local function match_quest_scroll(joined_s, role_code)
+local function check_quest_sec(sec_map, sec, norm_s, pfx4, qterms, hero_name)
+	local sb <const> = sec_map[sec]
+	if not sb then return nil end
+	local bucket <const> = sb.by_pfx[pfx4]
+	if bucket then
+		for i = 1, #bucket do
+			local hit <const> = match_quest_entry(norm_s, pfx4, bucket[i], qterms, hero_name)
+			if hit then return hit end
+		end
+	end
+	local wild <const> = sb.wild
+	for i = 1, #wild do
+		local hit <const> = match_quest_entry(norm_s, pfx4, wild[i], qterms, hero_name)
+		if hit then return hit end
+	end
+	return nil
+end
+
+local function match_quest_bucketed(sec_map, norm_s, pfx4, role_code, qterms, hero_name)
+	if role_code and role_code ~= "" then
+		local h <const> = check_quest_sec(sec_map, role_code, norm_s, pfx4, qterms, hero_name)
+		if h then return h end
+		return check_quest_sec(sec_map, "common", norm_s, pfx4, qterms, hero_name)
+	end
+	for si = 1, #ALL_QUEST_SECS do
+		local h <const> = check_quest_sec(sec_map, ALL_QUEST_SECS[si], norm_s, pfx4, qterms, hero_name)
+		if h then return h end
+	end
+	return nil
+end
+
+local function match_quest_scroll(joined_s, role_code, hero_name)
 	local cur <const> = ensure_cache()
 	local qidx <const> = ensure_quest_index(cur)
 	if not qidx then return nil end
 	local norm_s <const> = trim(string_gsub(joined_s, "%s+", " "))
 	if norm_s == "" then return nil end
 	local pfx4 <const> = string_lower(string_sub(norm_s, 1, 4))
-	local scrolls <const> = qidx.scrolls
-	local qterms <const> = qidx.terms
-	local rc <const> = role_code or active_role_code
-	local first_secs <const> = rc and { rc, "common" } or { "common" }
-	local tried <const> = {}
-	for fi = 1, #first_secs do
-		local sec <const> = first_secs[fi]
-		tried[sec] = true
-		local list <const> = scrolls[sec]
-		if list then
-			for i = 1, #list do
-				local hit <const> = match_quest_entry(norm_s, pfx4, list[i], qterms)
-				if hit then return hit end
-			end
-		end
-	end
-	for si = 1, #ALL_QUEST_SECS do
-		local sec <const> = ALL_QUEST_SECS[si]
-		if not tried[sec] then
-			local list <const> = scrolls[sec]
-			if list then
-				for i = 1, #list do
-					local hit <const> = match_quest_entry(norm_s, pfx4, list[i], qterms)
-					if hit then return hit end
-				end
-			end
-		end
-	end
-	return nil
+	return match_quest_bucketed(qidx.scrolls, norm_s, pfx4, role_code, qidx.terms, hero_name)
 end
 
-local function match_quest_line(s, role_code)
+local function match_quest_line(norm_s, role_code, hero_name)
 	local cur <const> = ensure_cache()
 	local qidx <const> = ensure_quest_index(cur)
-	if not qidx then return nil end
-	local norm_s <const> = trim(string_gsub(s, "%s+", " "))
-	if norm_s == "" then return nil end
+	if not qidx or norm_s == "" then return nil end
 	local pfx4 <const> = string_lower(string_sub(norm_s, 1, 4))
-	local lines_idx <const> = qidx.lines
-	local qterms <const> = qidx.terms
-	local rc <const> = role_code or active_role_code
-	local function check_sec(sec)
-		local sb <const> = lines_idx[sec]
-		if not sb then return nil end
-		local bucket <const> = sb.by_pfx[pfx4]
-		if bucket then
-			for i = 1, #bucket do
-				local hit <const> = match_quest_entry(norm_s, pfx4, bucket[i], qterms)
-				if hit then return hit end
-			end
-		end
-		local wild <const> = sb.wild
-		for i = 1, #wild do
-			local hit <const> = match_quest_entry(norm_s, pfx4, wild[i], qterms)
-			if hit then return hit end
-		end
-		return nil
-	end
-	local tried <const> = {}
-	if rc then
-		tried[rc] = true
-		local h <const> = check_sec(rc)
-		if h then return h end
-	end
-	tried["common"] = true
-	local hc <const> = check_sec("common")
-	if hc then return hc end
-	for si = 1, #ALL_QUEST_SECS do
-		local sec <const> = ALL_QUEST_SECS[si]
-		if not tried[sec] then
-			local h <const> = check_sec(sec)
-			if h then return h end
-		end
-	end
+	local hit <const> = match_quest_bucketed(qidx.lines, norm_s, pfx4, role_code, qidx.terms, hero_name)
+	if hit then return hit end
 	if string_sub(norm_s, 1, 1) == "[" and string_sub(norm_s, -1) == "]" then
 		local inner <const> = trim(string_sub(norm_s, 2, -2))
-		local hs <const> = match_quest_scroll(inner, rc)
-		if hs then
-			return "[" .. string_gsub(hs, "%s*\n+%s*", " ") .. "]"
+		if inner ~= "" then
+			local ipfx4 <const> = string_lower(string_sub(inner, 1, 4))
+			local hs <const> = match_quest_bucketed(qidx.scrolls, inner, ipfx4, role_code, qidx.terms, hero_name)
+			if hs then
+				return "[" .. string_gsub(hs, "%s*\n+%s*", " ") .. "]"
+			end
 		end
 	end
 	return nil
@@ -1280,10 +1327,13 @@ function localize_deity(name)
 	return clean
 end
 
-function L.message(raw, touch_ui, is_tutorial, role_code)
+function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fallback)
 	if not raw or raw == "" then return "" end
 	local cur <const> = ensure_cache()
-	local key <const> = (touch_ui and "T" or "D") .. (is_tutorial and "1:" or "0:") .. raw
+	local key <const> = (touch_ui and "T" or "D")
+		.. (is_tutorial and "1" or "0")
+		.. (no_item_fallback and "N:" or "I:")
+		.. (role_code or "") .. "|" .. (hero_name or "") .. "|" .. raw
 	if cur ~= "english" then
 		local hit <const> = cache_msg[key]
 		if hit then return hit end
@@ -1492,9 +1542,6 @@ function L.message(raw, touch_ui, is_tutorial, role_code)
 			out = lang.t("nh.msg.welcome")
 		end
 	end
-	if not out and string_find(s, "chosen you to recover the Amulet of Yendor", 1, true) then
-		out = lang.t("nh.msg.chosen_amulet")
-	end
 	-- Wield / welded / strangulation / chest traps / speed / visibility / shop dialogue & receipts
 	if not out then
 		m1 = string_match(s, "^You now wield (.+)%.$")
@@ -1565,12 +1612,14 @@ function L.message(raw, touch_ui, is_tutorial, role_code)
 	if not out then
 		local wn, wshk, wshop = string_match(s, '^"[^,]+,%s*(.-)!%s+Welcome%s+again%s+to%s+(.-)\'s?%s+([a-z%-%s]+)!"$')
 		if wn and wshk and wshop then
-			local guest <const> = (string_lower(wn) == "wizard") and lang.t("cc.role.Wiz") or wn
+			local guest <const> = (string_lower(wn) == "wizard")
+				and ((hero_name and hero_name ~= "") and hero_name or lang.t("cc.default_name")) or wn
 			out = lang.t("nh.shop.welcome_again", { name = guest, shk = wshk, shop = localize_shop_type(wshop, nh) })
 		else
 			wn, wshk, wshop = string_match(s, '^"[^,]+,%s*(.-)!%s+Welcome%s+to%s+(.-)\'s?%s+([a-z%-%s]+)!"$')
 			if wn and wshk and wshop then
-				local guest <const> = (string_lower(wn) == "wizard") and lang.t("cc.role.Wiz") or wn
+				local guest <const> = (string_lower(wn) == "wizard")
+					and ((hero_name and hero_name ~= "") and hero_name or lang.t("cc.default_name")) or wn
 				out = lang.t("nh.shop.welcome", { name = guest, shk = wshk, shop = localize_shop_type(wshop, nh) })
 			end
 		end
@@ -1950,8 +1999,43 @@ function L.message(raw, touch_ui, is_tutorial, role_code)
 		if m1 then out = lang.t("nh.msg.mon_misses_you", { mon = L.monster(m1) }) end
 	end
 	if not out then
+		m1 = string_match(s, "^(.+) bites you again[!%.]$") or string_match(s, "^(.+) bites again[!%.]$")
+		if m1 then out = lang.t("nh.msg.mon_bites_again", { mon = L.monster(m1) }) end
+	end
+	if not out then
 		m1 = string_match(s, "^(.+) bites you[!%.]$") or string_match(s, "^(.+) bites[!%.]$")
 		if m1 then out = lang.t("nh.msg.mon_bites_you", { mon = L.monster(m1) }) end
+	end
+	if not out then
+		m1 = string_match(s, "^(.+) touches you again[!%.]$")
+		if m1 then
+			out = lang.t("nh.msg.mon_touches_again", { mon = L.monster(m1) })
+		else
+			m1 = string_match(s, "^(.+) touches you[!%.]$")
+			if m1 then out = lang.t("nh.msg.mon_touches_you", { mon = L.monster(m1) }) end
+		end
+	end
+	if not out then
+		m1 = string_match(s, "^(.+)'s? tentacles suck your brain again[!%.]$")
+		if m1 then
+			out = lang.t("nh.msg.mon_tentacles_again", { mon = L.monster(m1) })
+		else
+			m1 = string_match(s, "^(.+)'s? tentacles suck your brain[!%.]$")
+			if m1 then out = lang.t("nh.msg.mon_tentacles", { mon = L.monster(m1) }) end
+		end
+	end
+	if not out then
+		m1 = string_match(s, "^(.+) explodes[!%.]$")
+		if m1 then out = lang.t("nh.msg.mon_explodes", { mon = L.monster(m1) }) end
+	end
+	if not out then
+		local a1, v1 = string_match(s, "^(.+) (%a+) you again[!%.]$")
+		if not (a1 and v1 and MON_HIT_VERBS[v1]) then
+			a1, v1 = string_match(s, "^(.+) (%a+) again[!%.]$")
+		end
+		if a1 and v1 and MON_HIT_VERBS[v1] then
+			out = lang.t("nh.msg.mon_hits_again", { mon = L.monster(a1) })
+		end
 	end
 	if not out then
 		local a1, v1 = string_match(s, "^(.+) (%a+) you[!%.]$")
@@ -1960,6 +2044,145 @@ function L.message(raw, touch_ui, is_tutorial, role_code)
 		end
 		if a1 and v1 and MON_HIT_VERBS[v1] then
 			out = lang.t("nh.msg.mon_hits_you", { mon = L.monster(a1) })
+		end
+	end
+	-- Monster weapon swings / thrusts / lashes / bashes (mhitu.c:136, mhitm.c:1295)
+	if not out then
+		local m_s, v_s, rest_s = string_match(s, "^(.+) (thrusts) (.+)%.$")
+		if not m_s then m_s, v_s, rest_s = string_match(s, "^(.+) (swings) (.+)%.$") end
+		if not m_s then m_s, v_s, rest_s = string_match(s, "^(.+) (lashes) (.+)%.$") end
+		if not m_s then m_s, v_s, rest_s = string_match(s, "^(.+) (bashes with) (.+)%.$") end
+		if m_s and v_s and rest_s then
+			local stripped <const> = string_gsub(rest_s, "^one of ", "")
+			local poss_obj <const> = string_match(stripped, "^his (.+)$")
+				or string_match(stripped, "^her (.+)$")
+				or string_match(stripped, "^its (.+)$")
+				or string_match(stripped, "^their (.+)$")
+			if poss_obj then
+				local obj_p, tgt_p = string_match(poss_obj, "^(.-) at (.+)$")
+				if obj_p and tgt_p then
+					out = lang.t("nh.msg.mon_swings_wep_at", {
+						mon = L.monster(m_s),
+						item = L.item(obj_p),
+						target = L.monster(tgt_p),
+					})
+				else
+					local wk <const> = (v_s == "thrusts") and "nh.msg.mon_thrusts_wep"
+						or (v_s == "lashes") and "nh.msg.mon_lashes_wep"
+						or (v_s == "bashes with") and "nh.msg.mon_bashes_wep"
+						or "nh.msg.mon_swings_wep"
+					out = lang.t(wk, { mon = L.monster(m_s), item = L.item(poss_obj) })
+				end
+			end
+		end
+	end
+	-- Monster drinks / reads / zaps / levels up / doors / traps / poison attacks (muse.c, monmove.c, trap.c, attrib.c)
+	if not out then
+		local dm, di = string_match(s, "^(.+) drinks (.+)[!%.]$")
+		if dm and di then
+			out = lang.t("nh.msg.mon_drinks", { mon = L.monster(dm), item = L.item(di) })
+		else
+			dm, di = string_match(s, "^(.+) reads (.+)[!%.]$")
+			if dm and di then
+				out = lang.t("nh.msg.mon_reads", { mon = L.monster(dm), item = L.item(di) })
+			else
+				dm, di = string_match(s, "^(.+) zaps (.+)[!%.]$")
+				if dm and di then
+					out = lang.t("nh.msg.mon_zaps", { mon = L.monster(dm), item = L.item(di) })
+				end
+			end
+		end
+	end
+	if not out then
+		m1 = string_match(s, "^(.+) seems more experienced%.$")
+		if m1 then
+			out = lang.t("nh.msg.mon_more_exp", { mon = L.monster(m1) })
+		elseif string_match(s, "^(.+) looks healthier%.$") or string_match(s, "^(.+) feels healthier%.$")
+			or string_match(s, "^(.+) looks much better%.$") or string_match(s, "^(.+) feels much better%.$") then
+			m1 = string_match(s, "^(.+) [lf][oe][oe][kl]s ")
+			if m1 then out = lang.t("nh.msg.mon_healthier", { mon = L.monster(m1) }) end
+		elseif string_match(s, "^(.+) speeds up[!%.]$") then
+			m1 = string_match(s, "^(.+) speeds up[!%.]$")
+			if m1 then out = lang.t("nh.msg.mon_speeds_up", { mon = L.monster(m1) }) end
+		elseif string_match(s, "^(.+) slows down[!%.]$") then
+			m1 = string_match(s, "^(.+) slows down[!%.]$")
+			if m1 then out = lang.t("nh.msg.mon_slows_down", { mon = L.monster(m1) }) end
+		end
+	end
+	if not out then
+		local dm = string_match(s, "^(.+) unlocks and opens [at]h?e? door[!%.]$")
+		if dm then
+			out = lang.t("nh.msg.mon_unlocks_door", { mon = L.monster(dm) })
+		else
+			dm = string_match(s, "^(.+) opens [at]h?e? door[!%.]$")
+			if dm then
+				out = lang.t("nh.msg.mon_opens_door", { mon = L.monster(dm) })
+			else
+				dm = string_match(s, "^(.+) closes [at]h?e? door[!%.]$")
+				if dm then
+					out = lang.t("nh.msg.mon_closes_door", { mon = L.monster(dm) })
+				else
+					dm = string_match(s, "^(.+) kicks open [at]h?e? door[!%.]$")
+						or string_match(s, "^(.+) breaks down [at]h?e? door[!%.]$")
+					if dm then
+						out = lang.t("nh.msg.mon_breaks_door", { mon = L.monster(dm) })
+					else
+						dm = string_match(s, "^(.+) kicks at [at]h?e? door[!%.]$")
+						if dm then
+							out = lang.t("nh.msg.mon_kicks_door", { mon = L.monster(dm) })
+						end
+					end
+				end
+			end
+		end
+	end
+	if not out then
+		local fm, ftrap = string_match(s, "^Suddenly,%s+(.+) falls into [at]h?e? ([a-z ]+)[!%.]$")
+		if not fm then
+			fm, ftrap = string_match(s, "^(.+) falls into [at]h?e? ([a-z ]+)[!%.]$")
+		end
+		if fm and ftrap and FALL_TRAP_KEYS[ftrap] then
+			out = lang.t("nh.msg.mon_falls_into", { mon = L.monster(fm), trap = lang.t(FALL_TRAP_KEYS[ftrap]) })
+		else
+			fm = string_match(s, "^Suddenly,%s+(.+) falls through a trap door[!%.]$")
+				or string_match(s, "^(.+) falls through a trap door[!%.]$")
+			if fm then
+				out = lang.t("nh.msg.mon_falls_trapdoor", { mon = L.monster(fm) })
+			else
+				fm = string_match(s, "^Suddenly,%s+(.+) disappears out of sight%.$")
+				if fm then
+					out = lang.t("nh.msg.mon_vanishes", { mon = L.monster(fm) })
+				else
+					fm = string_match(s, "^(.+) is caught in a bear trap[!%.]$")
+					if fm then
+						out = lang.t("nh.msg.mon_bear_trap", { mon = L.monster(fm) })
+					else
+						fm = string_match(s, "^(.+) gets stuck in a web[!%.]$")
+							or string_match(s, "^(.+) is caught in a web[!%.]$")
+						if fm then
+							out = lang.t("nh.msg.mon_web", { mon = L.monster(fm) })
+						end
+					end
+				end
+			end
+		end
+	end
+	if not out then
+		local pm, ppart = string_match(s, "^(.+)'s? (%a+) w[ae][sr]e? poisoned!$")
+		if pm and ppart and POIS_PART_KEYS[ppart] then
+			out = lang.t("nh.msg.mon_attack_poisoned", { mon = L.monster(pm), part = lang.t(POIS_PART_KEYS[ppart]) })
+		else
+			local pobj = string_match(s, "^(.+) w[ae][sr]e? poisoned!$")
+			if pobj then
+				out = lang.t("nh.msg.obj_poisoned", { item = L.item(pobj) })
+			end
+		end
+	end
+	if not out then
+		if string_match(s, "^You %a+ under your heavy load%.%s+Movement is very hard%.$") then
+			out = lang.t("nh.msg.enc_heavy_load")
+		elseif string_match(s, "^You %a+ under your load%.%s+Movement is still very hard%.$") then
+			out = lang.t("nh.msg.enc_still_heavy")
 		end
 	end
 	if not out then
@@ -1982,7 +2205,7 @@ function L.message(raw, touch_ui, is_tutorial, role_code)
 				if p1 and p2 and p2 < #body_s then
 					local a1 <const> = string_sub(body_s, 1, p1 - 1)
 					local b1 <const> = string_sub(body_s, p2 + 1)
-					if a1 ~= "You" and b1 ~= "you" then
+					if a1 ~= "You" and b1 ~= "you" and b1 ~= "again" then
 						out = lang.t("nh.msg.mon_hits_mon", { a = L.monster(a1), b = L.monster(b1) })
 						break
 					end
@@ -2234,7 +2457,7 @@ function L.message(raw, touch_ui, is_tutorial, role_code)
 	if not out then
 		m1, m2 = string_match(s, '^(.+) says?,?%s*"(.+)"$')
 		if m1 and m2 then
-			out = lang.t("nh.msg.npc_says", { npc = L.monster(m1), text = L.message(m2, touch_ui) })
+			out = lang.t("nh.msg.npc_says", { npc = L.monster(m1), text = L.message(m2, touch_ui, is_tutorial, role_code, hero_name) })
 		end
 	end
 	-- Level up / XP
@@ -2374,23 +2597,33 @@ function L.message(raw, touch_ui, is_tutorial, role_code)
 		end
 	end
 
-	-- Endgame summary lines (end.c:1526-1553)
+	-- Endgame summary lines (end.c:52-61, 1526-1553; match all 16 ends[] + "passed away" BEFORE "in <where>")
 	if not out then
-		local verb, dgn, dlvl, pts = string_match(s, "^You (%a+) in (.-) on dungeon level (%d+) with (%d+) points?,?$")
-		if verb and dgn and dlvl and pts then
-			out = lang.t("nh.end.line1", { dgn = L.dungeon(dgn), d = dlvl, pts = pts })
+		local ev_b, pts_b = string_match(s, "^You (.-) beyond the confines of the dungeon with (%d+) points?,?$")
+		if ev_b and pts_b then
+			local vk <const> = END_VERB_MAP[ev_b] or "nh.end.v_died"
+			out = lang.t("nh.end.line1_beyond", { verb = lang.t(vk), pts = pts_b })
 		end
 	end
 	if not out then
-		local verb, dgn, pts = string_match(s, "^You (%a+) in (.-) with (%d+) points?,?$")
-		if verb and dgn and pts then
-			out = lang.t("nh.end.line1_nodlvl", { dgn = L.dungeon(dgn), pts = pts })
-		end
-	end
-	if not out then
-		local pts = string_match(s, "^You .- beyond the confines of the dungeon with (%d+) points?,?$")
-		if pts then
-			out = lang.t("nh.end.line1_beyond", { pts = pts })
+		local rest_e, pts_e = string_match(s, "^You (.+) with (%d+) points?,?$")
+		if rest_e and pts_e then
+			for i = 1, #END_VERB_LIST do
+				local entry <const> = END_VERB_LIST[i]
+				local v_en <const> = entry[1]
+				local pfx <const> = v_en .. " in "
+				if string_sub(rest_e, 1, #pfx) == pfx then
+					local loc_part <const> = string_sub(rest_e, #pfx + 1)
+					local v_tr <const> = lang.t(entry[2])
+					local dgn, dlvl = string_match(loc_part, "^(.-) on dungeon level (%d+)$")
+					if dgn and dlvl then
+						out = lang.t("nh.end.line1", { verb = v_tr, dgn = L.dungeon(dgn), d = dlvl, pts = pts_e })
+					else
+						out = lang.t("nh.end.line1_nodlvl", { verb = v_tr, dgn = L.dungeon(loc_part), pts = pts_e })
+					end
+					break
+				end
+			end
 		end
 	end
 	if not out then
@@ -2400,15 +2633,16 @@ function L.message(raw, touch_ui, is_tutorial, role_code)
 		end
 	end
 	if not out then
-		local lv, mhp = string_match(s, "^You were level (%d+) with a maximum of (%d+) hit points")
-		if lv and mhp then
-			out = lang.t("nh.end.line3", { lv = lv, hp = mhp })
+		local lv, mhp, when_v = string_match(s, "^You were level (%d+) with a maximum of (%d+) hit points? when you (.-)%.?$")
+		if lv and mhp and when_v then
+			local vk <const> = END_VERB_MAP[when_v] or "nh.end.v_died"
+			out = lang.t("nh.end.line3", { lv = lv, hp = mhp, verb = lang.t(vk) })
 		end
 	end
 
 	-- 3b. Complete 13-role + common quest synopses, portals, chatter & cuss lines (lazy quest_{lang}.dl)
 	if not out then
-		local q_hit <const> = match_quest_line(s, role_code)
+		local q_hit <const> = match_quest_line(s, role_code, hero_name)
 		if q_hit then
 			out = q_hit
 		end
@@ -2454,7 +2688,7 @@ function L.message(raw, touch_ui, is_tutorial, role_code)
 						end
 					end
 				end
-			elseif gp_suf ~= "" or coord_suf ~= "" or not string_find(base, "[%.%!%?%:]") then
+			elseif not no_item_fallback and (gp_suf ~= "" or coord_suf ~= "" or not string_find(base, "[%.%!%?%:]")) then
 				local it_b <const> = L.item(base)
 				if it_b ~= base then
 					out = it_b .. coord_suf .. gp_suf
@@ -2480,7 +2714,7 @@ function L.message(raw, touch_ui, is_tutorial, role_code)
 		end
 	end
 
-	out = out or s
+	out = out or raw
 	if cache_msg_n >= 512 then
 		cache_msg = table_create(0, 128)
 		cache_msg_n = 0
@@ -2768,6 +3002,8 @@ local function canon_insight(s)
 	c = string_gsub(c, "^You went ", "You have gone ")
 	c = string_gsub(c, "^You didn't encounter ", "You haven't encountered ")
 	c = string_gsub(c, "^You did not encounter ", "You haven't encountered ")
+	c = string_gsub(c, "^You did not wish ", "You have not wished ")
+	c = string_gsub(c, "^You did not violate ", "You have not violated ")
 	c = string_gsub(c, "^You did not ", "You have not ")
 	c = string_gsub(c, "^You didn't ", "You haven't ")
 	c = string_gsub(c, "^You took ", "You take ")
@@ -2831,28 +3067,60 @@ local BRANCH_KIND_KEY <const> = {
 	["stairs down"] = "nh.insight.br_stair_down",
 }
 
+local OV_NOUN_NUM <const> = {
+	shops = "nh.insight.ov_shop_n", shop = "nh.insight.ov_shop_n",
+	temples = "nh.insight.ov_temple_n", temple = "nh.insight.ov_temple_n",
+	altars = "nh.insight.ov_altar_n", altar = "nh.insight.ov_altar_n",
+	thrones = "nh.insight.ov_throne_n", throne = "nh.insight.ov_throne_n",
+	fountains = "nh.insight.ov_fountain_n", fountain = "nh.insight.ov_fountain_n",
+	sinks = "nh.insight.ov_sink_n", sink = "nh.insight.ov_sink_n",
+	graves = "nh.insight.ov_grave_n", grave = "nh.insight.ov_grave_n",
+	trees = "nh.insight.ov_tree_n", tree = "nh.insight.ov_tree_n",
+}
+
+local OV_NOUN_UNIT <const> = {
+	shops = "nh.insight.ov_u_shop", shop = "nh.insight.ov_u_shop",
+	temples = "nh.insight.ov_u_temple", temple = "nh.insight.ov_u_temple",
+	altars = "nh.insight.ov_u_altar", altar = "nh.insight.ov_u_altar",
+	thrones = "nh.insight.ov_u_throne", throne = "nh.insight.ov_u_throne",
+	fountains = "nh.insight.ov_u_fountain", fountain = "nh.insight.ov_u_fountain",
+	sinks = "nh.insight.ov_u_sink", sink = "nh.insight.ov_u_sink",
+	graves = "nh.insight.ov_u_grave", grave = "nh.insight.ov_u_grave",
+	trees = "nh.insight.ov_u_tree", tree = "nh.insight.ov_u_tree",
+}
+
 local function localize_overview_feat_item(seg, nh)
 	local t <const> = trim(seg)
 	if t == "" then return nil end
-	local low <const> = string_lower(t)
 	local base_f, god_nm = string_match(t, "^(.-)%s+to%s+([A-Z].+)$")
 	if base_f and god_nm then
-		local tr_f <const> = localize_overview_feat_item(base_f, nh) or base_f
+		local tr_f <const> = localize_overview_feat_item(base_f, nh)
+		if not tr_f then return nil end
 		return lang.t("nh.insight.ov_to_god", { god = localize_deity(god_nm), feat = tr_f })
 	end
+	local low <const> = string_lower(t)
+	local lhs, rhs = string_match(low, "^(.-)%s+and%s+(.+)$")
+	if lhs and rhs then
+		local tr_l <const> = localize_overview_feat_item(lhs, nh)
+		local tr_r <const> = localize_overview_feat_item(rhs, nh)
+		if tr_l and tr_r then
+			return lang.t("nh.insight.ov_and", { a = tr_l, b = tr_r })
+		end
+	end
 	local cnt, noun = string_match(low, "^(%d+)%s+([a-z]+)$")
-	if cnt and noun then
-		local map <const> = {
-			shops = "nh.insight.ov_shop_n", shop = "nh.insight.ov_shop_n",
-			temples = "nh.insight.ov_temple_n", temple = "nh.insight.ov_temple_n",
-			altars = "nh.insight.ov_altar_n", altar = "nh.insight.ov_altar_n",
-			thrones = "nh.insight.ov_throne_n", throne = "nh.insight.ov_throne_n",
-			fountains = "nh.insight.ov_fountain_n", fountain = "nh.insight.ov_fountain_n",
-			sinks = "nh.insight.ov_sink_n", sink = "nh.insight.ov_sink_n",
-			graves = "nh.insight.ov_grave_n", grave = "nh.insight.ov_grave_n",
-			trees = "nh.insight.ov_tree_n", tree = "nh.insight.ov_tree_n",
-		}
-		if map[noun] then return lang.t(map[noun], { n = cnt }) end
+	if cnt and noun and OV_NOUN_NUM[noun] then
+		return lang.t(OV_NOUN_NUM[noun], { n = cnt })
+	end
+	local quant, qnoun = string_match(low, "^([a-z]+)%s+([a-z]+)$")
+	if quant and qnoun and OV_NOUN_UNIT[qnoun] then
+		local uk <const> = OV_NOUN_UNIT[qnoun]
+		if quant == "some" then
+			return lang.t("nh.insight.ov_some", { noun = lang.t(uk) })
+		elseif quant == "many" then
+			return lang.t("nh.insight.ov_many", { noun = lang.t(uk) })
+		elseif quant == "a" or quant == "an" then
+			return lang.t("nh.insight.ov_one", { noun = lang.t(uk) })
+		end
 	end
 	local clean <const> = string_gsub(low, "^an?%s+", "")
 	local shop_tr <const> = nh and nh.shop_type and dict_lookup(nh.shop_type, clean) or nil
@@ -2860,8 +3128,9 @@ local function localize_overview_feat_item(seg, nh)
 	if nh and nh.terrain and dict_lookup(nh.terrain, clean) then
 		return dict_lookup(nh.terrain, clean)
 	end
-	if clean == "temple" then return lang.t("nh.insight.ov_temple_n", { n = 1 }) end
-	if clean == "shop" then return lang.t("nh.insight.ov_shop_n", { n = 1 }) end
+	if OV_NOUN_UNIT[clean] then
+		return lang.t("nh.insight.ov_one", { noun = lang.t(OV_NOUN_UNIT[clean]) })
+	end
 	return nil
 end
 
@@ -2906,7 +3175,7 @@ local function localize_branch_entrance(tail)
 	return tail
 end
 
-local function translate_insight_line(s, nh, allow_vanq)
+local function translate_insight_line(s, nh, allow_vanq, hero_name)
 	-- Hall of Fame (topten.c) header & entries (rank number optional when unranked / score 0)
 	if string_match(s, "^No%s+Points%s+Name") then
 		return lang.t("nh.topten.hdr")
@@ -2970,6 +3239,24 @@ local function translate_insight_line(s, nh, allow_vanq)
 			g2 = localize_deity(o_g2),
 			a2 = ac2 and lang.t("cc.align." .. ac2) or o_a2,
 		})
+	end
+	local eg_plane = string_match(s, "^You [aw]e?re in the endgame, on the Elemental (Plane of [A-Za-z]+)%.?$")
+		or string_match(s, "^You [aw]e?re in the endgame, on the (Astral Plane)%.?$")
+		or string_match(s, "^You [aw]e?re in the endgame, on the (Plane of [A-Za-z]+)%.?$")
+	if eg_plane then
+		return lang.t("nh.insight.endgame_plane", { plane = L.dungeon(eg_plane) })
+	end
+	local on_single = string_match(s, "^You [aw]e?re on the (.-) level%.?$")
+	if on_single then
+		return lang.t("nh.insight.on_single_level", { dgn = L.dungeon(on_single) })
+	end
+	local in_dgn_p, in_lv_p = string_match(s, "^You [aw]e?re in (.-), on level (%d+), a primitive area%.?$")
+	if in_dgn_p and in_lv_p then
+		return lang.t("nh.insight.on_level_prim", { dgn = L.dungeon(in_dgn_p), d = in_lv_p })
+	end
+	local in_dgn_b, in_lv_b = string_match(s, "^You [aw]e?re in (.-), on level (%d+), a very big room%.?$")
+	if in_dgn_b and in_lv_b then
+		return lang.t("nh.insight.on_level_big", { dgn = L.dungeon(in_dgn_b), d = in_lv_b })
 	end
 	local in_dgn, in_lv = string_match(s, "^You [aw]e?re in (.-), on level (%d+)%.?$")
 	if in_dgn and in_lv then
@@ -3038,11 +3325,13 @@ local function translate_insight_line(s, nh, allow_vanq)
 	-- "<name> the <Role>'s attributes:" or "Goodbye <name> the <Role>..."
 	local pname, rname = string_match(s, "^(.+) the ([A-Za-z]+)'s attributes:?$")
 	if pname and rname then
-		return lang.t("nh.insight.attr_title", { name = pname, role = localize_role_title(rname) })
+		local pn <const> = (hero_name and hero_name ~= "" and string_lower(pname) == "wizard") and hero_name or pname
+		return lang.t("nh.insight.attr_title", { name = pn, role = localize_role_title(rname) })
 	end
 	local gb_name, gb_role = string_match(s, "^[A-Za-z]+%s+(.+)%s+the%s+([A-Za-z]+)%.%.%.$")
 	if gb_name and gb_role then
-		return lang.t("nh.insight.goodbye", { name = gb_name, role = localize_role_title(gb_role) })
+		local gn <const> = (hero_name and hero_name ~= "" and string_lower(gb_name) == "wizard") and hero_name or gb_name
+		return lang.t("nh.insight.goodbye", { name = gn, role = localize_role_title(gb_role) })
 	end
 	-- Help menu dynamic rows ("Using the '...' command to set options." / "X-specific help and commands.")
 	local opt_cmd = string_match(s, "^Using the (.+) command to set options%.$")
@@ -3313,7 +3602,7 @@ local function translate_insight_line(s, nh, allow_vanq)
 			end
 		end
 		if all_ok and fn > 0 then
-			return table_concat(fparts, ", ")
+			return table_concat(fparts, lang.t("nh.insight.ov_sep"))
 		end
 	end
 	-- "N creatures vanquished." / "1 creature vanquished."
@@ -3424,7 +3713,7 @@ end
 function L.bill_row(item_text, bill_price)
 	local cur <const> = ensure_cache()
 	local clean <const> = trim(item_text or "")
-	local amt <const> = tonumber(bill_price) or 0
+	local amt <const> = bill_price or 0
 	local qty <const> = tonumber(string_match(clean, "^(%d+)%s+"))
 	local item_tr
 	if cur == "english" then
@@ -3447,7 +3736,7 @@ function L.bill_row(item_text, bill_price)
 end
 
 -- Translate a menu item or menu section header row cleanly.
-function L.menu_row(raw, is_header, is_vanq, touch_ui, no_item_fallback)
+function L.menu_row(raw, is_header, is_vanq, touch_ui, no_item_fallback, role_code, hero_name)
 	if not raw or raw == "" then return "" end
 	local cur <const> = ensure_cache()
 	local s <const> = trim(raw)
@@ -3481,7 +3770,7 @@ function L.menu_row(raw, is_header, is_vanq, touch_ui, no_item_fallback)
 		if nh.menu_hdr and nh.menu_hdr[norm_key(s)] then
 			return nh.menu_hdr[norm_key(s)]
 		end
-		local ins_h <const> = translate_insight_line(s, nh, is_vanq == true)
+		local ins_h <const> = translate_insight_line(s, nh, is_vanq == true, hero_name)
 		if ins_h then return ins_h end
 		-- Dungeon branch header ending with ':' ("The Dungeons of Doom:")
 		local dgn_hdr = string_match(s, "^(.-):$")
@@ -3496,29 +3785,23 @@ function L.menu_row(raw, is_header, is_vanq, touch_ui, no_item_fallback)
 	if nh.menu_hdr and nh.menu_hdr[norm_key(s)] then
 		return nh.menu_hdr[norm_key(s)]
 	end
-	local ins <const> = translate_insight_line(s, nh, is_vanq == true)
+	local ins <const> = translate_insight_line(s, nh, is_vanq == true, hero_name)
 	if ins then
 		return ins
 	end
-	-- Unrecognized prose lines in TextDialog must NEVER run through L.item (which strips articles & periods).
-	if not no_item_fallback then
-		local it <const> = L.item(s)
-		if it ~= s then
-			return it
-		end
-	end
-	local pr <const> = L.prompt(s, touch_ui == true)
-	if pr ~= s then
-		return pr
-	end
+	-- Unrecognized prose lines in TextDialog must NEVER run through L.item or L.prompt's item fallback.
 	if no_item_fallback then
-		local ms <const> = L.message(s, touch_ui == true)
+		local ms <const> = L.message(s, touch_ui == true, false, role_code, hero_name, true)
 		if ms ~= s then
 			return ms
 		end
 		return raw
 	end
-	return pr
+	local it <const> = L.item(s)
+	if it ~= s then
+		return it
+	end
+	return L.prompt(s, touch_ui == true)
 end
 
 local function split_scroll_body(key, args)
@@ -3623,7 +3906,7 @@ local function build_localized_rip_scroll(lines, start_i, end_i, rip_ctx, nh)
 			if hero_nm and string_sub(clean_txt, 1, 19) == "Goodbye wizard the " then
 				clean_txt = "Goodbye " .. hero_nm .. " the " .. string_sub(clean_txt, 20)
 			end
-			n = n + 1; out[n] = { attr = entry.attr or 0, text = L.menu_row(clean_txt, false, false, false, true) }
+			n = n + 1; out[n] = { attr = entry.attr or 0, text = L.menu_row(clean_txt, false, false, false, true, nil, hero_nm) }
 		end
 	end
 	return out
@@ -3708,11 +3991,13 @@ function L.is_encyclopedia_scroll(lines)
 end
 
 -- Translate multi-line parchment text scroll (`display_file` / opening role lore / help / disclosure).
-function L.scroll_lines(lines, disp_file, role_code, touch_ui, rip_ctx)
+function L.scroll_lines(lines, disp_file, role_code, touch_ui, rip_ctx, hero_name)
 	if not lines or #lines == 0 then
 		return lines
 	end
 	local cur <const> = ensure_cache()
+	local hname <const> = (hero_name and hero_name ~= "") and hero_name
+		or (rip_ctx and rip_ctx.hero_name and rip_ctx.hero_name ~= "" and rip_ctx.hero_name) or nil
 
 	local first <const> = lines[1] and lines[1].text or ""
 	local second <const> = lines[2] and lines[2].text or ""
@@ -3766,13 +4051,6 @@ function L.scroll_lines(lines, disp_file, role_code, touch_ui, rip_ctx)
 		return lines, false
 	end
 
-	-- Detect NetHack opening role lore scroll (`It is written in the Book of ...`)
-	if string_find(head_blob, "It is written in the Book of", 1, true) then
-		local role_lbl <const> = lang.t("cc.role." .. (role_code or "Wiz"))
-		local out <const> = split_scroll_body("nh.scroll.opening_lore", { role = role_lbl })
-		if out then return out, false end
-	end
-
 	-- Detect genl_outrip() ASCII tombstone disclosure window and render cleanly from structured rip data
 	local rip_s, rip_e = find_outrip_block(lines)
 	if rip_s then
@@ -3816,10 +4094,7 @@ function L.scroll_lines(lines, disp_file, role_code, touch_ui, rip_ctx)
 			end
 			return out, true
 		end
-		-- Translate all 13-role + common NetHack quest scrolls via lazy quest_{schinese,japanese}.dl
-		if role_code and role_code ~= "" then
-			active_role_code = role_code
-		end
+		-- Translate all 13-role + common NetHack quest scrolls (incl. common/legacy & common/pauper_legacy)
 		local join_buf <const> = table_create(#lines, 0)
 		local jn = 0
 		for i = 1, #lines do
@@ -3830,7 +4105,7 @@ function L.scroll_lines(lines, disp_file, role_code, touch_ui, rip_ctx)
 			end
 		end
 		if jn > 0 then
-			local q_hit <const> = match_quest_scroll(table_concat(join_buf, " "), role_code)
+			local q_hit <const> = match_quest_scroll(table_concat(join_buf, " "), role_code, hname)
 			if q_hit then
 				local out <const> = {}
 				local n = 0
@@ -3894,7 +4169,7 @@ function L.scroll_lines(lines, disp_file, role_code, touch_ui, rip_ctx)
 		if txt == "" then
 			out[i] = entry
 		else
-			out[i] = { attr = entry.attr or 0, text = L.menu_row(txt, false, is_vanq_scroll, touch_ui == true, true) }
+			out[i] = { attr = entry.attr or 0, text = L.menu_row(txt, false, is_vanq_scroll, touch_ui == true, true, role_code, hname) }
 		end
 	end
 	return out, false
@@ -3920,28 +4195,64 @@ local HOW_DEATH_KEY <const> = {
 	[15] = "nh.death.ascended",
 }
 
+-- Killer-bearing non-zero death modes that pair cause + killer across all 3 languages (EN/ZH/JA).
+local HOW_KILLER_KEY <const> = {
+	[1] = "nh.death.choked_on",
+	[2] = "nh.death.poisoned_by",
+	[4] = "nh.death.drowned_by",
+	[5] = "nh.death.burned_by",
+	[7] = "nh.death.crushed_by",
+	[8] = "nh.death.petrified_by",
+}
+
+local GENERIC_HOW_KILLER <const> = {
+	died = true, choked = true, poisoned = true, starvation = true, drowning = true,
+	burning = true, water = true, fire = true, lava = true, crushed = true,
+	petrification = true, ["turned to stone"] = true, ["turned into slime"] = true,
+	["turned into green slime"] = true, genocided = true, panic = true, trickery = true,
+	quit = true, escaped = true, ascended = true,
+}
+
+local function localize_killer_entity(k_raw, cur)
+	local k = trim(k_raw or "")
+	if k == "" then return "" end
+	if cur == "english" then return k end
+	local ktr <const> = L.monster(k)
+	if ktr ~= k then return ktr end
+	return L.item(k)
+end
+
+local function strip_killer_verb_prefix(s)
+	return string_match(s, "^killed by (.+)$")
+		or string_match(s, "^poisoned by (.+)$")
+		or string_match(s, "^choked on (.+)$")
+		or string_match(s, "^petrified by (.+)$")
+		or string_match(s, "^burned by (.+)$")
+		or string_match(s, "^crushed by (.+)$")
+		or string_match(s, "^drowned in .- by (.+)$")
+		or string_match(s, "^drowned by (.+)$")
+		or s
+end
+
 -- Translate death cause / endgame summary string for tombstone & ascension stele.
+-- Preserves BOTH death mode AND killer across EN, ZH, and JA for killer-bearing modes
+-- (e.g. how=2 + "vampire bat (with the Amulet)") while never forcing a killer on non-killer endings.
 function L.death_cause(raw, how)
 	local cur <const> = ensure_cache()
 	local s = trim(raw or "")
-	if cur == "english" then
-		if s ~= "" then return s end
-		local k <const> = how and HOW_DEATH_KEY[how] or nil
-		return k and lang.t(k) or ""
-	end
 
 	local suffix = ""
-	local base_s, tag = string_match(s, "^(.-)%s+%((with the Amulet)%)$")
+	local base_s = string_match(s, "^(.-)%s+%(with the Amulet%)$")
 	if base_s then
 		s = trim(base_s)
 		suffix = lang.t("nh.death.with_amulet")
 	else
-		base_s, tag = string_match(s, "^(.-)%s+%((with a fake Amulet)%)$")
+		base_s = string_match(s, "^(.-)%s+%(with a fake Amulet%)$")
 		if base_s then
 			s = trim(base_s)
 			suffix = lang.t("nh.death.fake_amulet")
 		else
-			base_s, tag = string_match(s, "^(.-)%s+%((in celestial disgrace)%)$")
+			base_s = string_match(s, "^(.-)%s+%(in celestial disgrace%)$")
 			if base_s then
 				s = trim(base_s)
 				suffix = lang.t("nh.death.disgrace")
@@ -3953,24 +4264,46 @@ function L.death_cause(raw, how)
 	-- Always respect upstream hack.h enum game_end_types (`how`) FIRST so DIED (0) by a
 	-- green slime / lava demon / poisonous corpse is NEVER misclassified as TURNED_SLIME (9) / DISSOLVED (6) / POISONING (2).
 	if how ~= nil and how >= 1 and how <= 15 and HOW_DEATH_KEY[how] then
-		out = lang.t(HOW_DEATH_KEY[how])
+		local kk <const> = HOW_KILLER_KEY[how]
+		if kk and s ~= "" then
+			local k_clean <const> = trim(strip_killer_verb_prefix(s))
+			if k_clean ~= "" and not GENERIC_HOW_KILLER[string_lower(k_clean)] then
+				out = lang.t(kk, { killer = localize_killer_entity(k_clean, cur) })
+			end
+		end
+		if not out then
+			out = lang.t(HOW_DEATH_KEY[how])
+		end
 	elseif s ~= "" then
-		local m1 = string_match(s, "^killed by (.+)$")
-		if m1 then
-			local ktr <const> = L.monster(m1)
-			local kfinal <const> = (ktr ~= m1) and ktr or L.item(m1)
-			out = lang.t("nh.death.killed_by", { killer = kfinal })
+		local m_k = string_match(s, "^killed by (.+)$")
+		local m_p = not m_k and string_match(s, "^poisoned by (.+)$")
+		local m_c = not m_k and not m_p and string_match(s, "^choked on (.+)$")
+		local m_st = not m_k and not m_p and not m_c and string_match(s, "^petrified by (.+)$")
+		local m_b = not m_k and not m_p and not m_c and not m_st and string_match(s, "^burned by (.+)$")
+		local m_cr = not m_k and not m_p and not m_c and not m_st and not m_b and string_match(s, "^crushed by (.+)$")
+		local m_dr = not m_k and not m_p and not m_c and not m_st and not m_b and not m_cr
+			and (string_match(s, "^drowned in .- by (.+)$") or string_match(s, "^drowned by (.+)$"))
+		if m_k then
+			out = lang.t("nh.death.killed_by", { killer = localize_killer_entity(m_k, cur) })
+		elseif m_p then
+			out = lang.t("nh.death.poisoned_by", { killer = localize_killer_entity(m_p, cur) })
+		elseif m_c then
+			out = lang.t("nh.death.choked_on", { killer = localize_killer_entity(m_c, cur) })
+		elseif m_st then
+			out = lang.t("nh.death.petrified_by", { killer = localize_killer_entity(m_st, cur) })
+		elseif m_b then
+			out = lang.t("nh.death.burned_by", { killer = localize_killer_entity(m_b, cur) })
+		elseif m_cr then
+			out = lang.t("nh.death.crushed_by", { killer = localize_killer_entity(m_cr, cur) })
+		elseif m_dr then
+			out = lang.t("nh.death.drowned_by", { killer = localize_killer_entity(m_dr, cur) })
 		elseif how == 0 then
 			-- Explicit DIED (0): check only non-monster exact cause phrases, otherwise treat `s` as killer name!
 			if s == "died" then
 				out = lang.t("nh.death.died")
 			elseif string_match(s, "^turned into ") then
 				out = lang.t("nh.death.slimed")
-			elseif string_match(s, "^poisoned by ") then
-				out = lang.t("nh.death.poisoned")
-			elseif string_match(s, "^choked on ") then
-				out = lang.t("nh.death.choked")
-			elseif string_match(s, "^petrified by ") or string_match(s, "^turned to stone") then
+			elseif string_match(s, "^turned to stone") then
 				out = lang.t("nh.death.petrified")
 			elseif string_match(s, "^fell into lava") or string_match(s, "^dissolved in ") then
 				out = lang.t("nh.death.dissolved")
@@ -3978,11 +4311,14 @@ function L.death_cause(raw, how)
 				out = lang.t("nh.death.drowned")
 			elseif s == "starvation" then
 				out = lang.t("nh.death.starved")
+			elseif cur == "english" and (string_match(s, "^zapped ") or string_match(s, "^fell ")
+				or string_match(s, "^caught ") or string_match(s, "^shot ") or string_match(s, "^killed ")) then
+				out = s
 			else
-				local ktr <const> = L.monster(s)
-				local kfinal <const> = (ktr ~= s) and ktr or L.item(s)
-				out = lang.t("nh.death.killed_by", { killer = kfinal })
+				out = lang.t("nh.death.killed_by", { killer = localize_killer_entity(s, cur) })
 			end
+		elseif cur == "english" then
+			out = s
 		else
 			-- how == nil (e.g. topten / overview prose string without numeric code)
 			if string_match(s, "^quit") then
