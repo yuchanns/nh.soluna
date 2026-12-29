@@ -527,7 +527,7 @@ function mod.new(layout, ctx, session, open_sig, set_open)
 		local out <const> = table_create(n, 0)
 		for k = 1, n do
 			local entry <const> = hist[n - k + 1]
-			local msg <const> = L.message(entry.text or "", touch, is_tut, role_code, hero_name)
+			local msg <const> = L.message(entry.text or "", touch, is_tut, role_code, hero_name, false, entry.custom_names or "")
 			local mh <const> = ctx:measure_height(ui_font, log_fs, msg, msg_w, 160)
 			out[k] = {
 				tstr = string_format("T%d", entry.turn or 0),

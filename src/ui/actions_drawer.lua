@@ -24,7 +24,7 @@ local quad <const> = matquad.quad
 
 local ACTIONS <const> = {
 	{ key = "act.search",  icon = "search",   send_key = string_byte("s") },
-	{ key = "act.rest",    icon = "wait",     ext_cmd = nil, send_seq = { string_byte("2"), string_byte("0"), string_byte(".") } },
+	{ key = "act.rest",    icon = "wait",     ext_cmd = nil, count_seq = { string_byte("2"), string_byte("0"), string_byte(".") } },
 	{ key = "act.open",    icon = "door",     send_key = string_byte("o") },
 	{ key = "act.close",   icon = "door",     send_key = string_byte("c") },
 	{ key = "act.kick",    icon = "action",   send_key = 4 }, -- ^D
@@ -85,6 +85,17 @@ function ActionsDrawer:handle_click(x, y, session)
 				session:request_ext_cmd(a.ext_cmd)
 			elseif a.send_key then
 				session:send_key(a.send_key)
+			elseif a.count_seq then
+				local pfx <const> = session:count_prefix()
+				if pfx and pfx > 0 then
+					local n <const> = #a.count_seq
+					local seq <const> = table_create(n + 1, 0)
+					seq[1] = pfx
+					for j = 1, n do seq[j + 1] = a.count_seq[j] end
+					session:send_key_seq(seq)
+				else
+					session:send_key_seq(a.count_seq)
+				end
 			elseif a.send_seq then
 				session:send_key_seq(a.send_seq)
 			end

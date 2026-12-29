@@ -8,6 +8,7 @@ local pairs <const> = pairs
 local require <const> = require
 local select <const> = select
 local string_byte <const> = string.byte
+local string_char <const> = string.char
 local string_find <const> = string.find
 local string_format <const> = string.format
 local string_gmatch <const> = string.gmatch
@@ -119,48 +120,92 @@ local PROPER_OR_PRONOUN_MONS <const> = {
 }
 
 -- Live floor player-given monster names (from nh_runtime.c MGIVENNAME on non-M2_PNAME monsters
--- without same-floor real-unique collision), so a pet named e.g. "Medusa" stays verbatim in
--- live gameplay while real boss Medusa still translates normally.
+-- without same-floor real-unique collision), plus per-message event-time overrides so renaming
+-- a pet or switching languages never rewrites past chronicle entries and names like "The Wolf"
+-- match verbatim before article stripping while unnamed "the wolf" still translates.
 local custom_mon_names = nil
+local live_custom_raw = ""
+local active_custom_override = nil -- nil: use live; false: explicit empty; table: event-time map
+local last_ov_raw = nil
+local last_ov_tbl = nil
 
-function L.set_custom_mon_names(raw)
-	if not raw or raw == "" then
-		if custom_mon_names ~= nil then
-			custom_mon_names = nil
-			cache_mon = table_create(0, 64)
-			cache_mon_n = 0
-		end
-		return
-	end
-	local tbl <const> = table_create(0, 8)
+local function parse_custom_names(raw)
+	if not raw or raw == "" then return nil end
+	local tbl <const> = table_create(0, 4)
 	local count = 0
 	for tok in string_gmatch(raw, "[^\n]+") do
-		local k <const> = norm_key(tok)
-		if k ~= "" then
-			tbl[k] = true
+		local t <const> = trim(tok)
+		if t ~= "" then
+			tbl[t] = true
+			local b1 <const> = string_byte(t, 1)
+			if b1 and b1 >= 97 and b1 <= 122 then
+				tbl[string_char(b1 - 32) .. string_sub(t, 2)] = true
+			end
 			count = count + 1
 		end
 	end
-	custom_mon_names = count > 0 and tbl or nil
+	return count > 0 and tbl or nil
+end
+
+local function resolve_override_tbl(raw)
+	if raw == "" then return false end
+	if raw == last_ov_raw then return last_ov_tbl end
+	local tbl <const> = parse_custom_names(raw) or false
+	last_ov_raw = raw
+	last_ov_tbl = tbl
+	return tbl
+end
+
+function L.set_custom_mon_names(raw)
+	local next_raw <const> = (raw and raw ~= "") and raw or ""
+	if next_raw == live_custom_raw then return end
+	live_custom_raw = next_raw
+	custom_mon_names = parse_custom_names(next_raw)
 	cache_mon = table_create(0, 64)
 	cache_mon_n = 0
 end
 
-function L.monster(raw, preserve_bare_name)
+function L.monster(raw, preserve_bare_name, custom_override_raw)
 	if not raw or raw == "" then return "" end
 	local cur <const> = ensure_cache()
 	if cur == "english" then
 		return raw
 	end
-	local cache_k <const> = preserve_bare_name and ("B:" .. raw) or raw
-	local cached <const> = cache_mon[cache_k]
-	if cached then return cached end
+	local eff_ov = active_custom_override
+	if custom_override_raw ~= nil then
+		eff_ov = resolve_override_tbl(custom_override_raw)
+	end
+	local active_cm = nil
+	if eff_ov == nil then
+		active_cm = custom_mon_names
+	elseif eff_ov then
+		active_cm = eff_ov
+	end
+	local use_cache <const> = (eff_ov == nil)
+	local cache_k <const> = use_cache and (preserve_bare_name and ("B:" .. raw) or raw) or nil
+	if use_cache then
+		local cached <const> = cache_mon[cache_k]
+		if cached then return cached end
+	end
 	local nh <const> = nh_tbl()
 	if not nh then return raw end
 	local mons <const> = nh.mon
 	local adj_tbl <const> = nh.mon_adj
 
 	local s = trim(raw)
+	-- Match exact event-time or live custom given names BEFORE stripping articles/adjectives
+	-- so a pet named "The Wolf" or "Medusa" stays verbatim while unnamed "the wolf" translates.
+	if preserve_bare_name and active_cm and s ~= "" and active_cm[s] then
+		if use_cache then
+			if cache_mon_n >= 256 then
+				cache_mon = table_create(0, 64)
+				cache_mon_n = 0
+			end
+			cache_mon[cache_k] = s
+			cache_mon_n = cache_mon_n + 1
+		end
+		return s
+	end
 	local prefix_parts <const> = {}
 	local pn = 0
 
@@ -189,6 +234,9 @@ function L.monster(raw, preserve_bare_name)
 	local changed = true
 	while changed and adj_tbl do
 		changed = false
+		if active_cm and (preserve_bare_name or had_poor_bare) and active_cm[s] then
+			break
+		end
 		local w, rest = string_match(s, "^([A-Za-z%-]+)%s+(.+)$")
 		if w and rest then
 			-- Check if the whole string is already a monster entry (e.g. "giant rat", "little dog")
@@ -215,17 +263,21 @@ function L.monster(raw, preserve_bare_name)
 	end
 
 	-- Preserve player-given ARTICLE_NONE names (e.g. "Wolf", "Dragon", "Fox", "poor Wolf",
-	-- and live custom-named pets even when colliding with an M2_PNAME like "Medusa") verbatim
-	if not had_article and not base_m and (preserve_bare_name or had_poor_bare) and s ~= "" then
+	-- and custom-named pets even when colliding with an M2_PNAME like "Medusa") verbatim.
+	-- When the C bridge explicitly passed empty custom_names (eff_ov == false), bare species
+	-- from m_monnam() (e.g. "Pardon me, kitten.") are unnamed and MUST translate normally.
+	if eff_ov ~= false and not had_article and not base_m and (preserve_bare_name or had_poor_bare) and s ~= "" then
 		local nk_bare <const> = norm_key(s)
-		if not PROPER_OR_PRONOUN_MONS[nk_bare] or (custom_mon_names and custom_mon_names[nk_bare]) then
+		if not PROPER_OR_PRONOUN_MONS[nk_bare] or (active_cm and active_cm[s]) then
 			local out_named <const> = (pn > 0 and table_concat(prefix_parts) or "") .. s
-			if cache_mon_n >= 256 then
-				cache_mon = table_create(0, 64)
-				cache_mon_n = 0
+			if use_cache then
+				if cache_mon_n >= 256 then
+					cache_mon = table_create(0, 64)
+					cache_mon_n = 0
+				end
+				cache_mon[cache_k] = out_named
+				cache_mon_n = cache_mon_n + 1
 			end
-			cache_mon[cache_k] = out_named
-			cache_mon_n = cache_mon_n + 1
 			return out_named
 		end
 	end
@@ -323,14 +375,18 @@ function L.monster(raw, preserve_bare_name)
 		out = out .. mon_tail
 	end
 
-	if cache_mon_n >= 256 then
-		cache_mon = table_create(0, 64)
-		cache_mon_n = 0
+	if use_cache then
+		if cache_mon_n >= 256 then
+			cache_mon = table_create(0, 64)
+			cache_mon_n = 0
+		end
+		cache_mon[cache_k] = out
+		cache_mon_n = cache_mon_n + 1
 	end
-	cache_mon[cache_k] = out
-	cache_mon_n = cache_mon_n + 1
 	return out
 end
+
+local in_paren_item = false
 
 -- Translate an item name (including BUC, erosion, +N, charges, parentheticals,
 -- appearances, corpses, statues, containers, scroll labels, spellbooks, wands, potions).
@@ -415,7 +471,24 @@ function L.item(raw)
 				elseif string_match(inner, "^%d+%s+times?$") then
 					tr = paren
 				else
-					local inner_tr <const> = dict_lookup(suf_tbl, inner)
+					local inner_tr = dict_lookup(suf_tbl, inner)
+					if not inner_tr and inner ~= "" and not string_match(inner, "^[A-Z0-9%s%-]+$") then
+						local app_tr = dict_lookup(items, inner)
+							or dict_lookup(nh.color, inner)
+							or dict_lookup(adj_tbl, inner)
+							or dict_lookup(mat_tbl, inner)
+						if not app_tr and not in_paren_item then
+							in_paren_item = true
+							local sub_it <const> = L.item(inner)
+							in_paren_item = false
+							if sub_it ~= inner then
+								app_tr = sub_it
+							end
+						end
+						if app_tr then
+							inner_tr = "(" .. app_tr .. ")"
+						end
+					end
 					tr = inner_tr or paren
 				end
 			end
@@ -2123,11 +2196,18 @@ local function localize_erode_obj(s)
 			if subj then return lang.t("nh.msg.erode_destroy", { item = subj }) end
 		end
 		local er_o, er_v = string_match(s, "^(.+) (%a+) further!$")
-		if not er_o then er_o, er_v = string_match(s, "^(.+) (%a+) completely!$") end
-		if not er_o then er_o, er_v = string_match(s, "^(.+) (%a+)!$") end
+		local er_adv = "_further"
+		if not er_o then
+			er_o, er_v = string_match(s, "^(.+) (%a+) completely!$")
+			er_adv = "_completely"
+		end
+		if not er_o then
+			er_o, er_v = string_match(s, "^(.+) (%a+)!$")
+			er_adv = ""
+		end
 		if er_o and er_v and ERODE_VERB_KEY[er_v] then
 			local subj <const> = parse_owned_item_subject(er_o, false)
-			if subj then return lang.t(ERODE_VERB_KEY[er_v], { item = subj }) end
+			if subj then return lang.t(ERODE_VERB_KEY[er_v] .. er_adv, { item = subj }) end
 		end
 	elseif last == 46 then -- '.'
 		if string_sub(s, 1, 9) == "Somehow, " then
@@ -2570,7 +2650,143 @@ local function localize_ui_tip_msg(s, cur, touch_ui)
 	return nil
 end
 
-function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fallback)
+local LOOK_DIR_KEYS <const> = {
+	north = "nh.msg.look_dir_n",
+	south = "nh.msg.look_dir_s",
+	east = "nh.msg.look_dir_e",
+	west = "nh.msg.look_dir_w",
+	northeast = "nh.msg.look_dir_ne",
+	northwest = "nh.msg.look_dir_nw",
+	southeast = "nh.msg.look_dir_se",
+	southwest = "nh.msg.look_dir_sw",
+	here = "nh.msg.look_dir_here",
+}
+local LOOK_ROOM_KEYS <const> = {
+	["are in"] = "nh.msg.look_room_in",
+	["remember this as"] = "nh.msg.look_room_rem_this",
+	["remember that as"] = "nh.msg.look_room_rem_that",
+	["guess this to be"] = "nh.msg.look_room_guess_this",
+	["guess that to be"] = "nh.msg.look_room_guess_that",
+}
+local LOOK_SHAPE_KEYS <const> = {
+	rectangular = "nh.msg.look_shape_rect",
+	square = "nh.msg.look_shape_sq",
+	["irregularly shaped"] = "nh.msg.look_shape_irr",
+}
+local MON_SIMPLE_ACTION_KEYS <const> = {
+	["vanishes!"] = "nh.msg.mon_vanishes",
+	["awakens."] = "nh.msg.mon_awakens",
+	["stirs."] = "nh.msg.mon_stirs",
+	["resists!"] = "nh.msg.mon_resists",
+	["resists."] = "nh.msg.mon_resists",
+	["drowns."] = "nh.msg.mon_drowns",
+	["rusts."] = "nh.msg.mon_rusts",
+	["concentrates."] = "nh.msg.mon_concentrates",
+	["shudders!"] = "nh.msg.mon_shudders",
+	["interferes."] = "nh.msg.mon_interferes",
+	["unfolds!"] = "nh.msg.mon_unfolds",
+	["solidifies..."] = "nh.msg.mon_solidifies",
+	["reconstitutes!"] = "nh.msg.mon_reconstitutes",
+	["disintegrates."] = "nh.msg.mon_disintegrates",
+	["resurrects!"] = "nh.msg.mon_resurrects",
+	["glistens."] = "nh.msg.mon_glistens",
+	["coughs."] = "nh.msg.mon_coughs",
+	["coughs!"] = "nh.msg.mon_coughs",
+	["shrieks."] = "nh.msg.mon_shrieks",
+	["chuckles."] = "nh.msg.mon_chuckles",
+	["waves."] = "nh.msg.mon_waves",
+	["speaks."] = "nh.msg.mon_speaks_plain",
+	["gallops!"] = "nh.msg.mon_gallops",
+	["misfires!"] = "nh.msg.mon_misfires",
+	["yells:"] = "nh.msg.mon_yells",
+}
+local extcmd_desc_rev = nil
+local extcmd_desc_rev_lang = nil
+
+local function lookup_whatdoes_desc(desc, cur, nh)
+	local k <const> = norm_key(desc)
+	if nh and nh.menu_row and nh.menu_row[k] then
+		return nh.menu_row[k]
+	end
+	if nh and nh.extcmd then
+		if extcmd_desc_rev_lang ~= cur then
+			extcmd_desc_rev_lang = cur
+			extcmd_desc_rev = table_create(0, 32)
+		end
+		local cached <const> = extcmd_desc_rev[k]
+		if cached ~= nil then
+			return cached or nil
+		end
+	end
+	return nil
+end
+
+local function localize_lookaround_msg(s, nh, touch_ui, is_tutorial, role_code, hero_name)
+	-- cmd.c:1300-1311 room/area size descriptions
+	if string_sub(s, 1, 4) == "You " then
+		if s == "You can't guess the size of this area." then
+			return lang.t("nh.msg.look_room_cant_this")
+		elseif s == "You can't guess the size of that area." then
+			return lang.t("nh.msg.look_room_cant_that")
+		end
+		local lead, shape, w, h, kind = string_match(s, "^You ([a-z ]+) an? ([a-z ]+) (%d+) by (%d+) (%a+)%.$")
+		if lead and LOOK_ROOM_KEYS[lead] and LOOK_SHAPE_KEYS[shape] and (kind == "room" or kind == "area") then
+			return lang.t(LOOK_ROOM_KEYS[lead], {
+				shape = lang.t(LOOK_SHAPE_KEYS[shape]),
+				w = w,
+				h = h,
+				kind = lang.t(kind == "room" and "nh.msg.look_kind_room" or "nh.msg.look_kind_area"),
+			})
+		end
+	end
+	-- pline.c:180 accessiblemsg directional prefix "(3north): doorway.", "(1north,4west): some gold pieces."
+	if string_byte(s, 1) == 40 then -- '('
+		local dir_raw, desc_raw = string_match(s, "^%(([%d%a,]+)%):%s*(.+)$")
+		if dir_raw and desc_raw then
+			local dparts <const> = {}
+			local dn = 0
+			local valid = true
+			for tok in string_gmatch(dir_raw, "[^,]+") do
+				local cnt, dword = string_match(tok, "^(%d*)([a-z]+)$")
+				local dk <const> = dword and LOOK_DIR_KEYS[dword]
+				if not dk then
+					valid = false
+					break
+				end
+				dn = dn + 1
+				if cnt ~= "" then
+					dparts[dn] = lang.t("nh.msg.look_dir_steps", { dir = lang.t(dk), n = cnt })
+				else
+					dparts[dn] = lang.t(dk)
+				end
+			end
+			if valid and dn > 0 then
+				local body = trim(desc_raw)
+				local has_dot <const> = string_sub(body, -1) == "."
+				if has_dot then body = string_sub(body, 1, -2) end
+				local tr_desc = localize_terrain_desc(body, nh)
+				if not tr_desc then
+					local mi <const> = L.monster(body, false)
+					if mi ~= body then
+						tr_desc = mi
+					else
+						local it <const> = L.item(body)
+						tr_desc = (it ~= body) and it or L.message(desc_raw, touch_ui, is_tutorial, role_code, hero_name, true)
+					end
+				end
+				return lang.t("nh.msg.look_dir_prefix", {
+					dir = table_concat(dparts, lang.t("nh.msg.look_dir_sep")),
+					desc = tr_desc,
+				})
+			end
+		end
+	end
+	return nil
+end
+
+local translate_message_body
+
+function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fallback, custom_names)
 	if not raw or raw == "" then return "" end
 	local cur <const> = ensure_cache()
 	if cur == "english" then
@@ -2620,10 +2836,11 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 		end
 		return s
 	end
+	local cn_key <const> = (custom_names == nil) and live_custom_raw or ("=" .. custom_names)
 	local key <const> = (touch_ui and "T" or "D")
 		.. (is_tutorial and "1" or "0")
 		.. (no_item_fallback and "N:" or "I:")
-		.. (role_code or "") .. "|" .. (hero_name or "") .. "|" .. raw
+		.. (role_code or "") .. "|" .. (hero_name or "") .. "|" .. cn_key .. "|" .. raw
 	local hit <const> = cache_msg[key]
 	if hit then return hit end
 
@@ -2639,7 +2856,98 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 		return exact
 	end
 
+	local prev_ov <const> = active_custom_override
+	if custom_names ~= nil then
+		active_custom_override = resolve_override_tbl(custom_names)
+	end
+	local out <const> = translate_message_body(raw, raw_trim, s, cur, nh, touch_ui, is_tutorial, role_code, hero_name, no_item_fallback) or raw
+	active_custom_override = prev_ov
+
+	if cache_msg_n >= 512 then
+		cache_msg = table_create(0, 128)
+		cache_msg_n = 0
+	end
+	cache_msg[key] = out
+	cache_msg_n = cache_msg_n + 1
+	return out
+end
+
+translate_message_body = function(raw, raw_trim, s, cur, nh, touch_ui, is_tutorial, role_code, hero_name, no_item_fallback)
 	local out = nil
+
+	-- pline.c:451-474 You_hear / You_see asleep & underwater prefixes
+	if string_sub(s, 1, 24) == "You dream that you hear " then
+		local sub_raw <const> = "You hear " .. string_sub(s, 25)
+		local sub_tr <const> = L.message(sub_raw, touch_ui, is_tutorial, role_code, hero_name, true)
+		if sub_tr ~= sub_raw then
+			return lang.t("nh.msg.dream_hear", { msg = sub_tr })
+		end
+	elseif string_sub(s, 1, 16) == "You barely hear " then
+		local sub_raw <const> = "You hear " .. string_sub(s, 17)
+		local sub_tr <const> = L.message(sub_raw, touch_ui, is_tutorial, role_code, hero_name, true)
+		if sub_tr ~= sub_raw then
+			return lang.t("nh.msg.barely_hear", { msg = sub_tr })
+		end
+	elseif string_sub(s, 1, 23) == "You dream that you see " then
+		local sub_raw <const> = "You see " .. string_sub(s, 24)
+		local sub_tr <const> = L.message(sub_raw, touch_ui, is_tutorial, role_code, hero_name, true)
+		if sub_tr ~= sub_raw then
+			return lang.t("nh.msg.dream_see", { msg = sub_tr })
+		end
+	end
+
+	-- cmd.c:3724,3732 prefix rejection messages
+	if string_sub(s, 1, 4) == "The " then
+		local pcmd, ppfx = string_match(s, "^The ([A-Za-z0-9_%-]+) command does not accept '([^']+)' prefix%.$")
+		if pcmd and ppfx then
+			return lang.t("nh.msg.cmd_no_prefix", { cmd = pcmd, pfx = ppfx })
+		end
+		local mpfx = string_match(s, "^The '([^']+)' prefix should be followed by a movement command other than up or down%.$")
+		if mpfx then
+			return lang.t("nh.msg.prefix_needs_move_noud", { pfx = mpfx })
+		end
+		mpfx = string_match(s, "^The '([^']+)' prefix should be followed by a movement command%.$")
+		if mpfx then
+			return lang.t("nh.msg.prefix_needs_move", { pfx = mpfx })
+		end
+	end
+
+	-- mdlib.c:334 #versionshort single-line banner
+	if string_find(s, "NetHack Version ", 1, true) then
+		local plat, ver, dt = string_match(s, "^([A-Za-z0-9_%-]+)%s+NetHack Version%s+(%S+)%s+Work%-in%-progress%s*%-%s*last build%s+(.+)%.$")
+		local is_wip = plat ~= nil
+		if not plat then
+			plat, ver, dt = string_match(s, "^([A-Za-z0-9_%-]+)%s+NetHack Version%s+(%S+)%s*%-%s*last build%s+(.+)%.$")
+		end
+		if plat and ver and dt then
+			return lang.t("nh.msg.version_short", {
+				plat = plat, ver = ver,
+				wip = is_wip and lang.t("nh.msg.version_wip") or "",
+				date = dt,
+			})
+		end
+	end
+
+	-- #lookaround room/area & directional prefix descriptions
+	local la_tr <const> = localize_lookaround_msg(s, nh, touch_ui, is_tutorial, role_code, hero_name)
+	if la_tr then return la_tr end
+
+	-- pager.c:2601 #whatdoes single-line "<key>   <desc>." (strict key-token guard: never match prose!)
+	local wd_key, wd_desc = string_match(s, "^(%S+)%s+(.+)%.$")
+	if wd_key and wd_desc and #wd_key <= 10 then
+		local klen <const> = #wd_key
+		local b1 <const> = string_byte(wd_key, 1)
+		local is_key_tok <const> = (b1 == 60 and string_byte(wd_key, klen) == 62) -- <esc>, <space>...
+			or (b1 == 94 and klen == 2) -- ^A..^Z
+			or (string_sub(wd_key, 1, 2) == "M-" and klen <= 4) -- M-a, M-^A
+			or (klen == 1 and string_find(raw_trim, "  ", 2, true) ~= nil)
+		if is_key_tok then
+			local wd_tr <const> = lookup_whatdoes_desc(wd_desc, cur, nh)
+			if wd_tr then
+				return lang.t("nh.msg.whatdoes_row", { key = wd_key, desc = wd_tr })
+			end
+		end
+	end
 
 	-- 2. Structured NetHack gameplay message patterns
 	local m1, m2, m3
@@ -3557,7 +3865,7 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 		m1 = string_match(s, "^A board beneath (.+) squeaks")
 		if m1 then out = lang.t("nh.msg.mon_squeak", { mon = L.monster(m1, true) }) end
 	end
-	-- teleport.c:1719-1731 appear/suddenly appear/arrive, apply.c:601-682 whistle, dogmove.c:355 starves
+	-- teleport.c:1710-1731 appear/suddenly appear/arrive, steal.c:603, apply.c:601-682, dogmove.c:355, flow16 1-word verbs
 	if not out then
 		m1 = string_match(s, "^(.+) suddenly appears next to you[!%.]$")
 			or string_match(s, "^(.+) suddenly arrives next to you[!%.]$")
@@ -3566,6 +3874,8 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 		else
 			m1 = string_match(s, "^(.+) suddenly appears near you[!%.]$")
 				or string_match(s, "^(.+) suddenly arrives near you[!%.]$")
+				or string_match(s, "^(.+) suddenly appears close by[!%.]$")
+				or string_match(s, "^(.+) suddenly arrives close by[!%.]$")
 			if m1 then
 				out = lang.t("nh.msg.mon_suddenly_appears_near", { mon = L.monster(m1, true) })
 			else
@@ -3585,6 +3895,8 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 		else
 			m1 = string_match(s, "^(.+) appears near you[!%.]$")
 				or string_match(s, "^(.+) arrives near you[!%.]$")
+				or string_match(s, "^(.+) appears close by[!%.]$")
+				or string_match(s, "^(.+) arrives close by[!%.]$")
 			if m1 then
 				out = lang.t("nh.msg.mon_appears_near", { mon = L.monster(m1, true) })
 			else
@@ -3596,7 +3908,7 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 		end
 	end
 	if not out then
-		m1 = string_match(s, "^(.+) appears[!%.]$")
+		m1 = string_match(s, "^(.+) appears[!%.]$") or string_match(s, "^(.+) arrives[!%.]$")
 		if m1 then
 			out = lang.t("nh.msg.mon_appears_plain", { mon = L.monster(m1, true) })
 		else
@@ -3607,6 +3919,28 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 				m1 = string_match(s, "^(.+) starves[!%.]$")
 				if m1 then
 					out = lang.t("nh.msg.mon_starves", { mon = L.monster(m1, true) })
+				end
+			end
+		end
+	end
+	if not out then
+		local sm, si = string_match(s, "^(.+) stole (.+)[!%.]$")
+		if not sm then sm, si = string_match(s, "^(.+) steals (.+)[!%.]$") end
+		if sm and si and sm ~= "You" then
+			out = lang.t("nh.msg.mon_stole", { mon = L.monster(sm, true), item = L.item(si) })
+		else
+			local cm, ci = string_match(s, "^(.+) catches (.+)%.$")
+			if cm and ci and cm ~= "You" then
+				out = lang.t("nh.msg.mon_catches", { mon = L.monster(cm, true), item = L.item(ci) })
+			else
+				local um, ui = string_match(s, "^(.+) uses (.+)!$")
+				if um and ui and um ~= "You" then
+					out = lang.t("nh.msg.mon_uses_item", { mon = L.monster(um, true), item = L.item(ui) })
+				else
+					local pm, pi = string_match(s, "^(.+) plays (.+)!$")
+					if pm and pi and pm ~= "You" then
+						out = lang.t("nh.msg.mon_plays_item", { mon = L.monster(pm, true), item = L.item(pi) })
+					end
 				end
 			end
 		end
@@ -4018,6 +4352,22 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 		end
 	end
 
+	-- Simple 1-verb monster/object actions (placed AFTER messages_*.dl exact/pattern catalog so
+	-- exact entries like "The door resists!" or "The drawbridge disintegrates!" are never shadowed)
+	if not out then
+		local m_sub, m_verb = string_match(s, "^(.+) (%a+[%.!:]%.?%.?)$")
+		if m_sub and m_verb and m_sub ~= "You" then
+			if m_verb == "settles..." then
+				out = lang.t("nh.msg.obj_settles", { item = L.item(m_sub) })
+			else
+				local mv_key <const> = MON_SIMPLE_ACTION_KEYS[m_verb]
+				if mv_key then
+					out = lang.t(mv_key, { mon = L.monster(m_sub, true) })
+				end
+			end
+		end
+	end
+
 	-- 4. Farlook / auto_describe terrain & do_screen_description (`<sym>  <desc>` or `<terrain> [(invalid target)]`)
 	if not out then
 		local base = s
@@ -4084,24 +4434,20 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 		end
 	end
 
-	out = out or raw
-	if cache_msg_n >= 512 then
-		cache_msg = table_create(0, 128)
-		cache_msg_n = 0
-	end
-	cache_msg[key] = out
-	cache_msg_n = cache_msg_n + 1
 	return out
 end
 
--- Translate NetHack prompt query (`yn`, `getlin`, `menu` title) & strip bracket key noise on touch.
+-- Translate NetHack prompt query (`yn`, `getlin`, `menu` title) & strip bracket key noise on question prompts.
 function L.prompt(raw, touch_ui)
 	if not raw or raw == "" then return "" end
 	local cur <const> = ensure_cache()
-	-- Strip trailing `[ynq] (n)` / `[a-z?*]` clutter for cleaner display
+	-- Only strip trailing `[ynq] (n)` / `[a-z?*]` clutter on actual '?' / ':' prompt queries,
+	-- never stripping option values like `[0=off]`, `[X]`, `[slime mold]` or bracketed notices.
 	local cleaned = trim(raw)
-	cleaned = string_gsub(cleaned, "%s*%[[^%]]+%]%s*%([^%)]+%)%s*$", "")
-	cleaned = string_gsub(cleaned, "%s*%[[^%]]+%]%s*$", "")
+	if string_find(cleaned, "?", 1, true) or string_find(cleaned, ":", 1, true) then
+		cleaned = string_gsub(cleaned, "%s*%[[^%]]+%]%s*%([^%)]+%)%s*$", "")
+		cleaned = string_gsub(cleaned, "%s*%[[^%]]+%]%s*$", "")
+	end
 	if cur == "english" then
 		return cleaned ~= "" and cleaned or raw
 	end
@@ -5128,6 +5474,72 @@ function L.bill_row(item_text, bill_price)
 	return lang.t("nh.bill.row", { cost = tostring(amt), item = item_tr })
 end
 
+-- Translate #options / #optionsfull rows while strictly preserving engine option keys and [values].
+local function localize_option_menu_row(raw, s, cur, touch_ui)
+	if s == "Use command '#optionsfull' to get the complete options list." then
+		if touch_ui then return lang.t("nh.menu.opt_use_full_touch") end
+		return cur ~= "english" and lang.t("nh.menu.opt_use_full_cmd") or raw
+	elseif s == "For a brief explanation of how this works, type '?' to select" then
+		if touch_ui then return lang.t("nh.menu.optfull_help_1_touch") end
+		return cur ~= "english" and lang.t("nh.menu.optfull_help_1") or raw
+	elseif s == "the next menu choice, then press <enter> or <return>." then
+		if touch_ui then return lang.t("nh.menu.optfull_help_2_touch") end
+		return cur ~= "english" and lang.t("nh.menu.optfull_help_2") or raw
+	elseif s == "[To suppress this menu help, toggle off the 'cmdassist' option.]" then
+		return cur ~= "english" and lang.t("nh.menu.optfull_suppress") or raw
+	end
+	-- Preserve option name + [value] (options.c:8655, 8924): e.g. "number_pad              [0=off]",
+	-- "fruit                   [slime mold]", "status condition fields [(16 currently set)]", "autoopen [X]".
+	local lead, opt_name, sp, val_raw, tail = string_match(raw, "^(%s*)([A-Za-z0-9_ %-]-)(%s+)(%[[^%]]*%])(.*)$")
+	if opt_name and opt_name ~= "" and val_raw and not string_find(opt_name, "[%?:]", 1) then
+		local t_trim <const> = trim(tail or "")
+		-- Real options rows have empty tail or "(for autopickup)"; never match "#?" lines like "adjust [A] adjust ..."
+		if t_trim ~= "" and t_trim ~= "(for autopickup)" then
+			return nil
+		end
+		if cur == "english" then return raw end
+		local val_out = val_raw
+		local cur_n = string_match(val_raw, "^%[%((%d+) currently set%)%]$")
+		if cur_n then
+			val_out = "[" .. lang.t("nh.menu.opt_cur_set", { n = cur_n }) .. "]"
+		end
+		local tail_out = (t_trim == "(for autopickup)") and (" " .. lang.t("nh.menu.opt_for_autopickup")) or ""
+		return lead .. opt_name .. sp .. val_out .. tail_out
+	end
+	return nil
+end
+
+-- Translate #? Extended Commands List (cmd.c:585-696) reusing nh.extcmd while keeping keywords & [m]/[A] flags.
+local function localize_extlist_row(s, cur, nh)
+	if cur == "english" then return nil end
+	if s == "[A] Command autocompletes" then
+		return (nh and nh.menu_row and nh.menu_row.a_command_autocompletes) or nil
+	end
+	local sq = string_match(s, '^Switch back from search %("(.+)"%)$')
+	if sq then
+		return lang.t("nh.menu.extlist_back_q", { q = sq })
+	end
+	local mp = string_match(s, "^%[m%] Command accepts '([^']+)' prefix$")
+	if mp then
+		return lang.t("nh.menu.extlist_m_pfx", { key = mp })
+	end
+	local cname, cflags, cdesc = string_match(s, "^([#%?a-zA-Z0-9_%-]+)%s+(%[[mA]+%])%s+(.+)$")
+	if cname and cflags and cdesc then
+		local tr <const> = L.extcmd_desc(cname, cdesc)
+		if tr ~= cdesc then
+			return string_format("%-14s %4s %s", cname, cflags, tr)
+		end
+	end
+	local cname2, cdesc2 = string_match(s, "^([#%?a-zA-Z0-9_%-]+)%s%s+(.+)$")
+	if cname2 and cdesc2 then
+		local tr <const> = L.extcmd_desc(cname2, cdesc2)
+		if tr ~= cdesc2 then
+			return string_format("%-14s      %s", cname2, tr)
+		end
+	end
+	return nil
+end
+
 -- Translate a menu item or menu section header row cleanly.
 function L.menu_row(raw, is_header, is_vanq, touch_ui, no_item_fallback, role_code, hero_name)
 	if not raw or raw == "" then return "" end
@@ -5144,6 +5556,10 @@ function L.menu_row(raw, is_header, is_vanq, touch_ui, no_item_fallback, role_co
 		end
 		return raw
 	end
+	local opt_row <const> = localize_option_menu_row(raw, s, cur, touch_ui == true)
+	if opt_row then
+		return opt_row
+	end
 	local dbg_id <const> = translate_dbg_id_row(s, touch_ui == true)
 	if dbg_id then
 		if cur == "english" and not touch_ui then
@@ -5159,6 +5575,24 @@ function L.menu_row(raw, is_header, is_vanq, touch_ui, no_item_fallback, role_co
 	if not nh then return raw end
 	local sp_row <const> = translate_spell_menu_row(s, is_header)
 	if sp_row then return sp_row end
+	local ext_row <const> = localize_extlist_row(s, cur, nh)
+	if ext_row then return ext_row end
+	-- #chronicle turn-indexed rows ("1: Smallfry the neutral male human Wizard entered the dungeon")
+	local ch_turn, ch_body = string_match(s, "^(%d+):%s+(.+)$")
+	if ch_turn and ch_body then
+		local ch_hero, ch_al, ch_gn, ch_rc, ch_rl = string_match(ch_body, "^(.+) the (%a+) (%a+) (%a+) ([A-Za-z]+) entered the dungeon$")
+		if ch_hero and ch_al and ch_gn and ch_rc and ch_rl then
+			local al_tr <const> = (nh.align and nh.align[norm_key(ch_al)]) or ch_al
+			local gn_tr <const> = (nh.gender and nh.gender[norm_key(ch_gn)]) or ch_gn
+			local rc_tr <const> = (nh.race and nh.race[norm_key(ch_rc)]) or ch_rc
+			local rl_tr <const> = (nh.role and nh.role[norm_key(ch_rl)]) or ch_rl
+			return lang.t("nh.msg.chronicle_enter", {
+				turn = ch_turn, hero = ch_hero, align = al_tr, gend = gn_tr, race = rc_tr, role = rl_tr,
+			})
+		end
+		local ch_tr <const> = L.message(ch_body, touch_ui == true, false, role_code, hero_name, true)
+		return lang.t("nh.msg.chronicle_turn", { turn = ch_turn, text = ch_tr })
+	end
 	if is_header then
 		if nh.menu_hdr and nh.menu_hdr[norm_key(s)] then
 			return nh.menu_hdr[norm_key(s)]
@@ -5357,10 +5791,15 @@ local function enc_hash(lines)
 end
 
 local function has_citation_line(lines)
-	for i = 1, #lines do
+	-- NetHack data.base citations appear after the entry body and carry attribution markers
+	-- (e.g. "[ Title, by Author ]"), never line-1 deity notices like "[Thoth has chosen you...]".
+	if #lines < 2 then return false end
+	for i = 2, #lines do
 		local t <const> = lines[i] and lines[i].text
 		if t and (string_match(t, "^%s*%[.+%]%s*$") or string_match(t, "^%s*%[%s*[^%]]+,%s*$")) then
-			return true
+			if string_find(t, ",", 2, true) or string_find(t, " -- ", 2, true) or string_find(t, " by ", 2, true) then
+				return true
+			end
 		end
 	end
 	return false

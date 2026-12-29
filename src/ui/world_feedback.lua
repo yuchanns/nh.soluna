@@ -101,14 +101,14 @@ function WorldFeedback:dismiss_engrave()
 	self._engrave_literal = false
 end
 
-local function translate_speech(raw, touch_ui, is_tut, role_code, hero_name, pre_tr)
-	local tr <const> = pre_tr or L.message(raw, touch_ui, is_tut, role_code, hero_name)
+local function translate_speech(raw, touch_ui, is_tut, role_code, hero_name, pre_tr, cnames)
+	local tr <const> = pre_tr or L.message(raw, touch_ui, is_tut, role_code, hero_name, false, cnames)
 	if tr ~= raw or lang.current() == "english" then
 		return tr
 	end
 	local inner <const> = string_match(raw, '^"(.+)"$')
 	if inner then
-		local tr_in <const> = L.message(inner, touch_ui, is_tut, role_code, hero_name)
+		local tr_in <const> = L.message(inner, touch_ui, is_tut, role_code, hero_name, false, cnames)
 		if tr_in ~= inner then
 			return tr_in
 		end
@@ -128,7 +128,7 @@ function WorldFeedback:_retranslate_if_needed(touch_ui, is_tut, role_code, hero_
 	self._last_role = role_code
 	self._last_hero_name = hero_name
 	if self._subtitle_raw then
-		self._subtitle = L.message(self._subtitle_raw, touch_ui, is_tut, role_code, hero_name)
+		self._subtitle = L.message(self._subtitle_raw, touch_ui, is_tut, role_code, hero_name, false, self._subtitle_custom)
 	end
 	if self._engrave_raw then
 		if self._engrave_literal then
@@ -140,9 +140,9 @@ function WorldFeedback:_retranslate_if_needed(touch_ui, is_tut, role_code, hero_
 	end
 	local bub <const> = self._bubble
 	if bub and bub.raw then
-		bub.text = translate_speech(bub.raw, touch_ui, is_tut, role_code, hero_name)
+		bub.text = translate_speech(bub.raw, touch_ui, is_tut, role_code, hero_name, nil, bub.cnames)
 		if bub.spk_raw then
-			bub.speaker = L.monster(bub.spk_raw, true)
+			bub.speaker = L.monster(bub.spk_raw, true, bub.cnames)
 		end
 	end
 	local dlg <const> = self._npc_dlg
@@ -150,13 +150,13 @@ function WorldFeedback:_retranslate_if_needed(touch_ui, is_tut, role_code, hero_
 		if bub and bub.raw == dlg.raw then
 			dlg.text = bub.text
 		else
-			dlg.text = translate_speech(dlg.raw, touch_ui, is_tut, role_code, hero_name)
+			dlg.text = translate_speech(dlg.raw, touch_ui, is_tut, role_code, hero_name, nil, dlg.cnames)
 		end
 		if dlg.spk_raw then
 			if bub and bub.spk_raw == dlg.spk_raw then
 				dlg.speaker = bub.speaker
 			else
-				dlg.speaker = L.monster(dlg.spk_raw, true)
+				dlg.speaker = L.monster(dlg.spk_raw, true, dlg.cnames)
 			end
 		end
 	end
@@ -190,7 +190,8 @@ function WorldFeedback:sync(snap, touch_ui, ctx, role_code, hero_name)
 		if mseq > prev_seq then
 			local raw <const> = msgs[i] or ""
 			local flags <const> = mm and mm.flags or 0
-			local tr <const> = L.message(raw, touch_ui, is_tut, rc, hero_name)
+			local cnames <const> = (mm and mm.custom_names) or ""
+			local tr <const> = L.message(raw, touch_ui, is_tut, rc, hero_name, false, cnames)
 
 			-- 1. Engraving / tutorial floor text -> compact warm parchment banner
 			-- Only translate built-in tutorial engravings inside tutorial games; preserve player text verbatim!
@@ -223,26 +224,26 @@ function WorldFeedback:sync(snap, touch_ui, ctx, role_code, hero_name)
 				local loc_y <const> = ((flags & FLAG_HAS_LOC) ~= 0 and mm.y > 0) and mm.y or hy
 				if spk and speech then
 					local quoted <const> = '"' .. speech .. '"'
-					local tr_speech <const> = translate_speech(quoted, touch_ui, is_tut, rc, hero_name)
-					local spk_name <const> = L.monster(spk, true)
+					local tr_speech <const> = translate_speech(quoted, touch_ui, is_tut, rc, hero_name, nil, cnames)
+					local spk_name <const> = L.monster(spk, true, cnames)
 					self._bubble = {
 						tx = loc_x, ty = loc_y,
-						raw = quoted, spk_raw = spk,
+						raw = quoted, spk_raw = spk, cnames = cnames,
 						text = tr_speech,
 						speaker = spk_name,
 						t = BUBBLE_TTL,
 					}
 					if measure_speech_width(ctx, tr_speech) > DLG_MIN_WIDTH then
-						self._npc_dlg = { raw = quoted, spk_raw = spk, speaker = spk_name, text = tr_speech, t = 5.5 }
+						self._npc_dlg = { raw = quoted, spk_raw = spk, cnames = cnames, speaker = spk_name, text = tr_speech, t = 5.5 }
 					end
 				else
 					-- Preserve full raw verbalize line (including quotes) and reuse already-localized `tr`
 					-- so shopkeeper & deity rules stay identical across overhead bubble, bottom dialogue,
 					-- chronicle, and live language switching without re-translating `raw`.
-					local tr_v <const> = translate_speech(raw, touch_ui, is_tut, rc, hero_name, tr)
-					self._bubble = { tx = loc_x, ty = loc_y, raw = raw, spk_raw = nil, text = tr_v, speaker = nil, t = BUBBLE_TTL }
+					local tr_v <const> = translate_speech(raw, touch_ui, is_tut, rc, hero_name, tr, cnames)
+					self._bubble = { tx = loc_x, ty = loc_y, raw = raw, spk_raw = nil, cnames = cnames, text = tr_v, speaker = nil, t = BUBBLE_TTL }
 					if measure_speech_width(ctx, tr_v) > DLG_MIN_WIDTH then
-						self._npc_dlg = { raw = raw, spk_raw = nil, speaker = nil, text = tr_v, t = 5.5 }
+						self._npc_dlg = { raw = raw, spk_raw = nil, cnames = cnames, speaker = nil, text = tr_v, t = 5.5 }
 					end
 				end
 			else
@@ -263,6 +264,7 @@ function WorldFeedback:sync(snap, touch_ui, ctx, role_code, hero_name)
 				end
 				-- 4. Frameless ambient subtitle (urgent crimson/amber or clean ivory)
 				self._subtitle_raw = raw
+				self._subtitle_custom = cnames
 				self._subtitle = tr
 				self._subtitle_t = SUBTITLE_TTL
 				self._subtitle_col = ((flags & FLAG_URGENT) ~= 0) and pui.AMBER or pui.TXT

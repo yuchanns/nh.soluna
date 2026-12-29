@@ -609,12 +609,16 @@ function Session:toggle_pickup_type(ch_byte)
 	return false
 end
 
+function Session:count_prefix()
+	local s <const> = self.snap
+	return (s and s.count_prefix) or 0
+end
+
 function Session:send_key_seq(keys)
 	if not self.started or not keys or #keys == 0 or not self:is_command() then return false end
 	if #keys == 1 then
 		return self:send_key(keys[1])
 	end
-	clear_pending_keys(self)
 	self._pending_keys = keys
 	self._pending_key_idx = 2
 	if send_raw_key(self, keys[1]) then

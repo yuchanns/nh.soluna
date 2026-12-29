@@ -325,7 +325,7 @@ struct nhrt_world {
 	char main_wep[64];
 	char swap_wep[64];
 	char underfoot_label[64];
-	char named_mons[256];
+	char named_mons[512];
 	uint32_t hero_step_seq;
 	uint32_t hero_snap_seq;
 	int16_t hero_step_x[NHRT_HERO_STEP_RING];
@@ -405,6 +405,7 @@ struct nhrt_history_item {
 	int32_t turn;
 	uint32_t flags;
 	const char *text;
+	const char *custom_names;
 };
 
 struct nhrt_skill_info {
@@ -498,6 +499,7 @@ struct nhrt_snapshot {
 	uint32_t dir_serial;
 	uint8_t dir_walk[NHRT_N_DIRS];
 	uint8_t dir_run[NHRT_N_DIRS];
+	uint8_t count_prefix;
 	char prompt_query[NHRT_LINE_BUF];
 	char prompt_resp[64];
 	char prompt_def;
@@ -513,6 +515,7 @@ struct nhrt_snapshot {
 	int16_t msg_x[NHRT_MAX_MSG_LINES];
 	int16_t msg_y[NHRT_MAX_MSG_LINES];
 	int32_t msg_turn[NHRT_MAX_MSG_LINES];
+	char msg_custom_names[NHRT_MAX_MSG_LINES][64];
 	uint32_t msg_seq;
 	int32_t message_count;
 	uint32_t hist_ver;

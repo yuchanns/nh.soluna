@@ -206,6 +206,7 @@ struct nhrt_state {
 	int16_t msg_x[NHRT_MAX_MSG_LINES];
 	int16_t msg_y[NHRT_MAX_MSG_LINES];
 	int32_t msg_turn[NHRT_MAX_MSG_LINES];
+	char msg_custom_names[NHRT_MAX_MSG_LINES][64];
 	uint32_t msg_seq;
 	int32_t message_count;
 	int32_t clear_msgs_on_next;
@@ -213,6 +214,7 @@ struct nhrt_state {
 	char history[NHRT_MAX_HISTORY][NHRT_LINE_BUF];
 	int32_t history_turn[NHRT_MAX_HISTORY];
 	uint32_t history_flags[NHRT_MAX_HISTORY];
+	char history_names[NHRT_MAX_HISTORY][64];
 	int32_t history_count;
 	int32_t history_head; /* oldest index when full */
 	int32_t history_iter;
@@ -281,6 +283,7 @@ struct nhrt_state {
 	uint32_t dir_serial;
 	uint8_t dir_walk[NHRT_N_DIRS];
 	uint8_t dir_run[NHRT_N_DIRS];
+	uint8_t count_prefix;
 	int32_t dir_inited;
 	char prompt_query[NHRT_LINE_BUF];
 	char prompt_resp[64];
@@ -1279,6 +1282,91 @@ static void commit_status_locked(void) {
 	G.status_buf_dirty = 0;
 }
 
+/* Single-pass O(N) scan of fmon for player-given names on non-M2_PNAME monsters
+ * excluding names colliding with a real M2_PNAME unique on the same floor. */
+static int collect_floor_named_mons(const char **out_names, int max_names, int include_dying) {
+	const char *uniques[32];
+	const char *cands[64];
+	int n_uniq = 0, n_cand = 0;
+	for (const struct monst *mt = fmon; mt; mt = mt->nmon) {
+		if (!mt->data) continue;
+		if (!include_dying && DEADMONSTER(mt)) continue;
+		if (type_is_pname(mt->data)) {
+			const char *pn = mon_pmname((struct monst *)mt);
+			if (pn && pn[0] && n_uniq < 32) uniques[n_uniq++] = pn;
+			continue;
+		}
+		if (mt->isshk || mt->ispriest || !has_mgivenname(mt)) continue;
+		const char *gn = MGIVENNAME(mt);
+		if (gn && gn[0] && n_cand < 64) cands[n_cand++] = gn;
+	}
+	if (n_cand == 0) return 0;
+	int n_out = 0;
+	for (int i = 0; i < n_cand && n_out < max_names; i++) {
+		const char *gn = cands[i];
+		int skip = 0;
+		for (int j = 0; j < n_uniq; j++) {
+			if (!strcmpi(uniques[j], gn)) { skip = 1; break; }
+		}
+		if (skip) continue;
+		for (int j = 0; j < n_out; j++) {
+			if (!strcmp(out_names[j], gn)) { skip = 1; break; }
+		}
+		if (skip) continue;
+		out_names[n_out++] = gn;
+	}
+	return n_out;
+}
+
+static int msg_contains_name(const char *msg, const char *gn) {
+	size_t glen = strlen(gn);
+	if (glen == 0) return 0;
+	if (strstr(msg, gn) != NULL) return 1;
+	/* Sentence-start Monnam() capitalizes the first ASCII letter of a lowercase given name. */
+	if (gn[0] >= 'a' && gn[0] <= 'z') {
+		char cap = (char)(gn[0] - 'a' + 'A');
+		const char *p = msg;
+		while ((p = strchr(p, cap)) != NULL) {
+			if (glen == 1 || strncmp(p + 1, gn + 1, glen - 1) == 0) return 1;
+			p++;
+		}
+	}
+	return 0;
+}
+
+static void match_msg_custom_names(const char *msg, char *out, size_t out_sz) {
+	out[0] = '\0';
+	if (!msg || !msg[0] || !fmon) return;
+	const char *nm[32];
+	int n = collect_floor_named_mons(nm, 32, 1);
+	if (n == 0) return;
+	size_t pos = 0;
+	for (int i = 0; i < n; i++) {
+		if (!msg_contains_name(msg, nm[i])) continue;
+		size_t glen = strlen(nm[i]);
+		if (pos + glen + (pos ? 1u : 0u) + 1u > out_sz) continue;
+		if (pos > 0) out[pos++] = '\n';
+		memcpy(out + pos, nm[i], glen);
+		pos += glen;
+		out[pos] = '\0';
+	}
+}
+
+static void capture_world_named_mons(struct nhrt_world *w) {
+	w->named_mons[0] = '\0';
+	const char *nm[32];
+	int n = collect_floor_named_mons(nm, 32, 0);
+	size_t pos = 0;
+	for (int i = 0; i < n; i++) {
+		size_t glen = strlen(nm[i]);
+		if (pos + glen + (pos ? 1u : 0u) + 1u > sizeof(w->named_mons)) continue;
+		if (pos > 0) w->named_mons[pos++] = '\n';
+		memcpy(w->named_mons + pos, nm[i], glen);
+		pos += glen;
+		w->named_mons[pos] = '\0';
+	}
+}
+
 static void capture_world_locked(void) {
 	struct nhrt_world *w = &G.world;
 	if (!G.map_drawn || u.uz.dlevel <= 0 || !isok(u.ux, u.uy)) {
@@ -1660,41 +1748,7 @@ static void capture_world_locked(void) {
 	if (can_enh > 0) sflags |= NHRT_SFLAG_CAN_ENHANCE;
 	w->state_flags = sflags;
 
-	/* Collect player-given names on current floor (non-M2_PNAME monsters without same-floor
-	 * real-unique collision) so bare-name localization preserves e.g. a kitten named "Medusa"
-	 * without breaking translation of the real Medusa boss. */
-	w->named_mons[0] = '\0';
-	{
-		size_t nm_pos = 0;
-		for (const struct monst *mt = fmon; mt; mt = mt->nmon) {
-			if (DEADMONSTER(mt) || mt->isshk || mt->ispriest || !mt->data) continue;
-			if (type_is_pname(mt->data) || !has_mgivenname(mt)) continue;
-			const char *gn = MGIVENNAME(mt);
-			if (!gn || !gn[0]) continue;
-			size_t glen = strlen(gn);
-			int collide = 0;
-			for (const struct monst *m2 = fmon; m2; m2 = m2->nmon) {
-				if (DEADMONSTER(m2) || !m2->data || !type_is_pname(m2->data)) continue;
-				const char *pn = mon_pmname((struct monst *)m2);
-				if (pn && !strcmpi(pn, gn)) { collide = 1; break; }
-			}
-			if (collide) continue;
-			int dup = 0;
-			const char *p = w->named_mons;
-			while (*p) {
-				const char *nl = strchr(p, '\n');
-				size_t tok_len = nl ? (size_t)(nl - p) : strlen(p);
-				if (tok_len == glen && !strncmpi(p, gn, glen)) { dup = 1; break; }
-				p = nl ? (nl + 1) : (p + tok_len);
-			}
-			if (dup) continue;
-			if (nm_pos + glen + (nm_pos ? 1u : 0u) + 1u > sizeof(w->named_mons)) break;
-			if (nm_pos > 0) w->named_mons[nm_pos++] = '\n';
-			memcpy(w->named_mons + nm_pos, gn, glen);
-			nm_pos += glen;
-			w->named_mons[nm_pos] = '\0';
-		}
-	}
+	capture_world_named_mons(w);
 
 	w->underfoot_kind = NHRT_UF_NONE;
 	w->underfoot_count = 0;
@@ -2070,7 +2124,7 @@ static void win_append_item_locked(
 	e->text = dup_utf8_clean(str);
 }
 
-static void push_history_locked(const char *msg, int32_t turn, uint32_t mflags) {
+static void push_history_locked(const char *msg, int32_t turn, uint32_t mflags, const char *cnames) {
 	if (!msg || !*msg) return;
 	int32_t slot;
 	if (G.history_count < NHRT_MAX_HISTORY) {
@@ -2083,6 +2137,7 @@ static void push_history_locked(const char *msg, int32_t turn, uint32_t mflags) 
 	copy_utf8_clean(G.history[slot], NHRT_LINE_BUF, msg);
 	G.history_turn[slot] = turn;
 	G.history_flags[slot] = mflags;
+	copy_str(G.history_names[slot], sizeof(G.history_names[slot]), cnames ? cnames : "");
 	G.hist_ver++;
 }
 
@@ -2100,8 +2155,10 @@ static void push_message_locked(int32_t attr, const char *str) {
 	}
 	int32_t turn = (int32_t)svm.moves;
 	uint32_t seq = ++G.msg_seq;
+	char cnames[64];
+	match_msg_custom_names(str, cnames, sizeof(cnames));
 	if (!(attr & ATR_NOHISTORY)) {
-		push_history_locked(str, turn, mflags);
+		push_history_locked(str, turn, mflags, cnames);
 	}
 	int32_t dst_idx;
 	if (G.message_count < NHRT_MAX_MSG_LINES) {
@@ -2113,6 +2170,7 @@ static void push_message_locked(int32_t attr, const char *str) {
 		memmove(&G.msg_x[0], &G.msg_x[1], (size_t)(NHRT_MAX_MSG_LINES - 1) * sizeof(int16_t));
 		memmove(&G.msg_y[0], &G.msg_y[1], (size_t)(NHRT_MAX_MSG_LINES - 1) * sizeof(int16_t));
 		memmove(&G.msg_turn[0], &G.msg_turn[1], (size_t)(NHRT_MAX_MSG_LINES - 1) * sizeof(int32_t));
+		memmove(G.msg_custom_names[0], G.msg_custom_names[1], (size_t)(NHRT_MAX_MSG_LINES - 1) * sizeof(G.msg_custom_names[0]));
 		dst_idx = NHRT_MAX_MSG_LINES - 1;
 	}
 	copy_utf8_clean(G.messages[dst_idx], NHRT_LINE_BUF, str);
@@ -2121,13 +2179,15 @@ static void push_message_locked(int32_t attr, const char *str) {
 	G.msg_x[dst_idx] = mx;
 	G.msg_y[dst_idx] = my;
 	G.msg_turn[dst_idx] = turn;
+	copy_str(G.msg_custom_names[dst_idx], sizeof(G.msg_custom_names[dst_idx]), cnames);
 	G.generation++;
 }
 
 static void sync_dir_keys_locked(void) {
 	if (!gc.Cmd.dirchars) return;
 	uint32_t cur = (uint32_t)gc.Cmd.serialno;
-	if (G.dir_inited && G.dir_serial == cur) return;
+	uint8_t count_pfx = gc.Cmd.num_pad ? (uint8_t)(unsigned char)gc.Cmd.spkeys[NHKF_COUNT] : 0;
+	if (G.dir_inited && G.dir_serial == cur && G.count_prefix == count_pfx) return;
 	for (int d = 0; d < NHRT_N_DIRS; d++) {
 		unsigned char w = (unsigned char)cmd_from_dir(d, MV_WALK);
 		if (!w) w = (unsigned char)gc.Cmd.dirchars[d];
@@ -2135,6 +2195,7 @@ static void sync_dir_keys_locked(void) {
 		G.dir_walk[d] = w;
 		G.dir_run[d] = r ? r : w;
 	}
+	G.count_prefix = count_pfx;
 	G.dir_serial = cur;
 	G.dir_inited = 1;
 }
@@ -3307,8 +3368,11 @@ static char *nhw_getmsghistory(boolean init) {
 
 static void nhw_putmsghistory(const char *msg, boolean restoring) {
 	(void)restoring;
+	if (!msg || !*msg) return;
 	nh_mutex_lock(&G.mu);
-	push_history_locked(msg, (int32_t)svm.moves, 0);
+	char cnames[64];
+	match_msg_custom_names(msg, cnames, sizeof(cnames));
+	push_history_locked(msg, (int32_t)svm.moves, 0, cnames);
 	nh_mutex_unlock(&G.mu);
 }
 
@@ -3800,6 +3864,8 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 	G.last_dlevel = -1;
 	G.message_count = 0;
 	G.msg_seq = 0;
+	G.history_count = 0;
+	G.history_head = 0;
 	G.hist_ver = 0;
 	G.status_cond_mask = 0;
 	G.status_cond_valid = 0;
@@ -3840,6 +3906,7 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 	G.dir_inited = 0;
 	memset(G.dir_walk, 0, sizeof(G.dir_walk));
 	memset(G.dir_run, 0, sizeof(G.dir_run));
+	G.count_prefix = 0;
 	G.started = 1;
 	G.running = 1;
 	G.in_game = 0;
@@ -3941,6 +4008,7 @@ NHRT_API void nhrt_get_snapshot(struct nhrt_snapshot *out) {
 	out->dir_serial = G.dir_serial;
 	memcpy(out->dir_walk, G.dir_walk, sizeof(G.dir_walk));
 	memcpy(out->dir_run, G.dir_run, sizeof(G.dir_run));
+	out->count_prefix = G.count_prefix;
 	copy_str(out->prompt_query, NHRT_LINE_BUF, G.prompt_query);
 	copy_str(out->prompt_resp, sizeof(out->prompt_resp), G.prompt_resp);
 	out->prompt_def = G.prompt_def;
@@ -3954,6 +4022,7 @@ NHRT_API void nhrt_get_snapshot(struct nhrt_snapshot *out) {
 	memcpy(out->msg_x, G.msg_x, sizeof(out->msg_x));
 	memcpy(out->msg_y, G.msg_y, sizeof(out->msg_y));
 	memcpy(out->msg_turn, G.msg_turn, sizeof(out->msg_turn));
+	memcpy(out->msg_custom_names, G.msg_custom_names, sizeof(out->msg_custom_names));
 	out->msg_seq = G.msg_seq;
 	out->message_count = G.message_count;
 	out->hist_ver = G.hist_ver;
@@ -4337,6 +4406,7 @@ NHRT_API int32_t nhrt_visit_history(nhrt_history_cb cb, void *ud) {
 			hi.turn = G.history_turn[slot];
 			hi.flags = G.history_flags[slot];
 			hi.text = G.history[slot];
+			hi.custom_names = G.history_names[slot][0] ? G.history_names[slot] : NULL;
 			cb(&hi, ud);
 		}
 	}

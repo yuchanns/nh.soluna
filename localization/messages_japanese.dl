@@ -1,10 +1,17 @@
 messages :
 	terms :
+		a_bridge : "橋"
+		a_cloud : "雲"
+		a_doorway : "出入口"
+		a_fountain : "泉"
+		a_headstone : "墓石"
+		a_wall : "壁"
 		acid : "酸"
 		air : "空中"
 		altar : "祭壇"
 		amulet : "魔除け"
 		an_air_bubble : "気泡"
+		an_altar : "祭壇"
 		arm : "腕"
 		armor : "鎧"
 		arms : "両腕"
@@ -24,8 +31,10 @@ messages :
 		bone : "骨"
 		book : "本"
 		boots : "靴"
+		bottom : "底"
 		boulder : "大岩"
 		brain : "頭"
+		bridge : "橋"
 		briefly : "一瞬"
 		brighten : "明るくなる"
 		brightly : "明るく"
@@ -162,7 +171,7 @@ messages :
 		mist : "霧"
 		mithril : "ミスリル"
 		moat : "堀"
-		molten_lava : "溶岩"
+		molten_lava : "煮えたぎる溶岩"
 		mouth : "口"
 		much_better : "ずっと良くなった"
 		much_faster : "ずっと速く"
@@ -259,6 +268,10 @@ messages :
 		tentacles : "触手"
 		tepid : "ぬるい"
 		terrible : "ひどい"
+		the_air : "空中"
+		the_bottom : "底"
+		the_lava : "溶岩"
+		the_stairs : "階段"
 		thin_ice : "薄い氷"
 		throat : "のど"
 		throne : "玉座"
@@ -453,7 +466,12 @@ messages :
 		{ "As you kick the door, it shatters to pieces!", "扉を蹴ると、粉々に砕け散った！" }
 		{ "As you sit on the throne, your body and mind start to warp.", "玉座に腰を下ろすと、心身が歪み始めた。" }
 		{ "As your mind turns inward on itself, you forget everything else.", "心が内へと向かい、他のすべてを忘れ去った。" }
+		{ "Ask about '&' or '?' to get more info.", "'&' または '?' を入力すると詳しい説明が表示されます。" }
+		{ "Ask about '&' or '?' to get more info. (For ESC, type it twice.)", "'&' または '?' を入力すると詳しい説明が表示されます。（ESC を調べるには2回押してください。）" }
 		{ "Batteries have not been invented yet.", "電池はまだ発明されていない。" }
+		{ "Being blind, you cannot read the formula on the scroll.", "目が見えないため、巻物に書かれた呪文を読めない。" }
+		{ "Being blind, you cannot read the mystic runes.", "目が見えないため、魔導書の神秘の文字を読めない。" }
+		{ "Being blind, you cannot read the words.", "目が見えないため、書かれた文字を読めない。" }
 		{ "Being confused you have difficulties in controlling your actions.", "混乱しているため、行動をうまく制御できない。" }
 		{ "Being so trippy, you screw up...", "幻覚で頭がぼんやりして失敗してしまった……" }
 		{ "Being unconscious, you cannot control your teleport.", "意識を失っているため、瞬間移動を制御できない。" }
@@ -482,6 +500,7 @@ messages :
 		{ "CRASH! You destroy it.", "ガシャン！それを破壊した。" }
 		{ "CRASH! You destroy the throne.", "ガシャン！玉座を破壊した。" }
 		{ "Choose an item; use ESC to decline.", "品を一つ選択（ESCで中止）。" }
+		{ "Chronicle was turned off during compile-time.", "このビルドでは年代記機能が無効になっている。" }
 		{ "Clang!", "カーン！" }
 		{ "Clash!", "ガキン！" }
 		{ "Core dumped.", "コアを吐き出した。" }
@@ -595,11 +614,14 @@ messages :
 		{ "No charge.", "お代は不要だった。" }
 		{ "No chronicled events.", "記録された出来事はない。" }
 		{ "No count allowed with this command.", "この指令では数量を指定できない。" }
+		{ "No creatures have been genocided yet.", "今のところ絶滅させられた魔物はいない。" }
+		{ "No creatures have been genocided.", "まだ絶滅させられた魔物はいない。" }
 		{ "No creatures have been vanquished.", "まだ魔物を倒していない。" }
 		{ "No mere dungeon adventurer could write that.", "ただの迷宮の冒険者にそんなものは書けない。" }
 		{ "No objects buried.", "何も埋まらなかった。" }
 		{ "No objects here or adjacent to bury.", "ここや隣接する場所には埋める物がない。" }
 		{ "No relevant items selected.", "該当する品が選ばれていない。" }
+		{ "No species were genocided or became extinct.", "絶滅または根絶された種族はない。" }
 		{ "No travel destination set.", "移動先が設定されていない。" }
 		{ "None of your discoveries can be assigned names...", "識別済みの品に名前を付けられるものはない……" }
 		{ "Not applicable.", "該当なし。" }
@@ -899,7 +921,7 @@ messages :
 		{ "Unfortunately, you don't know how to fly.", "あいにく、空の飛び方を知らない。" }
 		{ "Unspeakable cruelty and harm lurk down there.", "言葉では言い表せぬ残虐と災厄が下に潜んでいる。" }
 		{ "Up, up, and awaaaay! You're walking on air!", "高く、さらに高く、空の彼方へ！空中を歩いている！" }
-		{ "Use #optionsfull to set any option instead.", "代わりに #optionsfull で任意のオプションを設定せよ。" }
+		{ "Use #optionsfull to set any option instead.", "任意の設定を変更するには #optionsfull を使用してください。" }
 		{ "Using your camera underwater would void the warranty.", "水中で写真機を使うと保証対象外になってしまう。" }
 		{ "Vlad's doppelganger is amused.", "ヴラドのドッペルゲンガーは面白がっている。" }
 		{ "Wait! There's a hidden monster there!", "待て！そこに魔物が潜んでいる！" }
@@ -1361,6 +1383,7 @@ messages :
 		{ "You gaze at no place in particular.", "とりたててどこも見つめなかった。" }
 		{ "You generate a raucous noise.", "耳障りな騒音を立てた。" }
 		{ "You get a bad feeling about this.", "これについては嫌な予感がする。" }
+		{ "You get a slight headache.", "軽い頭痛がした。" }
 		{ "You get regurgitated!", "吐き出された！" }
 		{ "You get released!", "あなたは解放された！" }
 		{ "You get the impression it was not terribly bright.", "それほどまぶしくはなかった気がする。" }
@@ -1630,6 +1653,7 @@ messages :
 		{ "You suddenly fall asleep!", "突然眠りに落ちてしまった！" }
 		{ "You suddenly feel weaker!", "急に力が弱まった気がする！" }
 		{ "You suddenly realize it is unnaturally quiet.", "ふと、不気味なほど静まり返っていることに気づいた。" }
+		{ "You surreptitiously sniff under your arm.", "そっと自分の脇の下のにおいをかいだ。" }
 		{ "You swish around a little.", "水中で少しばしゃばしゃ動いた。" }
 		{ "You switch to your primary weapon.", "主武器に持ち替えた。" }
 		{ "You tear it up.", "それを破り捨てた。" }
@@ -1748,6 +1772,7 @@ messages :
 		{ "Your trap setting attempt fails.", "わなの設置に失敗した。" }
 		{ "Your velocity suddenly seems very uncertain!", "突然、自分の速度がひどく不確かになった気がする！" }
 		{ "Your vision becomes clear.", "視界がはっきりした。" }
+		{ "Your wallet is empty.", "財布は空だ。" }
 		{ "Your weapon feels warm for a moment.", "武器が一瞬あたたかく感じられた。" }
 		{ "Your webbing vanishes!", "張ったクモの巣が消え去った！" }
 		{ "Yuck!", "うげっ！" }
@@ -1772,6 +1797,7 @@ messages :
 		{ "\"That's in addition to the cost of your %o itself, of course.\"", "「もちろん、お前の${1}自体の代金とは別勘定だぞ。」" }
 		{ "\"We will guard it in case it is ever needed again, %m forbid.\"", "「再び必要になる日に備え我らが守ろう。${1}に誓ってそんな日が来ぬことを願うがな。」" }
 		{ "As you read the book, it radiates explosive energy in your %t!", "魔導書を読んでいると、あなたの${1}の前で爆発的な魔力が放たれた！" }
+		{ "As you put %o inside, you are blasted by a magical explosion!", "${1}を入れた瞬間、魔法の爆発に吹き飛ばされた！" }
 		{ "\"That's in addition to the cost of my %o itself, of course.\"", "「もちろん、こちらの${1}自体の代金とは別勘定だぞ。」" }
 		{ "You accept %m's gift in the spirit in which it was intended.", "${1}からの贈り物をありがたく受け取った。" }
 		{ "You are incapable of calling upon %m to turn aside evilness.", "${1}に祈って邪悪を退ける力がない。" }
@@ -1867,6 +1893,7 @@ messages :
 		{ "%o resists being held second to another weapon!", "${1}は他の武器の副武器にされるのを拒んだ！" }
 		{ "A mysterious force prevents you teleporting %m!", "不思議な力が${1}を瞬間移動させるのを阻んだ！" }
 		{ "A trap door in %t opens, but nothing falls out!", "${1}の落とし戸が開いたが、何も落ちてこなかった！" }
+		{ "A trap door opens, but %m doesn't fall through.", "落とし戸が開いたが、${1}は落ちなかった。" }
 		{ "As you open the bottle, an enormous %m emerges!", "瓶の栓を開けると、巨大な${1}が飛び出してきた！" }
 		{ "For some reason, %m's presence is known to you.", "なぜか${1}の存在がはっきりと感じ取れた。" }
 		{ "Gazing at the awake %m is not a very good idea.", "起きている${1}をじっと見つめるのはあまり良い考えではない。" }
@@ -1886,6 +1913,7 @@ messages :
 		{ "%m is not near enough to receive your payment.", "${1}は代金を受け取るには遠すぎる。" }
 		{ "%m is too far away to see herself in the dark.", "${1}は遠すぎて暗闇の中で自分の姿を見ることができない。" }
 		{ "%m is too far away to see himself in the dark.", "${1}は遠すぎて暗闇の中で自分の姿を見ることができない。" }
+		{ "%m reaches out, and you feel fever and chills.", "${1}が手を伸ばすと、悪寒と高熱に襲われた。" }
 		{ "%m seems concerned that you want to sell that.", "あなたがそれを売ろうとしているのを見て、${1}は心配しているようだ。" }
 		{ "%m seems horrified that you want to sell that.", "あなたがそれを売ろうとしているのを見て、${1}はぞっとしているようだ。" }
 		{ "%o resist being held second to another weapon!", "${1}は他の武器の副武器にされるのを拒んだ！" }
@@ -1933,6 +1961,7 @@ messages :
 		{ "The ball and chain are buried firmly in the %t.", "鉄球と鎖が${1}に深くめり込んでいる。" }
 		{ "Thump! Your blow bounces harmlessly off the %t.", "ドスン！攻撃は${1}に弾かれて効かなかった。" }
 		{ "You cannot loot things that are deep in the %t.", "${1}の奥深くにあるものを漁ることはできない。" }
+		{ "%m stops momentarily and appears to cringe.", "${1}は一瞬立ち止まり、すくんだように見えた。" }
 		{ "%o must be wielded before it can be thrown.", "${1}は手に装備してからでないと投げられない。" }
 		{ "%o protects you from the sharp iron spikes.", "${1}が鋭い鉄のトゲから守ってくれた。" }
 		{ "%t bear trap closes harmlessly through you.", "トラバサミが閉じたが、あなたの体をすり抜けて無傷だった。" }
@@ -2016,6 +2045,7 @@ messages :
 		{ "%m reaches towards your distorted image.", "${1}は水面に歪んだあなたの姿へ手を伸ばした。" }
 		{ "%m roars: \"Thou dost profane my shrine!\"", "${1}は怒号を上げた：「汝、我が聖域を汚すか！」" }
 		{ "%m starts to attack you, but pulls back.", "${1}はあなたを攻撃しようとしたが、思いとどまって身を引いた。" }
+		{ "%m tries to take your gold, but fails...", "${1}はあなたの金貨を盗もうとしたが失敗した……" }
 		{ "%m vanishes and reappears closer to you.", "${1}は姿を消し、以前より近くに再び現れた。" }
 		{ "%m' body takes on a normal transparency.", "${1}の体が普通に透き通ってきた。" }
 		{ "%o cannot be confined in such trappings.", "${1}をこのような容れ物に閉じ込めることはできない。" }
@@ -2045,7 +2075,10 @@ messages :
 		{ "\"Take off your %o; let me massage you.\"", "「${1}を脱いで。マッサージしてあげるわ。」" }
 		{ "\"Take off your %o; they're too clumsy.\"", "「${1}を脱いで。不器用になってしまうわ。」" }
 		{ "%m curses you in anger and frustration!", "${1}は怒りと苛立ちからあなたに悪態をついた！" }
+		{ "%m reaches out, and your body shrivels.", "${1}が手を伸ばすと、あなたの体は萎びてしまった。" }
 		{ "%m roars in anger: \"Thou shalt suffer!\"", "${1}は怒りの声を轟かせた：「汝に苦痛を与えん！」" }
+		{ "%m seems very disoriented for a moment.", "${1}は一瞬ひどくふらついたようだ。" }
+		{ "%m triggers a trap but nothing happens.", "${1}がわなを踏んだが何も起きなかった。" }
 		{ "%m vanishes and reappears farther away.", "${1}は姿を消し、以前より遠くに再び現れた。" }
 		{ "%o issues an unsettling shrill sound...", "${1}は不気味な甲高い音を響かせた……" }
 		{ "%o pulsates momentarily, then explodes!", "${1}は一瞬脈打ったかと思うと、爆発した！" }
@@ -2097,6 +2130,7 @@ messages :
 		{ "You have a feeling that %t is amiss...", "${1}がおかしいような気がする……" }
 		{ "You hear something hit %m with a thud!", "何かがドスンと${1}に当たる音が聞こえた！" }
 		{ "You notice %m, swaying with the music.", "音楽に合わせて揺れる${1}に気づいた。" }
+		{ "You try to shortchange %m, but fumble.", "${1}をごまかして少なく払おうとしたが失敗した。" }
 		{ "You're currently as %t as you can get.", "あなたは現在、これ以上ないほど${1}状態だ。" }
 		{ "Your %t is already covered by a towel.", "あなたの${1}はすでに手拭いで覆われている。" }
 		{ "Your %t suddenly aches very painfully!", "あなたの${1}が急に耐えがたいほど激しく痛み出した！" }
@@ -2113,6 +2147,7 @@ messages :
 		{ "%m is hit by a falling piercer (you)!", "${1}は落下してきたピアサー（あなた）に直撃された！" }
 		{ "%m is not interested in your payment.", "${1}はあなたの支払いに関心がないようだ。" }
 		{ "%m isn't capable of jumping in place.", "${1}はその場で跳び上がることはできない。" }
+		{ "%m reaches out with its deadly touch.", "${1}が死の手を伸ばして触れてきた。" }
 		{ "%o pulsate momentarily, then explode!", "${1}は一瞬脈打ったかと思うと、爆発した！" }
 		{ "(But in fact it was mildly stale %t.)", "（だが実のところ、少し気の抜けた${1}だった。）" }
 		{ "In fact, you've totally destroyed %o.", "それどころか、${1}を完全に壊してしまった。" }
@@ -2179,7 +2214,11 @@ messages :
 		{ "%m briefly seems to be transparent.", "${1}が一瞬透けて見えた。" }
 		{ "%m doesn't like being called names!", "${1}は勝手に名前をつけられるのを嫌がった！" }
 		{ "%m is frightened by its reflection.", "${1}は鏡に映った自分の姿におびえた。" }
+		{ "%m is in no mood for consultations.", "${1}は今は相談に乗る気分ではないようだ。" }
+		{ "%m is jolted with your electricity!", "${1}はあなたの電撃を激しく浴びた！" }
 		{ "%m preaches the virtues of poverty.", "${1}は清貧の美徳を説いた。" }
+		{ "%m seems to be demanding something.", "${1}は何かを要求しているようだ。" }
+		{ "%m vanishes and reappears close by.", "${1}は姿を消し、すぐ近くに再び現れた。" }
 		{ "%m vanishes and reappears near you.", "${1}は姿を消し、あなたの近くに再び現れた。" }
 		{ "%m very hurriedly regurgitates you!", "${1}は慌ててあなたを吐き出した！" }
 		{ "A %t ooze gushes up from the drain!", "排水口から${1}ドロドロしたものが噴き出した！" }
@@ -2216,6 +2255,7 @@ messages :
 		{ "%m is there that you couldn't see.", "そこにはあなたが見えていなかった${1}がいた。" }
 		{ "%m points all around, then curses.", "${1}は周囲を指差し、呪いの言葉を吐いた。" }
 		{ "%m pricks through your right boot!", "${1}の攻撃が右のブーツを貫いた！" }
+		{ "%m seems disoriented for a moment.", "${1}は一瞬ふらついたようだ。" }
 		{ "%m's gaze makes you very sleepy...", "${1}の視線により強烈な眠気に襲われた……" }
 		{ "%o flicker for a moment, then die.", "${1}は一瞬ちらつき、やがて消えてしまった。" }
 		{ "%t is in fine health for a statue.", "石像にしては、${1}はすこぶる健康そうだ。" }
@@ -2255,11 +2295,14 @@ messages :
 		{ "You hear %m attempting to incant %w.", "${1}が${2}と唱えようとする声が聞こえた。" }
 		{ "As you fall, you touch the %m corpse.", "落ちていく際、${1}の死体に触れてしまった。" }
 		{ "\"By thine Imperious order, %t...\"", "「かしこまりましてございます、${1}……」" }
+		{ "%m attacks you with a fiery gaze!", "${1}が灼熱の視線で攻撃してきた！" }
+		{ "%m doesn't fall through the hole.", "${1}は穴から落ちなかった。" }
 		{ "%m inside the box is still alive!", "箱の中の${1}はまだ生きていた！" }
 		{ "%m is no longer in your clutches.", "${1}はあなたの手から逃れた。" }
 		{ "%m pricks through your left boot!", "${1}の攻撃が左のブーツを貫いた！" }
 		{ "%m remits your gold to the vault.", "${1}はあなたの金貨を宝物庫へ納めた。" }
 		{ "%m seems not to notice your gaze.", "${1}はあなたの視線に気づいていないようだ。" }
+		{ "%m seems to shimmer for a moment.", "${1}の姿が一瞬ゆらいだように見えた。" }
 		{ "%m' gaze makes you very sleepy...", "${1}の視線により強烈な眠気に襲われた……" }
 		{ "%o can't wipe out this engraving.", "${1}ではこの刻印を消し去れない。" }
 		{ "A little %t around you vaporizes.", "周囲のわずかな${1}が蒸発した。" }
@@ -2307,6 +2350,7 @@ messages :
 		{ "%m finishes taking off his suit.", "${1}は鎧を脱ぎ終えた。" }
 		{ "%m finishes taking off its suit.", "${1}は鎧を脱ぎ終えた。" }
 		{ "%m is too heavy for you to lift.", "${1}は重すぎて持ち上げられない。" }
+		{ "%m unfolds and you are released!", "${1}が体を広げ、あなたは解放された！" }
 		{ "%o already has a published name.", "${1}にはすでに出版された書名がついている。" }
 		{ "%o becomes entangled in the web.", "${1}がクモの巣に絡みついた。" }
 		{ "%o suddenly rolls away from you!", "${1}が急にあなたから転がり去った！" }
@@ -2397,7 +2441,10 @@ messages :
 		{ "Your left %t spasms and drops %o!", "あなたの左${1}がけいれんし、${2}を取り落とした！" }
 		{ "You are no longer stuck in the %t.", "もはや${1}に捕らわれていない。" }
 		{ "You pop out of the %t like a cork!", "コルク栓のように${1}からぽんと浮かび上がった！" }
+		{ "%m is jolted with electricity!", "${1}は激しい電撃を浴びた！" }
+		{ "%m looks puzzled for a moment.", "${1}は一瞬戸惑ったようだ。" }
 		{ "%m looks sound and hale again.", "${1}はすっかり元気を取り戻したようだ。" }
+		{ "%m lunges forward and recoils!", "${1}は前に飛びかかり、すぐ身を引いた！" }
 		{ "%m points at you, then curses.", "${1}はあなたを指差し、呪いの言葉を吐いた。" }
 		{ "%m was hidden under something!", "${1}が何かの下に潜んでいた！" }
 		{ "%m was hidden under the water!", "${1}が水面の下に潜んでいた！" }
@@ -2454,9 +2501,13 @@ messages :
 		{ "%m breaks loose of its leash!", "${1}は引き紐を引きちぎった！" }
 		{ "%m can no longer contain you.", "${1}はもはやあなたを体内に留めておけない。" }
 		{ "%m casts a spell at thin air!", "${1}は虚空へ呪文を唱えた！" }
+		{ "%m doesn't fall into the pit.", "${1}は落とし穴に落ちなかった。" }
 		{ "%m doesn't have a reflection.", "${1}は鏡に映らない。" }
+		{ "%m loosens its grip slightly.", "${1}の締め付けがわずかに緩んだ。" }
+		{ "%m seems to have indigestion.", "${1}は消化不良を起こしたようだ。" }
 		{ "%m very hurriedly expels you!", "${1}は慌ててあなたを放り出した！" }
 		{ "%m' medallion begins to glow!", "${1}の魔除けが輝き始めた！" }
+		{ "%m's body crumbles into dust.", "${1}の体は塵となって崩れ落ちた。" }
 		{ "%o begins to shine radiantly!", "${1}がまばゆく光り輝き始めた！" }
 		{ "%o begins to shine strangely!", "${1}が奇妙な光を放ち始めた！" }
 		{ "%o glow with a strange light!", "${1}が不思議な光を放って輝いている！" }
@@ -2511,6 +2562,7 @@ messages :
 		{ "%m is covered with your goo!", "${1}はあなたの粘液まみれになった！" }
 		{ "%m smirks with satisfaction.", "${1}は満足げににやりと笑った。" }
 		{ "%m snarls and tries again...", "${1}はうなり声を上げて再び襲いかかった……" }
+		{ "%m stares piercingly at you!", "${1}が鋭い視線であなたをにらみつけた！" }
 		{ "%m's lantern is getting dim.", "${1}のランタンが暗くなってきた。" }
 		{ "%o are attached to your pet.", "${1}はあなたのペットにつながっている。" }
 		{ "%o begins to shine brightly!", "${1}が明るく輝き始めた！" }
@@ -2565,14 +2617,17 @@ messages :
 		{ "You try to crawl out of the %t.", "${1}から這い上がろうとした。" }
 		{ "%m are already nonexistent.", "${1}はすでに存在しない。" }
 		{ "%m attacks you by surprise!", "${1}が奇襲を仕掛けてきた！" }
+		{ "%m escapes down the ladder!", "${1}は梯子を下りて逃げた！" }
 		{ "%m is blinded by the flash!", "${1}は閃光で目が見えなくなった！" }
 		{ "%m is blinded by the venom.", "${1}は毒液で目が見えなくなった。" }
 		{ "%m is confused from hunger.", "${1}は空腹で混乱している。" }
 		{ "%m is now ready for battle!", "${1}は戦闘態勢に入った！" }
+		{ "%m pretends to be friendly.", "${1}は友好的なふりをしている。" }
 		{ "%m pulls free of her leash!", "${1}は引き紐を振りほどいた！" }
 		{ "%m pulls free of his leash!", "${1}は引き紐を振りほどいた！" }
 		{ "%m pulls free of its leash!", "${1}は引き紐を振りほどいた！" }
 		{ "%m seems not to notice you.", "${1}はあなたに気づいていないようだ。" }
+		{ "%m seems to be yanked down!", "${1}は下へ引きずり込まれたようだ！" }
 		{ "%m swaps places with you...", "${1}があなたと場所を入れ替えた……" }
 		{ "%m whispers an incantation.", "${1}は呪文を小声で唱えた。" }
 		{ "%m' lantern is getting dim.", "${1}のランタンが暗くなってきた。" }
@@ -2630,15 +2685,23 @@ messages :
 		{ "\"How dare you %t my door?\"", "「よくも俺の扉を壊しやがったな！？」" }
 		{ "\"How dare you %t my shop?\"", "「よくも俺の店を荒らしやがったな！？」" }
 		{ "%m absorbs the deadly ray!", "${1}は死の光線を吸収した！" }
+		{ "%m cannot escape from you!", "${1}はあなたから逃げられない！" }
+		{ "%m draws back as you drop!", "あなたが落ちると${1}は身を引いた！" }
 		{ "%m ignores her reflection.", "${1}は鏡に映った自分の姿を無視した。" }
 		{ "%m ignores his reflection.", "${1}は鏡に映った自分の姿を無視した。" }
 		{ "%m ignores its reflection.", "${1}は鏡に映った自分の姿を無視した。" }
 		{ "%m is already called that.", "${1}はすでにその名で呼ばれている。" }
 		{ "%m is choked by the leash!", "${1}は引き紐で首が締まった！" }
+		{ "%m is frozen by your gaze!", "${1}はあなたの視線で凍りついた！" }
 		{ "%m is put to sleep by you!", "${1}を眠らせた！" }
+		{ "%m munches on some spikes!", "${1}はトゲをボリボリ噛み砕いた！" }
+		{ "%m recoils from the light!", "${1}は光に怯んで後ずさった！" }
+		{ "%m surrenders to the fire.", "${1}は炎に焼かれて力尽きた。" }
 		{ "%m triggers the fire trap!", "${1}は炎のわなを発動させた！" }
 		{ "%m vanishes and reappears.", "${1}は姿を消し、再び現れた。" }
 		{ "%m' corpse ends up buried.", "${1}の死体は土に埋もれてしまった。" }
+		{ "%m's shirt rips to shreds!", "${1}のシャツがずたずたに裂けた！" }
+		{ "%m's slime is burned away!", "${1}のスライムが焼き払われた！" }
 		{ "%o are instantly digested!", "${1}はたちまち消化されてしまった！" }
 		{ "%o catches fire and burns.", "${1}に火がつき燃え上がった。" }
 		{ "%o feel warm for a moment.", "${1}が一瞬温かく感じた。" }
@@ -2665,6 +2728,7 @@ messages :
 		{ "You feel aggravated at %m.", "${1}に対して苛立ちを覚えた。" }
 		{ "You feel appropriately %t.", "自分はふさわしく${1}であると感じた。" }
 		{ "You feel worried about %m.", "${1}のことが心配になった。" }
+		{ "You give %m all your gold.", "${1}に全額の金貨を渡した。" }
 		{ "You hear %t squeak nearby.", "近くできしむ音が聞こえた。" }
 		{ "You hold %o under the tap.", "${1}を蛇口の下にかざした。" }
 		{ "You see Medusa's lair, %t.", "メデューサの巣が見えた。${1}にある。" }
@@ -2690,9 +2754,12 @@ messages :
 		{ "You take a picture of the %t.", "あなたは${1}の写真を撮った。" }
 		{ "\"Thanks for the tip, %t.\"", "「チップをありがとうよ、あんた。」" }
 		{ "%m breaks out of the web.", "${1}はクモの巣から抜け出した。" }
+		{ "%m escapes up the ladder!", "${1}は梯子を上って逃げた！" }
 		{ "%m is blinded by the pie.", "${1}はパイで目が見えなくなった。" }
 		{ "%m is burning to a crisp!", "${1}はこんがり黒焦げになっている！" }
+		{ "%m is suddenly very cold!", "${1}は突然ひどく凍えた！" }
 		{ "%m loses its grip on you.", "${1}はあなたを掴み損ねた。" }
+		{ "%m shudders for a moment.", "${1}は一瞬身震いした。" }
 		{ "%m suddenly falls asleep!", "${1}は突然眠りに落ちた！" }
 		{ "%m suddenly seems weaker!", "${1}は急に弱ったようだ！" }
 		{ "%m, confused, disappears.", "${1}は戸惑った様子で姿を消した。" }
@@ -2743,7 +2810,9 @@ messages :
 		{ "%m doesn't seem to move!", "${1}は動く気配がない！" }
 		{ "%m finally lurches free.", "${1}はついに体勢を崩しながらも抜け出した。" }
 		{ "%m is freezing to death!", "${1}は凍え死にそうだ！" }
+		{ "%m is suddenly very hot!", "${1}は突然ひどく熱くなった！" }
 		{ "%m senses your presence.", "${1}はあなたの気配に気づいた。" }
+		{ "%m snatches the boulder.", "${1}は巨岩をひょいと掴み上げた。" }
 		{ "%m triggers a fire trap!", "${1}は炎のわなを発動させた！" }
 		{ "%o assaults your vision.", "${1}があなたの視覚を襲った。" }
 		{ "%o feels as good as new!", "${1}は新品同様の感触だ！" }
@@ -2766,6 +2835,7 @@ messages :
 		{ "More %t potions explode!", "さらにいくつかの${1}薬が爆発した！" }
 		{ "Some %t potions explode!", "いくつかの${1}薬が爆発した！" }
 		{ "Suddenly, %m disappears.", "突然、${1}は姿を消した。" }
+		{ "Suddenly, you notice %m.", "突然、${1}に気づいた。" }
 		{ "That %o was not trapped.", "その${1}にはわなは仕掛けられていなかった。" }
 		{ "The %t flow seems fixed.", "${1}の流れが一定になったようだ。" }
 		{ "The wrapper reads: \"%w\".", "包み紙には「${1}」と書かれている。" }
@@ -2807,14 +2877,20 @@ messages :
 		{ "\"Who dared %t my shop?\"", "「俺の店を荒らしたのはどこのどいつだ！？」" }
 		{ "\"You're in Delphi, %w.\"", "「ここはデルポイだよ、${1}。」" }
 		{ "%m doesn't seem harmed.", "${1}は傷ついていないようだ。" }
+		{ "%m emerges from hiding.", "${1}が物陰から現れた。" }
+		{ "%m escapes the dungeon!", "${1}は迷宮から逃げ出した！" }
 		{ "%m is covered in frost!", "${1}は霜に覆われた！" }
+		{ "%m is slightly tingled.", "${1}はわずかにしびれたようだ。" }
 		{ "%m magically floats up!", "${1}が魔力で宙に浮かび上がった！" }
+		{ "%m rebukes you, saying:", "${1}はあなたを叱責して言った：" }
 		{ "%m reels from the blow.", "${1}はその一撃でよろめいた。" }
 		{ "%m seems mildly chilly.", "${1}は少し寒そうにしている。" }
 		{ "%m slips away from you.", "${1}はあなたからすり抜けて離れた。" }
+		{ "%m smashes down a door.", "${1}が扉を叩き壊した。" }
 		{ "%m suddenly disappears!", "${1}が突然姿を消した！" }
 		{ "%m totally digests you!", "${1}はあなたを完全に消化した！" }
 		{ "%m's brain is unharmed.", "${1}の脳は無事だった。" }
+		{ "%m's gaze confuses you!", "${1}の視線で混乱してしまった！" }
 		{ "%m's leash snaps loose!", "${1}の引き紐が弾けて外れた！" }
 		{ "%o assault your vision.", "${1}があなたの視覚を襲った。" }
 		{ "%o damages your vision!", "${1}があなたの視力を損なった！" }
@@ -2863,10 +2939,12 @@ messages :
 		{ "You can't write on the %t!", "${1}の上には書けない！" }
 		{ "\"%w, you are a thief!\"", "「${1}、この泥棒め！」" }
 		{ "%m can't see in there!", "${1}は中では何も見えない！" }
+		{ "%m escapes downstairs!", "${1}は下の階へ逃げた！" }
 		{ "%m is not transformed.", "${1}は変身しなかった。" }
 		{ "%m is stuck in a trap.", "${1}はわなにかかって動けない。" }
 		{ "%m is turned to stone!", "${1}は石に変わってしまった！" }
 		{ "%m resists your magic!", "${1}はあなたの魔法に抵抗した！" }
+		{ "%m seems steadier now.", "${1}は落ち着いたようだ。" }
 		{ "%m' brain is unharmed.", "${1}の脳は無事だった。" }
 		{ "%m' leash snaps loose!", "${1}の引き紐が弾けて外れた！" }
 		{ "%m's leash goes slack.", "${1}の引き紐がたるんだ。" }
@@ -2912,12 +2990,16 @@ messages :
 		{ "\"Just the facts, %t.\"", "「事実だけ述べてもらおうか。」" }
 		{ "%m cannot be leashed!", "${1}には引き紐を付けられない！" }
 		{ "%m is eating noisily.", "${1}が音を立てて食べている。" }
+		{ "%m is mildly tingled.", "${1}は軽くしびれたようだ。" }
 		{ "%m is not interested.", "${1}は興味がないようだ。" }
 		{ "%m is still in a pit.", "${1}はまだ落とし穴の中にいる。" }
+		{ "%m laughs fiendishly.", "${1}が不気味に高笑いした。" }
 		{ "%m leaps towards you!", "${1}があなたに向かって飛びかかってきた！" }
 		{ "%m remains entangled.", "${1}はまだ絡まったままだ。" }
+		{ "%m resists the magic!", "${1}は魔法に抵抗した！" }
 		{ "%m seems disoriented.", "${1}は方向感覚を失ったようだ。" }
 		{ "%m turns transparent!", "${1}の体が透き通った！" }
+		{ "%m's boots fall away!", "${1}の靴が脱げ落ちた！" }
 		{ "%m's flesh is seared!", "${1}の肉体が焼き焦がされた！" }
 		{ "%o bursts into flame!", "${1}が炎に包まれた！" }
 		{ "%o evades your grasp!", "${1}はあなたの手からすり抜けた！" }
@@ -2974,13 +3056,22 @@ messages :
 		{ "You slither from the %t.", "${1}から這い出した。" }
 		{ "You touch the %m corpse.", "${1}の死体に触れてしまった。" }
 		{ "%m appears confused.", "${1}は混乱しているようだ。" }
+		{ "%m avoids your gaze.", "${1}はあなたの視線を逸らした。" }
+		{ "%m blocks your path.", "${1}が道を塞いでいる。" }
+		{ "%m eats a bear trap!", "${1}はトラバサミを食べてしまった！" }
+		{ "%m escapes upstairs!", "${1}は上の階へ逃げた！" }
 		{ "%m is being crushed.", "${1}は押し潰されている。" }
 		{ "%m is disintegrated!", "${1}は塵と化して消えた！" }
 		{ "%m is frozen by you!", "${1}はあなたに凍りつかされた！" }
+		{ "%m is frozen by you.", "${1}はあなたに凍らされた。" }
+		{ "%m is mildly chilly.", "${1}は少し肌寒そうだ。" }
+		{ "%m is mildly warmed.", "${1}は少し暖められた。" }
 		{ "%m looks rather ill.", "${1}はかなり具合が悪そうだ。" }
+		{ "%m looks very angry.", "${1}はとても怒っているようだ。" }
 		{ "%m seems mildly hot.", "${1}は少し暑そうにしている。" }
 		{ "%m seems to grimace.", "${1}は顔をしかめたようだ。" }
 		{ "%m suddenly appears!", "${1}が突然現れた！" }
+		{ "%m suddenly mutates!", "${1}が突然変異した！" }
 		{ "%m' flesh is seared!", "${1}の肉体が焼き焦がされた！" }
 		{ "%m's brain is eaten!", "${1}の脳が食われてしまった！" }
 		{ "%o burst into flame!", "${1}が炎に包まれた！" }
@@ -3024,14 +3115,18 @@ messages :
 		{ "You ascend from the %t.", "${1}から浮かび上がった。" }
 		{ "You can't reach the %t.", "あなたは${1}に手が届かない。" }
 		{ "\"Thou durst %t me?\"", "「汝、よくも我を恐れぬな？」" }
+		{ "%m appears to sigh.", "${1}はため息をついたようだ。" }
 		{ "%m avoids the trap.", "${1}はわなをかわした。" }
 		{ "%m confuses itself!", "${1}は自ら混乱してしまった！" }
 		{ "%m doesn't respond.", "${1}は返事をしない。" }
 		{ "%m is about to die.", "${1}は今にも死にそうだ。" }
 		{ "%m is knocked back!", "${1}は吹き飛ばされた！" }
+		{ "%m is not affected.", "${1}は影響を受けなかった。" }
 		{ "%m is still eating.", "${1}はまだ食事中だ。" }
 		{ "%m opens its mouth!", "${1}が口を大きく開けた！" }
 		{ "%m rattles noisily.", "${1}が騒がしくガラガラと鳴らした。" }
+		{ "%m seems healthier.", "${1}は元気になったようだ。" }
+		{ "%m seems lethargic.", "${1}はぐったりしているようだ。" }
 		{ "%m shifts location.", "${1}は位置を移動した。" }
 		{ "%m stops galloping.", "${1}は疾走をやめた。" }
 		{ "%m' brain is eaten!", "${1}の脳が食われてしまった！" }
@@ -3043,6 +3138,7 @@ messages :
 		{ "The %t has no lock.", "${1}に鍵はついていない。" }
 		{ "This %o has no oil.", "この${1}には油が入っていない。" }
 		{ "You cannot %t gold.", "金貨を${1}ことはできない。" }
+		{ "You cut %m in half.", "${1}を真っ二つに斬った。" }
 		{ "You disarm %t trap.", "わなを解除した。" }
 		{ "You eat %m's brain!", "${1}の脳を食らった！" }
 		{ "You feel %t inside.", "心の奥底が${1}と感じる。" }
@@ -3058,6 +3154,7 @@ messages :
 		{ "The %t falls into the %t!", "${1}が${2}に落ちた！" }
 		{ "You avoid %t into the %t.", "${2}へ入らないよう踏みとどまった。" }
 		{ "%m takes off your %o.", "${1}はあなたの${2}を脱がせた。" }
+		{ "%m tries to wield %o.", "${1}は${2}を装備しようとした。" }
 		{ "%m writhes out of %o!", "${1}が${2}から這い出してきた！" }
 		{ "%o slip from your %t.", "${1}があなたの${2}から滑り落ちた。" }
 		{ "You fracture %m's %o.", "${1}の${2}にひびを入れてしまった。" }
@@ -3069,9 +3166,13 @@ messages :
 		{ "%m becomes weaker!", "${1}は弱体化した！" }
 		{ "%m blocks the way!", "${1}が道をふさいでいる！" }
 		{ "%m bumps into you.", "${1}があなたにぶつかった。" }
+		{ "%m burns slightly.", "${1}は軽く火傷を負った。" }
 		{ "%m doesn't notice.", "${1}は気付いていない。" }
+		{ "%m gulps some air!", "${1}は空気をぐっと飲み込んだ！" }
+		{ "%m is cut in half.", "${1}は真っ二つに斬られた。" }
 		{ "%m is illuminated.", "${1}が照らし出された。" }
 		{ "%m is in your way.", "${1}が道をふさいでいる。" }
+		{ "%m is mildly warm.", "${1}は少し暖かそうだ。" }
 		{ "%m is not leashed!", "${1}には引き紐が付いていない！" }
 		{ "%m is not saddled.", "${1}には鞍が付いていない。" }
 		{ "%m is resurrected!", "${1}が蘇生した！" }
@@ -3081,12 +3182,15 @@ messages :
 		{ "%m seems unharmed.", "${1}は無傷のようだ。" }
 		{ "%m shines briefly.", "${1}が一瞬輝いた。" }
 		{ "%m turns to stone!", "${1}は石になってしまった！" }
+		{ "%m turns to stone.", "${1}は石になってしまった。" }
+		{ "%m's grip relaxes.", "${1}の握力が緩んだ。" }
 		{ "%o fail to return!", "${1}は戻ってこなかった！" }
 		{ "%o zaps your mind!", "${1}があなたの精神を撃ち抜いた！" }
 		{ "%t -- core dumped.", "${1}――コアダンプした。" }
 		{ "%t can't lay eggs!", "${1}は卵を産めない！" }
 		{ "Blecch! Rotten %t!", "おえっ！腐った${1}だ！" }
 		{ "Bummer! You've %t.", "しまった！勢いよく落下してしまった。" }
+		{ "It locks on to %m.", "それは${1}をロックオンした。" }
 		{ "It smells like %t.", "${1}のような匂いがする。" }
 		{ "It steals your %o!", "それはあなたの${1}を盗み取った！" }
 		{ "Showing %t only...", "${1}のみを表示中……" }
@@ -3117,9 +3221,11 @@ messages :
 		{ "You fall from the %t!", "${1}から落下した！" }
 		{ "You fall into the %t!", "${1}に落ちてしまった！" }
 		{ "%m becomes irate.", "${1}は激怒した。" }
+		{ "%m can see again.", "${1}は再び目が見えるようになった。" }
 		{ "%m casts a spell!", "${1}は呪文を唱えた！" }
 		{ "%m doesn't budge!", "${1}はびくともしない！" }
 		{ "%m doesn't budge.", "${1}はびくともしない。" }
+		{ "%m is frightened.", "${1}は怯えている。" }
 		{ "%m is in the way.", "${1}が邪魔をしている。" }
 		{ "%m is infuriated!", "${1}は激怒した！" }
 		{ "%m is unaffected.", "${1}には効かなかった。" }
@@ -3150,15 +3256,24 @@ messages :
 		{ "Your %o fall off!", "あなたの${1}がずり落ちた！" }
 		{ "Your %t gets wet.", "あなたの${1}が濡れた。" }
 		{ "A %t appears in the %t.", "${2}に${1}が現れた。" }
+		{ "%m absorbs your %o!", "${1}はあなたの${2}を吸収した！" }
 		{ "%m escapes from %o!", "${1}が${2}から逃げ出した！" }
 		{ "You reflect %m' %t.", "鏡に${1}の${2}が映った。" }
 		{ "You fly from the %t.", "${1}から飛び出した。" }
 		{ "You web over the %t.", "${1}の上にクモの巣を張って覆った。" }
 		{ "%m burps loudly.", "${1}が大きなげっぷをした。" }
+		{ "%m drowns you...", "${1}はあなたを溺れさせた……" }
 		{ "%m falls asleep.", "${1}は眠りに落ちた。" }
+		{ "%m gets angry...", "${1}が怒り始めた……" }
 		{ "%m is enraged...", "${1}は激怒した……" }
 		{ "%m is uninjured.", "${1}は無傷だ。" }
+		{ "%m looks uneasy.", "${1}は落ち着かない様子だ。" }
+		{ "%m pulls free...", "${1}は振りほどいた……" }
+		{ "%m releases you!", "${1}はあなたを放した！" }
+		{ "%m releases you.", "${1}はあなたを放した。" }
+		{ "%m seems limber!", "${1}は身のこなしが軽やかになったようだ！" }
 		{ "%m seems unhurt.", "${1}は傷ひとつ負っていないようだ。" }
+		{ "%m summons help!", "${1}が仲間を呼び寄せた！" }
 		{ "%o has gone out.", "${1}が消えた。" }
 		{ "%o turn to dust.", "${1}は塵と化した。" }
 		{ "%t smells moldy.", "カビ臭いにおいがする。" }
@@ -3183,6 +3298,7 @@ messages :
 		{ "You leave the %t...", "${1}から出た……" }
 		{ "You reflect the %t.", "鏡に${1}が映った。" }
 		{ "\"Then die, %t!\"", "「ならば死ね、愚かな者よ！」" }
+		{ "%m avoids harm.", "${1}は傷を免れた。" }
 		{ "%m gets zapped!", "${1}は電撃を受けた！" }
 		{ "%m is grateful.", "${1}は感謝している。" }
 		{ "%m spits venom!", "${1}は毒液を吐きかけた！" }
@@ -3214,6 +3330,7 @@ messages :
 		{ "You sit on the %t.", "${1}に腰を下ろした。" }
 		{ "%m blinds you!", "${1}によって目が見えなくなった！" }
 		{ "%m calms down.", "${1}は落ち着いた。" }
+		{ "%m gets angry!", "${1}が怒り出した！" }
 		{ "%m has no lap.", "${1}には膝がない。" }
 		{ "%m is blinded.", "${1}は目が見えなくなった。" }
 		{ "%m is furious!", "${1}は激怒している！" }
@@ -3222,6 +3339,7 @@ messages :
 		{ "Pardon me, %m.", "失礼、${1}。" }
 		{ "This is an %o!", "これは${1}だ！" }
 		{ "You digest %m.", "${1}を消化した。" }
+		{ "You notice %m.", "${1}に気づいた。" }
 		{ "You open %o...", "あなたは${1}を開けた……" }
 		{ "You sit on %o.", "${1}の上に座った。" }
 		{ "You snatch %o!", "あなたは${1}をひったくった！" }
@@ -3232,8 +3350,10 @@ messages :
 		{ "The %t burns %m!", "${1}が${2}を焼いた！" }
 		{ "You catch the %o.", "${1}を受け止めた。" }
 		{ "You snuff the %o.", "あなたは${1}の火を消した。" }
+		{ "%m grabs you!", "${1}があなたを掴んだ！" }
 		{ "%m is seared!", "${1}は焼き焦がされた！" }
 		{ "%m is zapped!", "${1}は電撃を浴びた！" }
+		{ "%m rips open!", "${1}が引き裂かれた！" }
 		{ "%t is locked.", "${1}には鍵がかかっている。" }
 		{ "The %t burns!", "${1}が焼けるように痛む！" }
 		{ "This is a %o!", "これは${1}だ！" }

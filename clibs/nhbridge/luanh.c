@@ -394,6 +394,8 @@ static int lsnapshot(lua_State *L) {
 		lua_setfield(L, -2, "dir_walk");
 		lua_pushlstring(L, (const char *)snap->dir_run, NHRT_N_DIRS);
 		lua_setfield(L, -2, "dir_run");
+		lua_pushinteger(L, (lua_Integer)snap->count_prefix);
+		lua_setfield(L, -2, "count_prefix");
 	}
 
 	/* Prompt descriptor */
@@ -470,12 +472,16 @@ static int lsnapshot(lua_State *L) {
 
 	lua_createtable(L, snap->message_count, 0);
 	for (int i = 0; i < snap->message_count; i++) {
-		lua_createtable(L, 0, 5);
+		int has_cn = snap->msg_custom_names[i][0] != '\0';
+		lua_createtable(L, 0, has_cn ? 6 : 5);
 		lua_pushinteger(L, (lua_Integer)snap->msg_seqs[i]); lua_setfield(L, -2, "seq");
 		lua_pushinteger(L, (lua_Integer)snap->msg_flags[i]); lua_setfield(L, -2, "flags");
 		lua_pushinteger(L, snap->msg_x[i]); lua_setfield(L, -2, "x");
 		lua_pushinteger(L, snap->msg_y[i]); lua_setfield(L, -2, "y");
 		lua_pushinteger(L, snap->msg_turn[i]); lua_setfield(L, -2, "turn");
+		if (has_cn) {
+			lua_pushstring(L, snap->msg_custom_names[i]); lua_setfield(L, -2, "custom_names");
+		}
 		lua_rawseti(L, -2, i + 1);
 	}
 	lua_setfield(L, -2, "msg_meta");
@@ -1034,10 +1040,14 @@ static void push_history_cb(const struct nhrt_history_item *h, void *ud) {
 	struct ext_cb_ctx *ctx = (struct ext_cb_ctx *)ud;
 	lua_State *L = ctx->L;
 	ctx->count++;
-	lua_createtable(L, 0, 3);
+	int has_cn = (h->custom_names != NULL && h->custom_names[0] != '\0');
+	lua_createtable(L, 0, has_cn ? 4 : 3);
 	lua_pushinteger(L, h->turn); lua_setfield(L, -2, "turn");
 	lua_pushinteger(L, (lua_Integer)h->flags); lua_setfield(L, -2, "flags");
 	lua_pushstring(L, h->text); lua_setfield(L, -2, "text");
+	if (has_cn) {
+		lua_pushstring(L, h->custom_names); lua_setfield(L, -2, "custom_names");
+	}
 	lua_rawseti(L, ctx->tbl_idx, ctx->count);
 }
 
