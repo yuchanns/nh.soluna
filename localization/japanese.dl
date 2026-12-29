@@ -602,6 +602,8 @@ japanese :
 	nh.msg.put_in : "${item}を${cont}に入れた。"
 	nh.msg.take_out : "${cont}から${item}を取り出した。"
 	nh.msg.spell_learn : "法術「${spell}」を習得した！"
+	nh.msg.spell_repertoire : "呪文「${spell}」を「${key}」として習得した。"
+	nh.msg.spell_repertoire_touch : "呪文「${spell}」を習得した。"
 	nh.msg.spell_refresh : "法術「${spell}」の記憶が鮮明になった。"
 	nh.msg.bump_mon : "${mon}にぶつかった。"
 	nh.msg.pet_in_way : "足を止めた。${mon}が行く手を塞いでいる！"
@@ -1290,6 +1292,9 @@ japanese :
 	nh.msg.done : "完了。"
 	nh.msg.getpos_instr : "（${key} キーで操作説明を表示）"
 	nh.msg.getpos_instr_touch : "（床タップまたは上部ボタンで決定・取消）"
+	nh.msg.tip_swim_touch : "（助言：どうしても踏み込みたいときは、そのマスをもう一度タップせよ。）"
+	nh.msg.tip_untrap_touch : "（助言：行動メニューからわな解除を試してみては？）"
+	nh.msg.tip_enhance_touch : "（助言：修行者情報の技と戒律から技能を熟達させられる。）"
 	nh.msg.getpos_move : "カーソルを${goal}へ移動してください。"
 	nh.msg.getpos_pick : "${goal}を選んでください。"
 	nh.msg.getpos_goal : "カーソルを${goal}へ移動："
@@ -1895,6 +1900,9 @@ japanese :
 			baby : "幼い"
 			angry : "怒った"
 			sleeping : "眠る"
+			new : "新たな"
+			male : "雄の"
+			female : "雌の"
 		item :
 			uruk_hai_shield : "ウルク＝ハイの盾"
 			agate : "メノウ"
@@ -2040,6 +2048,16 @@ japanese :
 			morning_star : "モーニングスター"
 			war_hammer : "戦槌"
 			quarterstaff : "長杖"
+			weapon : "武器"
+			sword : "剣"
+			armor : "防具"
+			tool : "道具"
+			food : "食料"
+			glob : "スライム塊"
+			polearm : "長柄武器"
+			whip : "ムチ"
+			hammer : "ハンマー"
+			saber : "サーベル"
 			spear : "槍"
 			axe : "斧"
 			battle_axe : "戦斧"
@@ -3211,6 +3229,13 @@ japanese :
 			{ "What do you want to rub?", "何をこすりますか？" }
 			{ "What do you want to invoke?", "何の力を発動させますか？" }
 			{ "What do you want to tip?", "どの容器の中身を出しますか？" }
+			{ "Refresh your memory anyway?", "それでも記憶を復習しますか？" }
+			{ "This spellbook is difficult to comprehend. Continue?", "この魔導書は難解だ。続けて読みますか？" }
+			{ "This spellbook is very difficult to comprehend. Continue?", "この魔導書は非常に難解だ。続けて読みますか？" }
+			{ "Become what kind of monster?", "どの魔物に変身しますか？（検証）" }
+			{ "Loot in what direction?", "どの方向をあさりますか？" }
+			{ "In what direction do you want to dig?", "どの方向を掘りますか？" }
+			{ "In what direction do you want to chop?", "どの方向を切りますか？" }
 			{ "What do you want to adjust?", "どの品の枠文字を変更しますか？" }
 			{ "What do you want to call?", "どの種別に呼び名を付けますか？" }
 			{ "What do you want to charge?", "どの道具に魔力を込めますか？" }

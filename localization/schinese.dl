@@ -602,6 +602,8 @@ schinese :
 	nh.msg.put_in : "你将${item}收入了${cont}。"
 	nh.msg.take_out : "你从${cont}中取出了${item}。"
 	nh.msg.spell_learn : "你领悟了法诀「${spell}」！"
+	nh.msg.spell_repertoire : "你已将法术「${spell}」记入法诀，位列「${key}」。"
+	nh.msg.spell_repertoire_touch : "你已将法术「${spell}」记入法诀。"
 	nh.msg.spell_refresh : "你重温了法诀「${spell}」的记忆。"
 	nh.msg.bump_mon : "你迎面撞上了${mon}。"
 	nh.msg.pet_in_way : "你停住了脚步，${mon}挡在前方！"
@@ -1290,6 +1292,9 @@ schinese :
 	nh.msg.done : "已完成。"
 	nh.msg.getpos_instr : "（按 ${key} 查看选格说明）"
 	nh.msg.getpos_instr_touch : "（点选地块或上方按钮以确认或取消）"
+	nh.msg.tip_swim_touch : "（提示：若执意踏入，可再次点选该地块。）"
+	nh.msg.tip_untrap_touch : "（提示：或许可以在动作菜单中拆解机关？）"
+	nh.msg.tip_enhance_touch : "（提示：可在命格页的功过修为中精进这些技能。）"
 	nh.msg.getpos_move : "请将光标移至${goal}。"
 	nh.msg.getpos_pick : "请选择${goal}。"
 	nh.msg.getpos_goal : "请移动光标至${goal}："
@@ -1896,6 +1901,9 @@ schinese :
 			angry : "愤怒的"
 			sleeping : "沉睡的"
 			shopkeeper : "掌柜"
+			new : "新生的"
+			male : "雄性"
+			female : "雌性"
 		item :
 			uruk_hai_shield : "强兽人盾"
 			agate : "玛瑙"
@@ -2052,6 +2060,16 @@ schinese :
 			war_hammer : "战锤"
 			flail : "连枷"
 			quarterstaff : "长杖"
+			weapon : "兵器"
+			sword : "长剑"
+			armor : "甲胄"
+			tool : "器具"
+			food : "食物"
+			glob : "黏液块"
+			polearm : "长柄兵器"
+			whip : "长鞭"
+			hammer : "战锤"
+			saber : "马刀"
 			spear : "长矛"
 			javelin : "标枪"
 			trident : "三叉戟"
@@ -3276,6 +3294,13 @@ schinese :
 			{ "What do you want to rub?", "要擦拭哪件物品？" }
 			{ "What do you want to invoke?", "要催动哪件宝物？" }
 			{ "What do you want to tip?", "要倾倒哪个容器？" }
+			{ "Refresh your memory anyway?", "还要重温这道法诀吗？" }
+			{ "This spellbook is difficult to comprehend. Continue?", "这卷秘笈颇为晦涩难懂，仍要继续研读吗？" }
+			{ "This spellbook is very difficult to comprehend. Continue?", "这卷秘笈极为晦涩深奥，仍要继续研读吗？" }
+			{ "Become what kind of monster?", "要化形为哪种妖魔？（调试）" }
+			{ "Loot in what direction?", "要朝哪个方向搜寻箱囊？" }
+			{ "In what direction do you want to dig?", "要朝哪个方向挖掘？" }
+			{ "In what direction do you want to chop?", "要朝哪个方向砍伐？" }
 			{ "What do you want to adjust?", "要调整哪件器物的栏位？" }
 			{ "What do you want to call?", "要为哪类器物赐名？" }
 			{ "What do you want to charge?", "要为哪件法宝充能？" }

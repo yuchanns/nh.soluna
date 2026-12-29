@@ -100,13 +100,30 @@ local localize_deity
 
 -- Translate an English monster name (handles articles, possessive 'your', adjectives,
 -- compound polymorphed/disguised/imitating/shopkeeper/ghost/deity-aligned forms).
-function L.monster(raw)
+-- Upstream monsters.h M2_PNAME unique proper names + x_monnam pronouns
+-- (appear with ARTICLE_NONE in y_monnam/mon_nam sentences and should still translate).
+local PROPER_OR_PRONOUN_MONS <const> = {
+	cerberus = true, vlad_the_impaler = true, medusa = true, croesus = true,
+	charon = true, juiblex = true, yeenoghu = true, orcus = true,
+	geryon = true, dispater = true, baalzebub = true, asmodeus = true,
+	demogorgon = true, death = true, pestilence = true, famine = true,
+	lord_carnarvon = true, pelias = true, shaman_karnov = true, earendil = true,
+	elwing = true, hippocrates = true, king_arthur = true, orion = true,
+	lord_sato = true, twoflower = true, neferet_the_green = true, thoth_amon = true,
+	ixoth = true, master_kaen = true, nalzok = true, scorpius = true,
+	ashikaga_takauji = true, lord_surtur = true,
+	it = true, something = true, someone = true, nobody = true,
+	you = true, yourself = true, himself = true, herself = true, itself = true,
+}
+
+function L.monster(raw, preserve_bare_name)
 	if not raw or raw == "" then return "" end
 	local cur <const> = ensure_cache()
 	if cur == "english" then
 		return raw
 	end
-	local cached <const> = cache_mon[raw]
+	local cache_k <const> = preserve_bare_name and ("B:" .. raw) or raw
+	local cached <const> = cache_mon[cache_k]
 	if cached then return cached end
 	local nh <const> = nh_tbl()
 	if not nh then return raw end
@@ -117,9 +134,9 @@ function L.monster(raw)
 	local prefix_parts <const> = {}
 	local pn = 0
 
-	-- Strip articles / possessives (preserve mon.c:3529 distinction:
-	-- `ARTICLE_NONE` "poor <Name>" = named pet whose custom name must stay verbatim;
-	-- `ARTICLE_THE` "the poor <species>" = unnamed pet whose species should translate!)
+	-- Strip articles / possessives (track had_article to follow do_name.c:1009 ARTICLE_NONE:
+	-- unnamed common species in y_monnam/mon_nam always carry an article; bare names without
+	-- an article on preserve_bare_name paths are player-given names and stay verbatim).
 	local s_low = string_lower(s)
 	local had_article = false
 	if string_sub(s_low, 1, 5) == "your " then
@@ -136,21 +153,9 @@ function L.monster(raw)
 		had_article = true
 		s = string_sub(s, 3)
 	end
-	if not had_article and adj_tbl and adj_tbl.poor and string_sub(s_low, 1, 5) == "poor " then
-		local named_rest <const> = trim(string_sub(s, 6))
-		if named_rest ~= "" then
-			local out_named <const> = adj_tbl.poor .. named_rest
-			if cache_mon_n >= 256 then
-				cache_mon = table_create(0, 64)
-				cache_mon_n = 0
-			end
-			cache_mon[raw] = out_named
-			cache_mon_n = cache_mon_n + 1
-			return out_named
-		end
-	end
+	local had_poor_bare <const> = (not had_article) and (string_sub(s_low, 1, 5) == "poor ")
 
-	-- Leading adjectives (tame, peaceful, invisible, saddled, giant, baby, etc.)
+	-- Leading adjectives (tame, peaceful, invisible, saddled, poor, giant, baby, etc.)
 	local changed = true
 	while changed and adj_tbl do
 		changed = false
@@ -177,6 +182,21 @@ function L.monster(raw)
 	end
 	if base_m then
 		s = base_m
+	end
+
+	-- Preserve player-given ARTICLE_NONE names (e.g. "Wolf", "Dragon", "Fox", "poor Wolf") verbatim
+	if not had_article and not base_m and (preserve_bare_name or had_poor_bare) and s ~= "" then
+		local nk_bare <const> = norm_key(s)
+		if not PROPER_OR_PRONOUN_MONS[nk_bare] then
+			local out_named <const> = (pn > 0 and table_concat(prefix_parts) or "") .. s
+			if cache_mon_n >= 256 then
+				cache_mon = table_create(0, 64)
+				cache_mon_n = 0
+			end
+			cache_mon[cache_k] = out_named
+			cache_mon_n = cache_mon_n + 1
+			return out_named
+		end
 	end
 
 	-- Strip trailing endgame/Amulet parentheticals if present directly on a monster string
@@ -276,7 +296,7 @@ function L.monster(raw)
 		cache_mon = table_create(0, 64)
 		cache_mon_n = 0
 	end
-	cache_mon[raw] = out
+	cache_mon[cache_k] = out
 	cache_mon_n = cache_mon_n + 1
 	return out
 end
@@ -661,7 +681,11 @@ function L.spell(raw)
 	local cur <const> = ensure_cache()
 	if cur == "english" then return raw end
 	local nh <const> = nh_tbl()
-	return (nh and dict_lookup(nh.spell, raw)) or raw
+	if not nh then return raw end
+	local inner <const> = string_match(raw, '^the%s+"(.+)"%s+spell$')
+		or string_match(raw, '^"(.+)"$')
+		or raw
+	return dict_lookup(nh.spell, inner) or inner
 end
 
 local SCHOOL_ID_NAME <const> = {
@@ -1585,6 +1609,34 @@ function localize_deity(name)
 	return clean
 end
 
+local function is_dir_particle(w)
+	return string_find(w, "^out%f[%A]") ~= nil
+		or string_find(w, "^up%f[%A]") ~= nil
+		or string_find(w, "^down%f[%A]") ~= nil
+end
+
+local function format_prinv_body(pkey, raw_body, touch_ui)
+	local body_clean = string_gsub(raw_body, "%.$", "")
+	local tot_n = nil
+	local b_main, b_tot = string_match(body_clean, "^(.+)%s+%((%d+) in total%)$")
+	if b_main and b_tot then
+		body_clean = b_main
+		tot_n = b_tot
+	end
+	local plet, pitem = string_match(body_clean, "^([a-zA-Z%$#])%s%-%s(.+)$")
+	local item_tr <const> = L.item(pitem or body_clean)
+	local out
+	if not touch_ui and plet then
+		out = lang.t(pkey .. "_slot", { slot = plet, item = item_tr })
+	else
+		out = lang.t(pkey, { item = item_tr })
+	end
+	if tot_n then
+		out = out .. lang.t("nh.prinv.in_total", { n = tot_n })
+	end
+	return out
+end
+
 -- Upstream zap.c:73-87 flash_types[] + beam/stream ray names
 local ZAP_FLASH_KEY <const> = {
 	["magic missile"] = "nh.ray.magic_missile",
@@ -1796,6 +1848,7 @@ local ERODE_VERB_KEY <const> = {
 	crack = "nh.msg.erode_crack", cracks = "nh.msg.erode_crack",
 }
 local ERODE_AWAY_VERBS <const> = {
+	smoulders = true, smoulder = true, cracks = true, crack = true,
 	melts = true, melt = true, burns = true, burn = true,
 	rots = true, rot = true, rusts = true, rust = true,
 	corrodes = true, corrode = true, dissolves = true, dissolve = true,
@@ -2025,6 +2078,19 @@ local function localize_pray_and_env_msg(s, nh)
 			or string_match(s, "^Your eyestalks? feels? better%.$") then
 			return lang.t("nh.pray.eyes_better")
 		else
+			-- Compound item destruction MUST precede single-verb shatters!/erode rules (zap.c:5830).
+			local dst_o = string_match(s, "^Your (.+) freezes? and shatters?!$")
+			if dst_o then return lang.t("nh.msg.item_freeze_shatter", { item = L.item(dst_o) }) end
+			dst_o = string_match(s, "^Your (.+) boils? and explodes?!$")
+			if dst_o then return lang.t("nh.msg.item_boil_explode", { item = L.item(dst_o) }) end
+			dst_o = string_match(s, "^Your (.+) ignites? and explodes?!$")
+			if dst_o then return lang.t("nh.msg.item_ignite_explode", { item = L.item(dst_o) }) end
+			dst_o = string_match(s, "^Your (.+) catche?s? fire and burns?!$")
+			if dst_o then return lang.t("nh.msg.item_catch_burn", { item = L.item(dst_o) }) end
+			dst_o = string_match(s, "^Your (.+) turns? to dust and vanishe?s?!$")
+			if dst_o then return lang.t("nh.msg.item_dust_vanish", { item = L.item(dst_o) }) end
+			dst_o = string_match(s, "^Your (.+) breaks? apart and explodes?!$")
+			if dst_o then return lang.t("nh.msg.item_break_explode", { item = L.item(dst_o) }) end
 			local er_dest, er_aw = string_match(s, "^Your (.+) (%a+) away!$")
 			if er_dest and er_aw and ERODE_AWAY_VERBS[er_aw] then
 				return lang.t("nh.msg.erode_destroy", { item = L.item(er_dest) })
@@ -2043,18 +2109,6 @@ local function localize_pray_and_env_msg(s, nh)
 			if cl_o then return lang.t("nh.msg.item_catches_light", { item = L.item(cl_o) }) end
 			local bf_o = string_match(s, "^Your (.+) bursts? into flame!$")
 			if bf_o then return lang.t("nh.msg.item_burst_flame", { item = L.item(bf_o) }) end
-			local dst_o = string_match(s, "^Your (.+) freezes? and shatters?!$")
-			if dst_o then return lang.t("nh.msg.item_freeze_shatter", { item = L.item(dst_o) }) end
-			dst_o = string_match(s, "^Your (.+) boils? and explodes?!$")
-			if dst_o then return lang.t("nh.msg.item_boil_explode", { item = L.item(dst_o) }) end
-			dst_o = string_match(s, "^Your (.+) ignites? and explodes?!$")
-			if dst_o then return lang.t("nh.msg.item_ignite_explode", { item = L.item(dst_o) }) end
-			dst_o = string_match(s, "^Your (.+) catche?s? fire and burns?!$")
-			if dst_o then return lang.t("nh.msg.item_catch_burn", { item = L.item(dst_o) }) end
-			dst_o = string_match(s, "^Your (.+) turns? to dust and vanishe?s?!$")
-			if dst_o then return lang.t("nh.msg.item_dust_vanish", { item = L.item(dst_o) }) end
-			dst_o = string_match(s, "^Your (.+) breaks? apart and explodes?!$")
-			if dst_o then return lang.t("nh.msg.item_break_explode", { item = L.item(dst_o) }) end
 		end
 		return nil
 	elseif p4 == "This" then
@@ -2157,26 +2211,26 @@ local function localize_pray_and_env_msg(s, nh)
 		if sm_m then return lang.t("nh.msg.mon_slowing_down", { mon = L.monster(sm_m) }) end
 	elseif string_find(s, " throws ", 2, true) then
 		local tm_m, tm_o, tm_t = string_match(s, "^(.+) throws (.-) at (.+)!$")
-		if tm_m and tm_o and tm_t and not string_find(tm_o, "^out%f[%A]") and not string_find(tm_o, "^up%f[%A]") and not string_find(tm_o, "^down%f[%A]") then
+		if tm_m and tm_o and tm_t and not is_dir_particle(tm_o) then
 			if tm_t == "you" then
 				return lang.t("nh.msg.mon_throws_you", { mon = L.monster(tm_m), item = L.item(tm_o) })
 			end
-			return lang.t("nh.msg.mon_throws_at", { mon = L.monster(tm_m), item = L.item(tm_o), target = L.monster(tm_t) })
+			return lang.t("nh.msg.mon_throws_at", { mon = L.monster(tm_m), item = L.item(tm_o), target = L.monster(tm_t, true) })
 		end
 		tm_m, tm_o = string_match(s, "^(.+) throws (.+)!$")
-		if tm_m and tm_o and not string_find(tm_o, "^out%f[%A]") and not string_find(tm_o, "^up%f[%A]") and not string_find(tm_o, "^down%f[%A]") then
+		if tm_m and tm_o and not is_dir_particle(tm_o) then
 			return lang.t("nh.msg.mon_throws", { mon = L.monster(tm_m), item = L.item(tm_o) })
 		end
 	elseif string_find(s, " shoots ", 2, true) then
 		local tm_m, tm_o, tm_t = string_match(s, "^(.+) shoots (.-) at (.+)!$")
-		if tm_m and tm_o and tm_t and not string_find(tm_o, "^out%f[%A]") and not string_find(tm_o, "^up%f[%A]") and not string_find(tm_o, "^down%f[%A]") then
+		if tm_m and tm_o and tm_t and not is_dir_particle(tm_o) then
 			if tm_t == "you" then
 				return lang.t("nh.msg.mon_shoots_you", { mon = L.monster(tm_m), item = L.item(tm_o) })
 			end
-			return lang.t("nh.msg.mon_shoots_at", { mon = L.monster(tm_m), item = L.item(tm_o), target = L.monster(tm_t) })
+			return lang.t("nh.msg.mon_shoots_at", { mon = L.monster(tm_m), item = L.item(tm_o), target = L.monster(tm_t, true) })
 		end
 		tm_m, tm_o = string_match(s, "^(.+) shoots (.+)!$")
-		if tm_m and tm_o and not string_find(tm_o, "^out%f[%A]") and not string_find(tm_o, "^up%f[%A]") and not string_find(tm_o, "^down%f[%A]") then
+		if tm_m and tm_o and not is_dir_particle(tm_o) then
 			return lang.t("nh.msg.mon_shoots", { mon = L.monster(tm_m), item = L.item(tm_o) })
 		end
 	elseif string_find(s, " looks ", 2, true) then
@@ -2249,6 +2303,17 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 						break
 					end
 				end
+			end
+			local rep_sp <const> = string_match(s, "^You add (.+) to your repertoire, as '[a-zA-Z]'%.$")
+			if rep_sp then
+				return "You add " .. rep_sp .. " to your repertoire."
+			end
+			if string_match(s, "^%(Tip: use '[^']+' prefix to step in if you really want to%.%)$") then
+				return lang.t("nh.msg.tip_swim_touch")
+			elseif s == "(Tip: perhaps #untrap would help?)" then
+				return lang.t("nh.msg.tip_untrap_touch")
+			elseif s == "(Tip: use the #enhance command to advance them.)" then
+				return lang.t("nh.msg.tip_enhance_touch")
 			end
 			local plain_it <const> = string_match(s, "^[a-zA-Z%$#]%s%-%s(.+)$")
 			if plain_it then return plain_it end
@@ -2327,6 +2392,26 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 		local tut_tr <const> = L.tutorial_text(s, touch_ui, true)
 		if tut_tr then
 			out = tut_tr
+		end
+	end
+	-- Touch-UI keyboard-tip & spell-repertoire key sanitization (spell.c:444, hack.c:1864-1871)
+	if not out and string_sub(s, 1, 8) == "You add " then
+		local rep_sp, rep_key = string_match(s, "^You add (.+) to your repertoire, as '([a-zA-Z])'%.$")
+		if rep_sp and rep_key then
+			if touch_ui then
+				out = lang.t("nh.msg.spell_repertoire_touch", { spell = L.spell(rep_sp) })
+			else
+				out = lang.t("nh.msg.spell_repertoire", { spell = L.spell(rep_sp), key = rep_key })
+			end
+		end
+	end
+	if not out and touch_ui and string_sub(s, 1, 6) == "(Tip: " then
+		if string_match(s, "^%(Tip: use '[^']+' prefix to step in if you really want to%.%)$") then
+			out = lang.t("nh.msg.tip_swim_touch")
+		elseif s == "(Tip: perhaps #untrap would help?)" then
+			out = lang.t("nh.msg.tip_untrap_touch")
+		elseif s == "(Tip: use the #enhance command to advance them.)" then
+			out = lang.t("nh.msg.tip_enhance_touch")
 		end
 	end
 	-- O(1) exact gameplay literal catalog (lazy messages_{lang}.dl)
@@ -2824,56 +2909,27 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 			out = lang.t("nh.msg.item_shudder", { item = L.item(it_sh) })
 		end
 	end
-	-- invent.c adjust/split & prinv() prefixed messages ("Splitting: p - 6 arrows.", "Moving: ...", etc.)
+	-- invent.c adjust/split & pickup.c:66-70, 1906, 1992, 2803 prinv() prefixed messages
 	if not out then
-		local ppfx, pbody = string_match(s, "^([A-Za-z][A-Za-z%s]+):%s*(.+)%.?$")
-		local pkey <const> = ppfx and PRINV_PREFIXES[ppfx] or nil
-		if pkey and pbody then
-			local body_clean = string_gsub(pbody, "%.$", "")
-			local tot_n = nil
-			local b_main, b_tot = string_match(body_clean, "^(.+)%s+%((%d+) in total%)$")
-			if b_main and b_tot then
-				body_clean = b_main
-				tot_n = b_tot
-			end
-			local plet, pitem = string_match(body_clean, "^([a-zA-Z%$#])%s%-%s(.+)$")
-			local item_tr <const> = L.item(pitem or body_clean)
-			if not touch_ui and plet then
-				out = lang.t(pkey .. "_slot", { slot = plet, item = item_tr })
-			else
-				out = lang.t(pkey, { item = item_tr })
-			end
-			if tot_n then
-				out = out .. lang.t("nh.prinv.in_total", { n = tot_n })
+		local pkey, pbody = nil, nil
+		if string_sub(s, 1, 9) == "You have " then
+			for i = 1, #PICKUP_LOAD_PREFIXES do
+				local entry <const> = PICKUP_LOAD_PREFIXES[i]
+				local plen <const> = entry[2]
+				if string_sub(s, 1, plen) == entry[1] then
+					pkey = entry[3]
+					pbody = string_sub(s, plen + 1)
+					break
+				end
 			end
 		end
-	end
-	-- pickup.c:66-70, 1906, 1992, 2803: non-colon encumbrance prinv() ("You have a little trouble lifting p - ...")
-	if not out and string_sub(s, 1, 9) == "You have " then
-		for i = 1, #PICKUP_LOAD_PREFIXES do
-			local entry <const> = PICKUP_LOAD_PREFIXES[i]
-			local plen <const> = entry[2]
-			if string_sub(s, 1, plen) == entry[1] then
-				local body_clean = string_gsub(string_sub(s, plen + 1), "%.$", "")
-				local tot_n = nil
-				local b_main, b_tot = string_match(body_clean, "^(.+)%s+%((%d+) in total%)$")
-				if b_main and b_tot then
-					body_clean = b_main
-					tot_n = b_tot
-				end
-				local plet, pitem = string_match(body_clean, "^([a-zA-Z%$#])%s%-%s(.+)$")
-				local item_tr <const> = L.item(pitem or body_clean)
-				local pkey <const> = entry[3]
-				if not touch_ui and plet then
-					out = lang.t(pkey .. "_slot", { slot = plet, item = item_tr })
-				else
-					out = lang.t(pkey, { item = item_tr })
-				end
-				if tot_n then
-					out = out .. lang.t("nh.prinv.in_total", { n = tot_n })
-				end
-				break
-			end
+		if not pkey then
+			local ppfx, cbody = string_match(s, "^([A-Za-z][A-Za-z%s]+):%s*(.+)%.?$")
+			pkey = ppfx and PRINV_PREFIXES[ppfx] or nil
+			pbody = cbody
+		end
+		if pkey and pbody then
+			out = format_prinv_body(pkey, pbody, touch_ui)
 		end
 	end
 	-- decl.c:43, invent.c:2144: "That is a silly thing to <verb>."
@@ -2925,20 +2981,20 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 	if not out then
 		local v, tgt = string_match(s, "^You (%a+) (.+)[!%.]$")
 		if v and tgt and HIT_VERBS[v] then
-			out = lang.t("nh.msg.you_hit", { target = L.monster(tgt) })
+			out = lang.t("nh.msg.you_hit", { target = L.monster(tgt, true) })
 		end
 	end
 	if not out then
 		m1 = string_match(s, "^You just miss (.+)[!%.]$")
 			or string_match(s, "^You barely miss (.+)[!%.]$")
 			or string_match(s, "^You miss (.+)[!%.]$")
-		if m1 then out = lang.t("nh.msg.you_miss", { target = L.monster(m1) }) end
+		if m1 then out = lang.t("nh.msg.you_miss", { target = L.monster(m1, true) }) end
 	end
 	if not out then
 		m1 = string_match(s, "^You kill (.+)[!%.]$")
 			or string_match(s, "^You destroy (.+)[!%.]$")
 			or string_match(s, "^You slay (.+)[!%.]$")
-		if m1 then out = lang.t("nh.msg.you_kill", { target = L.monster(m1) }) end
+		if m1 then out = lang.t("nh.msg.you_kill", { target = L.monster(m1, true) }) end
 	end
 	if not out then
 		local mk_t, mk_c = string_match(s, "^(.+) is killed by (.+)[!%.]$")
@@ -3212,7 +3268,7 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 	end
 	if not out then
 		m1 = string_match(s, "^You stop%.%s+(.+) is in the way[!%.]$")
-		if m1 then out = lang.t("nh.msg.pet_in_way", { mon = L.monster(m1) }) end
+		if m1 then out = lang.t("nh.msg.pet_in_way", { mon = L.monster(m1, true) }) end
 	end
 	if not out then
 		m1 = string_match(s, "^A board beneath (.+) squeaks")
@@ -3375,7 +3431,7 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 	-- Pet displacement MUST precede weapon swap so "You swap places with your kitten." never matches weapon swap!
 	if not out then
 		m1 = string_match(s, "^You swap places with (.+)%.$")
-		if m1 then out = lang.t("nh.msg.swap_pet", { mon = L.monster(m1) }) end
+		if m1 then out = lang.t("nh.msg.swap_pet", { mon = L.monster(m1, true) }) end
 	end
 	if not out then
 		m1, m2 = string_match(s, "^You swap (.+) with (.+)%.$")
