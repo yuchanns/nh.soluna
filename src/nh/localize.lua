@@ -6,6 +6,7 @@ local math_floor <const> = math.floor
 local math_min <const> = math.min
 local pairs <const> = pairs
 local require <const> = require
+local select <const> = select
 local string_byte <const> = string.byte
 local string_find <const> = string.find
 local string_format <const> = string.format
@@ -1200,44 +1201,29 @@ local function localize_quest_capture(code, raw_val, qterms, hero_name)
 	if base == "o" or base == "O" then
 		local it <const> = L.item(v)
 		if it ~= v then return it end
-	end
-	if base == "l" or base == "n" or base == "g" then
 		local mt <const> = L.monster(v)
-		if mt ~= v then return mt end
+		return (mt ~= v) and mt or v
 	end
-	local mt2 <const> = L.monster(v)
-	if mt2 ~= v then return mt2 end
-	local it2 <const> = L.item(v)
-	if it2 ~= v then return it2 end
-	return v
+	local mt <const> = L.monster(v)
+	if mt ~= v then return mt end
+	local it <const> = L.item(v)
+	return (it ~= v) and it or v
 end
 
-local function match_quest_entry(norm_s, pfx4, entry, qterms, hero_name)
-	local epfx <const> = entry[1]
-	if epfx ~= "" and pfx4 ~= epfx then
+local function apply_quest_captures(entry, qterms, hero_name, c1, ...)
+	if c1 == nil then
 		return nil
 	end
-	local pat <const> = entry[2]
 	local toks_csv <const> = entry[3]
 	if toks_csv == "" then
-		if not string_find(norm_s, pat) then
-			return nil
-		end
 		return string_gsub(entry[4], "%%%%", "%%")
 	end
-	-- Fast rejection with zero capture-table allocation on miss
-	if not string_find(norm_s, pat) then
-		return nil
-	end
-	local caps <const> = { string_match(norm_s, pat) }
-	if caps[1] == nil then
-		return nil
-	end
 	local vals <const> = {}
+	local extra_n <const> = select("#", ...)
 	local ci = 0
 	for code in string_gmatch(toks_csv .. ",", "([^,]+),") do
 		ci = ci + 1
-		local rv <const> = caps[ci]
+		local rv <const> = (ci == 1) and c1 or (ci - 1 <= extra_n and select(ci - 1, ...) or nil)
 		if rv ~= nil then
 			local tr <const> = localize_quest_capture(code, rv, qterms, hero_name)
 			vals[code] = tr
@@ -1255,19 +1241,23 @@ local function match_quest_entry(norm_s, pfx4, entry, qterms, hero_name)
 	end)
 end
 
+local function match_quest_entry(norm_s, entry, qterms, hero_name)
+	return apply_quest_captures(entry, qterms, hero_name, string_match(norm_s, entry[2]))
+end
+
 local function check_quest_sec(sec_map, sec, norm_s, pfx4, qterms, hero_name)
 	local sb <const> = sec_map[sec]
 	if not sb then return nil end
 	local bucket <const> = sb.by_pfx[pfx4]
 	if bucket then
 		for i = 1, #bucket do
-			local hit <const> = match_quest_entry(norm_s, pfx4, bucket[i], qterms, hero_name)
+			local hit <const> = match_quest_entry(norm_s, bucket[i], qterms, hero_name)
 			if hit then return hit end
 		end
 	end
 	local wild <const> = sb.wild
 	for i = 1, #wild do
-		local hit <const> = match_quest_entry(norm_s, pfx4, wild[i], qterms, hero_name)
+		local hit <const> = match_quest_entry(norm_s, wild[i], qterms, hero_name)
 		if hit then return hit end
 	end
 	return nil
@@ -1327,17 +1317,483 @@ function localize_deity(name)
 	return clean
 end
 
+-- Upstream zap.c:73-87 flash_types[] + beam/stream ray names
+local ZAP_FLASH_KEY <const> = {
+	["magic missile"] = "nh.ray.magic_missile",
+	["bolt of fire"] = "nh.ray.bolt_fire",
+	["bolt of cold"] = "nh.ray.bolt_cold",
+	["sleep ray"] = "nh.ray.sleep_ray",
+	["death ray"] = "nh.ray.death_ray",
+	["bolt of lightning"] = "nh.ray.bolt_lightning",
+	["fireball"] = "nh.ray.fireball",
+	["cone of cold"] = "nh.ray.cone_cold",
+	["finger of death"] = "nh.ray.finger_death",
+	["blast of missiles"] = "nh.ray.blast_missiles",
+	["blast of fire"] = "nh.ray.blast_fire",
+	["blast of frost"] = "nh.ray.blast_frost",
+	["blast of sleep gas"] = "nh.ray.blast_sleep",
+	["blast of disintegration"] = "nh.ray.blast_disint",
+	["blast of lightning"] = "nh.ray.blast_lightning",
+	["blast of poison gas"] = "nh.ray.blast_poison",
+	["blast of acid"] = "nh.ray.blast_acid",
+	["beam of disintegration"] = "nh.ray.beam_disint",
+	["stream of acid"] = "nh.ray.stream_acid",
+}
+
+local function localize_ray(raw)
+	local clean <const> = string_lower(string_gsub(trim(raw or ""), "^[Tt]he%s+", ""))
+	local clean2 <const> = string_gsub(clean, "^[Aa]n?%s+", "")
+	local k <const> = ZAP_FLASH_KEY[clean2]
+	if k then return lang.t(k) end
+	return nil
+end
+
+local function localize_actor_or_proj(raw)
+	local ray <const> = localize_ray(raw)
+	if ray then return ray, true end
+	local stripped <const> = trim(string_gsub(raw or "", "^[Tt]he%s+", ""))
+	local mon <const> = L.monster(raw)
+	if mon ~= raw and mon ~= stripped then return mon, false end
+	local it <const> = L.item(raw)
+	if it ~= raw and it ~= stripped then return it, true end
+	return mon, false
+end
+
+local GOD_VOICE_VERBS <const> = {
+	["booms out"] = true,
+	["thunders"] = true,
+	["rings out"] = true,
+	["booms"] = true,
+}
+
+local GOD_MOOD_KEY <const> = {
+	["well-pleased"] = "nh.pray.mood_well_pleased",
+	["pleased"] = "nh.pray.mood_pleased",
+	["satisfied"] = "nh.pray.mood_satisfied",
+	["displeased"] = "nh.pray.mood_displeased",
+	["bummed"] = "nh.pray.mood_bummed",
+	["pleased as punch"] = "nh.pray.mood_punch",
+	["ticklish"] = "nh.pray.mood_ticklish",
+	["full"] = "nh.pray.mood_full",
+}
+
+local GOD_QUOTES <const> = {
+	["Thou hast angered me."] = "nh.pray.quote_angered",
+	["Thou art arrogant, mortal."] = "nh.pray.quote_arrogant_mortal",
+	["Thou art arrogant, creature."] = "nh.pray.quote_arrogant_creature",
+	["Thou hast strayed from the path, mortal."] = "nh.pray.quote_strayed_mortal",
+	["Thou hast strayed from the path, creature."] = "nh.pray.quote_strayed_creature",
+	["Thou must relearn thy lessons!"] = "nh.pray.quote_relearn",
+	["Thou durst call upon me?"] = "nh.pray.quote_durst_call",
+	["Thou durst scorn me?"] = "nh.pray.quote_durst_scorn",
+	["Then die, mortal!"] = "nh.pray.quote_then_die_mortal",
+	["Then die, creature!"] = "nh.pray.quote_then_die_creature",
+	["I believe it not!"] = "nh.pray.quote_believe_not",
+	["Thou cannot escape my wrath, mortal!"] = "nh.pray.quote_escape_wrath",
+	["Destroy him, my servants!"] = "nh.pray.quote_destroy_servants",
+	["Destroy her, my servants!"] = "nh.pray.quote_destroy_servants",
+	["Destroy it, my servants!"] = "nh.pray.quote_destroy_servants",
+	["Vile creature, thou durst call upon me?"] = "nh.pray.quote_vile_creature",
+	["Walk no more, perversion of nature!"] = "nh.pray.quote_walk_no_more",
+	["Hark, mortal!"] = "nh.pray.quote_hark_mortal",
+	["Hark, creature!"] = "nh.pray.quote_hark_creature",
+	["To enter the castle, thou must play the right tune!"] = "nh.pray.quote_castle_tune",
+	["Thou hast pleased me with thy progress,"] = "nh.pray.quote_pleased_progress",
+	["Use it wisely in my name!"] = "nh.pray.quote_use_wisely_name",
+	["Use my gift wisely!"] = "nh.pray.quote_use_gift_wisely",
+	["I crown thee... The Hand of Elbereth!"] = "nh.pray.quote_crown_lawful",
+	["Thou shalt be my Envoy of Balance!"] = "nh.pray.quote_crown_neutral",
+	["Thou art chosen to take lives for My Glory!"] = "nh.pray.quote_crown_chaotic_lives",
+	["Thou art chosen to steal souls for My Glory!"] = "nh.pray.quote_crown_chaotic_souls",
+	["So, mortal! You dare desecrate my High Temple!"] = "nh.pray.quote_desecrate_temple",
+	["So, mortal! You dare desecrate my altar!"] = "nh.pray.quote_desecrate_altar",
+	["Mortal, thou hast done well!"] = "nh.pray.quote_done_well",
+	["In return for thy service, I grant thee the gift of Immortality!"] = "nh.pray.quote_grant_immortality",
+	["Suffer, infidel!"] = "nh.pray.quote_suffer_infidel",
+	["How darest thou desecrate my altar!"] = "nh.pray.quote_how_darest",
+	["Thou shalt pay, infidel!"] = "nh.pray.quote_shalt_pay",
+}
+
+local GOD_GIFT_KEY <const> = {
+	["Telepathy"] = "nh.pray.gift_telepathy",
+	["Speed"] = "nh.pray.gift_speed",
+	["Stealth"] = "nh.pray.gift_stealth",
+	["my protection"] = "nh.pray.gift_protection",
+}
+
+local function localize_god_quote(q)
+	local k <const> = GOD_QUOTES[q]
+	if k then return lang.t(k) end
+	local gift = string_match(q, "^and thus I grant thee the gift of (.+)!$")
+	if gift and GOD_GIFT_KEY[gift] then
+		return lang.t("nh.pray.quote_grant_gift", { gift = lang.t(GOD_GIFT_KEY[gift]) })
+	end
+	return nil
+end
+
+local PRAY_EXACT <const> = {
+	["You finish your prayer."] = "nh.pray.finish",
+	["You are surrounded by a shimmering light."] = "nh.pray.shimmer",
+	["Nothing else happens."] = "nh.pray.nothing_else",
+	["You feel like you are falling apart."] = "nh.pray.falling_apart",
+	["You feel a malignant aura surround you."] = "nh.pray.malignant_you",
+	["You hear diabolical laughter all around you..."] = "nh.pray.laughter",
+	["You intuit diabolical laughter all around you..."] = "nh.pray.laughter",
+	["Suddenly, a bolt of lightning strikes you!"] = "nh.pray.bolt_strikes_you",
+	["Suddenly a bolt of lightning comes down at you from the heavens!"] = "nh.pray.bolt_from_heavens",
+	["A wide-angle disintegration beam hits you!"] = "nh.pray.disint_hits_you",
+	["You fry to a crisp!"] = "nh.pray.fry_you",
+	["You disintegrate into a pile of dust!"] = "nh.pray.disint_you",
+	["You feel the air around you grow charged..."] = "nh.pray.air_charged",
+	["You feel more limber."] = "nh.pray.feel_limber",
+	["The slime disappears."] = "nh.pray.slime_gone",
+	["You can breathe again."] = "nh.pray.breathe_again",
+	["Your chain disappears."] = "nh.pray.chain_gone",
+	["Your surroundings change."] = "nh.pray.surroundings_change",
+	["You feel much slimmer."] = "nh.pray.much_slimmer",
+	["Your shape becomes uncertain."] = "nh.pray.shape_uncertain",
+	["You feel in good health again."] = "nh.pray.good_health",
+	["You feel stronger."] = "nh.pray.feel_stronger",
+	["You feel much stronger."] = "nh.pray.feel_much_stronger",
+	["Looks like you are back in Kansas."] = "nh.pray.back_in_kansas",
+	["There's a tiger in your tank."] = "nh.pray.tiger_in_tank",
+	["You can hear again."] = "nh.pray.hear_again",
+	["You hear a divine music..."] = "nh.pray.divine_music",
+	["You are not on an altar."] = "nh.pray.not_on_altar",
+	["You are not over an altar."] = "nh.pray.not_on_altar",
+	["You are too impaired to perform the rite."] = "nh.pray.too_impaired",
+	["Your sacrifice is consumed in a flash of light!"] = "nh.pray.sac_flash",
+	["Your sacrifice is consumed in a plume of smoke!"] = "nh.pray.sac_smoke",
+	["Your sacrifice is consumed in a burst of flame!"] = "nh.pray.sac_flame",
+	["Your sacrifice disappears!"] = "nh.pray.sac_disappear",
+	["An invisible choir sings, and you are bathed in radiance..."] = "nh.pray.choir_radiance",
+	["An invisible choir chants, and you are bathed in darkness..."] = "nh.pray.choir_darkness",
+	["You ascend to the status of Demigod..."] = "nh.pray.ascend_demigod",
+	["You ascend to the status of Demigoddess..."] = "nh.pray.ascend_demigod",
+	["You have a feeling of inadequacy."] = "nh.pray.inadequacy",
+	["You feel partially absolved."] = "nh.pray.partially_absolved",
+	["You have a hopeful feeling."] = "nh.pray.hopeful",
+	["You have a feeling of reconciliation."] = "nh.pray.reconciliation",
+	["You feel an urge to return to the surface."] = "nh.pray.urge_surface",
+	["You feel ashamed."] = "nh.pray.ashamed",
+	["You feel homesick."] = "nh.pray.homesick",
+	["You feel you are thoroughly on the right path."] = "nh.pray.right_path",
+	["You hear a nearby thunderclap."] = "nh.pray.thunderclap",
+	["You realize you have made a mistake."] = "nh.pray.made_mistake",
+	["You realize you have made a boo-boo."] = "nh.pray.made_mistake",
+	["So this is how you repay loyalty?"] = "nh.pray.repay_loyalty",
+	["You don't know how to turn undead!"] = "nh.pray.turn_dont_know",
+	["Unfortunately, your voice falters."] = "nh.pray.voice_falters",
+	["The missiles bounce off!"] = "nh.msg.missiles_bounce_off",
+	["The missiles bounce!"] = "nh.msg.missiles_bounce",
+	["It is missed."] = "nh.msg.it_is_missed",
+	["Crash!"] = "nh.msg.crash_sound",
+	["The water evaporates."] = "nh.msg.water_evaporates",
+	["Some water evaporates."] = "nh.msg.some_water_evaporates",
+	["Some water boils."] = "nh.msg.some_water_boils",
+	["The mixture evaporates."] = "nh.msg.mixture_evaporates",
+	["The mixture glows brightly and evaporates."] = "nh.msg.mixture_evaporates",
+	["It suddenly gets dark."] = "nh.msg.gets_dark",
+	["This burns!"] = "nh.msg.acid_burns",
+	["This burns a little!"] = "nh.msg.acid_burns_little",
+	["This burns a lot!"] = "nh.msg.acid_burns_lot",
+	["You don't feel hot!"] = "nh.msg.no_feel_hot",
+	["You don't feel cold."] = "nh.msg.no_feel_cold",
+	["You don't feel sleepy."] = "nh.msg.no_feel_sleepy",
+	["You are not disintegrated."] = "nh.msg.not_disintegrated",
+	["You aren't affected."] = "nh.msg.not_affected",
+	["You seem unaffected."] = "nh.msg.not_affected",
+	["It seems not to affect you."] = "nh.msg.not_affected",
+	["For some reason you're unaffected."] = "nh.msg.not_affected",
+	["You aren't hurt!"] = "nh.msg.not_hurt",
+	["You turn to stone."] = "nh.msg.turn_to_stone",
+	["You turn to stone..."] = "nh.msg.turn_to_stone",
+	["You turn to stone!"] = "nh.msg.turn_to_stone",
+	["You detect the presence of objects."] = "nh.msg.detect_objects",
+	["You sense the presence of objects."] = "nh.msg.detect_objects",
+	["You sense the presence of monsters."] = "nh.msg.detect_monsters",
+	["You detect the presence of monsters."] = "nh.msg.detect_monsters",
+	["You sense the presence of food."] = "nh.msg.detect_food",
+	["You detect the presence of gold."] = "nh.msg.detect_gold",
+	["You sense the presence of gold."] = "nh.msg.detect_gold",
+	["You sense the presence of traps."] = "nh.msg.detect_traps",
+	["Monsters sense the presence of you."] = "nh.msg.monsters_sense_you",
+}
+
+local ERODE_VERB_KEY <const> = {
+	smoulder = "nh.msg.erode_smoulder", smoulders = "nh.msg.erode_smoulder",
+	rust = "nh.msg.erode_rust", rusts = "nh.msg.erode_rust",
+	rot = "nh.msg.erode_rot", rots = "nh.msg.erode_rot",
+	corrode = "nh.msg.erode_corrode", corrodes = "nh.msg.erode_corrode",
+	crack = "nh.msg.erode_crack", cracks = "nh.msg.erode_crack",
+}
+
+local TASTE_KEY <const> = {
+	okay = "nh.msg.taste_okay",
+	stringy = "nh.msg.taste_stringy",
+	gamey = "nh.msg.taste_gamey",
+	fatty = "nh.msg.taste_fatty",
+	tough = "nh.msg.taste_tough",
+	delicious = "nh.msg.taste_delicious",
+	terrible = "nh.msg.taste_terrible",
+	["gr-r-reat"] = "nh.msg.taste_delicious",
+	gnarly = "nh.msg.taste_delicious",
+	copacetic = "nh.msg.taste_okay",
+	grody = "nh.msg.taste_terrible",
+}
+
+local BOTTLE_NOUNS <const> = {
+	jar = true, flask = true, bottle = true, vial = true, jug = true,
+	flagon = true, pitcher = true, amphora = true, beaker = true,
+	carafe = true, decanter = true, cruet = true, phial = true,
+}
+
+local function localize_pray_and_env_msg(s, nh)
+	local ex <const> = PRAY_EXACT[s]
+	if ex then return lang.t(ex) end
+	-- Standalone quoted divine speech (pray.c verbalize / pline "\"...\"")
+	if string_sub(s, 1, 1) == '"' and string_sub(s, -1) == '"' then
+		local q_tr <const> = localize_god_quote(string_sub(s, 2, -2))
+		if q_tr then
+			return lang.t("nh.quote_wrap", { text = q_tr })
+		end
+	end
+	-- The voice of <God> <verb>: ["<quote>"]
+	local vg, vv, vq = string_match(s, '^The voice of (.-) ([a-z ]+):%s*"(.+)"$')
+	if vg and vv and vq and GOD_VOICE_VERBS[vv] then
+		local q_tr <const> = localize_god_quote(vq) or vq
+		return lang.t("nh.pray.voice_quote", { god = localize_deity(vg), words = q_tr })
+	end
+	vg, vv = string_match(s, "^The voice of (.-) ([a-z ]+):$")
+	if vg and vv and GOD_VOICE_VERBS[vv] then
+		return lang.t("nh.pray.voice_hdr", { god = localize_deity(vg) })
+	end
+	local pg = string_match(s, "^You begin praying to (.+)%.$")
+	if pg then return lang.t("nh.pray.begin", { god = localize_deity(pg) }) end
+	local fg, fm = string_match(s, "^You feel that (.+) is ([a-z%-%s]+)%.$")
+	if fg and fm and GOD_MOOD_KEY[fm] then
+		return lang.t("nh.pray.feel_god", { god = localize_deity(fg), mood = lang.t(GOD_MOOD_KEY[fm]) })
+	end
+	local mal_o = string_match(s, "^You feel a malignant aura surround (.+)%.$")
+	if mal_o then return lang.t("nh.pray.malignant_obj", { item = L.item(mal_o) }) end
+	local rep_a = string_match(s, "^The very idea of praying to a (%a+) god is repugnant to you%.$")
+	if rep_a then
+		local ac <const> = rep_a == "lawful" and "Law" or (rep_a == "neutral" and "Neu" or "Cha")
+		return lang.t("nh.pray.repugnant", { align = lang.t("cc.align." .. ac) })
+	end
+	local geh_g = string_match(s, "^Since you are in Gehennom, (.+) can't help you%.$")
+		or string_match(s, "^Since you are in Gehennom, (.+) won't help you%.$")
+	if geh_g then return lang.t("nh.pray.gehennom", { god = localize_deity(geh_g) }) end
+	local gs_col = string_match(s, "^An? ([a-z ]+) glow surrounds you%.$")
+	if gs_col then return lang.t("nh.pray.glow_surrounds", { color = localize_color_word(gs_col, nh) }) end
+	local sg_col = string_match(s, "^You are surrounded by an? ([a-z ]+) glow%.$")
+		or string_match(s, "^You are surrounded by an? ([a-z ]+) aura%.$")
+	if sg_col then return lang.t("nh.pray.surrounded_glow", { color = localize_color_word(sg_col, nh) }) end
+	local pw_g, pw_o = string_match(s, "^You feel the power of (.-) over (.+)%.$")
+	if not pw_g then pw_g, pw_o = string_match(s, "^You feel the blessing of (.-) over (.+)%.$") end
+	if pw_g and pw_o then
+		return lang.t("nh.pray.power_over", { god = localize_deity(pw_g), item = L.item(pw_o) })
+	end
+	local pw_g1 = string_match(s, "^You feel the power of (.+)%.$")
+	if pw_g1 then return lang.t("nh.pray.power_of", { god = localize_deity(pw_g1) }) end
+	local ig_o, ig_c = string_match(s, "^Your (.-) softly glows? with an? ([a-z ]+) aura and [ia][sr]e? now as good as new%.$")
+	if not ig_o then ig_o, ig_c = string_match(s, "^Your (.-) softly glows? ([a-z ]+) and [ia][sr]e? now as good as new%.$") end
+	if ig_o and ig_c then
+		return lang.t("nh.pray.item_glow_new", { item = L.item(ig_o), color = localize_color_word(ig_c, nh) })
+	end
+	ig_o, ig_c = string_match(s, "^Your (.-) softly glows? with an? ([a-z ]+) aura%.$")
+	if not ig_o then ig_o, ig_c = string_match(s, "^Your (.-) softly glows? ([a-z ]+)%.$") end
+	if ig_o and ig_c then
+		return lang.t("nh.pray.item_glow", { item = L.item(ig_o), color = localize_color_word(ig_c, nh) })
+	end
+	local anew_o = string_match(s, "^Your (.+) looks? as good as new!$")
+		or string_match(s, "^Your (.+) feels? as good as new!$")
+	if anew_o then return lang.t("nh.pray.item_as_new", { item = L.item(anew_o) }) end
+	local nd_g = string_match(s, "^(.+) is not deterred%.%.%.$")
+	if nd_g then return lang.t("nh.pray.god_not_deterred", { god = localize_deity(nd_g) }) end
+	local dm_m = string_match(s, "^A wide%-angle disintegration beam aimed at you hits (.+)!$")
+	if dm_m then return lang.t("nh.pray.disint_hits_mon", { mon = L.monster(dm_m) }) end
+	if string_match(s, "^You bask in its .+ glow for a minute%.%.%.$") then
+		return lang.t("nh.pray.bask_glow")
+	end
+	local gn_g = string_match(s, "^Suddenly, you realize that (.+) has noticed you%.%.%.$")
+	if gn_g then return lang.t("nh.pray.god_noticed", { god = localize_deity(gn_g) }) end
+	if string_match(s, "^Your [a-z ]+ feels content%.$") then
+		return lang.t("nh.pray.stomach_content")
+	end
+	if string_match(s, "^Your [a-z ]+ feels? better") then
+		return lang.t("nh.pray.eyes_better")
+	end
+	local tune_s = string_match(s, '^It sounds like:%s*"([^"]+)"%.$')
+	if tune_s then return lang.t("nh.pray.tune_sounds", { tune = tune_s }) end
+	local ap_c = string_match(s, "potions? on the altar glows? ([a-z ]+) for a moment%.$")
+	if ap_c then return lang.t("nh.pray.altar_potions_glow", { color = localize_color_word(ap_c, nh) }) end
+	local ds_sp = string_match(s, "^Divine knowledge of (.-) fills your mind!")
+	if ds_sp then return lang.t("nh.pray.divine_spell", { spell = L.spell(ds_sp) }) end
+	local ks_sp, ks_st = string_match(s, "^Your knowledge of spell '.' %- (.-) is (%a+)%.$")
+	if ks_sp and (ks_st == "restored" or ks_st == "refreshed") then
+		return lang.t(ks_st == "restored" and "nh.pray.spell_restored" or "nh.pray.spell_refreshed", { spell = L.spell(ks_sp) })
+	end
+	local oa_g = string_match(s, "^You offer the Amulet of Yendor to (.+)%.%.%.$")
+	if oa_g then return lang.t("nh.pray.offer_amulet", { god = localize_deity(oa_g) }) end
+	local mol_g = string_match(s, "^(.+) seems slightly mollified%.$")
+	if mol_g then return lang.t("nh.pray.slightly_mollified", { god = localize_deity(mol_g) }) end
+	mol_g = string_match(s, "^(.+) seems mollified%.$")
+	if mol_g then return lang.t("nh.pray.mollified", { god = localize_deity(mol_g) }) end
+	if string_match(s, "^You glimpse a four%-leaf clover at your ") then
+		return lang.t("nh.pray.clover")
+	end
+	local acc_g = string_match(s, "^(.+) accepts your allegiance%.$")
+	if acc_g then return lang.t("nh.pray.accepts_allegiance", { god = localize_deity(acc_g) }) end
+	local rej_g = string_match(s, "^(.+) rejects your sacrifice!$")
+	if rej_g then return lang.t("nh.pray.rejects_sacrifice", { god = localize_deity(rej_g) }) end
+	local ang_g = string_match(s, "^You have a strong feeling that (.+) is angry%.%.%.$")
+	if ang_g then return lang.t("nh.pray.god_is_angry", { god = localize_deity(ang_g) }) end
+	local c1, c2 = string_match(s, "^You sense a conflict between (.-) and (.+)%.$")
+	if c1 and c2 then return lang.t("nh.pray.sense_conflict", { g1 = localize_deity(c1), g2 = localize_deity(c2) }) end
+	local pi_g = string_match(s, "^You feel the power of (.+) increase%.$")
+	if pi_g then return lang.t("nh.pray.power_inc", { god = localize_deity(pi_g) }) end
+	local pd_g = string_match(s, "^Unluckily, you feel the power of (.+) decrease%.$")
+	if pd_g then return lang.t("nh.pray.power_dec", { god = localize_deity(pd_g) }) end
+	local ag_c = string_match(s, "^The altar glows ([a-z ]+)%.$")
+	if ag_c then return lang.t("nh.pray.altar_glows", { color = localize_color_word(ag_c, nh) }) end
+	local tc_g = string_match(s, "^Calling upon (.-), you chant an arcane formula%.$")
+	if tc_g then return lang.t("nh.pray.turn_chant", { god = localize_deity(tc_g) }) end
+	local ti_g = string_match(s, "^For some reason, (.-) seems to ignore you%.$")
+	if ti_g then return lang.t("nh.pray.turn_ignore", { god = localize_deity(ti_g) }) end
+	local wh_g = string_match(s, "^A voice %(could it be (.+)%?%) whispers:$")
+		or string_match(s, "^Despite your deafness, you seem to hear (.+) say:$")
+	if wh_g then return lang.t("nh.pray.whisper_voice", { god = localize_deity(wh_g) }) end
+	-- Ray bounces (zap.c:5069)
+	local br_r = string_match(s, "^The (.+) bounces!$")
+	if br_r then
+		local rtr <const> = localize_ray(br_r)
+		if rtr then return lang.t("nh.msg.ray_bounces", { ray = rtr }) end
+	end
+	-- Potion jar crash & evaporation (potion.c:1640, 1676, 1685)
+	local bot_n, crash_tgt = string_match(s, "^The (%a+) crashes on (.+) and breaks into shards%.$")
+	if bot_n and BOTTLE_NOUNS[bot_n] and crash_tgt then
+		if string_sub(crash_tgt, 1, 5) == "your " then
+			return lang.t("nh.msg.jar_crashes_you")
+		end
+		return lang.t("nh.msg.jar_crashes_mon", { target = L.monster(crash_tgt) })
+	end
+	local ev_item = string_match(s, "^The (.+) evaporates?%.$")
+	if ev_item then
+		local it <const> = L.item(ev_item)
+		if it ~= ev_item then
+			return lang.t("nh.msg.item_evaporates", { item = it })
+		end
+	end
+	-- Monster speed change (worn.c:552-558)
+	local sm_m = string_match(s, "^(.+) is suddenly moving much faster%.$")
+	if sm_m then return lang.t("nh.msg.mon_moving_much_faster", { mon = L.monster(sm_m) }) end
+	sm_m = string_match(s, "^(.+) is suddenly moving faster%.$")
+	if sm_m then return lang.t("nh.msg.mon_moving_faster", { mon = L.monster(sm_m) }) end
+	sm_m = string_match(s, "^(.+) seems to be moving much slower%.$")
+	if sm_m then return lang.t("nh.msg.mon_moving_much_slower", { mon = L.monster(sm_m) }) end
+	sm_m = string_match(s, "^(.+) seems to be moving slower%.$")
+	if sm_m then return lang.t("nh.msg.mon_moving_slower", { mon = L.monster(sm_m) }) end
+	sm_m = string_match(s, "^(.+) is slowing down%.$")
+	if sm_m then return lang.t("nh.msg.mon_slowing_down", { mon = L.monster(sm_m) }) end
+	local un_m = string_match(s, "^(.+) seems unaffected%.$")
+	if un_m then return lang.t("nh.msg.mon_unaffected", { mon = L.monster(un_m) }) end
+	local fr_m = string_match(s, "^(.+) fries to a crisp!$")
+	if fr_m then return lang.t("nh.msg.mon_fries", { mon = L.monster(fr_m) }) end
+	local di_m = string_match(s, "^(.+) disintegrates into a pile of dust!$")
+	if di_m then return lang.t("nh.msg.mon_disintegrates", { mon = L.monster(di_m) }) end
+	-- Monster throws / shoots missile (mthrowu.c:291)
+	local tm_m, tm_o, tm_t = string_match(s, "^(.+) throws (.-) at (.+)!$")
+	if tm_m and tm_o and tm_t then
+		return lang.t("nh.msg.mon_throws_at", { mon = L.monster(tm_m), item = L.item(tm_o), target = L.monster(tm_t) })
+	end
+	tm_m, tm_o = string_match(s, "^(.+) throws (.+)!$")
+	if tm_m and tm_o then
+		return lang.t("nh.msg.mon_throws", { mon = L.monster(tm_m), item = L.item(tm_o) })
+	end
+	tm_m, tm_o, tm_t = string_match(s, "^(.+) shoots (.-) at (.+)!$")
+	if tm_m and tm_o and tm_t then
+		return lang.t("nh.msg.mon_shoots_at", { mon = L.monster(tm_m), item = L.item(tm_o), target = L.monster(tm_t) })
+	end
+	tm_m, tm_o = string_match(s, "^(.+) shoots (.+)!$")
+	if tm_m and tm_o then
+		return lang.t("nh.msg.mon_shoots", { mon = L.monster(tm_m), item = L.item(tm_o) })
+	end
+	-- Monster healing & spell incantations (muse.c, mcastu.c, mon.c, shk.c)
+	local hl_m = string_match(s, "^(.+) looks completely healed%.$")
+	if hl_m then return lang.t("nh.msg.mon_healed_full", { mon = L.monster(hl_m) }) end
+	hl_m = string_match(s, "^(.+) looks much better[%.!]$")
+	if hl_m then return lang.t("nh.msg.mon_looks_much_better", { mon = L.monster(hl_m) }) end
+	hl_m = string_match(s, "^(.+) looks better[%.!]$")
+	if hl_m then return lang.t("nh.msg.mon_looks_better", { mon = L.monster(hl_m) }) end
+	local inc_w = string_match(s, "^You hear someone attempting to incant (.+)%.$")
+	if inc_w then return lang.t("nh.msg.hear_attempt_incant", { words = inc_w }) end
+	inc_w = string_match(s, "^You hear someone incant (.+)%.$")
+	if inc_w then return lang.t("nh.msg.hear_incant", { words = inc_w }) end
+	if s == "You hear someone muttering an incantation." then
+		return lang.t("nh.msg.hear_mutter_incant")
+	end
+	-- Equipment erosion / fire / cold / shock destruction (trap.c:260-314, apply.c:1604, zap.c:5829-5961)
+	local er_safe = string_match(s, "^Somehow, your (.+) [ia][sr]e? not affected by the [a-z]+%.$")
+	if er_safe then return lang.t("nh.msg.erode_safe", { item = L.item(er_safe) }) end
+	local er_dest = string_match(s, "^Your (.+) [a-z]+ away!$")
+		or string_match(s, "^Your (.+) shatters!$")
+	if er_dest then return lang.t("nh.msg.erode_destroy", { item = L.item(er_dest) }) end
+	local er_o, er_v = string_match(s, "^Your (.+) (%a+) further!$")
+	if not er_o then er_o, er_v = string_match(s, "^Your (.+) (%a+) completely!$") end
+	if not er_o then er_o, er_v = string_match(s, "^Your (.+) (%a+)!$") end
+	if er_o and er_v and ERODE_VERB_KEY[er_v] then
+		return lang.t(ERODE_VERB_KEY[er_v], { item = L.item(er_o) })
+	end
+	local wm_o = string_match(s, "^Your (.+) feels? warm%.$")
+	if wm_o then return lang.t("nh.msg.item_feels_warm", { item = L.item(wm_o) }) end
+	local cl_o = string_match(s, "^Your (.+) catche?s? light!$")
+	if cl_o then return lang.t("nh.msg.item_catches_light", { item = L.item(cl_o) }) end
+	local bf_o = string_match(s, "^Your (.+) bursts? into flame!$")
+	if bf_o then return lang.t("nh.msg.item_burst_flame", { item = L.item(bf_o) }) end
+	local dst_o = string_match(s, "[Yy]our (.+) freezes? and shatters?!$")
+	if dst_o then return lang.t("nh.msg.item_freeze_shatter", { item = L.item(dst_o) }) end
+	dst_o = string_match(s, "[Yy]our (.+) boils? and explodes?!$")
+	if dst_o then return lang.t("nh.msg.item_boil_explode", { item = L.item(dst_o) }) end
+	dst_o = string_match(s, "[Yy]our (.+) ignites? and explodes?!$")
+	if dst_o then return lang.t("nh.msg.item_ignite_explode", { item = L.item(dst_o) }) end
+	dst_o = string_match(s, "[Yy]our (.+) catche?s? fire and burns?!$")
+	if dst_o then return lang.t("nh.msg.item_catch_burn", { item = L.item(dst_o) }) end
+	dst_o = string_match(s, "[Yy]our (.+) turns? to dust and vanishe?s?!$")
+	if dst_o then return lang.t("nh.msg.item_dust_vanish", { item = L.item(dst_o) }) end
+	dst_o = string_match(s, "[Yy]our (.+) breaks? apart and explodes?!$")
+	if dst_o then return lang.t("nh.msg.item_break_explode", { item = L.item(dst_o) }) end
+	-- Fatal corpse touch & corpse tasting (pickup.c:307, eat.c:2014)
+	local tf_o = string_match(s, "^Touching (.+) is a fatal mistake%.$")
+	if tf_o then return lang.t("nh.msg.touch_fatal", { item = L.item(tf_o) }) end
+	local ct_o, ct_adj = string_match(s, "^This (.+) is ([a-z%-]+)[!%.]$")
+	if not ct_o then ct_o, ct_adj = string_match(s, "^This (.+) tastes ([a-z%-]+)[!%.]$") end
+	if not ct_o then ct_o, ct_adj = string_match(s, "^The (.+) is ([a-z%-]+)[!%.]$") end
+	if not ct_o then ct_o, ct_adj = string_match(s, "^The (.+) tastes ([a-z%-]+)[!%.]$") end
+	if ct_o and ct_adj and TASTE_KEY[ct_adj] then
+		local it <const> = L.item(ct_o)
+		if it ~= ct_o then
+			return lang.t("nh.msg.corpse_taste", { item = it, taste = lang.t(TASTE_KEY[ct_adj]) })
+		end
+	end
+	-- Wish materialize / drop (zap.c:6457-6470)
+	local wm_i = string_match(s, "^Careful! The (.+) materializes? on the floor!$")
+	if wm_i then return lang.t("nh.msg.wish_materialize", { item = L.item(wm_i) }) end
+	wm_i = string_match(s, "^Oops! The (.+) drops? to the floor!$")
+		or string_match(s, "^Oops! The (.+) slips? to the floor!$")
+	if wm_i then return lang.t("nh.msg.wish_drop_floor", { item = L.item(wm_i) }) end
+	wm_i = string_match(s, "^Oops! The (.+) drops? away from you!$")
+		or string_match(s, "^Oops! The (.+) slips? away from you!$")
+	if wm_i then return lang.t("nh.msg.wish_drop_away", { item = L.item(wm_i) }) end
+	wm_i = string_match(s, "^Oops! The (.+) drops? out of your reach!$")
+		or string_match(s, "^Oops! The (.+) slips? out of your reach!$")
+	if wm_i then return lang.t("nh.msg.wish_drop_reach", { item = L.item(wm_i) }) end
+	return nil
+end
+
 function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fallback)
 	if not raw or raw == "" then return "" end
 	local cur <const> = ensure_cache()
-	local key <const> = (touch_ui and "T" or "D")
-		.. (is_tutorial and "1" or "0")
-		.. (no_item_fallback and "N:" or "I:")
-		.. (role_code or "") .. "|" .. (hero_name or "") .. "|" .. raw
-	if cur ~= "english" then
-		local hit <const> = cache_msg[key]
-		if hit then return hit end
-	end
 	local raw_trim <const> = trim(raw)
 	local s <const> = string_gsub(raw_trim, "%s+", " ")
 	if cur == "english" then
@@ -1367,6 +1823,12 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 		end
 		return s
 	end
+	local key <const> = (touch_ui and "T" or "D")
+		.. (is_tutorial and "1" or "0")
+		.. (no_item_fallback and "N:" or "I:")
+		.. (role_code or "") .. "|" .. (hero_name or "") .. "|" .. raw
+	local hit <const> = cache_msg[key]
+	if hit then return hit end
 
 	local nh <const> = nh_tbl()
 	if not nh then return s end
@@ -1612,14 +2074,12 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 	if not out then
 		local wn, wshk, wshop = string_match(s, '^"[^,]+,%s*(.-)!%s+Welcome%s+again%s+to%s+(.-)\'s?%s+([a-z%-%s]+)!"$')
 		if wn and wshk and wshop then
-			local guest <const> = (string_lower(wn) == "wizard")
-				and ((hero_name and hero_name ~= "") and hero_name or lang.t("cc.default_name")) or wn
+			local guest <const> = (hero_name and hero_name ~= "" and string_lower(wn) == "wizard") and hero_name or wn
 			out = lang.t("nh.shop.welcome_again", { name = guest, shk = wshk, shop = localize_shop_type(wshop, nh) })
 		else
 			wn, wshk, wshop = string_match(s, '^"[^,]+,%s*(.-)!%s+Welcome%s+to%s+(.-)\'s?%s+([a-z%-%s]+)!"$')
 			if wn and wshk and wshop then
-				local guest <const> = (string_lower(wn) == "wizard")
-					and ((hero_name and hero_name ~= "") and hero_name or lang.t("cc.default_name")) or wn
+				local guest <const> = (hero_name and hero_name ~= "" and string_lower(wn) == "wizard") and hero_name or wn
 				out = lang.t("nh.shop.welcome", { name = guest, shk = wshk, shop = localize_shop_type(wshop, nh) })
 			end
 		end
@@ -1992,11 +2452,18 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 		end
 	end
 	if not out then
+		out = localize_pray_and_env_msg(s, nh)
+	end
+	if not out then
 		m1 = string_match(s, "^(.+) just misses you[!%.]$")
 			or string_match(s, "^(.+) misses you[!%.]$")
 			or string_match(s, "^(.+) just misses[!%.]$")
 			or string_match(s, "^(.+) misses[!%.]$")
-		if m1 then out = lang.t("nh.msg.mon_misses_you", { mon = L.monster(m1) }) end
+		if m1 then
+			local tr_a <const>, is_p <const> = localize_actor_or_proj(m1)
+			out = is_p and lang.t("nh.msg.proj_misses_you", { proj = tr_a })
+				or lang.t("nh.msg.mon_misses_you", { mon = tr_a })
+		end
 	end
 	if not out then
 		m1 = string_match(s, "^(.+) bites you again[!%.]$") or string_match(s, "^(.+) bites again[!%.]$")
@@ -2043,7 +2510,9 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 			a1, v1 = string_match(s, "^(.+) (%a+)[!%.]$")
 		end
 		if a1 and v1 and MON_HIT_VERBS[v1] then
-			out = lang.t("nh.msg.mon_hits_you", { mon = L.monster(a1) })
+			local tr_a <const>, is_p <const> = localize_actor_or_proj(a1)
+			out = is_p and lang.t("nh.msg.proj_hits_you", { proj = tr_a })
+				or lang.t("nh.msg.mon_hits_you", { mon = tr_a })
 		end
 	end
 	-- Monster weapon swings / thrusts / lashes / bashes (mhitu.c:136, mhitm.c:1295)
@@ -2188,12 +2657,20 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 	if not out then
 		m1, m2 = string_match(s, "^(.+) just misses (.+)[!%.]$")
 		if not m1 then m1, m2 = string_match(s, "^(.+) misses (.+)[!%.]$") end
-		if m1 and m2 then out = lang.t("nh.msg.mon_misses_mon", { a = L.monster(m1), b = L.monster(m2) }) end
+		if m1 and m2 then
+			local tr_a <const>, is_p <const> = localize_actor_or_proj(m1)
+			local tr_b <const> = L.monster(m2)
+			out = is_p and lang.t("nh.msg.proj_misses_mon", { proj = tr_a, b = tr_b })
+				or lang.t("nh.msg.mon_misses_mon", { a = tr_a, b = tr_b })
+		end
 	end
 	if not out then
 		m1, m2 = string_match(s, "^(.+) kills (.+)[!%.]$")
 		if not m1 then m1, m2 = string_match(s, "^(.+) destroys (.+)[!%.]$") end
-		if m1 and m2 then out = lang.t("nh.msg.mon_kills_mon", { a = L.monster(m1), b = L.monster(m2) }) end
+		if m1 and m2 then
+			local tr_a <const> = localize_actor_or_proj(m1)
+			out = lang.t("nh.msg.mon_kills_mon", { a = tr_a, b = L.monster(m2) })
+		end
 	end
 	if not out then
 		local last_ch <const> = string_sub(s, -1)
@@ -2206,7 +2683,10 @@ function L.message(raw, touch_ui, is_tutorial, role_code, hero_name, no_item_fal
 					local a1 <const> = string_sub(body_s, 1, p1 - 1)
 					local b1 <const> = string_sub(body_s, p2 + 1)
 					if a1 ~= "You" and b1 ~= "you" and b1 ~= "again" then
-						out = lang.t("nh.msg.mon_hits_mon", { a = L.monster(a1), b = L.monster(b1) })
+						local tr_a <const>, is_p <const> = localize_actor_or_proj(a1)
+						local tr_b <const> = L.monster(b1)
+						out = is_p and lang.t("nh.msg.proj_hits_mon", { proj = tr_a, b = tr_b })
+							or lang.t("nh.msg.mon_hits_mon", { a = tr_a, b = tr_b })
 						break
 					end
 				end
@@ -3463,7 +3943,19 @@ local function translate_insight_line(s, nh, allow_vanq, hero_name)
 	if string_find(s, "disabled loading", 1, true) and string_find(s, "bones levels", 1, true) then
 		return lang.t("nh.insight.bones_disabled")
 	end
-	-- Piousness / alignment record (insight.c:1510, 3241)
+	-- Piousness / alignment record & wizard numeric alignment / timed conditions (insight.c:1028, 1062, 1510, 1518)
+	local al_num = string_match(s, "^Your alignment [iw]a?s (%-?%d+)%.?$")
+	if al_num then
+		return lang.t("nh.insight.align_num", { n = al_num })
+	end
+	local bt_n = string_match(s, "^You [aw]e?re temporarily blind %((%d+)%)%.?$")
+	if bt_n then
+		return lang.t("nh.insight.blind_temp_n", { n = bt_n })
+	end
+	local st_n = string_match(s, "^You [aw]e?re being strangled %((%d+)%)%.?$")
+	if st_n then
+		return lang.t("nh.insight.strangled_n", { n = st_n })
+	end
 	local s_can_al <const> = canon_insight(s)
 	local pio_w = string_match(s_can_al, "^You are ([a-z]+) aligned%.?$")
 	if pio_w and PIOUS_KEYS[pio_w] then
@@ -4122,12 +4614,21 @@ function L.scroll_lines(lines, disp_file, role_code, touch_ui, rip_ctx, hero_nam
 	local work_lines = lines
 	local is_topten = false
 	local is_vanq_scroll = false
+	local is_item_list = false
 	for hi = 1, math_min(4, #lines) do
 		local ht <const> = lines[hi] and lines[hi].text or ""
 		if string_match(ht, "No%s+Points%s+Name") then
 			is_topten = true
 		elseif string_find(ht, "Vanquished creatures", 1, true) or string_find(ht, "creatures vanquished", 1, true) then
 			is_vanq_scroll = true
+		elseif string_find(ht, "Things that are here", 1, true)
+			or string_find(ht, "Contents of ", 1, true)
+			or string_find(ht, "Your inventory", 1, true)
+			or string_find(ht, "Your possessions", 1, true)
+			or string_find(ht, "Used up item", 1, true)
+			or string_find(ht, "Unpaid item", 1, true)
+			or string_find(ht, "Discoveries", 1, true) then
+			is_item_list = true
 		end
 	end
 	if not is_vanq_scroll then
@@ -4161,7 +4662,8 @@ function L.scroll_lines(lines, disp_file, role_code, touch_ui, rip_ctx, hero_nam
 	end
 
 	-- Otherwise translate line-by-line (endgame disclosures, attributes, conducts, vanquished, topten, etc.).
-	-- Pass no_item_fallback=true so unrecognized narrative prose is preserved verbatim (never stripped of articles/periods).
+	-- Pass no_item_fallback=true on narrative prose scrolls so unrecognized prose stays verbatim,
+	-- while keeping no_item_fallback=false on item-list scrolls ("Things that are here", "Contents of ...").
 	local out <const> = table_create(#work_lines, 0)
 	for i = 1, #work_lines do
 		local entry <const> = work_lines[i]
@@ -4169,7 +4671,7 @@ function L.scroll_lines(lines, disp_file, role_code, touch_ui, rip_ctx, hero_nam
 		if txt == "" then
 			out[i] = entry
 		else
-			out[i] = { attr = entry.attr or 0, text = L.menu_row(txt, false, is_vanq_scroll, touch_ui == true, true, role_code, hname) }
+			out[i] = { attr = entry.attr or 0, text = L.menu_row(txt, false, is_vanq_scroll, touch_ui == true, not is_item_list, role_code, hname) }
 		end
 	end
 	return out, false
@@ -4213,13 +4715,110 @@ local GENERIC_HOW_KILLER <const> = {
 	quit = true, escaped = true, ascended = true,
 }
 
+local WATER_PLACE_KEY <const> = {
+	["deep water"] = "deep_water",
+	["limitless water"] = "limitless_water",
+	["pool of water"] = "pool_of_water",
+	["moat"] = "moat",
+	["water"] = "water",
+	["boiling water"] = "boiling_water",
+}
+
+local BURN_PLACE_KEY <const> = {
+	["molten lava"] = "molten_lava",
+	["boiling lava"] = "boiling_lava",
+	["lava"] = "lava",
+	["boiling water"] = "boiling_water",
+}
+
+local CRUSH_THING_KEY <const> = {
+	["falling drawbridge"] = "falling_drawbridge",
+	["closing drawbridge"] = "closing_drawbridge",
+	["exploding drawbridge"] = "exploding_drawbridge",
+	["collapsing drawbridge"] = "collapsing_drawbridge",
+	["falling rock"] = "falling_rock",
+	["boulder"] = "boulder",
+	["collapsing ceiling"] = "collapsing_ceiling",
+}
+
+local CHOKING_MEAL_KEY <const> = {
+	["very rich meal"] = "very_rich_meal",
+	["quick snack"] = "quick_snack",
+}
+
+local POISON_ITEM_KEY <const> = {
+	["rotten lump of royal jelly"] = "rotten_lump_of_royal_jelly",
+	["poisoned dart"] = "poisoned_dart",
+	["poisoned arrow"] = "poisoned_arrow",
+}
+
+local DIRECT_DEATH_CAUSE_KEY <const> = {
+	["fell from a drawbridge"] = "fell_from_a_drawbridge",
+	["crushed to death underneath a drawbridge"] = "crushed_to_death_underneath_a_drawbridge",
+	["residual undead turning effect"] = "residual_undead_turning_effect",
+	["committed suicide"] = "committed_suicide",
+	["went to heaven prematurely"] = "went_to_heaven_prematurely",
+	["self-genocide"] = "self_genocide",
+	["unsuccessful polymorph"] = "unsuccessful_polymorph",
+	["killed while stuck in creature form"] = "killed_while_stuck_in_creature_form",
+	["system shock"] = "system_shock",
+	["brainlessness"] = "brainlessness",
+	["suffocation"] = "suffocation",
+	["strangulation"] = "strangulation",
+	["exhaustion"] = "exhaustion",
+	["slimicide"] = "slimicide",
+	["quit while already on charon's boat"] = "quit_while_already_on_charon_s_boat",
+	["genocidal confusion"] = "genocidal_confusion",
+	["imperious order"] = "imperious_order",
+	["sitting on an iron spike"] = "sitting_on_an_iron_spike",
+	["sitting on lava"] = "sitting_on_lava",
+	["sipping boiling water"] = "sipping_boiling_water",
+	["cursed throne"] = "cursed_throne",
+	["alchemic blast"] = "alchemic_blast",
+	["psychic blast"] = "psychic_blast",
+	["unrefrigerated sip of juice"] = "unrefrigerated_sip_of_juice",
+	["mildly contaminated potion"] = "mildly_contaminated_potion",
+	["thrown potion"] = "thrown_potion",
+	["propelled potion"] = "propelled_potion",
+	["boiling potion"] = "boiling_potion",
+	["shattered potion"] = "shattered_potion",
+	["exploding potion"] = "exploding_potion",
+	["burning scroll"] = "burning_scroll",
+	["burning book"] = "burning_book",
+	["exploding wand"] = "exploding_wand",
+	["exploding glob of slime"] = "exploding_glob_of_slime",
+	["falling down a flight of stairs"] = "falling_down_a_flight_of_stairs",
+	["falling into a pit"] = "falling_into_a_pit",
+	["falling onto iron spikes"] = "falling_onto_iron_spikes",
+	["land mine"] = "land_mine",
+	["bear trap"] = "bear_trap",
+	["rolling boulder trap"] = "rolling_boulder_trap",
+	["dart trap"] = "dart_trap",
+	["arrow trap"] = "arrow_trap",
+	["fire trap"] = "fire_trap",
+	["magic trap"] = "magic_trap",
+}
+
+local function death_noun(key, en_fallback, cur, nh)
+	if cur == "english" then return en_fallback end
+	if nh and nh.death_noun and nh.death_noun[key] then
+		return nh.death_noun[key]
+	end
+	return en_fallback
+end
+
 local function localize_killer_entity(k_raw, cur)
 	local k = trim(k_raw or "")
 	if k == "" then return "" end
 	if cur == "english" then return k end
+	local ray <const> = localize_ray(k)
+	if ray then return ray end
+	local stripped <const> = trim(string_gsub(string_gsub(k, "^[Tt]he%s+", ""), "^[Aa]n?%s+", ""))
 	local ktr <const> = L.monster(k)
-	if ktr ~= k then return ktr end
-	return L.item(k)
+	if ktr ~= k and ktr ~= stripped then return ktr end
+	local itr <const> = L.item(k)
+	if itr ~= k and itr ~= stripped then return itr end
+	return ktr
 end
 
 local function strip_killer_verb_prefix(s)
@@ -4229,16 +4828,157 @@ local function strip_killer_verb_prefix(s)
 		or string_match(s, "^petrified by (.+)$")
 		or string_match(s, "^burned by (.+)$")
 		or string_match(s, "^crushed by (.+)$")
-		or string_match(s, "^drowned in .- by (.+)$")
+		or string_match(s, "^drowned in (.+)$")
 		or string_match(s, "^drowned by (.+)$")
 		or s
 end
 
+-- Upstream-grammar formatter for killer/cause strings across how=0..8 (and how=nil).
+-- Distinguishes terrain, actions, objects, deities, and monsters so ordinary terrain/actions
+-- never invent a fictional attacker.
+local function format_structured_cause(how, k_raw, cur, nh)
+	local k <const> = trim(k_raw or "")
+	if k == "" then return nil end
+	local low <const> = string_lower(k)
+	local low_noart <const> = string_gsub(string_gsub(low, "^the%s+", ""), "^an?%s+", "")
+
+	-- Shared action / deity / event patterns (valid under how=0 or how=nil, and specific how modes)
+	local wr_god = string_match(k, "^the wrath of (.+)$") or string_match(k, "^wrath of (.+)$")
+	if wr_god then
+		return lang.t("nh.death.wrath_of", { god = (cur == "english") and wr_god or localize_deity(wr_god) })
+	end
+	local ind_god = string_match(k, "^(.+)'s? indifference$")
+	if ind_god then
+		return lang.t("nh.death.indifference_of", { god = (cur == "english") and ind_god or localize_deity(ind_god) })
+	end
+	local taste_m = string_match(k, "^tasting (.+) meat$")
+	if taste_m then
+		return lang.t("nh.death.petrified_taste", { mon = (cur == "english") and taste_m or L.monster(taste_m) })
+	end
+	local kick_o = string_match(k, "^kicking (.+) barefoot$")
+	if kick_o then
+		return lang.t("nh.death.petrified_kick", { item = (cur == "english") and kick_o or L.item(kick_o) })
+	end
+	local throw_o = string_match(k, "^throwing (.+) bare%-handed$")
+	if throw_o then
+		return lang.t("nh.death.petrified_throw", { item = (cur == "english") and throw_o or L.item(throw_o) })
+	end
+	local bump_o = string_match(k, "^bumping into (.+)$")
+	if bump_o then
+		return lang.t("nh.death.petrified_bump", { item = (cur == "english") and bump_o or L.item(bump_o) })
+	end
+	local hit_o = string_match(k, "^being hit by (.+)$")
+	if hit_o then
+		return lang.t("nh.death.petrified_hit", { item = (cur == "english") and hit_o or L.item(hit_o) })
+	end
+	if low == "deliberately meeting medusa's gaze" then
+		return lang.t("nh.death.petrified_medusa")
+	end
+	if low == "elementary physics" then
+		return lang.t("nh.death.petrified_physics")
+	end
+	local exp_m = string_match(k, "^(.+)'s? explosion$")
+	if exp_m then
+		return lang.t("nh.death.explosion_of", { src = localize_killer_entity(exp_m, cur) })
+	end
+	local caught_s = string_match(k, "^caught [a-z]+self in [a-z]+ own (.+)$")
+		or string_match(k, "^caught [a-z]+self in an? (.+)$")
+	if caught_s then
+		return lang.t("nh.death.caught_in", { src = localize_killer_entity(caught_s, cur) })
+	end
+	local brain_m = string_match(k, "^unwisely ate the brain of (.+)$")
+	if brain_m then
+		return lang.t("nh.death.ate_brain", { mon = (cur == "english") and brain_m or L.monster(brain_m) })
+	end
+	local body_m = string_match(k, "^unwisely ate the body of (.+)$")
+		or string_match(k, "^unwisely tried to eat (.+)$")
+	if body_m then
+		return lang.t("nh.death.ate_body", { mon = (cur == "english") and body_m or L.monster(body_m) })
+	end
+	local trip_m = string_match(k, "^tripping over (.+)'s? corpse$")
+	if trip_m then
+		return lang.t("nh.death.tripped_corpse", { mon = (cur == "english") and trip_m or L.monster(trip_m) })
+	end
+	local rev_m = string_match(k, "^reverting to unhealthy (.+) form$")
+	if rev_m then
+		return lang.t("nh.death.reverted_form", { mon = (cur == "english") and rev_m or L.monster(rev_m) })
+	end
+	if string_match(low, "^teleported out of the dungeon and fell to ") then
+		return lang.t("nh.death.cause_plain", { cause = death_noun("teleported_out", k, cur, nh) })
+	end
+	if string_match(low, "^shot [a-z]+self with a death ray$") then
+		return lang.t("nh.death.cause_plain", { cause = death_noun("shot_death_ray", k, cur, nh) })
+	end
+
+	-- Mode-specific terrain/item/action handling
+	if how == 4 then -- DROWNING
+		local wp_l, wp_m = string_match(k, "^(pool of water) by (.+)$")
+		if not wp_l then wp_l, wp_m = string_match(k, "^(moat) by (.+)$") end
+		if wp_l and wp_m then
+			local pk <const> = WATER_PLACE_KEY[string_lower(wp_l)]
+			return lang.t("nh.death.drowned_in_by", {
+				place = death_noun(pk, wp_l, cur, nh),
+				killer = localize_killer_entity(wp_m, cur),
+			})
+		end
+		local wpk <const> = WATER_PLACE_KEY[low_noart]
+		if wpk then
+			return lang.t("nh.death.drowned_in", { place = death_noun(wpk, k, cur, nh) })
+		end
+		return lang.t("nh.death.drowned_by", { killer = localize_killer_entity(k, cur) })
+	elseif how == 5 then -- BURNING
+		local bpk <const> = BURN_PLACE_KEY[low_noart]
+		if bpk then
+			return lang.t("nh.death.burned_in", { place = death_noun(bpk, k, cur, nh) })
+		end
+		return lang.t("nh.death.burned_by", { killer = localize_killer_entity(k, cur) })
+	elseif how == 7 then -- CRUSHING
+		local ck <const> = CRUSH_THING_KEY[low_noart]
+		if ck then
+			return lang.t("nh.death.crushed_thing", { thing = death_noun(ck, k, cur, nh) })
+		end
+		return lang.t("nh.death.crushed_by", { killer = localize_killer_entity(k, cur) })
+	elseif how == 1 then -- CHOKING
+		local mk <const> = CHOKING_MEAL_KEY[low_noart]
+		if mk then
+			return lang.t("nh.death.choked_on", { killer = death_noun(mk, k, cur, nh) })
+		end
+		return lang.t("nh.death.choked_on", { killer = (cur == "english") and k or L.item(k) })
+	elseif how == 2 then -- POISONING
+		local pk <const> = POISON_ITEM_KEY[low_noart]
+		if pk then
+			return lang.t("nh.death.poisoned_item", { item = death_noun(pk, k, cur, nh) })
+		end
+		if string_find(low, "corpse", 1, true) or string_find(low, "potion", 1, true)
+			or string_find(low, "dart", 1, true) or string_find(low, "arrow", 1, true) then
+			return lang.t("nh.death.poisoned_item", { item = (cur == "english") and k or L.item(k) })
+		end
+		return lang.t("nh.death.poisoned_by", { killer = localize_killer_entity(k, cur) })
+	elseif how == 8 then -- STONING
+		if string_find(low, "corpse", 1, true) or string_find(low, "egg", 1, true) then
+			return lang.t("nh.death.petrified_touch", { item = (cur == "english") and k or L.item(k) })
+		end
+		return lang.t("nh.death.petrified_by", { killer = localize_killer_entity(k, cur) })
+	end
+
+	-- Direct non-monster causes (how == 0 or how == nil)
+	local dk <const> = DIRECT_DEATH_CAUSE_KEY[low_noart] or DIRECT_DEATH_CAUSE_KEY[low]
+	if dk then
+		return lang.t("nh.death.cause_plain", { cause = death_noun(dk, k, cur, nh) })
+	end
+	local ck0 <const> = CRUSH_THING_KEY[low_noart]
+	if ck0 then
+		return lang.t("nh.death.crushed_thing", { thing = death_noun(ck0, k, cur, nh) })
+	end
+	return nil
+end
+
 -- Translate death cause / endgame summary string for tombstone & ascension stele.
 -- Preserves BOTH death mode AND killer across EN, ZH, and JA for killer-bearing modes
--- (e.g. how=2 + "vampire bat (with the Amulet)") while never forcing a killer on non-killer endings.
+-- while respecting upstream action/terrain/event/monster grammar.
 function L.death_cause(raw, how)
 	local cur <const> = ensure_cache()
+	local nh <const> = (cur ~= "english") and nh_tbl() or nil
 	local s = trim(raw or "")
 
 	local suffix = ""
@@ -4268,7 +5008,7 @@ function L.death_cause(raw, how)
 		if kk and s ~= "" then
 			local k_clean <const> = trim(strip_killer_verb_prefix(s))
 			if k_clean ~= "" and not GENERIC_HOW_KILLER[string_lower(k_clean)] then
-				out = lang.t(kk, { killer = localize_killer_entity(k_clean, cur) })
+				out = format_structured_cause(how, k_clean, cur, nh)
 			end
 		end
 		if not out then
@@ -4281,24 +5021,27 @@ function L.death_cause(raw, how)
 		local m_st = not m_k and not m_p and not m_c and string_match(s, "^petrified by (.+)$")
 		local m_b = not m_k and not m_p and not m_c and not m_st and string_match(s, "^burned by (.+)$")
 		local m_cr = not m_k and not m_p and not m_c and not m_st and not m_b and string_match(s, "^crushed by (.+)$")
-		local m_dr = not m_k and not m_p and not m_c and not m_st and not m_b and not m_cr
-			and (string_match(s, "^drowned in .- by (.+)$") or string_match(s, "^drowned by (.+)$"))
+		local m_dr_in = not m_k and not m_p and not m_c and not m_st and not m_b and not m_cr and string_match(s, "^drowned in (.+)$")
+		local m_dr_by = not m_k and not m_p and not m_c and not m_st and not m_b and not m_cr and not m_dr_in and string_match(s, "^drowned by (.+)$")
 		if m_k then
-			out = lang.t("nh.death.killed_by", { killer = localize_killer_entity(m_k, cur) })
+			out = format_structured_cause(0, m_k, cur, nh)
+				or lang.t("nh.death.killed_by", { killer = localize_killer_entity(m_k, cur) })
 		elseif m_p then
-			out = lang.t("nh.death.poisoned_by", { killer = localize_killer_entity(m_p, cur) })
+			out = format_structured_cause(2, m_p, cur, nh)
 		elseif m_c then
-			out = lang.t("nh.death.choked_on", { killer = localize_killer_entity(m_c, cur) })
+			out = format_structured_cause(1, m_c, cur, nh)
 		elseif m_st then
-			out = lang.t("nh.death.petrified_by", { killer = localize_killer_entity(m_st, cur) })
+			out = format_structured_cause(8, m_st, cur, nh)
 		elseif m_b then
-			out = lang.t("nh.death.burned_by", { killer = localize_killer_entity(m_b, cur) })
+			out = format_structured_cause(5, m_b, cur, nh)
 		elseif m_cr then
-			out = lang.t("nh.death.crushed_by", { killer = localize_killer_entity(m_cr, cur) })
-		elseif m_dr then
-			out = lang.t("nh.death.drowned_by", { killer = localize_killer_entity(m_dr, cur) })
+			out = format_structured_cause(7, m_cr, cur, nh)
+		elseif m_dr_in then
+			out = format_structured_cause(4, m_dr_in, cur, nh)
+		elseif m_dr_by then
+			out = format_structured_cause(4, m_dr_by, cur, nh)
 		elseif how == 0 then
-			-- Explicit DIED (0): check only non-monster exact cause phrases, otherwise treat `s` as killer name!
+			-- Explicit DIED (0): check structured non-monster causes first, otherwise treat `s` as killer entity!
 			if s == "died" then
 				out = lang.t("nh.death.died")
 			elseif string_match(s, "^turned into ") then
@@ -4311,42 +5054,50 @@ function L.death_cause(raw, how)
 				out = lang.t("nh.death.drowned")
 			elseif s == "starvation" then
 				out = lang.t("nh.death.starved")
-			elseif cur == "english" and (string_match(s, "^zapped ") or string_match(s, "^fell ")
-				or string_match(s, "^caught ") or string_match(s, "^shot ") or string_match(s, "^killed ")) then
-				out = s
 			else
-				out = lang.t("nh.death.killed_by", { killer = localize_killer_entity(s, cur) })
+				out = format_structured_cause(0, s, cur, nh)
+				if not out then
+					if cur == "english" and (string_match(s, "^zapped ") or string_match(s, "^fell ")
+						or string_match(s, "^caught ") or string_match(s, "^shot ") or string_match(s, "^killed ")) then
+						out = s
+					else
+						out = lang.t("nh.death.killed_by", { killer = localize_killer_entity(s, cur) })
+					end
+				end
 			end
 		elseif cur == "english" then
 			out = s
 		else
 			-- how == nil (e.g. topten / overview prose string without numeric code)
-			if string_match(s, "^quit") then
-				out = lang.t("nh.death.quit")
-			elseif string_match(s, "^ascended") then
-				out = lang.t("nh.death.ascended")
-			elseif string_match(s, "^escaped") then
-				out = lang.t("nh.death.escaped")
-			elseif string_match(s, "^starved") or s == "starvation" then
-				out = lang.t("nh.death.starved")
-			elseif string_match(s, "^drowned") or s == "drowning" then
-				out = lang.t("nh.death.drowned")
-			elseif string_match(s, "^petrified") or string_match(s, "^turned to stone") then
-				out = lang.t("nh.death.petrified")
-			elseif string_match(s, "^turned into green slime") or string_match(s, "^turned to slime") then
-				out = lang.t("nh.death.slimed")
-			elseif string_match(s, "^choked") then
-				out = lang.t("nh.death.choked")
-			elseif string_match(s, "^poisoned") then
-				out = lang.t("nh.death.poisoned")
-			elseif string_match(s, "^burned") then
-				out = lang.t("nh.death.burned")
-			elseif string_match(s, "^dissolved") or string_match(s, "^fell into lava") then
-				out = lang.t("nh.death.dissolved")
-			elseif string_match(s, "^crushed") then
-				out = lang.t("nh.death.crushed")
-			else
-				out = L.message(s, false)
+			out = format_structured_cause(nil, s, cur, nh)
+			if not out then
+				if string_match(s, "^quit") then
+					out = lang.t("nh.death.quit")
+				elseif string_match(s, "^ascended") then
+					out = lang.t("nh.death.ascended")
+				elseif string_match(s, "^escaped") then
+					out = lang.t("nh.death.escaped")
+				elseif string_match(s, "^starved") or s == "starvation" then
+					out = lang.t("nh.death.starved")
+				elseif string_match(s, "^drowned") or s == "drowning" then
+					out = lang.t("nh.death.drowned")
+				elseif string_match(s, "^petrified") or string_match(s, "^turned to stone") then
+					out = lang.t("nh.death.petrified")
+				elseif string_match(s, "^turned into green slime") or string_match(s, "^turned to slime") then
+					out = lang.t("nh.death.slimed")
+				elseif string_match(s, "^choked") then
+					out = lang.t("nh.death.choked")
+				elseif string_match(s, "^poisoned") then
+					out = lang.t("nh.death.poisoned")
+				elseif string_match(s, "^burned") then
+					out = lang.t("nh.death.burned")
+				elseif string_match(s, "^dissolved") or string_match(s, "^fell into lava") then
+					out = lang.t("nh.death.dissolved")
+				elseif string_match(s, "^crushed") then
+					out = lang.t("nh.death.crushed")
+				else
+					out = L.message(s, false)
+				end
 			end
 		end
 	elseif how ~= nil and HOW_DEATH_KEY[how] then

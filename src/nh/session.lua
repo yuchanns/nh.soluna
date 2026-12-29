@@ -130,7 +130,8 @@ function Session:start_new(loader, tracker, cfg)
 	if not self:ensure_loaded(loader, tracker) then
 		return false, nil
 	end
-	local display_name <const> = cfg.player or self.player_name
+	local display_name <const> = (cfg.player and cfg.player ~= "") and cfg.player
+		or (self.debug and lang.t("cc.default_name") or self.player_name)
 	local target_player <const> = self.debug and "wizard" or display_name
 	if not self.debug then
 		local vok <const>, vreason <const> = self._nh.validate_name(target_player)
@@ -474,14 +475,14 @@ end
 
 function Session:hero_display_name()
 	local run <const> = self.active_run
-	if run and run.name and run.name ~= "" and run.name ~= "wizard" then
+	if run and run.name and run.name ~= "" then
 		return run.name
 	end
 	return lang.t("cc.default_name")
 end
 
-function Session:role_code()
-	local snap <const> = self.snap_sig()
+function Session:role_code(snap_opt)
+	local snap <const> = snap_opt or self.snap or self.snap_sig()
 	local rc <const> = snap and snap.world and snap.world.hero and snap.world.hero.role_code
 	if rc and rc ~= "" then
 		return rc

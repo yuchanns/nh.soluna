@@ -101,6 +101,21 @@ function WorldFeedback:dismiss_engrave()
 	self._engrave_literal = false
 end
 
+local function translate_speech(raw, touch_ui, is_tut, role_code, hero_name)
+	local tr <const> = L.message(raw, touch_ui, is_tut, role_code, hero_name)
+	if tr ~= raw or lang.current() == "english" then
+		return tr
+	end
+	local inner <const> = string_match(raw, '^"(.+)"$')
+	if inner then
+		local tr_in <const> = L.message(inner, touch_ui, is_tut, role_code, hero_name)
+		if tr_in ~= inner then
+			return tr_in
+		end
+	end
+	return tr
+end
+
 function WorldFeedback:_retranslate_if_needed(touch_ui, is_tut, role_code, hero_name)
 	local cur_l <const> = lang.current()
 	if cur_l == self._last_lang and touch_ui == self._last_touch and is_tut == self._last_tut
@@ -124,13 +139,13 @@ function WorldFeedback:_retranslate_if_needed(touch_ui, is_tut, role_code, hero_
 		end
 	end
 	if self._bubble and self._bubble.raw then
-		self._bubble.text = L.message(self._bubble.raw, touch_ui, is_tut, role_code, hero_name)
+		self._bubble.text = translate_speech(self._bubble.raw, touch_ui, is_tut, role_code, hero_name)
 		if self._bubble.spk_raw then
 			self._bubble.speaker = L.monster(self._bubble.spk_raw)
 		end
 	end
 	if self._npc_dlg and self._npc_dlg.raw then
-		self._npc_dlg.text = L.message(self._npc_dlg.raw, touch_ui, is_tut, role_code, hero_name)
+		self._npc_dlg.text = translate_speech(self._npc_dlg.raw, touch_ui, is_tut, role_code, hero_name)
 		if self._npc_dlg.spk_raw then
 			self._npc_dlg.speaker = L.monster(self._npc_dlg.spk_raw)
 		end
@@ -140,7 +155,7 @@ end
 function WorldFeedback:sync(snap, touch_ui, ctx, role_code, hero_name)
 	local is_tut <const> = (snap ~= nil and snap.world ~= nil and snap.world.tutorial == true)
 	local hero <const> = snap and snap.world and snap.world.hero
-	local rc <const> = role_code or (hero and hero.role_code) or nil
+	local rc <const> = (hero and hero.role_code and hero.role_code ~= "") and hero.role_code or role_code
 	self:_retranslate_if_needed(touch_ui, is_tut, rc, hero_name)
 	if not snap or not snap.messages or not snap.msg_meta then return end
 	local seq <const> = snap.msg_seq or 0
@@ -196,26 +211,29 @@ function WorldFeedback:sync(snap, touch_ui, ctx, role_code, hero_name)
 				local spk, speech = string_match(raw, '^(.+) says?,?%s*"(.+)"$')
 				local loc_x <const> = ((flags & FLAG_HAS_LOC) ~= 0 and mm.x > 0) and mm.x or hx
 				local loc_y <const> = ((flags & FLAG_HAS_LOC) ~= 0 and mm.y > 0) and mm.y or hy
-				if not speech and (flags & FLAG_VERBALIZE) ~= 0 then
-					speech = string_match(raw, '^"(.+)"$') or raw
-				end
-				if speech then
-					local tr_speech <const> = L.message(speech, touch_ui, is_tut, rc, hero_name)
-					local spk_name <const> = spk and L.monster(spk) or nil
+				if spk and speech then
+					local quoted <const> = '"' .. speech .. '"'
+					local tr_speech <const> = translate_speech(quoted, touch_ui, is_tut, rc, hero_name)
+					local spk_name <const> = L.monster(spk)
 					self._bubble = {
 						tx = loc_x, ty = loc_y,
-						raw = speech, spk_raw = spk,
+						raw = quoted, spk_raw = spk,
 						text = tr_speech,
 						speaker = spk_name,
 						t = BUBBLE_TTL,
 					}
 					if measure_speech_width(ctx, tr_speech) > DLG_MIN_WIDTH then
-						self._npc_dlg = { raw = speech, spk_raw = spk, speaker = spk_name, text = tr_speech, t = 5.5 }
+						self._npc_dlg = { raw = quoted, spk_raw = spk, speaker = spk_name, text = tr_speech, t = 5.5 }
 					end
 				else
-					self._bubble = { tx = loc_x, ty = loc_y, raw = raw, text = tr, speaker = nil, t = BUBBLE_TTL }
-					if measure_speech_width(ctx, tr) > DLG_MIN_WIDTH then
-						self._npc_dlg = { raw = raw, spk_raw = nil, speaker = nil, text = tr, t = 5.5 }
+					-- Preserve full raw verbalize line (including quotes) and reuse already-localized `tr`
+					-- so shopkeeper & deity rules stay identical across overhead bubble, bottom dialogue,
+					-- chronicle, and live language switching.
+					local tr_v <const> = (tr ~= raw or lang.current() == "english") and tr
+						or translate_speech(raw, touch_ui, is_tut, rc, hero_name)
+					self._bubble = { tx = loc_x, ty = loc_y, raw = raw, spk_raw = nil, text = tr_v, speaker = nil, t = BUBBLE_TTL }
+					if measure_speech_width(ctx, tr_v) > DLG_MIN_WIDTH then
+						self._npc_dlg = { raw = raw, spk_raw = nil, speaker = nil, text = tr_v, t = 5.5 }
 					end
 				end
 			else
@@ -292,7 +310,7 @@ end
 
 function WorldFeedback:draw(batch, ctx, world, vw, vh, dock_h, ui_font, suppress_bottom)
 	if not ui_font or ui_font <= 0 then return end
-	self:_retranslate_if_needed(self._last_touch, self._last_tut)
+	self:_retranslate_if_needed(self._last_touch, self._last_tut, self._last_role, self._last_hero_name)
 
 	-- 1. Floating overhead combat/loot popups
 	for i = 1, MAX_FLOATERS do

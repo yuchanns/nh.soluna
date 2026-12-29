@@ -81,7 +81,7 @@ function Hud:has_overlay_open()
 end
 
 function Hud:sync_snapshot(snap)
-	self.feedback:sync(snap, self._layout.touch_ui(), self._ctx, self._session:role_code(), self._session:hero_display_name())
+	self.feedback:sync(snap, self._layout.touch_ui(), self._ctx, self._session:role_code(snap), self._session:hero_display_name())
 	self.interact:validate(self._session)
 end
 
