@@ -4401,6 +4401,58 @@ translate_message_body = function(raw, raw_trim, s, cur, nh, touch_ui, is_tutori
 			out = lang.t("nh.msg.opt_is_still", { opt = oc_opt, val = oc_val })
 		end
 	end
+	-- Menu color / message type / status hilite / key bind feedback (options.c, botl.c, cmd.c)
+	if not out then
+		if s == "Error adding the menu color." then
+			out = lang.t("nh.msg.err_add_menucolor")
+		elseif s == "Error adding the message type." then
+			out = lang.t("nh.msg.err_add_msgtype")
+		elseif s == "Key binding failed?!" then
+			out = lang.t("nh.msg.bind_failed")
+		elseif s == "That's enough tries." then
+			out = lang.t("nh.msg.hl_enough_tries")
+		elseif s == "Not expecting a percentage." then
+			out = lang.t("nh.msg.hl_no_percent")
+		elseif s == "Is that an invisible number?" then
+			out = lang.t("nh.msg.hl_invis_num")
+		else
+			local hl_rule = string_match(s, "^Added hilite (.+)$")
+			if hl_rule then
+				out = lang.t("nh.msg.hl_added", { rule = hl_rule })
+			else
+				local bk, bo, bn = string_match(s, '^Changed key \'(.-)\' from "([^"]+)" to "([^"]+)"%.$')
+				if bk and bo and bn then
+					out = lang.t("nh.msg.bind_changed", { key = bk, old = bo, cmd = bn })
+				else
+					local bk2, bn2 = string_match(s, '^Bound key \'(.-)\' to "([^"]+)"%.$')
+					if bk2 and bn2 then
+						out = lang.t("nh.msg.bind_bound", { key = bk2, cmd = bn2 })
+					else
+						local bad_n = string_match(s, '^"(.+)" is not a recognized number%.$')
+						if bad_n then
+							out = lang.t("nh.msg.hl_bad_num", { val = bad_n })
+						else
+							local np_fld = string_match(s, "^Field '([^']+)' does not support percentage values%.$")
+							if np_fld then
+								local ftr <const> = (nh.opt_status_fld and nh.opt_status_fld[norm_key(np_fld)]) or np_fld
+								out = lang.t("nh.msg.hl_no_pct_fld", { fld = ftr })
+							else
+								local bad_p = string_match(s, "^'([^']+)' is not a valid percent value%.$")
+								if bad_p then
+									out = lang.t("nh.msg.hl_bad_pct", { val = bad_p })
+								else
+									local oor_v = string_match(s, "^Threshold value '([^']+)' is out of range%.$")
+									if oor_v then
+										out = lang.t("nh.msg.hl_out_range", { val = oor_v })
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
 
 	-- Simple 1-verb monster/object actions (placed AFTER messages_*.dl exact/pattern catalog so
 	-- exact entries like "The door resists!" or "The drawbridge disintegrates!" are never shadowed)
@@ -4693,6 +4745,88 @@ function L.prompt(raw, touch_ui)
 	if disc_cat then
 		local cat_tr <const> = (nh.opt_sub and nh.opt_sub["disc_" .. norm_key(disc_cat)]) or disc_cat
 		return lang.t("nh.prompt.disclose_for", { cat = cat_tr })
+	end
+	local bk_q = string_match(cleaned, "^Bind '(.+)' to what command%?$")
+	if bk_q then
+		return lang.t("nh.prompt.bind_key_cmd", { key = bk_q })
+	end
+	local bp_cmd = string_match(cleaned, "^Command ([A-Za-z0-9_%-#%?]+) requires a parameter:?$")
+	if bp_cmd then
+		return lang.t("nh.prompt.bind_param", { cmd = bp_cmd })
+	end
+	local function status_fld_name(raw_fld)
+		return (nh.opt_status_fld and nh.opt_status_fld[norm_key(raw_fld)]) or raw_fld
+	end
+	local function localize_hl_is_cond(cond_s)
+		local v = string_match(cond_s, "^less than (.+)$")
+		if v then return lang.t("nh.hl.less_than", { v = v }) end
+		v = string_match(cond_s, "^more than (.+)$")
+		if v then return lang.t("nh.hl.more_than", { v = v }) end
+		v = string_match(cond_s, "^(.+) or less$")
+		if v then return lang.t("nh.hl.or_less", { v = v }) end
+		v = string_match(cond_s, "^(.+) or more$")
+		if v then return lang.t("nh.hl.or_more", { v = v }) end
+		return cond_s
+	end
+	local hl_beh = string_match(cleaned, "^Select (.+) field hilite behavior:?$")
+	if hl_beh then
+		return lang.t("nh.prompt.hl_behavior", { fld = status_fld_name(hl_beh) })
+	end
+	local hl_val = string_match(cleaned, "^Select field (.+) value:?$")
+	if hl_val then
+		return lang.t("nh.prompt.hl_value", { fld = status_fld_name(hl_val) })
+	end
+	local hl_cur = string_match(cleaned, "^Current (.+) hilites:?$")
+	if hl_cur then
+		return lang.t("nh.prompt.hl_current", { fld = status_fld_name(hl_cur) })
+	end
+	local hl_ep = string_match(cleaned, "^Enter percentage value for (.+) threshold:?$")
+	if hl_ep then
+		return lang.t("nh.prompt.hl_enter_pct", { fld = status_fld_name(hl_ep) })
+	end
+	local hl_ev = string_match(cleaned, "^Enter value for (.+) threshold:?$")
+	if hl_ev then
+		return lang.t("nh.prompt.hl_enter_val", { fld = status_fld_name(hl_ev) })
+	end
+	local hl_ct = string_match(cleaned, "^Choose (.+) text value to match:?$")
+	if hl_ct then
+		return lang.t("nh.prompt.hl_choose_txt", { fld = status_fld_name(hl_ct) })
+	end
+	local hl_et = string_match(cleaned, "^Enter (.+) text value to match:?$")
+	if hl_et then
+		return lang.t("nh.prompt.hl_enter_txt", { fld = status_fld_name(hl_et) })
+	end
+	local hl_ca = string_match(cleaned, "^Choose a color to always hilite (.+):?$")
+	if hl_ca then
+		return lang.t("nh.prompt.hl_clr_always", { fld = status_fld_name(hl_ca) })
+	end
+	local hl_aa = string_match(cleaned, "^Choose attribute to always hilite (.+):?$")
+	if hl_aa then
+		return lang.t("nh.prompt.hl_atr_always", { fld = status_fld_name(hl_aa) })
+	end
+	local hl_cc_f, hl_cc_d = string_match(cleaned, "^Choose a color for when (.+) ([a-z]+):?$")
+	if hl_cc_f and (hl_cc_d == "changes" or hl_cc_d == "decreases" or hl_cc_d == "increases") then
+		return lang.t("nh.prompt.hl_clr_chg", { fld = status_fld_name(hl_cc_f), dir = lang.t("nh.hl.dir_" .. hl_cc_d) })
+	end
+	local hl_ac_f, hl_ac_d = string_match(cleaned, "^Choose attribute for when (.+) ([a-z]+):?$")
+	if hl_ac_f and (hl_ac_d == "changes" or hl_ac_d == "decreases" or hl_ac_d == "increases") then
+		return lang.t("nh.prompt.hl_atr_chg", { fld = status_fld_name(hl_ac_f), dir = lang.t("nh.hl.dir_" .. hl_ac_d) })
+	end
+	local hl_ci_f, hl_ci_c = string_match(cleaned, "^Choose a color for when (.+) is (.+):?$")
+	if hl_ci_f and hl_ci_c then
+		return lang.t("nh.prompt.hl_clr_is", { fld = status_fld_name(hl_ci_f), cond = localize_hl_is_cond(hl_ci_c) })
+	end
+	local hl_ai_f, hl_ai_c = string_match(cleaned, "^Choose attribute for when (.+) is (.+):?$")
+	if hl_ai_f and hl_ai_c then
+		return lang.t("nh.prompt.hl_atr_is", { fld = status_fld_name(hl_ai_f), cond = localize_hl_is_cond(hl_ai_c) })
+	end
+	local hl_cnd = string_match(cleaned, "^Choose a color for conditions (.+):?$")
+	if hl_cnd then
+		return lang.t("nh.prompt.hl_clr_cond", { cond = hl_cnd })
+	end
+	local hl_and = string_match(cleaned, "^Choose attribute for conditions (.+):?$")
+	if hl_and then
+		return lang.t("nh.prompt.hl_atr_cond", { cond = hl_and })
 	end
 
 	-- 3. Fallback substring prompt table lookup
@@ -5614,8 +5748,11 @@ local OPT_SUB_CTXS <const> = {
 	runmode = true,
 	sortloot = true,
 	autocomplete = true,
+	bind_cmd = true,
 	cond_toggle = true,
 	status_hilite = true,
+	status_hilite_val = true,
+	opt_rule_list = true,
 	opt_sub = true,
 }
 
@@ -5766,7 +5903,22 @@ local function localize_opt_submenu_row(raw, s, cur, nh, touch_ui, menu_ctx)
 		local tr <const> = nh and nh.opt_sub and nh.opt_sub[norm_key(s)]
 		return tr or raw
 	end
-	if menu_ctx == "autocomplete" then
+	if menu_ctx == "autocomplete" or menu_ctx == "bind_cmd" then
+		if menu_ctx == "bind_cmd" then
+			if cur ~= "english" then
+				if s == "nothing: unbind the key" then
+					return lang.t("nh.menu.bind_nothing")
+				end
+				local bk, bc = string_match(s, '^Key \'(.-)\' is currently bound to "([^"]+)"%.$')
+				if bk and bc then
+					return lang.t("nh.menu.bind_cur", { key = bk, cmd = bc })
+				end
+				local bk2 = string_match(s, "^Key '(.-)' is not bound to anything%.$")
+				if bk2 then
+					return lang.t("nh.menu.bind_none", { key = bk2 })
+				end
+			end
+		end
 		local cmd, desc = string_match(s, "^([#%?a-zA-Z0-9_%-]+):%s+(.+)$")
 		if cmd and desc then
 			local tr <const> = L.extcmd_desc(cmd, desc, touch_ui)
@@ -5782,7 +5934,12 @@ local function localize_opt_submenu_row(raw, s, cur, nh, touch_ui, menu_ctx)
 	if not nh then
 		return raw
 	end
-	if menu_ctx == "pickup_types" then
+	if menu_ctx == "opt_rule_list" then
+		if s == "Always pickup '<'; never pickup '>'" then
+			return (nh.opt_sub and nh.opt_sub.always_pickup_never_pickup) or raw
+		end
+		return raw
+	elseif menu_ctx == "pickup_types" then
 		local sym, desc = string_match(s, "^([%$%\"%)%[%%%?%+!=/%(%*`0_])%s+(.+)$")
 		if sym and desc then
 			local tr <const> = nh.opt_sub and nh.opt_sub["pick_" .. norm_key(desc)]
@@ -5794,7 +5951,8 @@ local function localize_opt_submenu_row(raw, s, cur, nh, touch_ui, menu_ctx)
 		local tr <const> = nh.opt_sub and nh.opt_sub[norm_key(s)]
 		return tr or raw
 	elseif menu_ctx == "opt_color" then
-		local tr <const> = nh.opt_color and nh.opt_color[norm_key(s)]
+		local k <const> = norm_key(s)
+		local tr <const> = (nh.opt_color and nh.opt_color[k]) or (nh.opt_sub and nh.opt_sub["attr_" .. k])
 		return tr or raw
 	elseif menu_ctx == "opt_attr" then
 		local tr <const> = nh.opt_sub and nh.opt_sub["attr_" .. norm_key(s)]
@@ -5830,14 +5988,62 @@ local function localize_opt_submenu_row(raw, s, cur, nh, touch_ui, menu_ctx)
 		local tr <const> = nh.opt_sub and nh.opt_sub["sortloot_" .. norm_key(s)]
 		return tr or raw
 	elseif menu_ctx == "cond_toggle" then
-		local tr <const> = nh.opt_sub and nh.opt_sub[norm_key(s)]
-		return tr or s
+		local k <const> = norm_key(s)
+		local tr <const> = nh.opt_sub and nh.opt_sub[k]
+		if tr then return tr end
+		local ctr <const> = nh.opt_sub and nh.opt_sub["cond_" .. k]
+		if ctr then return s .. "  " .. ctr end
+		return s
 	elseif menu_ctx == "status_hilite" then
 		local tr <const> = nh.opt_sub and nh.opt_sub[norm_key(s)]
 		if tr then return tr end
+		local fn, fcnt = string_match(s, "^([A-Za-z0-9_%-]+)%s+%((%d+) defined%)$")
+		if fn and fcnt then
+			local ftr <const> = nh.opt_status_fld and nh.opt_status_fld[norm_key(fn)]
+			local dtr <const> = lang.t("nh.hl.n_defined", { n = fcnt })
+			if ftr then return fn .. "  " .. ftr .. "  " .. dtr end
+			return fn .. "  " .. dtr
+		end
 		local ftr <const> = nh.opt_status_fld and nh.opt_status_fld[norm_key(s)]
 		if ftr then return s .. "  " .. ftr end
+		local function sf(raw_f)
+			return (nh.opt_status_fld and nh.opt_status_fld[norm_key(raw_f)]) or raw_f
+		end
+		local m = string_match(s, "^Always highlight (.+)$")
+		if m then return lang.t("nh.hl.always", { fld = sf(m) }) end
+		m = string_match(s, "^(.+) value changes$")
+		if m then return lang.t("nh.hl.changes_row", { fld = sf(m) }) end
+		m = string_match(s, "^Highlight critically low (.+)$")
+		if m then return lang.t("nh.hl.crit_low", { fld = sf(m) }) end
+		m = string_match(s, "^(.+) text match$")
+		if m then return lang.t("nh.hl.text_match", { fld = sf(m) }) end
+		m = string_match(s, "^No current hilites for (.+)$")
+		if m then return lang.t("nh.hl.no_cur", { fld = sf(m) }) end
+		m = string_match(s, "^Better %(lower%) than (.+)$")
+		if m then return lang.t("nh.hl.better_than", { v = m }) end
+		m = string_match(s, "^Less than (.+)$")
+		if m then return lang.t("nh.hl.less_than", { v = m }) end
+		m = string_match(s, "^(.+) or better %(lower%)$")
+		if m then return lang.t("nh.hl.or_better", { v = m }) end
+		m = string_match(s, "^(.+) or less$")
+		if m then return lang.t("nh.hl.or_less", { v = m }) end
+		m = string_match(s, "^Exactly (.+)$")
+		if m then return lang.t("nh.hl.exactly", { v = m }) end
+		m = string_match(s, "^(.+) or worse %(higher%)$")
+		if m then return lang.t("nh.hl.or_worse", { v = m }) end
+		m = string_match(s, "^(.+) or more$")
+		if m then return lang.t("nh.hl.or_more", { v = m }) end
+		m = string_match(s, "^Worse %(higher%) than (.+)$")
+		if m then return lang.t("nh.hl.worse_than", { v = m }) end
+		m = string_match(s, "^More than (.+)$")
+		if m then return lang.t("nh.hl.more_than", { v = m }) end
 		return s
+	elseif menu_ctx == "status_hilite_val" then
+		local k <const> = norm_key(s)
+		local tr <const> = (nh.opt_sub and nh.opt_sub[k])
+			or (nh.align and nh.align[k])
+			or (nh.encumb and nh.encumb[k])
+		return tr or s
 	end
 	-- Generic opt_sub: number_pad, menuobjsyms, menustyle, pickup_burden, sortdiscoveries,
 	-- sortvanquished, versinfo, whatis_coord, whatis_filter, Do what?, Disclosure options for ...
@@ -6010,7 +6216,6 @@ local APPEND_ORIGINAL_ALWAYS <const> = {
 
 local APPEND_ORIGINAL_DESKTOP <const> = {
 	["nh.scroll.opthelp_body"] = true,
-	["nh.scroll.optmenu_body"] = true,
 	["nh.scroll.wizhelp_body"] = true,
 	["nh.scroll.usage_body"] = true,
 }

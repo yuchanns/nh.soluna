@@ -280,6 +280,9 @@ function app_mod.new(args)
 			create:sync_saves(list)
 		end
 		goto_state("create")
+		if captured and captured.history_meta_failed then
+			create:show_notice("history_meta_failed")
+		end
 	end
 
 	local function ensure_world_slices()

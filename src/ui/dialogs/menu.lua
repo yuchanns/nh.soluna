@@ -98,10 +98,22 @@ local OPT_SUB_QUERY <const> = {
 	["Do what?"] = "opt_sub",
 	["Choose status conditions to toggle"] = "cond_toggle",
 	["Status hilites:"] = "status_hilite",
+	["Select a hilite field:"] = "status_hilite",
+	["Choose status conditions"] = "cond_toggle",
+	["Pick a color"] = "opt_color",
 	["Select color:"] = "opt_color",
 	["Select text color:"] = "opt_color",
+	["Pick an attribute"] = "opt_attr",
 	["Select pet highlight attribute"] = "opt_attr",
 	["Select text attribute:"] = "opt_attr",
+	["How to show the message"] = "opt_sub",
+	["Bind what command?"] = "bind_cmd",
+	["List of autopickup exceptions"] = "opt_rule_list",
+	["Remove which autopickup exceptions"] = "opt_rule_list",
+	["List of menu colors"] = "opt_rule_list",
+	["Remove which menu colors"] = "opt_rule_list",
+	["List of message types"] = "opt_rule_list",
+	["Remove which message types"] = "opt_rule_list",
 }
 
 local function classify_menu_ctx(ps)
@@ -119,6 +131,23 @@ local function classify_menu_ctx(ps)
 	end
 	if string_find(q, "^Disclosure options for ") then
 		return "opt_sub"
+	end
+	if string_find(q, "^Choose a color ") then
+		return "opt_color"
+	end
+	if string_find(q, "^Choose attribute ") then
+		return "opt_attr"
+	end
+	if string_find(q, "^Bind '.-' to what command%?$") then
+		return "bind_cmd"
+	end
+	if string_find(q, "^Select .- field hilite behavior:$")
+		or string_find(q, "^Select field .- value:$")
+		or string_find(q, "^Current .- hilites:$") then
+		return "status_hilite"
+	end
+	if string_find(q, "^Choose .- text value to match:$") then
+		return "status_hilite_val"
 	end
 	if q == "" then
 		local items <const> = ps.items

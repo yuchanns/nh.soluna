@@ -256,7 +256,7 @@ function saves.capture(play_dir, save_dir, run_meta, save_file, nh_mod, hist_ent
 		end
 		return nil
 	end
-	write_history_meta(slot_dir, hist_entries)
+	local hist_ok <const> = write_history_meta(slot_dir, hist_entries)
 	return {
 		id = id,
 		name = run_meta.name,
@@ -273,6 +273,7 @@ function saves.capture(play_dir, save_dir, run_meta, save_file, nh_mod, hist_ent
 		save_file = save_file,
 		dir = slot_dir,
 		save_path = dst,
+		history_meta_failed = (not hist_ok) or nil,
 	}
 end
 

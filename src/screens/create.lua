@@ -1167,6 +1167,8 @@ local function setup_reactive_ui(self)
 				msg = lang.t("cc.name_too_long")
 			elseif n == "save_missing" then
 				msg = lang.t("cc.save_missing")
+			elseif n == "history_meta_failed" then
+				msg = lang.t("cc.save_history_meta_failed")
 			else
 				msg = lang.t("cc.name_invalid")
 			end
