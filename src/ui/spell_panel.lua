@@ -112,7 +112,7 @@ function SpellPanel:handle_click(x, y, session, quickbar, on_open_spellbooks, on
 				return true
 			end
 			if pt_in(x, y, r[PIN_IDS[i]]) then
-				if quickbar:is_pinned("spell", sp.sp_id) then
+				if quickbar:is_pinned("spell", sp.sp_id, max_slots) then
 					quickbar:unpin("spell", sp.sp_id)
 				else
 					local slot_i <const> = quickbar:pin("spell", sp.sp_id, max_slots)
@@ -187,7 +187,8 @@ function SpellPanel:draw(batch, ctx, hover_x, hover_y, ui_font, quickbar)
 		xcur = xcur + 24
 
 		local can_cast <const>, cost <const> = spell_can_cast(sp, cur_mp)
-		local pinned <const> = quickbar:is_pinned("spell", sp.sp_id) ~= nil
+		local max_slots <const> = compact and 4 or 5
+		local pinned <const> = quickbar:is_pinned("spell", sp.sp_id, max_slots) ~= nil
 
 		pui.btn(batch, ctx, ui_font, 10, pin_r, pinned and pin_lbl_on or pin_lbl_off, false, pt_in(hover_x, hover_y, pin_r), pinned)
 		pui.btn(batch, ctx, ui_font, 11, cast_r, cast_lbl, can_cast, pt_in(hover_x, hover_y, cast_r), false, not can_cast)

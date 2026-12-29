@@ -7,6 +7,7 @@ local math_min <const> = math.min
 local pairs <const> = pairs
 local require <const> = require
 local string_find <const> = string.find
+local string_format <const> = string.format
 local string_gmatch <const> = string.gmatch
 local string_gsub <const> = string.gsub
 local string_lower <const> = string.lower
@@ -256,6 +257,9 @@ function L.item(raw)
 				elseif string_match(inner, "^%d+:%d+$") or string_match(inner, "^%-%d+:%d+$") then
 					local _, chg = string_match(inner, "^([%-%d]+):(%d+)$")
 					tr = lang.t("nh.tag.charges", { n = chg })
+				elseif string_match(inner, "^%d+%s+in%s+total$") then
+					local tot_n = string_match(inner, "^(%d+)%s+in%s+total$")
+					tr = lang.t("nh.tag.in_total", { n = tot_n })
 				elseif string_match(inner, "^%d+%s+times?$") then
 					tr = paren
 				else
@@ -721,6 +725,18 @@ local ENGRAVE_LOCS <const> = {
 	altar = "nh.engr.loc_altar",
 	bridge = "nh.engr.loc_bridge",
 	drawbridge = "nh.engr.loc_bridge",
+	stairs = "nh.engr.loc_stairs",
+	wall = "nh.engr.loc_wall",
+	doorway = "nh.engr.loc_doorway",
+	fountain = "nh.engr.loc_fountain",
+	water = "nh.engr.loc_water",
+	lava = "nh.engr.loc_lava",
+	bottom = "nh.engr.loc_bottom",
+	air = "nh.engr.loc_air",
+	["air bubble"] = "nh.engr.loc_air",
+	cloud = "nh.engr.loc_air",
+	maw = "nh.engr.loc_maw",
+	husk = "nh.engr.loc_maw",
 }
 
 local BODY_PARTS <const> = {
@@ -921,9 +937,15 @@ function L.message(raw, touch_ui, is_tutorial)
 		if m1 then out = lang.t("nh.engr.only_wrote", { text = m1 }) end
 	end
 	if not out then
-		m1 = string_match(s, '^Something is engraved here on the floor%.%s*You read:%s*"(.+)"%.?$')
-		if m1 then
-			out = lang.t("nh.msg.floor_engrave", { text = (is_tutorial and L.tutorial_text(m1, touch_ui, true)) or m1 })
+		local sloc, stxt = string_match(s, '^Something is engraved here on the ([a-z ]+)%.%s*You read:%s*"(.+)"%.?$')
+		if not sloc then
+			sloc, stxt = string_match(s, '^Something is written here in the ([a-z ]+)%.%s*You read:%s*"(.+)"%.?$')
+		end
+		if sloc and stxt then
+			out = lang.t("nh.msg.surface_engrave", {
+				loc = localize_surface(sloc),
+				text = (is_tutorial and L.tutorial_text(stxt, touch_ui, true)) or stxt,
+			})
 		end
 	end
 	-- Tutorial-only bare floor engravings (never run in normal games or over You read: "..."!)
@@ -935,7 +957,7 @@ function L.message(raw, touch_ui, is_tutorial)
 	end
 	if not out then
 		local ev, eloc, ebp = string_match(s, "^You ([a-z ]+) the ([a-z ]+) with your ([a-z ]+)%.$")
-		if ev and eloc and ebp and ENGRAVE_VERBS[ev] then
+		if ev and eloc and ebp and ENGRAVE_VERBS[ev] and BODY_PARTS[string_lower(trim(ebp))] then
 			out = lang.t("nh.engr.with_self", {
 				act = lang.t(ENGRAVE_VERBS[ev]),
 				loc = localize_surface(eloc),
@@ -1369,8 +1391,10 @@ function L.message(raw, touch_ui, is_tutorial)
 		if m1 then out = lang.t("nh.msg.many_here") end
 	end
 	if not out then
-		m1 = string_match(s, "^[a-zA-Z%$]%s%-%s(.+)%.?$")
-		if m1 then out = L.item(m1) end
+		m1 = string_match(s, "^[a-zA-Z%$]%s%-%s(.+)$")
+		if m1 then
+			out = L.item(string_gsub(m1, "%.$", ""))
+		end
 	end
 	if not out then
 		m1 = string_match(s, "^You drop (.+)%.$")
@@ -1448,7 +1472,25 @@ function L.message(raw, touch_ui, is_tutorial)
 		m1 = string_match(s, "^You find (.+)%.$")
 		if m1 then out = lang.t("nh.msg.you_find", { thing = L.item(m1) }) end
 	end
-	-- Door / lock
+	-- Door / lock (lock.c dynamic feedback)
+	if not out then
+		local lb, lstate = string_match(s, "^There is (.+) here, but its lock is already (%a+)%.$")
+		if lb and (lstate == "unlocked" or lstate == "broken") then
+			out = lang.t(lstate == "broken" and "nh.lock.already_broken" or "nh.lock.already_unlocked", { item = L.item(lb) })
+		end
+	end
+	if not out then
+		local lw = string_match(s, "^You force (.+) into a crack and pry%.$")
+		if lw then out = lang.t("nh.lock.force_pry", { item = L.item(lw) }) end
+	end
+	if not out then
+		local lw = string_match(s, "^You start bashing it with (.+)%.$")
+		if lw then out = lang.t("nh.lock.force_bash", { item = L.item(lw) }) end
+	end
+	if not out then
+		local lk = string_match(s, "^You can't fix its broken lock with (.+)%.$")
+		if lk then out = lang.t("nh.lock.cant_fix", { item = L.item(lk) }) end
+	end
 	if not out then
 		if string_find(s, "The door opens", 1, true) then
 			out = lang.t("nh.msg.door_opens")
@@ -1744,6 +1786,21 @@ function L.prompt(raw, touch_ui)
 	local c_stash = string_match(cleaned, "^stash one item into (.+)$")
 	if c_stash then
 		return lang.t("nh.prompt.stash_one_into", { item = L.item(c_stash) })
+	end
+	-- lock.c:503 & :749 ("There is <a box> here; <unlock|lock|pick|fix|force> <it|its lock>?")
+	local lk_box, lk_verb = string_match(cleaned, "^There is (.+) here;%s+(%a+)%s+its?%s*l?o?c?k?%?$")
+	if lk_box and lk_verb then
+		local lk_key = "nh.lock.ask_" .. lk_verb
+		local lk_tr = lang.t(lk_key, { item = L.item(lk_box) })
+		if lk_tr ~= lk_key then return lk_tr end
+	end
+	local lk_chk = string_match(cleaned, "^Check (.+) for a trap%?$")
+	if lk_chk then
+		return lang.t("nh.lock.ask_trap", { item = L.item(lk_chk) })
+	end
+	local lk_with = string_match(cleaned, "^Unlock it with (.+)%?$")
+	if lk_with then
+		return lang.t("nh.lock.ask_with", { item = L.item(lk_with) })
 	end
 
 	-- 3. Fallback substring prompt table lookup
@@ -2292,6 +2349,41 @@ local function translate_dbg_id_row(s)
 	return nil
 end
 
+local SPELL_MENU_CATS <const> = {
+	attack = true,
+	healing = true,
+	divination = true,
+	enchantment = true,
+	clerical = true,
+	escape = true,
+	matter = true,
+}
+
+-- Translate spell.c:2085 dospellmenu() header, sort button, and rows (works for #cast and + in ZH/JA).
+local function translate_spell_menu_row(s, is_header)
+	if s == "[sort spells]" then
+		return lang.t("nh.spell_menu.sort")
+	end
+	if is_header and string_find(s, "Name", 1, true) and string_find(s, "Level", 1, true)
+		and string_find(s, "Category", 1, true) and string_find(s, "Fail", 1, true) then
+		local has_turns <const> = string_find(s, "turns", 1, true) ~= nil
+		return lang.t(has_turns and "nh.spell_menu.hdr_wiz" or "nh.spell_menu.hdr")
+	end
+	-- Row format: "<spellname>  <lv>  <category>  <fail>%  <retention>  [turns]" (spaces or tabs)
+	local sp_nm, sp_lv, sp_cat, sp_fail, sp_ret, sp_turns =
+		string_match(s, "^(.-)%s+(%d+)%s+([a-z]+)%s+(%d+%%)%s+([^%s]+)%s*(%d*)$")
+	if sp_nm and sp_cat and SPELL_MENU_CATS[sp_cat] then
+		local nm_tr <const> = L.spell(trim(sp_nm))
+		local cat_tr <const> = L.school(sp_cat)
+		local ret_tr <const> = (sp_ret == "(gone)") and lang.t("nh.spell_menu.gone") or sp_ret
+		if sp_turns and sp_turns ~= "" then
+			return string_format("%s  Lv%s  %s  %s  %s  %s", nm_tr, sp_lv, cat_tr, sp_fail, ret_tr, sp_turns)
+		end
+		return string_format("%s  Lv%s  %s  %s  %s", nm_tr, sp_lv, cat_tr, sp_fail, ret_tr)
+	end
+	return nil
+end
+
 -- Translate a menu item or menu section header row cleanly.
 function L.menu_row(raw, is_header, is_vanq, touch_ui)
 	if not raw or raw == "" then return "" end
@@ -2308,11 +2400,16 @@ function L.menu_row(raw, is_header, is_vanq, touch_ui)
 		end
 		return raw
 	end
-	if cur == "english" then return raw end
+	if cur == "english" then
+		local sp_en <const> = translate_spell_menu_row(s, is_header)
+		return sp_en or raw
+	end
 	local nh <const> = nh_tbl()
 	if not nh then return raw end
 	local dbg_id <const> = translate_dbg_id_row(s)
 	if dbg_id then return dbg_id end
+	local sp_row <const> = translate_spell_menu_row(s, is_header)
+	if sp_row then return sp_row end
 	if is_header then
 		if nh.menu_hdr and nh.menu_hdr[norm_key(s)] then
 			return nh.menu_hdr[norm_key(s)]
@@ -2409,6 +2506,20 @@ function L.menu_doc_lines(items, touch_ui)
 	return nil
 end
 
+-- Detect NetHack data.base literary encyclopedia entries (`[ Title, by Author ]` citation lines)
+-- so ZH/JA scrolls show a localized header and preserve literary quotations verbatim without
+-- accidental nh.msg_sub rewrites.
+function L.is_encyclopedia_scroll(lines)
+	if not lines or #lines == 0 then return false end
+	for i = 1, #lines do
+		local t <const> = lines[i] and lines[i].text
+		if t and (string_match(t, "^%s*%[.+%]%s*$") or string_match(t, "^%s*%[%s*[^%]]+,%s*$")) then
+			return true
+		end
+	end
+	return false
+end
+
 -- Translate multi-line parchment text scroll (`display_file` / opening role lore / help / disclosure).
 function L.scroll_lines(lines, disp_file, role_code, touch_ui)
 	if not lines or #lines == 0 then
@@ -2479,6 +2590,17 @@ function L.scroll_lines(lines, disp_file, role_code, touch_ui)
 			end
 			return out
 		end
+	end
+
+	-- Preserve NetHack data.base literary encyclopedia entries verbatim under a localized header
+	if not file_key and L.is_encyclopedia_scroll(lines) then
+		local out <const> = table_create(#lines + 2, 0)
+		out[1] = { attr = 0, text = lang.t("nh.scroll.encyclopedia_hdr") }
+		out[2] = { attr = 0, text = "" }
+		for i = 1, #lines do
+			out[i + 2] = lines[i]
+		end
+		return out
 	end
 
 	-- Pre-join wrapped continuation lines for Hall of Fame (topten.c) scrolls before translating!

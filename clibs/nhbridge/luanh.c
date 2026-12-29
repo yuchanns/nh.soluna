@@ -1169,7 +1169,9 @@ static int linspect_tile(lua_State *L) {
 		lua_pushinteger(L, ti.mon_hpmax); lua_setfield(L, -2, "mon_hpmax");
 	}
 	lua_pushboolean(L, ti.has_container != 0); lua_setfield(L, -2, "has_container");
+	lua_pushinteger(L, ti.box_state); lua_setfield(L, -2, "box_state");
 	lua_pushboolean(L, ti.has_key_tool != 0); lua_setfield(L, -2, "has_key_tool");
+	lua_pushboolean(L, ti.key_can_lock != 0); lua_setfield(L, -2, "key_can_lock");
 	lua_pushinteger(L, (lua_Integer)ti.key_o_id); lua_setfield(L, -2, "key_o_id");
 	lua_pushinteger(L, ti.obj_total); lua_setfield(L, -2, "obj_total");
 	lua_createtable(L, ti.obj_shown, 0);

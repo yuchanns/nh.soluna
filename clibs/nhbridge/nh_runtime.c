@@ -234,11 +234,15 @@ struct nhrt_state {
 
 	struct nhrt_char_sheet char_sheet;
 	struct nhrt_named_count *vanq_items;
+	int32_t vanq_count;
 	int32_t vanq_cap;
 	char (*geno_names)[48];
+	int32_t geno_count;
 	int32_t geno_cap;
 	struct nhrt_named_count *disc_items;
+	int32_t disc_count;
 	int32_t disc_cap;
+	int32_t sheet_list_valid;
 	uint32_t last_sheet_hash;
 	uint32_t last_sheet_list_hash;
 
@@ -724,10 +728,22 @@ static void format_obj_readonly(const struct obj *o, char *out, size_t cap,
 		(o->oclass == RING_CLASS && ocl->oc_charged))) {
 		pos += (size_t)snprintf(full + pos, sizeof(full) - pos, "%+d ", (int)o->spe);
 	}
-	if (o->oclass == WEAPON_CLASS || o->oclass == ARMOR_CLASS || is_weptool(o)) {
-		if (o->oeroded > 0) pos += (size_t)snprintf(full + pos, sizeof(full) - pos, "rusted ");
-		if (o->oeroded2 > 0) pos += (size_t)snprintf(full + pos, sizeof(full) - pos, "corroded ");
-		if (o->opoisoned) pos += (size_t)snprintf(full + pos, sizeof(full) - pos, "poisoned ");
+	struct obj *mo = (struct obj *)o;
+	if (is_damageable(mo)) {
+		if (o->oeroded > 0) {
+			const char *deg = (o->oeroded >= 3) ? "thoroughly " : ((o->oeroded == 2) ? "very " : "");
+			const char *kind = is_rustprone(mo) ? "rusty "
+				: (is_crackable(mo) ? "cracked " : "burnt ");
+			pos += (size_t)snprintf(full + pos, sizeof(full) - pos, "%s%s", deg, kind);
+		}
+		if (o->oeroded2 > 0) {
+			const char *deg = (o->oeroded2 >= 3) ? "thoroughly " : ((o->oeroded2 == 2) ? "very " : "");
+			const char *kind = is_corrodeable(mo) ? "corroded " : "rotted ";
+			pos += (size_t)snprintf(full + pos, sizeof(full) - pos, "%s%s", deg, kind);
+		}
+	}
+	if ((o->oclass == WEAPON_CLASS || o->oclass == ARMOR_CLASS || is_weptool(o)) && o->opoisoned) {
+		pos += (size_t)snprintf(full + pos, sizeof(full) - pos, "poisoned ");
 	}
 	pos += (size_t)snprintf(full + pos, sizeof(full) - pos, "%s", base);
 	if (uname && uname[0] && !nknown) {
@@ -1502,8 +1518,9 @@ static void capture_world_locked(void) {
 				}
 			}
 		}
-		int need_list_rebuild = (list_h != G.last_sheet_list_hash)
-			|| (vn != cs->vanq_count) || (gn != cs->geno_count) || (dn != cs->disc_count)
+		int need_list_rebuild = !G.sheet_list_valid
+			|| (list_h != G.last_sheet_list_hash)
+			|| (vn != G.vanq_count) || (gn != G.geno_count) || (dn != G.disc_count)
 			|| (vn > 0 && !G.vanq_items) || (gn > 0 && !G.geno_names) || (dn > 0 && !G.disc_items);
 		if (need_list_rebuild) {
 			int32_t out_vn = 0, out_gn = 0, out_dn = 0;
@@ -1553,11 +1570,15 @@ static void capture_world_locked(void) {
 					out_dn++;
 				}
 			}
-			cs->vanq_count = out_vn;
-			cs->geno_count = out_gn;
-			cs->disc_count = out_dn;
+			G.vanq_count = out_vn;
+			G.geno_count = out_gn;
+			G.disc_count = out_dn;
 			G.last_sheet_list_hash = list_h;
+			G.sheet_list_valid = (out_vn == vn && out_gn == gn && out_dn == dn) ? 1 : 0;
 		}
+		cs->vanq_count = G.vanq_count;
+		cs->geno_count = G.geno_count;
+		cs->disc_count = G.disc_count;
 		cs->total_vanquished = total_v;
 
 		uint32_t sh_h = fnv_u32(2166136261u, cs->resists_mask);
@@ -2219,12 +2240,16 @@ static void nhw_clear_nhwindow(winid w) {
 static void nhw_display_nhwindow(winid w, boolean blocking) {
 	nh_mutex_lock(&G.mu);
 	struct nh_window *win = get_win_locked(w);
-	int is_modal = (win && (win->type == NHW_TEXT || win->type == NHW_MENU));
-	if (blocking && is_modal) {
+	int is_modal = (win && w != G.win_perminv && (win->type == NHW_TEXT || win->type == NHW_MENU));
+	if (is_modal && (blocking || win->line_count > 0 || win->item_count > 0)) {
 		G.prompt_win = w;
 		G.prompt_how = PICK_NONE;
 		copy_str(G.prompt_query, NHRT_LINE_BUF, win->prompt[0] ? win->prompt : "");
-		wait_for_reply_locked(NHRT_PROMPT_TEXT);
+		if (win->line_count == 0 && win->item_count > 0) {
+			wait_for_reply_locked(NHRT_PROMPT_MENU);
+		} else {
+			wait_for_reply_locked(NHRT_PROMPT_TEXT);
+		}
 	} else if (blocking && (w == G.win_map || w == WIN_MAP)) {
 		G.prompt_win = w;
 		wait_for_reply_locked(NHRT_PROMPT_KEY);
@@ -3407,13 +3432,18 @@ static void join_and_cleanup_session(void) {
 	}
 	free(G.vanq_items);
 	G.vanq_items = NULL;
+	G.vanq_count = 0;
 	G.vanq_cap = 0;
 	free(G.geno_names);
 	G.geno_names = NULL;
+	G.geno_count = 0;
 	G.geno_cap = 0;
 	free(G.disc_items);
 	G.disc_items = NULL;
+	G.disc_count = 0;
 	G.disc_cap = 0;
+	G.sheet_list_valid = 0;
+	G.last_sheet_list_hash = 0;
 	free_start_argv_locked();
 	nh_mutex_unlock(&G.mu);
 }
@@ -3569,6 +3599,10 @@ NHRT_API int nhrt_start(const char *playground_dir, int argc, const char **argv,
 	memset(&G.char_sheet, 0, sizeof(G.char_sheet));
 	G.last_sheet_hash = 0;
 	G.last_sheet_list_hash = 0;
+	G.sheet_list_valid = 0;
+	G.vanq_count = 0;
+	G.geno_count = 0;
+	G.disc_count = 0;
 	G.option_flags = 0;
 	G.pickup_types[0] = '\0';
 	G.disp_file[0] = '\0';
@@ -4197,6 +4231,12 @@ NHRT_API void nhrt_inspect_tile(int32_t x, int32_t y, struct nhrt_tile_info *out
 				for (const struct obj *fo = svl.level.objects[x][y]; fo; fo = fo->nexthere) {
 					total++;
 					if (Is_container(fo)) out->has_container = 1;
+					if (Is_box(fo)) {
+						uint8_t bs = !fo->lknown ? 1 : (fo->obroken ? 4 : (fo->olocked ? 2 : 3));
+						if (out->box_state == 0 || bs == 2 || (bs == 1 && out->box_state > 2)) {
+							out->box_state = bs;
+						}
+					}
 					if (shown < NHRT_MAX_TILE_OBJS) {
 						format_obj_readonly(fo, out->obj_names[shown], sizeof(out->obj_names[shown]), NULL, 0);
 						out->obj_counts[shown] = (int32_t)fo->quan;
@@ -4210,9 +4250,13 @@ NHRT_API void nhrt_inspect_tile(int32_t x, int32_t y, struct nhrt_tile_info *out
 		}
 		for (const struct obj *ko = gi.invent; ko; ko = ko->nobj) {
 			if (ko->otyp == SKELETON_KEY || ko->otyp == LOCK_PICK || ko->otyp == CREDIT_CARD) {
-				out->has_key_tool = 1;
-				out->key_o_id = (uint32_t)ko->o_id;
-				break;
+				int can_lock = (ko->otyp != CREDIT_CARD) ? 1 : 0;
+				if (!out->has_key_tool || (can_lock && !out->key_can_lock)) {
+					out->has_key_tool = 1;
+					out->key_can_lock = (uint8_t)can_lock;
+					out->key_o_id = (uint32_t)ko->o_id;
+				}
+				if (out->key_can_lock) break;
 			}
 		}
 	}

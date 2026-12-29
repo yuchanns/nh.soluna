@@ -463,7 +463,9 @@ struct nhrt_tile_info {
 	uint8_t mon_priest;
 	uint8_t mon_can_ride;
 	uint8_t has_container;
+	uint8_t box_state;   /* 0=none, 1=unknown box, 2=locked box, 3=unlocked box, 4=broken box */
 	uint8_t has_key_tool;
+	uint8_t key_can_lock;
 	uint32_t key_o_id;
 	int32_t mon_hp;
 	int32_t mon_hpmax;

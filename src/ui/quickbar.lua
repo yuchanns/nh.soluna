@@ -103,9 +103,14 @@ function Quickbar:set_edit(on)
 	S.end_batch()
 end
 
-function Quickbar:is_pinned(kind, id)
+function Quickbar:visible_slots()
+	return (self._layout and self._layout.compact()) and 4 or MAX_SLOTS
+end
+
+function Quickbar:is_pinned(kind, id, visible_slots)
+	local limit <const> = (visible_slots and visible_slots >= 1 and visible_slots <= MAX_SLOTS) and visible_slots or self:visible_slots()
 	local pins <const> = self.pins_sig()
-	for i = 1, MAX_SLOTS do
+	for i = 1, limit do
 		local p <const> = pins[i]
 		if p and p.kind == kind and p.id == id then
 			return i
@@ -115,15 +120,19 @@ function Quickbar:is_pinned(kind, id)
 end
 
 function Quickbar:pin(kind, id, visible_slots)
-	local limit <const> = (visible_slots and visible_slots >= 1 and visible_slots <= MAX_SLOTS) and visible_slots or MAX_SLOTS
+	local limit <const> = (visible_slots and visible_slots >= 1 and visible_slots <= MAX_SLOTS) and visible_slots or self:visible_slots()
 	local pins <const> = self.pins_sig()
 	local next_p <const> = table_create(MAX_SLOTS, 0)
 	local empty_idx = nil
+	local hidden_idx = nil
 	for i = 1, MAX_SLOTS do
 		local p <const> = pins[i]
 		if p then
 			if p.kind == kind and p.id == id then
-				return i
+				if i <= limit then
+					return i
+				end
+				hidden_idx = i
 			end
 			next_p[i] = p
 		elseif not empty_idx and i <= limit then
@@ -134,6 +143,9 @@ function Quickbar:pin(kind, id, visible_slots)
 	local target <const> = (sel and sel <= limit and sel) or empty_idx
 	if not target then
 		return nil -- all visible slots full; user should select/clear a slot in Edit mode rather than silently overwriting!
+	end
+	if hidden_idx then
+		next_p[hidden_idx] = nil -- promote hidden slot into visible slot without creating duplicates
 	end
 	next_p[target] = { kind = kind, id = id }
 	self._seeded = true
@@ -184,15 +196,17 @@ function Quickbar:swap_slots(a, b)
 end
 
 -- Seed sensible starter slots once when inventory / spells first arrive on a fresh run.
+-- Respects visible dock capacity (4 on compact/touch, 5 on desktop) so hidden slots are never auto-pinned.
 function Quickbar:auto_seed_if_empty(inv, spells)
 	if self._seeded then return end
 	if (not inv or #inv == 0) and (not spells or #spells == 0) then return end
+	local limit <const> = self:visible_slots()
 	local next_p <const> = table_create(MAX_SLOTS, 0)
 	local n = 0
 	-- 1. First offensive/healing memorized spell
 	if spells and #spells > 0 then
 		for i = 1, #spells do
-			if n < 2 then
+			if n < 2 and n < limit then
 				n = n + 1
 				next_p[n] = { kind = "spell", id = spells[i].sp_id }
 			end
@@ -202,7 +216,7 @@ function Quickbar:auto_seed_if_empty(inv, spells)
 	local want_classes <const> = { 8, 11, 9, 7, 6 }
 	if inv then
 		for ci = 1, #want_classes do
-			if n >= MAX_SLOTS then break end
+			if n >= limit then break end
 			local wc <const> = want_classes[ci]
 			for i = 1, #inv do
 				local it <const> = inv[i]
@@ -248,9 +262,10 @@ end
 
 local mod <const> = {}
 
-function mod.new(session)
-	local self <const> = setmetatable(table_create(0, 10), Quickbar)
+function mod.new(session, layout)
+	local self <const> = setmetatable(table_create(0, 11), Quickbar)
 	self._seeded = false
+	self._layout = layout
 
 	S.root(function()
 		local pins_sig <const>, set_pins <const> = S.signal(table_create(MAX_SLOTS, 0))

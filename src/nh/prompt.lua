@@ -16,10 +16,8 @@ global <const> none
 
 local function detect_paranoid(q, resp, k)
 	if k == "line" then
-		if string_find(q, "Really quit", 1, true) or string_find(q, "Really attack", 1, true)
-			or string_find(q, "Really pray", 1, true) or string_find(q, "type the word", 1, true) then
-			return true
-		end
+		-- Matches NetHack cmd.c paranoid_ynq() exact suffixes: [yes|no], [yes|no|quit], [yes|n] (n), [yes|n|q] (n).
+		return string_find(q, "[yes|", 1, true) ~= nil
 	elseif k == "yn" then
 		if string_find(q, "Really quit", 1, true) or string_find(q, "Really attack", 1, true)
 			or string_find(q, "Are you sure you want to pray", 1, true)

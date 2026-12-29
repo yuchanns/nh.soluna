@@ -169,23 +169,22 @@ function InventoryDrawer:reset_drag()
 end
 
 function InventoryDrawer:_select_item(it, abs_idx)
-	local p <const> = self._page()
-	local new_sc = p.scroll
-	if abs_idx then
-		if abs_idx <= p.scroll then
-			new_sc = math_max(0, abs_idx - 1)
-		elseif abs_idx > p.scroll + p.count then
-			new_sc = math_min(p.max_scroll, abs_idx - 1)
-		elseif not self._short_focus() and (abs_idx - p.scroll) > math_max(1, p.count - 3) and p.max_scroll > p.scroll then
-			-- Keep selected row + inline actions comfortably above the bottom of list_body
-			new_sc = math_min(p.max_scroll, abs_idx - math_max(1, p.count - 3))
-		end
-	end
 	S.begin_batch()
-	self._set_scroll(new_sc)
 	self._set_sel_oid(it.o_id)
 	self._set_qty(it.quan or 1)
 	S.end_batch()
+	if abs_idx and not self._short_focus() then
+		local p <const> = self._page()
+		local new_sc = p.scroll
+		if abs_idx <= new_sc then
+			new_sc = math_max(0, abs_idx - 1)
+		elseif abs_idx - new_sc > p.max_vis_idx then
+			new_sc = math_min(p.max_scroll, abs_idx - p.max_vis_idx)
+		end
+		if new_sc ~= p.scroll then
+			self._set_scroll(new_sc)
+		end
+	end
 end
 
 function InventoryDrawer:handle_click(x, y, session, quickbar, on_open_codex, on_toast)
@@ -218,9 +217,8 @@ function InventoryDrawer:handle_click(x, y, session, quickbar, on_open_codex, on
 				S.begin_batch()
 				self._set_cat("all")
 				self._set_scroll(math_max(0, abs_idx - 1))
-				self._set_sel_oid(it.o_id)
-				self._set_qty(it.quan or 1)
 				S.end_batch()
+				self:_select_item(it, abs_idx)
 			end
 			return true
 		end
@@ -269,10 +267,11 @@ function InventoryDrawer:handle_click(x, y, session, quickbar, on_open_codex, on
 				end
 			end
 			if pt_in(x, y, r.inv_pin) then
-				if quickbar:is_pinned("item", it.o_id) then
+				local vis_slots <const> = self._layout.compact() and 4 or 5
+				if quickbar:is_pinned("item", it.o_id, vis_slots) then
 					quickbar:unpin("item", it.o_id)
 				else
-					local slot_i <const> = quickbar:pin("item", it.o_id, self._layout.compact() and 4 or 5)
+					local slot_i <const> = quickbar:pin("item", it.o_id, vis_slots)
 					if not slot_i and on_toast then
 						on_toast(lang.t("qb.full"))
 					end
@@ -546,7 +545,7 @@ function InventoryDrawer:draw(batch, ctx, hover_x, hover_y, ui_font, _quickbar)
 	end
 
 	-- Footer scroll buttons
-	if p.total > p.count or sfocus then
+	if p.max_scroll > 0 or sfocus then
 		pui.icon_btn(batch, r.btn_up, "tri_up", true, pt_in(hover_x, hover_y, r.btn_up))
 		pui.icon_btn(batch, r.btn_down, "tri_down", true, pt_in(hover_x, hover_y, r.btn_down))
 		if r.scroll_lbl and r.scroll_lbl.w > 0 then
@@ -652,42 +651,26 @@ function mod.new(layout, ctx, session, quickbar, open_sig, set_open)
 	end)
 	self._vm = vm
 
-	-- Exact Yoga chrome height computation (matches modal children 1:1 — zero magic 90px lie!)
-	local page <const> = S.memo(function()
-		local items <const> = filtered()
-		local total <const> = #items
-		local v <const> = vm()
-		local pad_y <const> = short_focus() and 8 or 16
-		local g <const> = gap_sig()
-		local extra_h <const> = (v.twoweap or v.ball_chain) and (18 + g) or 0
-		local chrome_h <const> = pad_y + hdr_h_sig() + ws_h_sig() * 2 + cat_h_sig() * 2 + ftr_h_sig() + g * 6 + extra_h
-		local real_body <const> = math_max(row_h_sig(), modal_h() - chrome_h)
-		local vis <const> = math_max(1, math_min(MAX_ROWS, math_floor(real_body / row_h_sig())))
-		local max_sc <const> = math_max(0, total - vis)
-		local sc <const> = math_max(0, math_min(max_sc, scroll_sig()))
-		return { items = items, total = total, scroll = sc, count = math_min(vis, total - sc), max_scroll = max_sc }
-	end)
-	self._page = page
-
-	local exp_vm <const> = S.memo(function()
+	-- Compute expanded item details & exact Yoga-matched height BEFORE page() so max_scroll
+	-- always accommodates the expanded bar (qty stepper + wrapped actions + pin + warning) even on the last row!
+	local sel_exp <const> = S.memo(function()
 		if not open_sig() then return EMPTY_EXP end
 		local sel_oid <const> = sel_oid_sig()
 		if not sel_oid then return EMPTY_EXP end
-		local p <const> = page()
-		local vis_idx = 0
+		local items <const> = filtered()
 		local sel_item = nil
-		for i = 1, p.count do
-			local it <const> = p.items[p.scroll + i]
-			if it and it.o_id == sel_oid then
-				vis_idx = i
-				sel_item = it
+		for i = 1, #items do
+			if items[i].o_id == sel_oid then
+				sel_item = items[i]
 				break
 			end
 		end
-		if vis_idx == 0 or not sel_item then return EMPTY_EXP end
+		if not sel_item then return EMPTY_EXP end
 		local _ <const> = lang.current()
 		local _pins <const> = quickbar and quickbar.pins_sig() or nil
 		local short <const> = short_focus()
+		local compact <const> = layout.compact()
+		local vis_slots <const> = compact and 4 or 5
 		local fs <const> = short and 9 or 10
 		local mask <const> = sel_item.actions_mask or 0
 		local acts <const> = table_create(MAX_ACT_BTNS, 0)
@@ -701,7 +684,7 @@ function mod.new(layout, ctx, session, quickbar, open_sig, set_open)
 				acts[act_n] = { id = a.id, label = lbl, primary = a.primary, w = bw }
 			end
 		end
-		local pinned <const> = quickbar and (quickbar:is_pinned("item", sel_item.o_id) ~= nil) or false
+		local pinned <const> = quickbar and (quickbar:is_pinned("item", sel_item.o_id, vis_slots) ~= nil) or false
 		local pin_lbl <const> = lang.t(pinned and "inv.act.unpin" or "inv.act.pin")
 		local pin_w <const> = math_max(short and 44 or 54, ctx:ui_text_width(pin_lbl, fs) + (short and 10 or 14))
 
@@ -717,16 +700,106 @@ function mod.new(layout, ctx, session, quickbar, open_sig, set_open)
 			warn_msg = lang.t("inv.blocked_armor")
 		end
 
+		local has_stepper <const> = (sel_item.quan or 1) > 1
+		local exp_gap <const> = short and 3 or 4
+		local act_h <const> = act_h_sig()
+		local acts_inner_w <const> = math_max(80, modal_w() - (short and 16 or 20) - (short and 0 or 10) - (short and 10 or 16))
+		local wrap_rows = 1
+		local cur_w = 0
+		for ai = 1, act_n do
+			local bw <const> = acts[ai].w
+			if cur_w == 0 then
+				cur_w = bw
+			elseif cur_w + exp_gap + bw <= acts_inner_w then
+				cur_w = cur_w + exp_gap + bw
+			else
+				wrap_rows = wrap_rows + 1
+				cur_w = bw
+			end
+		end
+		if cur_w > 0 and cur_w + exp_gap + pin_w > acts_inner_w then
+			wrap_rows = wrap_rows + 1
+		end
+		local exp_h = (short and 6 or 10) + 2
+		local blocks = 1
+		if warn_msg then
+			exp_h = exp_h + (short and 14 or 16)
+			blocks = blocks + 1
+		end
+		if has_stepper then
+			exp_h = exp_h + (short and 20 or 22)
+			blocks = blocks + 1
+		end
+		exp_h = exp_h + wrap_rows * act_h + math_max(0, wrap_rows - 1) * exp_gap + math_max(0, blocks - 1) * exp_gap + 4
+
 		return {
-			vis_idx = vis_idx,
 			item = sel_item,
 			acts = acts,
 			act_n = act_n,
 			warn_msg = warn_msg,
-			has_stepper = (sel_item.quan or 1) > 1,
+			has_stepper = has_stepper,
 			pinned = pinned,
 			pin_lbl = pin_lbl,
 			pin_w = pin_w,
+			exp_h = exp_h,
+		}
+	end)
+
+	-- Exact Yoga chrome height computation (matches modal children 1:1 — zero magic 90px lie!)
+	local page <const> = S.memo(function()
+		local items <const> = filtered()
+		local total <const> = #items
+		local v <const> = vm()
+		local short <const> = short_focus()
+		local pad_y <const> = short and 8 or 16
+		local g <const> = gap_sig()
+		local row_h <const> = row_h_sig()
+		local extra_h <const> = (v.twoweap or v.ball_chain) and (18 + g) or 0
+		local chrome_h <const> = pad_y + hdr_h_sig() + ws_h_sig() * 2 + cat_h_sig() * 2 + ftr_h_sig() + g * 6 + extra_h
+		local real_body <const> = math_max(row_h, modal_h() - chrome_h)
+		local vis <const> = math_max(1, math_min(MAX_ROWS, math_floor(real_body / row_h)))
+		local se <const> = sel_exp()
+		local max_vis_idx = vis
+		if se.item and not short then
+			max_vis_idx = math_max(1, math_min(vis, math_floor((real_body - (se.exp_h or 0)) / row_h)))
+		end
+		local max_sc <const> = math_max(0, total - max_vis_idx)
+		local sc <const> = math_max(0, math_min(max_sc, scroll_sig()))
+		return {
+			items = items,
+			total = total,
+			scroll = sc,
+			count = math_min(vis, total - sc),
+			max_scroll = max_sc,
+			max_vis_idx = max_vis_idx,
+		}
+	end)
+	self._page = page
+
+	local exp_vm <const> = S.memo(function()
+		local se <const> = sel_exp()
+		if not se.item then return EMPTY_EXP end
+		local p <const> = page()
+		local vis_idx = 0
+		local oid <const> = se.item.o_id
+		for i = 1, p.count do
+			local it <const> = p.items[p.scroll + i]
+			if it and it.o_id == oid then
+				vis_idx = i
+				break
+			end
+		end
+		if vis_idx == 0 then return EMPTY_EXP end
+		return {
+			vis_idx = vis_idx,
+			item = se.item,
+			acts = se.acts,
+			act_n = se.act_n,
+			warn_msg = se.warn_msg,
+			has_stepper = se.has_stepper,
+			pinned = se.pinned,
+			pin_lbl = se.pin_lbl,
+			pin_w = se.pin_w,
 		}
 	end)
 	self._exp_vm = exp_vm
@@ -880,7 +953,7 @@ function mod.new(layout, ctx, session, quickbar, open_sig, set_open)
 			-- Footer scroll bar
 			Row {
 				width = "100%", height = ftr_h_sig, gap = 4, alignItems = "center",
-				display = S.memo(function() return (page().total > page().count or (short_focus() and exp_vm().vis_idx > 0)) and "flex" or "none" end),
+				display = S.memo(function() return (page().max_scroll > 0 or (short_focus() and exp_vm().vis_idx > 0)) and "flex" or "none" end),
 				Box { id = "btn_up", width = 26, height = "100%" },
 				Box { id = "btn_down", width = 26, height = "100%" },
 				Box { id = "scroll_lbl", flex = 1, height = "100%" },

@@ -291,7 +291,7 @@ function hud_mod.new(ui_layout, draw_ctx, session, prompt, world, modal_kind_sig
 		self.active_drawer_sig = active_drawer_sig
 		self._set_drawer = set_drawer
 
-		local qb <const> = quickbar_mod.new(session)
+		local qb <const> = quickbar_mod.new(session, ui_layout)
 		self.quickbar = qb
 
 		local hc <const> = hero_card_mod.new(ui_layout, draw_ctx, session)

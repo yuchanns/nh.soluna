@@ -235,6 +235,9 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 					return lang.t("end.topten_title")
 				end
 			end
+			if L.is_encyclopedia_scroll(raw) then
+				return lang.t("nh.scroll.encyclopedia_title")
+			end
 		end
 		return lang.t("modal.default_title")
 	end)

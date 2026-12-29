@@ -66,6 +66,19 @@ function CharSheet:close()
 	self._set_open(false)
 end
 
+local function skill_layout_metrics(bh, compact)
+	local cols <const> = compact and 5 or 7
+	local c_rows <const> = compact and 3 or 2
+	local cnd_block_h <const> = 20 + c_rows * 22
+	local avail_h <const> = bh - 26 - cnd_block_h
+	local vis <const> = math_max(1, math_floor((avail_h + 1) / 23))
+	return cols, c_rows, cnd_block_h, vis
+end
+
+local function disc_vis_rows(bh)
+	return math_max(1, math_floor(math_max(24, bh - 4) / 24))
+end
+
 function CharSheet:_max_scroll()
 	local r <const> = self._rects
 	local body <const> = r and r.body
@@ -80,7 +93,7 @@ function CharSheet:_max_scroll()
 		return math_max(0, math_ceil((content_h - bh) / ATTR_SCROLL_STEP))
 	elseif cur_tab == "skill" then
 		local skills <const> = cs and cs.skills or {}
-		local vis <const> = math_max(1, math_floor(math_max(23, bh - 76) / 23))
+		local _, _, _, vis = skill_layout_metrics(bh, self._layout.compact())
 		return math_max(0, #skills - vis)
 	elseif cur_tab == "vanq" then
 		local rows <const> = self._vanq_rows()
@@ -116,7 +129,7 @@ function CharSheet:_max_scroll()
 		return math_max(0, tail_start - 1)
 	elseif cur_tab == "disc" then
 		local dlist <const> = cs and cs.discoveries or {}
-		local vis <const> = math_max(1, math_floor(math_max(24, bh - 8) / 24))
+		local vis <const> = disc_vis_rows(bh)
 		return math_max(0, #dlist - vis)
 	end
 	return 0
@@ -163,12 +176,22 @@ function CharSheet:handle_click(x, y, session)
 	end
 	local ms <const> = self:_max_scroll()
 	if ms > 0 then
+		local step = 2
+		local body <const> = r and r.body
+		local bh <const> = (body and body.h and body.h > 0) and body.h or 120
+		local cur_tab <const> = self._tab()
+		if cur_tab == "skill" then
+			local _, _, _, vis = skill_layout_metrics(bh, self._layout.compact())
+			step = math_max(1, math_min(2, vis))
+		elseif cur_tab == "disc" then
+			step = math_max(1, math_min(2, disc_vis_rows(bh)))
+		end
 		if pt_in(x, y, r.btn_up) then
-			self:on_scroll(-2)
+			self:on_scroll(-step)
 			return true
 		end
 		if pt_in(x, y, r.btn_down) then
-			self:on_scroll(2)
+			self:on_scroll(step)
 			return true
 		end
 	end
@@ -298,12 +321,11 @@ function CharSheet:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 		sy = sy + 22
 
 		local skills <const> = cs and cs.skills or {}
-		local cols <const> = compact and 5 or 7
-		local c_rows <const> = compact and 3 or 2
-		local cnd_block_h <const> = 20 + c_rows * 22
-		for i = sc + 1, #skills do
+		local cols, _, cnd_block_h, vis = skill_layout_metrics(body.h, compact)
+		local end_i <const> = math_min(#skills, sc + vis)
+		for i = sc + 1, end_i do
 			local sk <const> = skills[i]
-			if not sk or sy + 22 > body.y + body.h - cnd_block_h then break end
+			if not sk then break end
 			local row_bg <const> = (i % 2 == 0) and 0xff121932 or 0xff161f3d
 			batch:add(quad(body.w - 14, 22, row_bg), body.x + 4, sy)
 			pui.shadow_text(batch, ctx, ui_font, 11, L.skill(sk.name), body.x + 10, sy, body.w - 116, 22, sk.can_advance and pui.GOLD_HI or pui.TXT, pui.INK, ALIGN_LV)
@@ -381,8 +403,8 @@ function CharSheet:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 			pui.shadow_text(batch, ctx, ui_font, 12, lang.t("sheet.empty_disc"), body.x, body.y + 20, body.w, 24, pui.DIM, pui.INK, ALIGN_CV)
 		else
 			local sy = body.y + 4
-			for i = sc + 1, #dlist do
-				if sy + 24 > body.y + body.h then break end
+			local end_i <const> = math_min(#dlist, sc + disc_vis_rows(body.h))
+			for i = sc + 1, end_i do
 				local d <const> = dlist[i]
 				batch:add(quad(body.w - 14, 23, (i % 2 == 0) and 0xff121932 or 0xff161f3d), body.x + 4, sy)
 				icons.draw(batch, icons.oclass_key(d.oclass or 0, 0), body.x + 8, sy, 18, 23, 1)

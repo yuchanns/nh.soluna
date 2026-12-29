@@ -165,7 +165,7 @@ function PromptOverlay:_trigger_btn(b, prompt, session)
 	if b.paranoid_arm then
 		if self._armed() then
 			self._set_armed(false)
-			if b.action == "line_ok" then
+			if b.action == "line_ok" and self._vm().paranoid then
 				session:send_line("yes")
 			else
 				prompt:on_button(b.action, b.byte, session)

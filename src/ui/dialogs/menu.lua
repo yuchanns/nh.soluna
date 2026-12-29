@@ -551,6 +551,7 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 	end)
 
 	local footer_btns <const> = S.memo(function()
+		local _ <const> = lang.current()
 		local ps <const> = prompt.state_sig()
 		local snap <const> = session.snap_sig()
 		local endgame <const> = snap and snap.in_endgame == true
