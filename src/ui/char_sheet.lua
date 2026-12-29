@@ -529,8 +529,9 @@ function mod.new(layout, ctx, session, open_sig, set_open)
 			local entry <const> = hist[n - k + 1]
 			local msg <const> = L.message(entry.text or "", touch, is_tut, role_code, hero_name, false, entry.custom_names or "")
 			local mh <const> = ctx:measure_height(ui_font, log_fs, msg, msg_w, 160)
+			local eturn <const> = entry.turn
 			out[k] = {
-				tstr = string_format("T%d", entry.turn or 0),
+				tstr = (eturn and eturn >= 0) and string_format("T%d", eturn) or "--",
 				msg = msg,
 				urgent = ((entry.flags or 0) & 1) ~= 0,
 				h = math_max(20, mh + 6),

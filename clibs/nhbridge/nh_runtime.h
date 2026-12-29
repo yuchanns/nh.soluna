@@ -593,6 +593,7 @@ NHRT_API int32_t nhrt_visit_spells(nhrt_spell_cb cb, void *ud);
 
 typedef void (*nhrt_history_cb)(const struct nhrt_history_item *h, void *ud);
 NHRT_API int32_t nhrt_visit_history(nhrt_history_cb cb, void *ud);
+NHRT_API void nhrt_set_restore_history(int32_t count, const struct nhrt_history_item *items);
 
 typedef void (*nhrt_named_count_cb)(const struct nhrt_named_count *item, void *ud);
 typedef void (*nhrt_str_cb)(const char *str, void *ud);

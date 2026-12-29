@@ -88,7 +88,7 @@ function Session:_launch_args(target_player)
 	return { "-u", target_player }
 end
 
-function Session:_launch(loader, tracker, nh_args, options, run_meta)
+function Session:_launch(loader, tracker, nh_args, options, run_meta, hist_meta)
 	if self.started or self.start_error then
 		return false
 	end
@@ -105,6 +105,7 @@ function Session:_launch(loader, tracker, nh_args, options, run_meta)
 		dir = loader.play_dir,
 		args = nh_args,
 		options = options,
+		hist_meta = hist_meta,
 	})
 	if not ok then
 		self.start_error = lang.t("error.start_failed", { code = rc })
@@ -165,7 +166,7 @@ function Session:start_new(loader, tracker, cfg)
 		consumed_slot_id = nil,
 		tutorial = cfg.tutorial == true,
 	}
-	local ok <const> = self:_launch(loader, tracker, self:_launch_args(target_player), opts, run_meta)
+	local ok <const> = self:_launch(loader, tracker, self:_launch_args(target_player), opts, run_meta, nil)
 	return ok, nil
 end
 
@@ -195,7 +196,8 @@ function Session:start_resume(loader, tracker, slot)
 		staged_path = staged_path,
 		consumed_slot_id = nil,
 	}
-	local ok <const> = self:_launch(loader, tracker, self:_launch_args(target_player), opts, run_meta)
+	local hist_meta <const> = saves.load_history(slot)
+	local ok <const> = self:_launch(loader, tracker, self:_launch_args(target_player), opts, run_meta, hist_meta)
 	if not ok then
 		saves.remove_staged(staged_path)
 		return false, nil
@@ -210,7 +212,8 @@ function Session:finalize_exit(loader)
 	local consumed_id <const> = run and run.consumed_slot_id or nil
 
 	if snap and snap.saved and loader and run then
-		captured = saves.capture(loader.play_dir, loader.save_dir, run, snap.save_file, self._nh)
+		local hist_entries <const> = (self._nh and self._nh.history) and self._nh.history() or nil
+		captured = saves.capture(loader.play_dir, loader.save_dir, run, snap.save_file, self._nh, hist_entries)
 	elseif run and run.staged_path then
 		saves.remove_staged(run.staged_path)
 	end

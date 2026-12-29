@@ -335,6 +335,9 @@ local function init_prompt_state(self)
 	self.resp = ""
 	self.def = ""
 	self.parsed_def = ""
+	self.is_bill = false
+	self.shop_credit = 0
+	self.is_prevmsg = false
 	self.items = nil
 	self.lines = nil
 	self.line_buf = ""

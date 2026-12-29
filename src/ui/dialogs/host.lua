@@ -33,7 +33,7 @@ local pt_in <const> = draw_mod.pt_in
 
 local shared <const> = {}
 
-function shared.make_frame_metrics(layout, spec)
+function shared.make_frame_metrics(layout, spec, ctx, title_memo)
 	local vw <const> = layout.vw_sig
 	local vh <const> = layout.vh_sig
 	local compact <const> = layout.compact
@@ -46,7 +46,26 @@ function shared.make_frame_metrics(layout, spec)
 		local pad <const> = compact() and 22 or 60
 		return math_max(160, math_min(spec.max_h, vh() - pad))
 	end)
-	local hdr_h <const> = S.memo(function() return compact() and 30 or 36 end)
+	local title_fs <const> = S.memo(function()
+		return (compact() or modal_h() < 260) and 13 or 15
+	end)
+	local hdr_h <const> = S.memo(function()
+		local base <const> = compact() and 30 or 36
+		if not ctx or not title_memo then
+			return base
+		end
+		local ui_font <const> = ctx.ui_font()
+		if ui_font <= 0 then
+			return base
+		end
+		local t <const> = title_memo()
+		if not t or t == "" then
+			return base
+		end
+		local title_w <const> = math_max(80, modal_w() - 52)
+		local th <const> = ctx:measure_height(ui_font, title_fs(), t, title_w, 60)
+		return math_max(base, math_min(64, th + 8))
+	end)
 	local ftr_h <const> = S.memo(function() return compact() and 36 or 42 end)
 	local btn_h <const> = S.memo(function() return compact() and 26 or 28 end)
 	local bfs <const> = S.memo(function() return compact() and 11 or 12 end)
@@ -62,7 +81,6 @@ function shared.make_frame_metrics(layout, spec)
 	local list_w <const> = S.memo(function()
 		return math_max(60, modal_w() - pad_x)
 	end)
-	local title_fs <const> = S.memo(function() return modal_h() < 260 and 13 or 15 end)
 	return {
 		vw = vw,
 		vh = vh,

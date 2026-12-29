@@ -873,8 +873,24 @@ function L.dungeon_short(raw, dlevel)
 	return lang.t("hud.dlvl_short", { n = (dlevel and dlevel > 0) and dlevel or 1 })
 end
 
-function L.extcmd_desc(name, raw_desc)
+local EXTCMD_TOUCH_KEY <const> = {
+	suspend = "nh.extcmd_touch.suspend",
+	whatdoes = "nh.extcmd_touch.whatdoes",
+	swap = "nh.extcmd_touch.swap",
+	takeoffall = "nh.extcmd_touch.takeoffall",
+}
+
+function L.extcmd_desc(name, raw_desc, touch_ui)
 	local cur <const> = ensure_cache()
+	if touch_ui and name then
+		local tkey <const> = EXTCMD_TOUCH_KEY[norm_key(name)]
+		if tkey then
+			local tv <const> = lang.t(tkey)
+			if tv and tv ~= tkey then
+				return tv
+			end
+		end
+	end
 	if cur == "english" then return raw_desc or "" end
 	local nh <const> = nh_tbl()
 	if nh and nh.extcmd and name then
@@ -4352,6 +4368,40 @@ translate_message_body = function(raw, raw_trim, s, cur, nh, touch_ui, is_tutori
 		end
 	end
 
+	-- Option change feedback messages (options.c:4016, 4528, handler_autounlock, handler_menustyle)
+	if not out then
+		local oc_opt, oc_vch, oc_vdesc = string_match(s, "^'([A-Za-z0-9_]+)' changed to \"([tdaACcnz]): ([^\"]+)\"%.?$")
+		if oc_opt and oc_vch and oc_vdesc then
+			local tr <const> = (nh.opt_val and nh.opt_val[norm_key(oc_vdesc)]) or oc_vdesc
+			out = lang.t("nh.msg.opt_changed", { opt = oc_opt, val = '"' .. oc_vch .. ': ' .. tr .. '"' })
+		end
+	end
+	if not out then
+		local oc_opt, oc_vch, oc_vdesc = string_match(s, "^'([A-Za-z0-9_]+)' not changed, still \"([tdaACcnz]): ([^\"]+)\"%.?$")
+		if oc_opt and oc_vch and oc_vdesc then
+			local tr <const> = (nh.opt_val and nh.opt_val[norm_key(oc_vdesc)]) or oc_vdesc
+			out = lang.t("nh.msg.opt_not_changed", { opt = oc_opt, val = '"' .. oc_vch .. ': ' .. tr .. '"' })
+		end
+	end
+	if not out then
+		local oc_opt, oc_val = string_match(s, "^'([A-Za-z0-9_]+)' changed to (.+)%.$")
+		if oc_opt and oc_val then
+			out = lang.t("nh.msg.opt_changed", { opt = oc_opt, val = oc_val })
+		end
+	end
+	if not out then
+		local oc_opt, oc_val = string_match(s, "^'([A-Za-z0-9_]+)' not changed, still (.+)%.$")
+		if oc_opt and oc_val then
+			out = lang.t("nh.msg.opt_not_changed", { opt = oc_opt, val = oc_val })
+		end
+	end
+	if not out then
+		local oc_opt, oc_val = string_match(s, "^'([A-Za-z0-9_]+)' is still (.+)%.$")
+		if oc_opt and oc_val then
+			out = lang.t("nh.msg.opt_is_still", { opt = oc_opt, val = oc_val })
+		end
+	end
+
 	-- Simple 1-verb monster/object actions (placed AFTER messages_*.dl exact/pattern catalog so
 	-- exact entries like "The door resists!" or "The drawbridge disintegrates!" are never shadowed)
 	if not out then
@@ -4633,6 +4683,16 @@ function L.prompt(raw, touch_ui)
 	local lk_with = string_match(cleaned, "^Unlock it with (.+)%?$")
 	if lk_with then
 		return lang.t("nh.lock.ask_with", { item = L.item(lk_with) })
+	end
+
+	local set_opt = string_match(cleaned, "^Set ([A-Za-z0-9_]+) to what%?$")
+	if set_opt then
+		return lang.t("nh.prompt.set_opt_what", { opt = set_opt })
+	end
+	local disc_cat = string_match(cleaned, "^Disclosure options for ([a-z]+):?$")
+	if disc_cat then
+		local cat_tr <const> = (nh.opt_sub and nh.opt_sub["disc_" .. norm_key(disc_cat)]) or disc_cat
+		return lang.t("nh.prompt.disclose_for", { cat = cat_tr })
 	end
 
 	-- 3. Fallback substring prompt table lookup
@@ -5014,13 +5074,28 @@ local function translate_insight_line(s, nh, allow_vanq, hero_name)
 	if string_match(s, '^%(Skills? flagged by "#" cannot be enhanced any further%.%)$') then
 		return lang.t("nh.enhance.flag_hash")
 	end
-	-- #enhance skill row: "dagger               [Basic] #"
-	local sk_nm, sk_lv, sk_tail = string_match(s, "^([A-Za-z][A-Za-z%s%-/]-)%s+%[([A-Za-z%s]+)%]%s*(.*)$")
+	-- #enhance skill row (normal "[Level]" or wizard "Level adv(need)", with optional leading * / # prefix)
+	local sk_pfx, sk_nm, sk_lv, sk_tail = string_match(s, "^([%*#]?)%s*([A-Za-z][A-Za-z%s%-/]-)%s+%[([A-Za-z%s]+)%]%s*(.*)$")
 	if sk_nm and sk_lv then
 		local lv_key <const> = SKILL_LVL_NAME[string_lower(trim(sk_lv))]
 		if lv_key then
-			local out <const> = L.skill(trim(sk_nm)) .. "  [" .. lang.t(lv_key) .. "]"
+			local pfx_out <const> = (sk_pfx and sk_pfx ~= "") and (sk_pfx .. " ") or ""
+			local out <const> = pfx_out .. L.skill(trim(sk_nm)) .. "  [" .. lang.t(lv_key) .. "]"
 			return (sk_tail and sk_tail ~= "") and (out .. " " .. sk_tail) or out
+		end
+	end
+	local wz_pfx, wz_body, wz_adv, wz_need = string_match(s, "^([%*#]?)%s*(.-)%s+(%d+)%(%s*(%d+)%)$")
+	if wz_body and wz_adv and wz_need then
+		local w_nm, w_lv = string_match(wz_body, "^(.-)%s+(Grand Master)$")
+		if not w_nm then
+			w_nm, w_lv = string_match(wz_body, "^(.-)%s+([A-Za-z]+)$")
+		end
+		if w_nm and w_lv then
+			local lv_key <const> = SKILL_LVL_NAME[string_lower(trim(w_lv))]
+			if lv_key then
+				local pfx_out <const> = (wz_pfx and wz_pfx ~= "") and (wz_pfx .. " ") or ""
+				return pfx_out .. L.skill(trim(w_nm)) .. "  [" .. lang.t(lv_key) .. "]  " .. wz_adv .. "(" .. wz_need .. ")"
+			end
 		end
 	end
 	-- Dungeon overview & Level Teleport branch headers (dungeon.c:2349-2364, 3577-3586)
@@ -5492,10 +5567,60 @@ function L.bill_row(item_text, bill_price)
 	return lang.t("nh.bill.row", { cost = tostring(amt), item = item_tr })
 end
 
--- Translate #options / #optionsfull rows while strictly preserving engine option keys and [values].
--- is_options: true for confirmed Options / Set what options? menus; false for non-options menus (never intercepts #enhance);
--- nil (standalone callers without menu context) still rejects skill-level rows ([Basic]/[Unskilled]/etc.).
-local function localize_option_menu_row(raw, s, cur, touch_ui, is_options)
+-- Exact options.c allowlists for fixed engine placeholder values (never touch user-entered fruit names).
+local OPT_ALLOW_TBD <const> = {
+	dungeon = true,
+	effects = true,
+	glyph = true,
+	map_mode = true,
+	objects = true,
+	traps = true,
+	video = true,
+}
+local OPT_ALLOW_NONE <const> = {
+	alignment = true,
+	catname = true,
+	dogname = true,
+	gender = true,
+	hilite_status = true,
+	horsename = true,
+	race = true,
+	role = true,
+	suppress_alert = true,
+}
+
+-- Touch-friendly replacements for paranoid_confirmation rows mentioning keyboard keys ('y'/'m'/(a)pply).
+local PARANOID_TOUCH_KEY <const> = {
+	yes_vs_y_to_quit_or_to_enter_explore_mode = "nh.opt_touch.paranoid_quit",
+	yes_vs_y_to_die_explore_mode_or_debug_mode = "nh.opt_touch.paranoid_die",
+	yes_vs_y_to_attack_a_peaceful_monster = "nh.opt_touch.paranoid_attack",
+	yes_vs_y_to_break_a_wand_via_a_pply = "nh.opt_touch.paranoid_wand",
+	yes_vs_y_to_continue_eating_after_first_bite_when_satiated = "nh.opt_touch.paranoid_eat",
+	yes_vs_y_to_change_form_when_lycanthropy_is_controllable = "nh.opt_touch.paranoid_were",
+	y_required_to_pray_supersedes_old_prayconfirm_option = "nh.opt_touch.paranoid_pray",
+	y_required_to_enter_known_trap_unless_considered_harmless = "nh.opt_touch.paranoid_trap",
+	y_required_to_pick_filter_choice_a_for_menustyle_full = "nh.opt_touch.paranoid_all",
+	m_prefix_necessary_to_deliberately_walk_into_lava_or_water = "nh.opt_touch.paranoid_water",
+}
+
+local OPT_SUB_CTXS <const> = {
+	pickup_types = true,
+	opt_color = true,
+	opt_attr = true,
+	autounlock = true,
+	disclose = true,
+	paranoid = true,
+	symset = true,
+	runmode = true,
+	sortloot = true,
+	autocomplete = true,
+	cond_toggle = true,
+	status_hilite = true,
+	opt_sub = true,
+}
+
+-- Translate #options / #optionsfull rows while strictly preserving engine option keys and user [values].
+local function localize_option_menu_row(raw, s, cur, touch_ui, menu_ctx)
 	if s == "Use command '#optionsfull' to get the complete options list." then
 		if touch_ui then return lang.t("nh.menu.opt_use_full_touch") end
 		return cur ~= "english" and lang.t("nh.menu.opt_use_full_cmd") or raw
@@ -5508,8 +5633,19 @@ local function localize_option_menu_row(raw, s, cur, touch_ui, is_options)
 	elseif s == "[To suppress this menu help, toggle off the 'cmdassist' option.]" then
 		return cur ~= "english" and lang.t("nh.menu.optfull_suppress") or raw
 	end
-	if is_options == false then
+	local is_opts <const> = (menu_ctx == "options" or menu_ctx == true)
+	if menu_ctx ~= nil and not is_opts then
 		return nil
+	end
+	if is_opts and cur ~= "english" then
+		if s == "Status" then
+			return lang.t("nh.menu.opt_hdr_status")
+		end
+		local nh <const> = nh_tbl()
+		if nh and nh.opt_help then
+			local htr <const> = nh.opt_help[norm_key(s)]
+			if htr then return htr end
+		end
 	end
 	-- Preserve option name + [value] (options.c:8655, 8924): e.g. "number_pad              [0=off]",
 	-- "fruit                   [slime mold]", "status condition fields [(16 currently set)]", "autoopen [X]".
@@ -5521,8 +5657,8 @@ local function localize_option_menu_row(raw, s, cur, touch_ui, is_options)
 			return nil
 		end
 		local val_inner <const> = string_sub(val_raw, 2, -2)
-		-- Guard standalone callers (is_options == nil) from intercepting #enhance skill rows ("[Basic]", "[Unskilled]", etc.)
-		if is_options == nil and SKILL_LVL_NAME[string_lower(trim(val_inner))] then
+		-- Guard standalone callers (menu_ctx == nil) from intercepting #enhance skill rows ("[Basic]", "[Unskilled]", etc.)
+		if menu_ctx == nil and SKILL_LVL_NAME[string_lower(trim(val_inner))] then
 			return nil
 		end
 		if cur == "english" then return raw end
@@ -5531,9 +5667,11 @@ local function localize_option_menu_row(raw, s, cur, touch_ui, is_options)
 		local cur_n = string_match(val_inner, "^%((%d+) currently set%)$")
 		if cur_n then
 			val_out = "[" .. lang.t("nh.menu.opt_cur_set", { n = cur_n }) .. "]"
-		elseif val_inner == "(to be done)" then
+		elseif val_inner == "excluded from build" then
+			val_out = "[" .. lang.t("nh.menu.opt_excluded") .. "]"
+		elseif val_inner == "(to be done)" and OPT_ALLOW_TBD[opt_name] then
 			val_out = "[" .. lang.t("nh.menu.opt_tbd") .. "]"
-		elseif val_inner == "(none)" then
+		elseif val_inner == "(none)" and OPT_ALLOW_NONE[opt_name] then
 			val_out = "[" .. lang.t("nh.menu.opt_none") .. "]"
 		elseif opt_name == "sortdiscoveries" then
 			local tr <const> = nh and nh.opt_val and nh.opt_val[norm_key(val_inner)]
@@ -5575,38 +5713,166 @@ local function localize_option_menu_row(raw, s, cur, touch_ui, is_options)
 end
 
 -- Translate #? Extended Commands List (cmd.c:585-696) reusing nh.extcmd while keeping keywords & [m]/[A] flags.
-local function localize_extlist_row(s, cur, nh)
-	if cur == "english" then return nil end
-	if s == "[A] Command autocompletes" then
-		return (nh and nh.menu_row and nh.menu_row.a_command_autocompletes) or nil
+-- Bare "token  desc" without [m]/[A] is strictly gated on menu_ctx == "extlist" so pickup_types (?  scroll),
+-- autounlock (untrap  (might fail)), and disclose (inventory  [ni]) can never be intercepted.
+local function localize_extlist_row(s, cur, nh, menu_ctx, touch_ui)
+	if menu_ctx ~= nil and menu_ctx ~= "extlist" then
+		return nil
 	end
-	local sq = string_match(s, '^Switch back from search %("(.+)"%)$')
-	if sq then
-		return lang.t("nh.menu.extlist_back_q", { q = sq })
-	end
-	local mp = string_match(s, "^%[m%] Command accepts '([^']+)' prefix$")
-	if mp then
-		return lang.t("nh.menu.extlist_m_pfx", { key = mp })
+	if cur == "english" and not touch_ui then return nil end
+	if cur ~= "english" then
+		if s == "[A] Command autocompletes" then
+			return (nh and nh.menu_row and nh.menu_row.a_command_autocompletes) or nil
+		end
+		local sq = string_match(s, '^Switch back from search %("(.+)"%)$')
+		if sq then
+			return lang.t("nh.menu.extlist_back_q", { q = sq })
+		end
+		local mp = string_match(s, "^%[m%] Command accepts '([^']+)' prefix$")
+		if mp then
+			return lang.t("nh.menu.extlist_m_pfx", { key = mp })
+		end
 	end
 	local cname, cflags, cdesc = string_match(s, "^([#%?a-zA-Z0-9_%-]+)%s+(%[[mA]+%])%s+(.+)$")
 	if cname and cflags and cdesc then
-		local tr <const> = L.extcmd_desc(cname, cdesc)
+		local tr <const> = L.extcmd_desc(cname, cdesc, touch_ui)
 		if tr ~= cdesc then
 			return string_format("%-14s %4s %s", cname, cflags, tr)
 		end
 	end
-	local cname2, cdesc2 = string_match(s, "^([#%?a-zA-Z0-9_%-]+)%s%s+(.+)$")
-	if cname2 and cdesc2 then
-		local tr <const> = L.extcmd_desc(cname2, cdesc2)
-		if tr ~= cdesc2 then
-			return string_format("%-14s      %s", cname2, tr)
+	if menu_ctx == "extlist" then
+		local cname2, cdesc2 = string_match(s, "^([#%?a-zA-Z0-9_%-]+)%s%s+(.+)$")
+		if cname2 and cdesc2 then
+			local tr <const> = L.extcmd_desc(cname2, cdesc2, touch_ui)
+			if tr ~= cdesc2 then
+				return string_format("%-14s      %s", cname2, tr)
+			end
 		end
 	end
 	return nil
 end
 
+-- Dedicated option sub-menu translator (strictly blocks L.item and extlist fallbacks).
+local function localize_opt_submenu_row(raw, s, cur, nh, touch_ui, menu_ctx)
+	if menu_ctx == "paranoid" then
+		if touch_ui then
+			local tkey <const> = PARANOID_TOUCH_KEY[norm_key(s)]
+			if tkey then
+				local tv <const> = lang.t(tkey)
+				if tv and tv ~= tkey then return tv end
+			end
+		end
+		if cur == "english" then return raw end
+		local tr <const> = nh and nh.opt_sub and nh.opt_sub[norm_key(s)]
+		return tr or raw
+	end
+	if menu_ctx == "autocomplete" then
+		local cmd, desc = string_match(s, "^([#%?a-zA-Z0-9_%-]+):%s+(.+)$")
+		if cmd and desc then
+			local tr <const> = L.extcmd_desc(cmd, desc, touch_ui)
+			if tr ~= desc then
+				return cmd .. ": " .. tr
+			end
+		end
+		return raw
+	end
+	if cur == "english" then
+		return raw
+	end
+	if not nh then
+		return raw
+	end
+	if menu_ctx == "pickup_types" then
+		local sym, desc = string_match(s, "^([%$%\"%)%[%%%?%+!=/%(%*`0_])%s+(.+)$")
+		if sym and desc then
+			local tr <const> = nh.opt_sub and nh.opt_sub["pick_" .. norm_key(desc)]
+			if tr then
+				return sym .. "  " .. tr
+			end
+			return raw
+		end
+		local tr <const> = nh.opt_sub and nh.opt_sub[norm_key(s)]
+		return tr or raw
+	elseif menu_ctx == "opt_color" then
+		local tr <const> = nh.opt_color and nh.opt_color[norm_key(s)]
+		return tr or raw
+	elseif menu_ctx == "opt_attr" then
+		local tr <const> = nh.opt_sub and nh.opt_sub["attr_" .. norm_key(s)]
+		return tr or raw
+	elseif menu_ctx == "autounlock" then
+		local tr <const> = nh.opt_sub and nh.opt_sub["autounlock_" .. norm_key(s)]
+		return tr or raw
+	elseif menu_ctx == "disclose" then
+		local cat, code = string_match(s, "^([a-z]+)%s+(%[[^%]]+%])$")
+		if cat and code then
+			local tr <const> = nh.opt_sub and nh.opt_sub["disc_" .. norm_key(cat)]
+			if tr then
+				return tr .. "  " .. code
+			end
+		end
+		return raw
+	elseif menu_ctx == "symset" then
+		if s == "Default Symbols" then
+			return (nh.opt_sub and nh.opt_sub.default_symbols) or raw
+		end
+		local sname, sdesc = string_match(s, "^([A-Za-z0-9_]+)%s%s+(.+)$")
+		if sname and sdesc then
+			local tr <const> = nh.opt_sub and nh.opt_sub[norm_key(sdesc)]
+			if tr then
+				return sname .. "  " .. tr
+			end
+		end
+		return s
+	elseif menu_ctx == "runmode" then
+		local tr <const> = nh.opt_sub and nh.opt_sub["runmode_" .. norm_key(s)]
+		return tr or raw
+	elseif menu_ctx == "sortloot" then
+		local tr <const> = nh.opt_sub and nh.opt_sub["sortloot_" .. norm_key(s)]
+		return tr or raw
+	elseif menu_ctx == "cond_toggle" then
+		local tr <const> = nh.opt_sub and nh.opt_sub[norm_key(s)]
+		return tr or s
+	elseif menu_ctx == "status_hilite" then
+		local tr <const> = nh.opt_sub and nh.opt_sub[norm_key(s)]
+		if tr then return tr end
+		local ftr <const> = nh.opt_status_fld and nh.opt_status_fld[norm_key(s)]
+		if ftr then return s .. "  " .. ftr end
+		return s
+	end
+	-- Generic opt_sub: number_pad, menuobjsyms, menustyle, pickup_burden, sortdiscoveries,
+	-- sortvanquished, versinfo, whatis_coord, whatis_filter, Do what?, Disclosure options for ...
+	local k <const> = norm_key(s)
+	local hit <const> = (nh.opt_sub and nh.opt_sub[k])
+		or (nh.opt_val and nh.opt_val[k])
+		or (nh.menu_row and nh.menu_row[k])
+		or (nh.encumb and nh.encumb[k])
+	if hit then
+		return hit
+	end
+	-- handle_add_list_remove dynamic rows ("add new X", "list Xs", "remove existing X")
+	local add_x = string_match(s, "^add new (.+)$")
+	if add_x then
+		local xt <const> = (nh.opt_sub and nh.opt_sub["alr_" .. norm_key(add_x)]) or add_x
+		return lang.t("nh.menu.alr_add", { kind = xt })
+	end
+	local rem_x = string_match(s, "^remove existing (.+)$")
+	if rem_x then
+		local xt <const> = (nh.opt_sub and nh.opt_sub["alr_" .. norm_key(rem_x)]) or rem_x
+		return lang.t("nh.menu.alr_rem", { kind = xt })
+	end
+	local lst_x = string_match(s, "^list (.+)$")
+	if lst_x then
+		local xt <const> = (nh.opt_sub and nh.opt_sub["alr_" .. norm_key(lst_x)]) or lst_x
+		return lang.t("nh.menu.alr_list", { kind = xt })
+	end
+	return raw
+end
+
 -- Translate a menu item or menu section header row cleanly.
-function L.menu_row(raw, is_header, is_vanq, touch_ui, no_item_fallback, role_code, hero_name, is_options)
+-- menu_ctx: optional source classification from MenuDialog ("options", "extlist", "skills",
+-- "pickup_types", "opt_color", "opt_attr", "autounlock", "disclose", "paranoid", "symset",
+-- "runmode", "sortloot", "autocomplete", "cond_toggle", "status_hilite", "opt_sub", or nil).
+function L.menu_row(raw, is_header, is_vanq, touch_ui, no_item_fallback, role_code, hero_name, menu_ctx)
 	if not raw or raw == "" then return "" end
 	local cur <const> = ensure_cache()
 	local s <const> = trim(raw)
@@ -5625,7 +5891,10 @@ function L.menu_row(raw, is_header, is_vanq, touch_ui, no_item_fallback, role_co
 		end
 		return raw
 	end
-	local opt_row <const> = localize_option_menu_row(raw, s, cur, touch_ui == true, is_options)
+	if menu_ctx and OPT_SUB_CTXS[menu_ctx] then
+		return localize_opt_submenu_row(raw, s, cur, nh_tbl(), touch_ui == true, menu_ctx)
+	end
+	local opt_row <const> = localize_option_menu_row(raw, s, cur, touch_ui == true, menu_ctx)
 	if opt_row then
 		return opt_row
 	end
@@ -5637,6 +5906,8 @@ function L.menu_row(raw, is_header, is_vanq, touch_ui, no_item_fallback, role_co
 		return dbg_id
 	end
 	if cur == "english" then
+		local ext_en <const> = (touch_ui and menu_ctx == "extlist") and localize_extlist_row(s, cur, nil, menu_ctx, true) or nil
+		if ext_en then return ext_en end
 		local sp_en <const> = translate_spell_menu_row(s, is_header)
 		return sp_en or raw
 	end
@@ -5644,7 +5915,7 @@ function L.menu_row(raw, is_header, is_vanq, touch_ui, no_item_fallback, role_co
 	if not nh then return raw end
 	local sp_row <const> = translate_spell_menu_row(s, is_header)
 	if sp_row then return sp_row end
-	local ext_row <const> = localize_extlist_row(s, cur, nh)
+	local ext_row <const> = localize_extlist_row(s, cur, nh, menu_ctx, touch_ui == true)
 	if ext_row then return ext_row end
 	-- #chronicle turn-indexed rows ("1: Smallfry the neutral male human Wizard entered the dungeon")
 	local ch_turn, ch_body = string_match(s, "^(%d+):%s+(.+)$")
@@ -5673,6 +5944,9 @@ function L.menu_row(raw, is_header, is_vanq, touch_ui, no_item_fallback, role_co
 		if dgn_hdr and nh.dungeon and dict_lookup(nh.dungeon, dgn_hdr) then
 			return dict_lookup(nh.dungeon, dgn_hdr) .. ":"
 		end
+		if menu_ctx == "options" or menu_ctx == "skills" then
+			return raw
+		end
 		return L.prompt(s, touch_ui == true)
 	end
 	if nh.menu_row and nh.menu_row[norm_key(s)] then
@@ -5685,8 +5959,8 @@ function L.menu_row(raw, is_header, is_vanq, touch_ui, no_item_fallback, role_co
 	if ins then
 		return ins
 	end
-	-- Unrecognized prose lines in TextDialog must NEVER run through L.item or L.prompt's item fallback.
-	if no_item_fallback then
+	-- Skills, options, and extlist menus must NEVER fall through to L.item (prevents partial item mangling).
+	if no_item_fallback or menu_ctx == "skills" or menu_ctx == "options" or menu_ctx == "extlist" then
 		local ms <const> = L.message(s, touch_ui == true, false, role_code, hero_name, true)
 		if ms ~= s then
 			return ms

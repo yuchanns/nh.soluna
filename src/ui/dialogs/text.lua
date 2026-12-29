@@ -175,15 +175,16 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 
 	local m <const> = shared.make_frame_metrics(layout, SPEC)
 
-	local last_lines, last_win = nil, -1
+	local last_lines, last_win, last_prev = nil, -1, false
 	S.effect(function()
 		local ps <const> = prompt.state_sig()
 		if not ps or ps.kind ~= "text" then
-			last_lines, last_win = nil, -1
+			last_lines, last_win, last_prev = nil, -1, false
 			return
 		end
-		if ps.lines ~= last_lines or ps.win ~= last_win then
-			last_lines, last_win = ps.lines, ps.win
+		local is_prev <const> = ps.is_prevmsg == true
+		if ps.lines ~= last_lines or ps.win ~= last_win or is_prev ~= last_prev then
+			last_lines, last_win, last_prev = ps.lines, ps.win, is_prev
 			set_scroll(0)
 		end
 	end)
@@ -208,8 +209,7 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 	local doc_vm <const> = S.memo(function()
 		if not is_active() then return EMPTY_DOC end
 		local ps <const> = prompt.state_sig()
-		local raw <const> = ps and ps.lines
-		if not raw or #raw == 0 then return EMPTY_DOC end
+		if not ps then return EMPTY_DOC end
 		local _ <const> = lang.current()
 		local hero_name <const> = session:hero_display_name()
 		if ps.is_prevmsg then
@@ -231,17 +231,16 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 				end
 				return { lines = out, is_enc = false, is_topten = false }
 			end
-			local rn <const> = #raw
-			local out <const> = table_create(rn, 0)
-			for i = 1, rn do
-				local entry <const> = raw[i]
-				out[i] = {
-					attr = (entry and entry.attr) or 0,
-					text = L.message((entry and entry.text) or "", touch, is_tut, rc, hero_name, false, ""),
-				}
-			end
-			return { lines = out, is_enc = false, is_topten = false }
+			return {
+				lines = {
+					{ attr = 0, text = L.message("No previous messages.", touch, is_tut, rc, hero_name, false, "") },
+				},
+				is_enc = false,
+				is_topten = false,
+			}
 		end
+		local raw <const> = ps.lines
+		if not raw or #raw == 0 then return EMPTY_DOC end
 		local is_topten = false
 		for i = 1, math_min(4, #raw) do
 			if raw[i] and raw[i].text and string_match(raw[i].text, "No%s+Points") then

@@ -51,6 +51,7 @@ struct nh_core_api {
 	int32_t (*visit_inventory)(nhrt_inv_cb, void *);
 	int32_t (*visit_spells)(nhrt_spell_cb, void *);
 	int32_t (*visit_history)(nhrt_history_cb, void *);
+	void (*set_restore_history)(int32_t, const struct nhrt_history_item *);
 	void (*get_char_sheet)(struct nhrt_char_sheet *);
 	int32_t (*visit_vanquished)(nhrt_named_count_cb, void *);
 	int32_t (*visit_genocided)(nhrt_str_cb, void *);
@@ -162,6 +163,7 @@ static int ensure_core(lua_State *L) {
 	LOAD_SYM(visit_inventory, "nhrt_visit_inventory");
 	LOAD_SYM(visit_spells, "nhrt_visit_spells");
 	LOAD_SYM(visit_history, "nhrt_visit_history");
+	LOAD_SYM(set_restore_history, "nhrt_set_restore_history");
 	LOAD_SYM(get_char_sheet, "nhrt_get_char_sheet");
 	LOAD_SYM(visit_vanquished, "nhrt_visit_vanquished");
 	LOAD_SYM(visit_genocided, "nhrt_visit_genocided");
@@ -245,6 +247,51 @@ static int lstart(lua_State *L) {
 			lua_pop(L, 1);
 		}
 	}
+	lua_getfield(L, 1, "hist_meta");
+	if (lua_istable(L, -1)) {
+		lua_Integer hn = luaL_len(L, -1);
+		if (hn > NHRT_MAX_HISTORY) hn = NHRT_MAX_HISTORY;
+		if (hn > 0) {
+			struct nhrt_history_item *hitems = (struct nhrt_history_item *)calloc((size_t)hn, sizeof(*hitems));
+			if (hitems) {
+				int32_t valid = 0;
+				for (lua_Integer i = 1; i <= hn; i++) {
+					lua_geti(L, -1, i);
+					if (lua_istable(L, -1)) {
+						lua_getfield(L, -1, "m");
+						const char *txt = lua_tostring(L, -1);
+						lua_pop(L, 1);
+						if (txt && txt[0]) {
+							lua_getfield(L, -1, "t");
+							int32_t turn = lua_isinteger(L, -1) ? (int32_t)lua_tointeger(L, -1) : -1;
+							lua_pop(L, 1);
+							lua_getfield(L, -1, "f");
+							uint32_t flags = lua_isinteger(L, -1) ? (uint32_t)lua_tointeger(L, -1) : 0u;
+							lua_pop(L, 1);
+							lua_getfield(L, -1, "n");
+							const char *cn = lua_isstring(L, -1) ? lua_tostring(L, -1) : NULL;
+							lua_pop(L, 1);
+							hitems[valid].index = valid;
+							hitems[valid].turn = turn;
+							hitems[valid].flags = flags;
+							hitems[valid].text = txt;
+							hitems[valid].custom_names = cn;
+							valid++;
+						}
+					}
+					lua_pop(L, 1);
+				}
+				CORE_CALL(set_restore_history)(valid, valid > 0 ? hitems : NULL);
+				free(hitems);
+			}
+		} else {
+			CORE_CALL(set_restore_history)(0, NULL);
+		}
+	} else {
+		CORE_CALL(set_restore_history)(0, NULL);
+	}
+	lua_pop(L, 1);
+
 	int rc = CORE_CALL(start)(dir, argc, args_buf, opts);
 	lua_pop(L, 3);
 	lua_pushboolean(L, rc == 0);
@@ -445,7 +492,7 @@ static int lsnapshot(lua_State *L) {
 		lua_setfield(L, -2, "is_prevmsg");
 	}
 
-	if (snap->prompt_kind == NHRT_PROMPT_TEXT && snap->prompt_win > 0) {
+	if (snap->prompt_kind == NHRT_PROMPT_TEXT && snap->prompt_win > 0 && !snap->modal_is_prevmsg) {
 		lua_newtable(L);
 		struct text_cb_ctx ctx = { L, lua_gettop(L) };
 		CORE_CALL(visit_modal_text)(snap->prompt_win, push_text_line_cb, &ctx);

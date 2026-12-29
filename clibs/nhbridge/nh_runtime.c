@@ -128,6 +128,13 @@ struct nh_reply {
 	int32_t act_y;
 };
 
+struct nh_restore_hist_entry {
+	char text[NHRT_LINE_BUF];
+	int32_t turn;
+	uint32_t flags;
+	char custom_names[64];
+};
+
 struct nhrt_state {
 	int initialized;
 	nh_mutex_t mu;
@@ -220,6 +227,9 @@ struct nhrt_state {
 	int32_t history_head; /* oldest index when full */
 	int32_t history_iter;
 	uint32_t hist_ver;
+	struct nh_restore_hist_entry *restore_hist;
+	int32_t restore_hist_count;
+	int32_t restore_hist_pos;
 
 	/* Authoritative status fields captured via nhw_status_update */
 	uint32_t status_cond_mask;
@@ -3232,25 +3242,19 @@ static void nhw_nhbell(void) {
 	nh_mutex_unlock(&G.mu);
 }
 
+static void free_restore_hist_locked(void) {
+	free(G.restore_hist);
+	G.restore_hist = NULL;
+	G.restore_hist_count = 0;
+	G.restore_hist_pos = 0;
+}
+
 static int nhw_doprev_message(void) {
 	winid tw = create_nhwindow(NHW_TEXT);
 	nh_mutex_lock(&G.mu);
 	struct nh_window *w = get_win_locked(tw);
 	if (w) w->is_prevmsg = 1;
-	int32_t count = G.history_count;
-	int32_t head = G.history_head;
-	char copy_hist[NHRT_MAX_HISTORY][NHRT_LINE_BUF];
-	for (int32_t i = 0; i < count; i++) {
-		copy_str(copy_hist[i], NHRT_LINE_BUF, G.history[(head + i) % NHRT_MAX_HISTORY]);
-	}
 	nh_mutex_unlock(&G.mu);
-	if (count == 0) {
-		putstr(tw, ATR_NONE, "No previous messages.");
-	} else {
-		for (int32_t i = 0; i < count; i++) {
-			putstr(tw, ATR_NONE, copy_hist[i]);
-		}
-	}
 	display_nhwindow(tw, TRUE);
 	destroy_nhwindow(tw);
 	return 0;
@@ -3393,12 +3397,45 @@ static char *nhw_getmsghistory(boolean init) {
 }
 
 static void nhw_putmsghistory(const char *msg, boolean restoring) {
-	(void)restoring;
-	if (!msg || !*msg) return;
+	if (!msg || !*msg) {
+		if (restoring) {
+			nh_mutex_lock(&G.mu);
+			free_restore_hist_locked();
+			nh_mutex_unlock(&G.mu);
+		}
+		return;
+	}
 	nh_mutex_lock(&G.mu);
-	char cnames[64];
-	match_msg_custom_names(msg, cnames, sizeof(cnames));
-	push_history_locked(msg, (int32_t)svm.moves, 0, cnames);
+	if (restoring) {
+		int32_t matched = -1;
+		if (G.restore_hist && G.restore_hist_pos < G.restore_hist_count) {
+			if (strcmp(G.restore_hist[G.restore_hist_pos].text, msg) == 0) {
+				matched = G.restore_hist_pos;
+				G.restore_hist_pos++;
+			} else {
+				for (int32_t j = G.restore_hist_pos + 1; j < G.restore_hist_count; j++) {
+					if (strcmp(G.restore_hist[j].text, msg) == 0) {
+						matched = j;
+						G.restore_hist_pos = j + 1;
+						break;
+					}
+				}
+			}
+		}
+		if (matched >= 0) {
+			push_history_locked(msg,
+				G.restore_hist[matched].turn,
+				G.restore_hist[matched].flags,
+				G.restore_hist[matched].custom_names);
+		} else {
+			/* Legacy save without reliable metadata: avoid stamping current turn or guessing floor pet names. */
+			push_history_locked(msg, -1, 0, "");
+		}
+	} else {
+		char cnames[64];
+		match_msg_custom_names(msg, cnames, sizeof(cnames));
+		push_history_locked(msg, (int32_t)svm.moves, 0, cnames);
+	}
 	nh_mutex_unlock(&G.mu);
 }
 
@@ -3746,6 +3783,7 @@ static void join_and_cleanup_session(void) {
 	G.disc_cap = 0;
 	G.sheet_list_valid = 0;
 	G.last_sheet_list_hash = 0;
+	free_restore_hist_locked();
 	free_start_argv_locked();
 	nh_mutex_unlock(&G.mu);
 }
@@ -4100,10 +4138,27 @@ NHRT_API int32_t nhrt_visit_modal_text(int32_t wid, nhrt_text_line_cb cb, void *
 	if (!G_ptr || !G.initialized) return 0;
 	nh_mutex_lock(&G.mu);
 	struct nh_window *w = get_win_locked(wid);
-	int32_t n = w ? w->line_count : 0;
-	if (w && cb) {
-		for (int32_t i = 0; i < w->line_count; i++) {
-			cb(i, w->lines[i].attr, w->lines[i].text ? w->lines[i].text : "", ud);
+	int32_t n = 0;
+	if (w && w->is_prevmsg) {
+		if (G.history_count == 0) {
+			n = 1;
+			if (cb) cb(0, 0, "No previous messages.", ud);
+		} else {
+			n = G.history_count;
+			if (cb) {
+				int32_t head = G.history_head;
+				for (int32_t i = 0; i < n; i++) {
+					int32_t slot = (head + i) % NHRT_MAX_HISTORY;
+					cb(i, 0, G.history[slot], ud);
+				}
+			}
+		}
+	} else if (w) {
+		n = w->line_count;
+		if (cb) {
+			for (int32_t i = 0; i < w->line_count; i++) {
+				cb(i, w->lines[i].attr, w->lines[i].text ? w->lines[i].text : "", ud);
+			}
 		}
 	}
 	nh_mutex_unlock(&G.mu);
@@ -4419,6 +4474,36 @@ NHRT_API int32_t nhrt_visit_spells(nhrt_spell_cb cb, void *ud) {
 	}
 	nh_mutex_unlock(&G.mu);
 	return n;
+}
+
+NHRT_API void nhrt_set_restore_history(int32_t count, const struct nhrt_history_item *items) {
+	if (!ensure_state()) return;
+	nh_mutex_lock(&G.mu);
+	free_restore_hist_locked();
+	if (count > 0 && items) {
+		if (count > NHRT_MAX_HISTORY) count = NHRT_MAX_HISTORY;
+		struct nh_restore_hist_entry *buf = (struct nh_restore_hist_entry *)calloc((size_t)count, sizeof(*buf));
+		if (buf) {
+			int32_t out_n = 0;
+			for (int32_t i = 0; i < count; i++) {
+				if (!items[i].text || !items[i].text[0]) continue;
+				copy_utf8_clean(buf[out_n].text, sizeof(buf[out_n].text), items[i].text);
+				buf[out_n].turn = items[i].turn;
+				buf[out_n].flags = items[i].flags;
+				copy_str(buf[out_n].custom_names, sizeof(buf[out_n].custom_names),
+					items[i].custom_names ? items[i].custom_names : "");
+				out_n++;
+			}
+			if (out_n > 0) {
+				G.restore_hist = buf;
+				G.restore_hist_count = out_n;
+				G.restore_hist_pos = 0;
+			} else {
+				free(buf);
+			}
+		}
+	}
+	nh_mutex_unlock(&G.mu);
 }
 
 NHRT_API int32_t nhrt_visit_history(nhrt_history_cb cb, void *ud) {

@@ -74,10 +74,65 @@ local function is_bill_menu(ps)
 	return ps ~= nil and ps.how == PICK_ANY and ps.is_bill == true
 end
 
-local function is_options_menu(ps)
-	if not ps then return false end
+local OPT_SUB_QUERY <const> = {
+	["Autopickup what?"] = "pickup_types",
+	["How to highlight menu headings:"] = "opt_color",
+	["Select 'autounlock' actions:"] = "autounlock",
+	["Change which disclosure options categories:"] = "disclose",
+	["Set object symbols in menus to what?"] = "opt_sub",
+	["Select menustyle:"] = "opt_sub",
+	["Select number_pad mode:"] = "opt_sub",
+	["Actions requiring extra confirmation:"] = "paranoid",
+	["Select encumbrance level:"] = "opt_sub",
+	["Select rogue level symbol set:"] = "symset",
+	["Select symbol set:"] = "symset",
+	["Select run/travel display mode:"] = "runmode",
+	["Ordering of discoveries"] = "opt_sub",
+	["Select loot sorting type:"] = "sortloot",
+	["Sort order for vanquished monster counts (also genocided types)"] = "opt_sub",
+	["Sort order for genocided monster types (also vanquished counts)"] = "opt_sub",
+	["Select version information flags:"] = "opt_sub",
+	["Select coordinate display when auto-describing a map position:"] = "opt_sub",
+	["Select location filtering when going for next/previous map position:"] = "opt_sub",
+	["Which commands autocomplete?"] = "autocomplete",
+	["Do what?"] = "opt_sub",
+	["Choose status conditions to toggle"] = "cond_toggle",
+	["Status hilites:"] = "status_hilite",
+	["Select color:"] = "opt_color",
+	["Select text color:"] = "opt_color",
+	["Select pet highlight attribute"] = "opt_attr",
+	["Select text attribute:"] = "opt_attr",
+}
+
+local function classify_menu_ctx(ps)
+	if not ps then return nil end
 	local q <const> = ps.query or ""
-	return q == "Options" or q == "Set what options?"
+	if q == "Options" or q == "Set what options?" then
+		return "options"
+	end
+	local sub <const> = OPT_SUB_QUERY[q]
+	if sub then
+		return sub
+	end
+	if string_find(q, "^Current skills:") or string_find(q, "^Pick a skill to advance:") then
+		return "skills"
+	end
+	if string_find(q, "^Disclosure options for ") then
+		return "opt_sub"
+	end
+	if q == "" then
+		local items <const> = ps.items
+		local first <const> = items and items[1]
+		if first and not first.selectable then
+			local ft <const> = first.text or ""
+			if ft == "Extended Commands List" then
+				return "extlist"
+			elseif ft == "Fighting Skills" then
+				return "skills"
+			end
+		end
+	end
+	return nil
 end
 
 local function is_vanquished_menu(ps)
@@ -446,7 +501,32 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 	self._set_sel = set_sel
 	self._shared = shared
 
-	local m <const> = shared.make_frame_metrics(layout, SPEC)
+	local gold_sig <const> = S.memo(function()
+		local s <const> = session.snap_sig()
+		local h <const> = s and s.world and s.world.hero
+		return h and h.gold or 0
+	end)
+	local endgame_sig <const> = S.memo(function()
+		local s <const> = session.snap_sig()
+		return s ~= nil and s.in_endgame == true
+	end)
+
+	local title <const> = S.memo(function()
+		local ps <const> = prompt.state_sig()
+		local q <const> = ps and ps.query or ""
+		local _ <const> = lang.current()
+		local base <const> = q ~= "" and L.prompt(q, layout.touch_ui()) or lang.t("modal.default_title")
+		if is_bill_menu(ps) then
+			local credit <const> = ps.shop_credit or 0
+			if credit > 0 then
+				return lang.t("modal.pay_title_credit", { title = base, gold = gold_sig(), credit = credit })
+			end
+			return lang.t("modal.pay_title_gold", { title = base, gold = gold_sig() })
+		end
+		return base
+	end)
+
+	local m <const> = shared.make_frame_metrics(layout, SPEC, ctx, title)
 
 	local last_items, last_win, last_how, last_query = nil, -1, -1, nil
 	S.effect(function()
@@ -506,7 +586,7 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 		end
 		local vanq <const> = is_vanquished_menu(ps)
 		local bill <const> = is_bill_menu(ps)
-		local is_opts <const> = is_options_menu(ps)
+		local menu_ctx <const> = classify_menu_ctx(ps)
 		local role_code <const> = session:role_code()
 		local hero_name <const> = session:hero_display_name()
 		local out <const> = table_create(n, 0)
@@ -515,7 +595,7 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 			if bill and it.selectable and (it.bill_price or 0) > 0 then
 				out[i] = { item = it, text = L.bill_row(it.text or "", it.bill_price) }
 			else
-				out[i] = { item = it, text = L.menu_row(it.text or "", not it.selectable, vanq, touch, false, role_code, hero_name, is_opts) }
+				out[i] = { item = it, text = L.menu_row(it.text or "", not it.selectable, vanq, touch, false, role_code, hero_name, menu_ctx) }
 			end
 		end
 		return out
@@ -561,31 +641,6 @@ function mod.new(layout, ctx, session, prompt, shared, is_active)
 			rows = rows,
 			total = total,
 		}
-	end)
-
-	local gold_sig <const> = S.memo(function()
-		local s <const> = session.snap_sig()
-		local h <const> = s and s.world and s.world.hero
-		return h and h.gold or 0
-	end)
-	local endgame_sig <const> = S.memo(function()
-		local s <const> = session.snap_sig()
-		return s ~= nil and s.in_endgame == true
-	end)
-
-	local title <const> = S.memo(function()
-		local ps <const> = prompt.state_sig()
-		local q <const> = ps and ps.query or ""
-		local _ <const> = lang.current()
-		local base <const> = q ~= "" and L.prompt(q, m.touch_ui()) or lang.t("modal.default_title")
-		if is_bill_menu(ps) then
-			local credit <const> = ps.shop_credit or 0
-			if credit > 0 then
-				return lang.t("modal.pay_title_credit", { title = base, gold = gold_sig(), credit = credit })
-			end
-			return lang.t("modal.pay_title_gold", { title = base, gold = gold_sig() })
-		end
-		return base
 	end)
 
 	local footer_btns <const> = S.memo(function()
