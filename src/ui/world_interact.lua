@@ -57,6 +57,8 @@ local TERR_FOUNTAIN    <const> = 11
 local TERR_ALTAR       <const> = 12
 local TERR_SINK        <const> = 13
 local TERR_THRONE      <const> = 14
+local TERR_POOL        <const> = 15
+local TERR_LAVA        <const> = 16
 local SFLAG_HAS_UNPAID <const> = 256 -- NHRT_SFLAG_HAS_UNPAID = 1u << 8
 
 local MAX_TILE_ACTS <const> = 6
@@ -471,11 +473,19 @@ function WorldInteract:try_open_tile(tx, ty, session, world, force_menu)
 		end
 		add("tile.look", "eye", "tile", TACT_LOOK, n == 0)
 	elseif force_menu then
-		if top_item ~= "" then
-			title_kind, title_val, title_extra = "item", top_item, obj_total - 1
+		local t <const> = info.terrain or 0
+		if adj and not on_self and (t == TERR_POOL or t == TERR_LAVA) then
+			title_kind = "key"
+			title_val = (t == TERR_LAVA) and "tile.lava" or "tile.pool"
+			add("tile.step_in", "stairs_down", "nopick", 1, true)
+			add("tile.look", "eye", "tile", TACT_LOOK, false)
+		else
+			if top_item ~= "" then
+				title_kind, title_val, title_extra = "item", top_item, obj_total - 1
+			end
+			add("tile.look", "eye", "tile", TACT_LOOK, true)
+			add("tile.travel", "stairs_down", "pos", 1, false)
 		end
-		add("tile.look", "eye", "tile", TACT_LOOK, true)
-		add("tile.travel", "stairs_down", "pos", 1, false)
 	else
 		self:close()
 		return false
@@ -854,6 +864,21 @@ function WorldInteract:hit_test_inside(x, y, prompt, session, inp)
 						self:close()
 						if act.kind == "tile" then
 							session:do_tile_action(tx, ty, act.val, act.oid or 0)
+						elseif act.kind == "nopick" then
+							local dx <const> = tx - m.hx
+							local dy <const> = ty - m.hy
+							local slot = 0
+							for di = 1, 8 do
+								local cd <const> = COMPASS_DIRS[di]
+								if cd.dx == dx and cd.dy == dy then
+									slot = cd.slot
+									break
+								end
+							end
+							local b <const> = slot > 0 and inp and inp:dir_slot_byte(slot, false) or nil
+							if b then
+								session:send_key_seq({ string_byte("m"), b })
+							end
 						elseif act.kind == "pos" then
 							session:send_pos(tx, ty, act.val or 1)
 						end

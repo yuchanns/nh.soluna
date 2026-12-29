@@ -512,6 +512,13 @@ function PlayScreen:on_key_down(keycode, was_down)
 	elseif self.hud.interact:is_open() and keycode == input_mod.K_ESCAPE and not was_down then
 		self.hud.interact:close()
 		return
+	elseif keycode == input_mod.K_ESCAPE and not was_down then
+		local snap <const> = self.session.snap
+		local h <const> = snap and snap.world and snap.world.ready and snap.world.hero
+		if h and (((h.state_flags or 0) & 2048) ~= 0) then
+			self.session:interrupt_occupation()
+			return
+		end
 	end
 
 	-- Alt+Q/E or Alt+Left/Right orbit 360° camera; Alt+R resets north

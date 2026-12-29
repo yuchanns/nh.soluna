@@ -293,6 +293,9 @@ english :
 	tile.attack : "Attack"
 	tile.look : "Inspect"
 	tile.travel : "Move Here"
+	tile.pool : "Water"
+	tile.lava : "Lava"
+	tile.step_in : "Step in"
 
 	# Inventory & Equipment Drawer
 	inv.title : "Pack & Gear"
@@ -625,9 +628,11 @@ english :
 	nh.msg.done : "Done."
 	nh.msg.getpos_instr : "(For instructions type '${key}')"
 	nh.msg.getpos_instr_touch : "(Tap any tile or use Confirm / Close above)"
-	nh.msg.tip_swim_touch : "(Tip: tap the tile again if you really want to step in.)"
+	nh.msg.tip_swim_touch : "(Tip: long-press the tile and choose Step in if you really want to enter.)"
 	nh.msg.tip_untrap_touch : "(Tip: perhaps Untrap from Actions would help?)"
 	nh.msg.tip_enhance_touch : "(Tip: open Character -> Skills to advance them.)"
+	nh.msg.poly_cmd_monster_touch : "Open Actions -> All Commands and choose monster to ${ability}."
+	nh.msg.poly_cmd_sit_touch : "Use Sit from Actions to ${ability}."
 	nh.msg.getpos_move : "Move cursor to ${goal}."
 	nh.msg.getpos_pick : "Pick ${goal}."
 	nh.msg.getpos_goal : "Move cursor to ${goal}:"

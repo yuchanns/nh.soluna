@@ -224,6 +224,8 @@ function Session:finalize_exit(loader)
 	self.paused = false
 	self.idle_acc = 0
 	self._pending_ext_cmd = nil
+	self._pending_keys = nil
+	self._pending_key_idx = 0
 	self._skip_endgame_disclosure = false
 	self._topten_win = nil
 	self._ext_all = nil
@@ -323,6 +325,29 @@ function Session:refresh(force)
 				self:send_key(string_byte("n"))
 				return true
 			end
+		end
+	end
+
+	-- Auto-fulfill protocol-initiated multi-key sequences (e.g. 'm'+dir nopick, '20.' rest)
+	if self._pending_keys then
+		local pkind <const> = self:prompt_kind()
+		local pr <const> = snap and snap.prompt
+		if pkind == "poskey" and not (pr and pr.targeting) then
+			local idx <const> = self._pending_key_idx
+			local b <const> = self._pending_keys[idx]
+			if idx >= #self._pending_keys then
+				self._pending_keys = nil
+				self._pending_key_idx = 0
+			else
+				self._pending_key_idx = idx + 1
+			end
+			if b then
+				self:send_key(b)
+				return true
+			end
+		elseif pkind ~= "none" then
+			self._pending_keys = nil
+			self._pending_key_idx = 0
 		end
 	end
 
@@ -557,6 +582,21 @@ function Session:toggle_pickup_type(ch_byte)
 	return false
 end
 
+function Session:send_key_seq(keys)
+	if not self.started or not keys or #keys == 0 then return false end
+	if #keys == 1 then
+		return self:send_key(keys[1])
+	end
+	self._pending_keys = keys
+	self._pending_key_idx = 2
+	if self:send_key(keys[1]) then
+		return true
+	end
+	self._pending_keys = nil
+	self._pending_key_idx = 0
+	return false
+end
+
 function Session:send_ext_cmd(index)
 	if not self.started then return false end
 	self.idle_acc = 0
@@ -632,6 +672,8 @@ function session_mod.new(is_debug, player_name, on_snapshot)
 	self.idle_acc = 0
 	self.active_run = nil
 	self._pending_ext_cmd = nil
+	self._pending_keys = nil
+	self._pending_key_idx = 0
 	self._topten_win = nil
 	self._nh = nil
 	self._ext_all = nil

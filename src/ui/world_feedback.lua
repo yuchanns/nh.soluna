@@ -142,7 +142,7 @@ function WorldFeedback:_retranslate_if_needed(touch_ui, is_tut, role_code, hero_
 	if bub and bub.raw then
 		bub.text = translate_speech(bub.raw, touch_ui, is_tut, role_code, hero_name)
 		if bub.spk_raw then
-			bub.speaker = L.monster(bub.spk_raw)
+			bub.speaker = L.monster(bub.spk_raw, true)
 		end
 	end
 	local dlg <const> = self._npc_dlg
@@ -156,7 +156,7 @@ function WorldFeedback:_retranslate_if_needed(touch_ui, is_tut, role_code, hero_
 			if bub and bub.spk_raw == dlg.spk_raw then
 				dlg.speaker = bub.speaker
 			else
-				dlg.speaker = L.monster(dlg.spk_raw)
+				dlg.speaker = L.monster(dlg.spk_raw, true)
 			end
 		end
 	end
@@ -224,7 +224,7 @@ function WorldFeedback:sync(snap, touch_ui, ctx, role_code, hero_name)
 				if spk and speech then
 					local quoted <const> = '"' .. speech .. '"'
 					local tr_speech <const> = translate_speech(quoted, touch_ui, is_tut, rc, hero_name)
-					local spk_name <const> = L.monster(spk)
+					local spk_name <const> = L.monster(spk, true)
 					self._bubble = {
 						tx = loc_x, ty = loc_y,
 						raw = quoted, spk_raw = spk,

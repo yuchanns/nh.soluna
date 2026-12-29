@@ -393,22 +393,33 @@ function mod.new(layout, ctx, session)
 			fatal_text = lang.t("hud.fatal_hp")
 		end
 
-		-- 3-way time/occupation/incapacitated state
+		-- 3-way time/occupation/incapacitated state: active occupation & incapacitation take
+		-- precedence over paused auto-wait so the Stop button & status badge stay visible.
 		local time_mode, time_label = nil, nil
 		local occ_active <const> = (h.state_flags & SF_OCC_ACTIVE) ~= 0
 		local incap <const> = (h.state_flags & SF_INCAPACITATED) ~= 0
-		if h.paused then
-			time_mode = "paused"
-			time_label = lang.t("hud.paused")
-		elseif occ_active then
+		if occ_active then
 			time_mode = "occ"
-			time_label = (h.occ_text ~= "" and L.message(h.occ_text, compact)) or lang.t("hud.busy")
+			time_label = (h.occ_text ~= "" and L.occ_text(h.occ_text)) or lang.t("hud.busy")
+			if time_label == "" then time_label = lang.t("hud.busy") end
 		elseif incap then
 			time_mode = "incap"
 			time_label = lang.t("hud.incapacitated")
+		elseif h.paused then
+			time_mode = "paused"
+			time_label = lang.t("hud.paused")
 		end
 
 		local stop_label <const> = lang.t("hud.interrupt")
+		local stop_w <const> = math_max(44, ctx:ui_text_width(stop_label, 10) + 12)
+		local time_bar_w = 92
+		if time_mode == "occ" then
+			local lbl_w <const> = ctx:ui_text_width(time_label or "", 11) + 12
+			time_bar_w = math_min(compact and 216 or 260, math_max(148, lbl_w + stop_w + 16))
+		elseif time_mode ~= nil then
+			local lbl_w <const> = ctx:ui_text_width(time_label or "", 11) + 16
+			time_bar_w = math_min(compact and 180 or 220, math_max(92, lbl_w))
+		end
 		return {
 			ready = true,
 			compact = compact,
@@ -427,6 +438,8 @@ function mod.new(layout, ctx, session)
 			time_mode = time_mode,
 			time_label = time_label or "",
 			stop_label = stop_label,
+			stop_w = stop_w,
+			time_bar_w = time_bar_w,
 		}
 	end)
 
@@ -518,7 +531,7 @@ function mod.new(layout, ctx, session)
 			},
 			Row {
 				id = "time_bar",
-				width = S.memo(function() return vm().time_mode == "occ" and 164 or 92 end),
+				width = S.memo(function() return vm().time_bar_w or 92 end),
 				height = 24,
 				margin = "4 0 0 0",
 				padding = "2 4 2 4",
@@ -528,7 +541,7 @@ function mod.new(layout, ctx, session)
 				Box { id = "time_lbl", flex = 1, height = "100%" },
 				Box {
 					id = "occ_stop",
-					width = 44,
+					width = S.memo(function() return vm().stop_w or 44 end),
 					height = 18,
 					display = S.memo(function() return vm().time_mode == "occ" and "flex" or "none" end),
 				},

@@ -81,9 +81,7 @@ function ActionsDrawer:handle_click(x, y, session)
 			elseif a.send_key then
 				session:send_key(a.send_key)
 			elseif a.send_seq then
-				for k = 1, #a.send_seq do
-					session:send_key(a.send_seq[k])
-				end
+				session:send_key_seq(a.send_seq)
 			end
 			return true
 		end

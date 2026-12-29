@@ -39,8 +39,8 @@ static void nh_mutex_unlock(nh_mutex_t *m) { LeaveCriticalSection(m); }
 static void nh_cond_init(nh_cond_t *c) { InitializeConditionVariable(c); }
 static void nh_cond_destroy(nh_cond_t *c) { (void)c; }
 static void nh_cond_wait(nh_cond_t *c, nh_mutex_t *m) { SleepConditionVariableCS(c, m, INFINITE); }
+static void nh_cond_timedwait_ms(nh_cond_t *c, nh_mutex_t *m, unsigned ms) { SleepConditionVariableCS(c, m, ms); }
 static void nh_cond_broadcast(nh_cond_t *c) { WakeAllConditionVariable(c); }
-static void nh_sleep_ms(unsigned ms) { Sleep(ms); }
 #else
 #include <pthread.h>
 #include <unistd.h>
@@ -56,13 +56,10 @@ static void nh_mutex_unlock(nh_mutex_t *m) { pthread_mutex_unlock(m); }
 static void nh_cond_init(nh_cond_t *c) { pthread_cond_init(c, NULL); }
 static void nh_cond_destroy(nh_cond_t *c) { pthread_cond_destroy(c); }
 static void nh_cond_wait(nh_cond_t *c, nh_mutex_t *m) { pthread_cond_wait(c, m); }
-static void nh_cond_broadcast(nh_cond_t *c) { pthread_cond_broadcast(c); }
-static void nh_sleep_ms(unsigned ms) {
-	struct timespec ts;
-	ts.tv_sec = ms / 1000;
-	ts.tv_nsec = (long)(ms % 1000) * 1000000L;
-	nanosleep(&ts, NULL);
+static int nh_cond_timedwait_until(nh_cond_t *c, nh_mutex_t *m, const struct timespec *abs_ts) {
+	return pthread_cond_timedwait(c, m, abs_ts);
 }
+static void nh_cond_broadcast(nh_cond_t *c) { pthread_cond_broadcast(c); }
 #endif
 
 extern int nhmain(int argc, char **argv);
@@ -266,6 +263,7 @@ struct nhrt_state {
 
 	/* Worker-thread atomic command/occupation helpers */
 	volatile int interrupt_occ;
+	int occ_paced;
 	int32_t canned_ext_idx;
 	uint8_t canned_keys[16];
 	int32_t canned_key_pos;
@@ -2113,6 +2111,9 @@ static void wait_for_reply_locked(int32_t kind) {
 	int32_t istate = (int32_t)program_state.input_state;
 	uint8_t erase_key = 0;
 	if (kind == NHRT_PROMPT_POSKEY && istate == NHRT_INPUT_COMMAND) {
+		if (!G.turn_cmd_read) {
+			G.interrupt_occ = 0;
+		}
 		/* First commandInp after moveloop_core()'s get_nh_event() is an idle top-level
 		 * command; subsequent commandInp reads in the same turn are count or g/G/m/F prefixes. */
 		if (G.turn_cmd_read) {
@@ -2199,16 +2200,36 @@ static void nhw_askname(void) {
 	copy_str(svp.plname, PL_NSIZ, buf);
 }
 
+static void wait_interruptible_ms_locked(unsigned ms, int check_occ_interrupt) {
+#ifdef _WIN32
+	ULONGLONG end_t = GetTickCount64() + (ULONGLONG)ms;
+	while (!G.stopping && !(check_occ_interrupt && G.interrupt_occ)) {
+		ULONGLONG now = GetTickCount64();
+		if (now >= end_t) break;
+		nh_cond_timedwait_ms(&G.cv, &G.mu, (unsigned)(end_t - now));
+	}
+#else
+	struct timespec ts;
+	clock_gettime(CLOCK_REALTIME, &ts);
+	ts.tv_sec += (time_t)(ms / 1000u);
+	ts.tv_nsec += (long)(ms % 1000u) * 1000000L;
+	if (ts.tv_nsec >= 1000000000L) {
+		ts.tv_sec += 1;
+		ts.tv_nsec -= 1000000000L;
+	}
+	while (!G.stopping && !(check_occ_interrupt && G.interrupt_occ)) {
+		if (nh_cond_timedwait_until(&G.cv, &G.mu, &ts) == ETIMEDOUT) {
+			break;
+		}
+	}
+#endif
+}
+
 static void nhw_get_nh_event(void) {
 	G.turn_cmd_read = 0;
 	G.count_active = 0;
 	G.count_val = 0;
-	if (G.interrupt_occ) {
-		G.interrupt_occ = 0;
-		if (go.occupation != NULL) {
-			stop_occupation();
-		}
-	}
+	G.occ_paced = 0;
 	if (!G.in_game) {
 		nh_mutex_lock(&G.mu);
 		if (!G.in_game) {
@@ -2216,6 +2237,49 @@ static void nhw_get_nh_event(void) {
 			G.generation++;
 			nh_cond_broadcast(&G.cv);
 		}
+		nh_mutex_unlock(&G.mu);
+	}
+	if (go.occupation != NULL) {
+		int do_stop = 0;
+		nh_mutex_lock(&G.mu);
+		if (G.interrupt_occ) {
+			G.interrupt_occ = 0;
+			do_stop = 1;
+		} else {
+			commit_status_locked();
+			capture_world_locked();
+			G.generation++;
+			nh_cond_broadcast(&G.cv);
+			wait_interruptible_ms_locked(55u, 1);
+			G.occ_paced = 1;
+			if (G.interrupt_occ) {
+				G.interrupt_occ = 0;
+				do_stop = 1;
+			}
+		}
+		nh_mutex_unlock(&G.mu);
+		if (do_stop) {
+			stop_occupation();
+			nh_mutex_lock(&G.mu);
+			commit_status_locked();
+			capture_world_locked();
+			G.generation++;
+			nh_cond_broadcast(&G.cv);
+			nh_mutex_unlock(&G.mu);
+		}
+	} else if (gm.multi < 0) {
+		nh_mutex_lock(&G.mu);
+		G.interrupt_occ = 0;
+		commit_status_locked();
+		capture_world_locked();
+		G.generation++;
+		nh_cond_broadcast(&G.cv);
+		wait_interruptible_ms_locked(35u, 0);
+		G.occ_paced = 1;
+		nh_mutex_unlock(&G.mu);
+	} else if (G.interrupt_occ) {
+		nh_mutex_lock(&G.mu);
+		G.interrupt_occ = 0;
 		nh_mutex_unlock(&G.mu);
 	}
 }
@@ -3165,12 +3229,30 @@ static int nhw_get_ext_cmd(void) {
 
 static void nhw_number_pad(int state) { (void)state; }
 static void nhw_delay_output(void) {
+	int do_stop = 0;
+	nh_mutex_lock(&G.mu);
 	if (G.interrupt_occ && go.occupation != NULL) {
 		G.interrupt_occ = 0;
-		stop_occupation();
-		return;
+		do_stop = 1;
+	} else if (G.occ_paced) {
+		G.occ_paced = 0;
+	} else {
+		wait_interruptible_ms_locked(40u, go.occupation != NULL);
+		if (G.interrupt_occ && go.occupation != NULL) {
+			G.interrupt_occ = 0;
+			do_stop = 1;
+		}
 	}
-	nh_sleep_ms(40);
+	nh_mutex_unlock(&G.mu);
+	if (do_stop) {
+		stop_occupation();
+		nh_mutex_lock(&G.mu);
+		commit_status_locked();
+		capture_world_locked();
+		G.generation++;
+		nh_cond_broadcast(&G.cv);
+		nh_mutex_unlock(&G.mu);
+	}
 }
 #ifdef CHANGE_COLOR
 static void nhw_change_color(int color, long rgb, int reverse) { (void)color; (void)rgb; (void)reverse; }
@@ -4438,7 +4520,10 @@ NHRT_API int nhrt_do_tile_action(int32_t x, int32_t y, int32_t action, uint32_t 
 
 NHRT_API int nhrt_interrupt_occupation(void) {
 	if (!G_ptr || !G.initialized) return 0;
+	nh_mutex_lock(&G.mu);
 	G.interrupt_occ = 1;
+	nh_cond_broadcast(&G.cv);
+	nh_mutex_unlock(&G.mu);
 	return 1;
 }
 
