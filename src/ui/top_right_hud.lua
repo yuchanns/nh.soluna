@@ -215,7 +215,7 @@ end
 function TopRightHud:hit_test(x, y, world)
 	local r <const> = self._rects
 	if self.map_open_sig() then
-		if pt_in(x, y, r.map_close) or not pt_in(x, y, r.map_modal) then
+		if pt_in(x, y, r.map_close) then
 			self._set_map_open(false)
 			return "consume"
 		end
@@ -244,19 +244,14 @@ function TopRightHud:hit_test(x, y, world)
 	end
 
 	if self.sys_open_sig() then
-		if pt_in(x, y, r.sys_pop) then
-			local items <const> = self._sys_items()
-			for i = 1, #items do
-				if pt_in(x, y, r[SYS_IDS[i]]) then
-					self._set_sys_open(false)
-					return items[i].action
-				end
+		local items <const> = self._sys_items()
+		for i = 1, #items do
+			if pt_in(x, y, r[SYS_IDS[i]]) then
+				self._set_sys_open(false)
+				return items[i].action
 			end
-			return "consume"
-		else
-			self._set_sys_open(false)
-			-- Fall through if user tapped top_box buttons
 		end
+		return "consume"
 	end
 
 	if not pt_in(x, y, r.top_box) then
@@ -602,6 +597,7 @@ function mod.new(layout, ctx, session, world)
 		return vm().ready and layout.vw_sig() > 0 and layout.vh_sig() > 0 and ctx.ui_font() > 0
 	end)
 	local tree <const> = V.mount(view, { ready = ready })
+	self._tree = tree
 	self._rects = tree.rects
 	return self
 end

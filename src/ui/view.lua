@@ -102,6 +102,10 @@ function V.mount(spec, opts)
 	tree._nodes_n = 0
 	tree.root = nil
 
+	function tree:ref(id)
+		return self.rects[id]
+	end
+
 	local on_layout_cb <const> = on_layout and function()
 		on_layout(tree.rects)
 	end or nil
@@ -174,6 +178,70 @@ function V.mount(spec, opts)
 	end)
 
 	return tree
+end
+
+-- Declarative click-outside & Escape dismissal registry backed by ui.signal + Yoga node refs.
+-- `layers` is a fixed priority-ordered array (highest z-order first); each entry provides
+-- `{ active = sig, refs = { r1, ... }, on_dismiss = fn }`.
+-- One S.memo (`top`) caches the topmost active entry so touch capture, outside hit-testing,
+-- and Escape share a single O(1) read with zero steady-frame or per-input allocations.
+function V.dismiss_scope(layers)
+	local n <const> = #layers
+	local top <const> = S.memo(function()
+		for i = 1, n do
+			local layer <const> = layers[i]
+			if layer.active() then
+				return layer
+			end
+		end
+		return nil
+	end)
+
+	local scope <const> = {
+		top = top,
+	}
+
+	function scope:has_active()
+		return top() ~= nil
+	end
+
+	-- If the topmost active layer has at least one laid-out Yoga ref and (x, y) lies outside
+	-- all of its refs, invoke on_dismiss and return true (click consumed).
+	function scope:handle_outside(x, y)
+		local layer <const> = top()
+		if not layer then
+			return false
+		end
+		local refs <const> = layer.refs
+		local laid_out = false
+		if refs then
+			for i = 1, #refs do
+				local r <const> = refs[i]
+				if r and r.w > 0 and r.h > 0 then
+					laid_out = true
+					if x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h then
+						return false
+					end
+				end
+			end
+		end
+		if not laid_out then
+			return false
+		end
+		layer.on_dismiss()
+		return true
+	end
+
+	function scope:dismiss_top()
+		local layer <const> = top()
+		if not layer then
+			return false
+		end
+		layer.on_dismiss()
+		return true
+	end
+
+	return scope
 end
 
 return V

@@ -354,6 +354,9 @@ function Host:handle_click(x, y, prompt, session, on_cycle_tod, on_return_to_cre
 	if not dlg then
 		return false
 	end
+	if self._dismiss:handle_outside(x, y) then
+		return true
+	end
 	if dlg.handle_click then
 		return dlg:handle_click(x, y, prompt, session, on_cycle_tod, on_return_to_create)
 	end
@@ -431,6 +434,13 @@ function host_mod.new(ui_layout, draw_ctx, session, prompt, blink_sig)
 			local dlg <const> = k and registry[k] or nil
 			return dlg and dlg.HINT_KEY or nil
 		end)
+
+		self._dismiss = V.dismiss_scope {
+			{ active = is_debug, refs = { dbg._rects.modal }, on_dismiss = function() dbg:close() end },
+			{ active = is_extcmd, refs = { extcmd._rects.modal }, on_dismiss = function() session:send_ext_cmd(-1) end },
+			{ active = is_text, refs = { text._rects.modal }, on_dismiss = function() session:send_key(32) end },
+			{ active = is_menu, refs = { menu._rects.modal }, on_dismiss = function() session:send_menu(nil) end },
+		}
 
 		self._debug = dbg
 		self._extcmd = extcmd

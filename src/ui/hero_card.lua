@@ -96,7 +96,7 @@ function HeroCard:is_over(x, y)
 	for i = 1, bn do
 		if pt_in(x, y, r[BADGE_IDS[i]]) then return true end
 	end
-	if self._tip_idx() ~= nil and pt_in(x, y, r.tip_box) then return true end
+	if self.tip_open_sig() and pt_in(x, y, r.tip_box) then return true end
 	return false
 end
 
@@ -117,8 +117,7 @@ function HeroCard:top_safe_for_span(c_left, c_right)
 	if vm.has_fatal then safe = rect_safe_bottom(safe, r.fatal, c_left, c_right) end
 	if vm.time_mode then safe = rect_safe_bottom(safe, r.time_bar, c_left, c_right) end
 	for i = 1, vm.badge_n do safe = rect_safe_bottom(safe, r[BADGE_IDS[i]], c_left, c_right) end
-	local ti <const> = self._tip_idx()
-	if ti ~= nil and ti <= vm.badge_n then safe = rect_safe_bottom(safe, r.tip_box, c_left, c_right) end
+	if self.tip_open_sig() then safe = rect_safe_bottom(safe, r.tip_box, c_left, c_right) end
 	return safe
 end
 
@@ -135,29 +134,30 @@ function HeroCard:hit_test(x, y)
 		return "swap_weapon"
 	end
 	if pt_in(x, y, r.card) then
-		self._set_tip_idx(nil)
+		self._set_tip_id(nil)
 		return "open_sheet"
 	end
+	if self.tip_open_sig() and pt_in(x, y, r.tip_box) then
+		return "consume"
+	end
+	local badges <const> = vm.badges
 	for i = 1, vm.badge_n do
 		if pt_in(x, y, r[BADGE_IDS[i]]) then
-			local cur <const> = self._tip_idx()
-			if cur == i then
-				self._set_tip_idx(nil)
+			local bid <const> = badges[i].id
+			if self._tip_id() == bid then
+				self._set_tip_id(nil)
 			else
-				self._set_tip_idx(i)
+				self._set_tip_id(bid)
 			end
 			return "consume"
 		end
-	end
-	if self._tip_idx() ~= nil then
-		self._set_tip_idx(nil)
 	end
 	return nil
 end
 
 function HeroCard:clear_tooltip()
-	if self._tip_idx() ~= nil then
-		self._set_tip_idx(nil)
+	if self._tip_id() ~= nil then
+		self._set_tip_id(nil)
 	end
 end
 
@@ -218,7 +218,7 @@ function HeroCard:draw(batch, ctx, world, hover_x, hover_y, ui_font)
 
 	-- 2. Abnormal Status / Hunger / Encumbrance Badges Row
 	local badges <const> = vm.badges
-	local sel_tip <const> = self._tip_idx()
+	local sel_tip <const> = self._active_tip_idx()
 	for i = 1, vm.badge_n do
 		local b <const> = badges[i]
 		local rb <const> = r[BADGE_IDS[i]]
@@ -273,9 +273,9 @@ local mod <const> = {}
 
 function mod.new(layout, ctx, session)
 	local self <const> = setmetatable(table_create(0, 8), HeroCard)
-	local tip_idx <const>, set_tip_idx <const> = S.signal(nil)
-	self._tip_idx = tip_idx
-	self._set_tip_idx = set_tip_idx
+	local tip_id_sig <const>, set_tip_id <const> = S.signal(nil)
+	self._tip_id = tip_id_sig
+	self._set_tip_id = set_tip_id
 
 	-- Coarse-grained hero key so unrelated world/map snapshot ticks never rebuild HeroCard Yoga tree.
 	local hero_sig <const> = S.memo(function()
@@ -344,7 +344,7 @@ function mod.new(layout, ctx, session)
 				local bg <const>, rim <const>, fg <const> = cond_style(bit)
 				local bw <const> = math_max(26, ctx:ui_text_width(short, 10) + 10)
 				bn = bn + 1
-				badges[bn] = { short = short, tip = tip, bg = bg, rim = rim, fg = fg, w = bw }
+				badges[bn] = { id = bit, short = short, tip = tip, bg = bg, rim = rim, fg = fg, w = bw }
 			end
 		end
 		if h.hunger ~= 1 and bn < MAX_BADGES then
@@ -356,6 +356,7 @@ function mod.new(layout, ctx, session)
 				local bw <const> = math_max(28, ctx:ui_text_width(short, 10) + 10)
 				bn = bn + 1
 				badges[bn] = {
+					id = 100 + h.hunger,
 					short = short, tip = tip,
 					bg = is_bad and pui.RED_BG or pui.AMBER_BG,
 					rim = is_bad and pui.RED or pui.AMBER,
@@ -372,6 +373,7 @@ function mod.new(layout, ctx, session)
 				local bw <const> = math_max(32, ctx:ui_text_width(short, 10) + 10)
 				bn = bn + 1
 				badges[bn] = {
+					id = 200 + h.encumb,
 					short = short, tip = tip,
 					bg = is_bad and pui.RED_BG or pui.AMBER_BG,
 					rim = is_bad and pui.RED or pui.AMBER,
@@ -444,6 +446,28 @@ function mod.new(layout, ctx, session)
 	end)
 
 	self._vm = vm
+	local active_tip_idx <const> = S.memo(function()
+		local tid <const> = tip_id_sig()
+		if not tid then return nil end
+		local v <const> = vm()
+		local badges <const> = v.badges
+		for i = 1, v.badge_n do
+			if badges[i].id == tid then
+				return i
+			end
+		end
+		return nil
+	end)
+	self._active_tip_idx = active_tip_idx
+	local tip_open_sig <const> = S.memo(function()
+		return active_tip_idx() ~= nil
+	end)
+	self.tip_open_sig = tip_open_sig
+	S.effect(function()
+		if active_tip_idx() == nil and S.untrack(tip_id_sig) ~= nil then
+			set_tip_id(nil)
+		end
+	end)
 	self.fatal_h_sig = S.memo(function()
 		return vm().has_fatal and 34 or 0
 	end)
@@ -525,8 +549,7 @@ function mod.new(layout, ctx, session)
 				height = 28,
 				margin = "4 0 0 0",
 				display = S.memo(function()
-					local ti <const> = tip_idx()
-					return (ti ~= nil and ti <= vm().badge_n) and "flex" or "none"
+					return tip_open_sig() and "flex" or "none"
 				end),
 			},
 			Row {
@@ -575,6 +598,12 @@ function mod.new(layout, ctx, session)
 	local tree <const> = V.mount(view, { ready = ready })
 	self._rects = tree.rects
 	self._layout_ver = tree.layout_ver
+	local tip_refs <const> = table_create(MAX_BADGES + 1, 0)
+	tip_refs[1] = tree:ref("tip_box")
+	for i = 1, MAX_BADGES do
+		tip_refs[i + 1] = tree:ref(BADGE_IDS[i])
+	end
+	self.tip_refs = tip_refs
 	return self
 end
 
