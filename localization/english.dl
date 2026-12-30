@@ -669,7 +669,6 @@ english :
 	nh.dbg_id.all_done : "(all items are permanently identified already)"
 	nh.dbg_id.select_one : "Select item to permanently identify"
 	nh.dbg_id.select_all : "Select any or all items to permanently identify (${key} for all)"
-	nh.scroll.orig_divider : "--- Full Original Reference ---"
 	nh.bill.row : "$${cost} · ${item}"
 	nh.bill.row_each : "$${cost} · ${item} ($${unit} ea)"
 	nh.bill.contents_of : "the contents of ${item}"

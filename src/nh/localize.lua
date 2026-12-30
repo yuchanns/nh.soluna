@@ -6293,22 +6293,6 @@ local DISP_FILE_SCROLL_KEY <const> = {
 	usagehlp = "nh.scroll.usage_body",
 }
 
--- Reference / legal documents where the unabridged original text stays accessible
--- beneath the localized overview header on desktop; keyboard-heavy help files omit
--- raw keyboard docs on touch devices so touch players never see key-press prompts.
-local APPEND_ORIGINAL_ALWAYS <const> = {
-	["nh.scroll.license_body"] = true,
-	["nh.scroll.history_body"] = true,
-	["nh.scroll.contact_body"] = true,
-	["nh.scroll.version_body"] = true,
-}
-
-local APPEND_ORIGINAL_DESKTOP <const> = {
-	["nh.scroll.opthelp_body"] = true,
-	["nh.scroll.wizhelp_body"] = true,
-	["nh.scroll.usage_body"] = true,
-}
-
 -- Detect genl_outrip() ASCII tombstone block in a TextDialog disclosure window.
 local function find_outrip_block(lines)
 	local start_i, end_i = nil, nil
@@ -6372,18 +6356,6 @@ local function build_localized_rip_scroll(lines, start_i, end_i, rip_ctx, nh)
 			end
 			n = n + 1; out[n] = { attr = entry.attr or 0, text = L.menu_row(clean_txt, false, false, false, true, nil, hero_nm) }
 		end
-	end
-	return out
-end
-
-local function append_original_lines(out, orig_lines)
-	local n = #out
-	n = n + 1; out[n] = { attr = 0, text = "" }
-	n = n + 1; out[n] = { attr = 0, text = lang.t("nh.scroll.orig_divider") }
-	n = n + 1; out[n] = { attr = 0, text = "" }
-	for i = 1, #orig_lines do
-		n = n + 1
-		out[n] = orig_lines[i]
 	end
 	return out
 end
@@ -6491,7 +6463,8 @@ function L.scroll_lines(lines, disp_file, role_code, touch_ui, rip_ctx, hero_nam
 			file_key = "nh.scroll.menucontrols_body"
 		elseif string_find(head_blob, "NETHACK GENERAL PUBLIC LICENSE", 1, true) then
 			file_key = "nh.scroll.license_body"
-		elseif string_find(head_blob, "support", 1, true) and string_find(head_blob, "nethack.org", 1, true) then
+		elseif string_find(first, "To contact local support", 1, true)
+			or string_find(first, "To contact the NetHack development team", 1, true) then
 			file_key = "nh.scroll.contact_body"
 		elseif string_find(head_blob, "How dynamically setting options works", 1, true) then
 			file_key = "nh.scroll.optmenu_body"
@@ -6532,15 +6505,21 @@ function L.scroll_lines(lines, disp_file, role_code, touch_ui, rip_ctx, hero_nam
 			out = split_scroll_body(file_key)
 		end
 		if out then
-			if APPEND_ORIGINAL_ALWAYS[file_key] or (not touch_ui and APPEND_ORIGINAL_DESKTOP[file_key]) then
-				return append_original_lines(out, lines), false
+			-- NGPL requires distributing verbatim license text alongside the summary.
+			if file_key == "nh.scroll.license_body" then
+				local n = #out + 1
+				out[n] = { attr = 0, text = "" }
+				for i = 1, #lines do
+					n = n + 1
+					out[n] = lines[i]
+				end
 			end
 			return out, false
 		end
 	end
 
 	-- Translate NetHack data.base encyclopedia entries (all 515 entries via lazy on-demand
-	-- localization/encyclopedia_{schinese,japanese}.dl) and preserve original quote & attribution.
+	-- localization/encyclopedia_{schinese,japanese}.dl).
 	if not file_key then
 		local enc_tbl <const> = lang.encyclopedia and lang.encyclopedia(cur) or nil
 		local eh <const> = enc_tbl and enc_hash(lines) or nil
@@ -6552,7 +6531,7 @@ function L.scroll_lines(lines, disp_file, role_code, touch_ui, rip_ctx, hero_nam
 				n = n + 1
 				out[n] = { attr = 0, text = line }
 			end
-			return append_original_lines(out, lines), true
+			return out, true
 		end
 		if has_citation_line(lines) then
 			local out <const> = table_create(#lines + 2, 0)
