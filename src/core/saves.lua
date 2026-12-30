@@ -176,7 +176,55 @@ function saves.list(save_dir)
 	return out
 end
 
-function saves.capture(play_dir, save_dir, run_meta, save_file, nh_mod)
+local function write_history_meta(slot_dir, hist)
+	if not hist or #hist == 0 then
+		return true
+	end
+	local n <const> = #hist
+	local lines <const> = table_create(n, 0)
+	local out_n = 0
+	for i = 1, n do
+		local e <const> = hist[i]
+		if e and type(e.text) == "string" and e.text ~= "" then
+			out_n = out_n + 1
+			local cn <const> = (type(e.custom_names) == "string" and e.custom_names ~= "") and (", n : " .. dl_quote(e.custom_names)) or ""
+			lines[out_n] = "{ t : " .. tostring(e.turn or -1)
+				.. ", f : " .. tostring(e.flags or 0)
+				.. cn
+				.. ", m : " .. dl_quote(e.text) .. " }"
+		end
+	end
+	if out_n == 0 then
+		return true
+	end
+	local path <const> = slot_dir .. "/history.dl"
+	local f <close> = io_open(path, "wb")
+	if not f then
+		return false
+	end
+	if not f:write(table_concat(lines, "\n"), "\n") or not f:close() then
+		os_remove(path)
+		return false
+	end
+	return true
+end
+
+function saves.load_history(slot)
+	if not slot or not slot.dir then
+		return nil
+	end
+	local raw <const> = file.local_load(slot.dir .. "/history.dl")
+	if not raw or raw == "" then
+		return nil
+	end
+	local ok <const>, list <const> = pcall(datalist.parse, raw)
+	if not ok or type(list) ~= "table" or #list == 0 then
+		return nil
+	end
+	return list
+end
+
+function saves.capture(play_dir, save_dir, run_meta, save_file, nh_mod, hist_entries)
 	if not play_dir or not save_dir or not run_meta or not is_safe_filename(save_file) then
 		return nil
 	end
@@ -208,6 +256,7 @@ function saves.capture(play_dir, save_dir, run_meta, save_file, nh_mod)
 		end
 		return nil
 	end
+	local hist_ok <const> = write_history_meta(slot_dir, hist_entries)
 	return {
 		id = id,
 		name = run_meta.name,
@@ -224,6 +273,7 @@ function saves.capture(play_dir, save_dir, run_meta, save_file, nh_mod)
 		save_file = save_file,
 		dir = slot_dir,
 		save_path = dst,
+		history_meta_failed = (not hist_ok) or nil,
 	}
 end
 
@@ -253,6 +303,7 @@ function saves.delete(slot, nh_mod)
 	end
 	os_remove(slot.save_path)
 	os_remove(slot.dir .. "/meta.dl")
+	os_remove(slot.dir .. "/history.dl")
 	if nh_mod and nh_mod.remove_dir then
 		pcall(nh_mod.remove_dir, slot.dir)
 	end

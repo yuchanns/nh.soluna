@@ -1,0 +1,1466 @@
+quest :
+	terms :
+		aborigine : "原住民"
+		aborigines : "原住民"
+		acolyte : "侍祭"
+		acolytes : "侍祭"
+		adept : "達人"
+		adepts : "達人"
+		adventurer : "冒険家"
+		adventurers : "冒険家"
+		aerdrie_faenya : "エアドリー・ファエンヤ"
+		amaterasu_omikami : "天照大神"
+		amulet_of_yendor : "イェンダーの魔除け"
+		anhur : "アンフル"
+		ankh_morpork : "アンク＝モルポーク"
+		anshar : "アンシャル"
+		anu : "アヌ"
+		arandur : "エルフの従者"
+		aranduriel : "エルフの女従者"
+		arbalester : "石弓手"
+		arbalesters : "石弓手"
+		archeologist : "考古学者"
+		archeologists : "考古学者たち"
+		archer : "弓使い"
+		archers : "弓使い"
+		aredhel : "高貴なるエルフ"
+		arwen : "エルフの乙女"
+		aspirant : "志願者"
+		aspirants : "志願者"
+		assassins_guild_hall : "暗殺者ギルドの館"
+		athena : "アテナ"
+		bachelor : "準騎士"
+		bachelors : "準騎士"
+		bandit : "山賊"
+		bandits : "山賊"
+		banneret : "旗騎士"
+		bannerets : "旗騎士"
+		barbarian : "蛮族"
+		barbarians : "蛮族たち"
+		bell_of_opening : "開門の鐘"
+		blind_io : "盲目のイオ"
+		brigand : "野盗"
+		brigands : "野盗"
+		brigit : "ブリギット"
+		brother : "兄弟"
+		brothers : "兄弟たち"
+		burglar : "押し入り"
+		burglars : "押し入り"
+		camaxtli : "カマシュトリ"
+		camelot_castle : "キャメロット城"
+		camp_of_the_duali_tribe : "ドゥアリ部族の野営地"
+		candidate : "修行候補"
+		candidates : "修行候補"
+		canon : "司祭"
+		canoness : "女司祭"
+		canonesses : "女司祭"
+		canons : "司祭"
+		castle_of_the_taro_clan : "太郎一族の城"
+		cave_of_surtur : "スルトの洞窟"
+		cave_of_the_wumpus : "ワンプスの洞窟"
+		caveman : "原始人"
+		cavemen : "原始人たち"
+		caves_of_the_ancestors : "祖先の洞窟"
+		cavewoman : "原始人"
+		cavewomen : "原始人たち"
+		champion : "覇者"
+		champions : "覇者"
+		chaos : "混沌"
+		chaotic : "混沌"
+		chevalier : "騎士爵"
+		chevaliere : "女騎士爵"
+		chevalieres : "女騎士爵"
+		chevaliers : "騎士爵"
+		chieftain : "族長"
+		chieftainess : "女族長"
+		chieftainesses : "女族長"
+		chieftains : "族長"
+		chih_sung_tzu : "赤松子"
+		chirurgeon : "外科大師"
+		chirurgeons : "外科大師"
+		collector : "収集家"
+		collectors : "収集家"
+		college_of_archeology : "考古学大学"
+		conjurer : "召喚術師"
+		conjurers : "召喚術師"
+		conqueress : "女征服者"
+		conqueresses : "女征服者"
+		conqueror : "征服者"
+		conquerors : "征服者"
+		crom : "クロム"
+		curate : "助祭"
+		curates : "助祭"
+		curator : "館長"
+		curators : "館長"
+		cutpurse : "すり"
+		cutpurses : "すり"
+		daimyo : "大名"
+		daimyoes : "大名"
+		daimyos : "大名"
+		dame : "女卿"
+		dames : "女卿"
+		daughter : "娘"
+		digger : "発掘見習い"
+		diggers : "発掘見習い"
+		dragon_s_lair : "竜の巣"
+		dresser : "治療助手"
+		dressers : "治療助手"
+		duali_oasis : "ドゥアリのオアシス"
+		dungeons_of_doom : "運命の迷宮"
+		edhel : "エルフ"
+		elentar : "星の民"
+		elentari : "星の乙女"
+		elentariel : "星の姫"
+		elleth : "エルフの娘"
+		embalmer : "防腐処理師"
+		embalmers : "防腐処理師"
+		empiric : "経験医"
+		empirics : "経験医"
+		enchanter : "付与術師"
+		enchanters : "付与術師"
+		enchantress : "女付与術師"
+		enchantresses : "女付与術師"
+		ernil : "エルフの王子"
+		esquire : "従士"
+		esquires : "従士"
+		evoker : "喚起師"
+		evokers : "喚起師"
+		excavator : "採掘師"
+		excavators : "採掘師"
+		excursionist : "行楽客"
+		excursionists : "行楽客"
+		exhumer : "発掘師"
+		exhumers : "発掘師"
+		explorer : "探検家"
+		explorers : "探検家"
+		eye : "エチオピカの瞳"
+		eye_of_the_aethiopica : "エチオピカの瞳"
+		eyes : "異界の瞳"
+		eyes_of_the_overworld : "異界の瞳"
+		field_worker : "実地調査員"
+		field_workers : "実地調査員"
+		fighter : "戦士"
+		fighters : "戦士"
+		filcher : "かっぱらい"
+		filchers : "かっぱらい"
+		footpad : "追いはぎ"
+		footpads : "追いはぎ"
+		gallant : "若き騎士"
+		gallants : "若き騎士"
+		god : "神"
+		goddess : "女神"
+		great_temple : "大神殿"
+		hatamoto : "旗本"
+		hatamotoes : "旗本"
+		hatamotos : "旗本"
+		he : "彼"
+		healer : "治療師"
+		healers : "治療師たち"
+		heart : "アーリマンの心臓"
+		heart_of_ahriman : "アーリマンの心臓"
+		her : "彼女"
+		herbalist : "薬草師"
+		herbalists : "薬草師"
+		hermes : "ヘルメス"
+		hero : "英雄"
+		heroes : "英雄"
+		heroine : "女傑"
+		heroines : "女傑"
+		heros : "英雄"
+		high_priest : "大神官"
+		high_priestess : "女大神官"
+		high_priestesses : "女大神官"
+		high_priests : "大神官"
+		him : "彼"
+		hir : "エルフの君主"
+		hiril : "エルフの女君主"
+		his : "彼の"
+		huan_ti : "黄帝"
+		huhetotl : "フヘトトル"
+		initiate : "入門僧"
+		initiates : "入門僧"
+		investigator : "調査官"
+		investigators : "調査官"
+		ishtar : "イシュタル"
+		isle_of_glass : "ガラスの島"
+		issek : "イセク"
+		it : "それ"
+		its : "その"
+		joshu : "城主"
+		joshus : "城主"
+		journeyer : "旅人"
+		journeyers : "旅人"
+		kanie : "エルフの勇者"
+		kano : "エルフの指揮官"
+		knight : "騎士"
+		knights : "騎士たち"
+		kokushu : "国主"
+		kokushus : "国主"
+		kos : "コス"
+		kuge : "公家"
+		kuges : "公家"
+		kunoichi : "くノ一"
+		kunoichis : "くノ一"
+		ladies : "女卿"
+		lady : "女卿"
+		lama : "高僧"
+		lamas : "高僧"
+		law : "秩序"
+		lawful : "秩序"
+		loki : "ロキ"
+		lolth : "ロルス"
+		lonely_tower : "孤独の塔"
+		longbow : "ディアナの長弓"
+		longbow_of_diana : "ディアナの長弓"
+		lookout : "見張り役"
+		lookouts : "見張り役"
+		lord : "卿"
+		lords : "卿"
+		lugh : "ルー"
+		mage : "大魔導師"
+		mages : "大魔導師"
+		magic_mirror : "マーリンの魔法の鏡"
+		magic_mirror_of_merlin : "マーリンの魔法の鏡"
+		magician : "魔術師"
+		magicians : "魔術師"
+		magister : "医術師"
+		magisters : "医術師"
+		magistra : "女医術師"
+		magistras : "女医術師"
+		magsman : "詐欺師"
+		magsmen : "詐欺師"
+		magswoman : "女詐欺師"
+		magswomen : "女詐欺師"
+		man_at_arms : "武人"
+		manannan_mac_lir : "マナナン・マクリル"
+		marksman : "狙撃手"
+		marksmen : "狙撃手"
+		markswoman : "女狙撃手"
+		markswomen : "女狙撃手"
+		mars : "マルス"
+		master : "達人"
+		master_key : "盗賊王の万能鍵"
+		master_key_of_thievery : "盗賊王の万能鍵"
+		masters : "達人"
+		matriarch : "女総主教"
+		matriarches : "女総主教"
+		matriarchs : "女総主教"
+		medica_ossia : "女接骨医"
+		medica_ossium : "女接骨医"
+		medicus_ossia : "接骨医"
+		medicus_ossium : "接骨医"
+		men_at_arms : "武人"
+		mercury : "メルクリウス"
+		mitra : "ミトラ"
+		mitre : "聖なる司教冠"
+		mitre_of_holiness : "聖なる司教冠"
+		mog : "モグ"
+		moloch : "モロク"
+		monastery_of_chan_sune : "チャン＝スネ修道院"
+		monastery_of_the_earth_lord : "地王の修道院"
+		monk : "修道僧"
+		monks : "修道僧たち"
+		necromancer : "死霊術師"
+		necromancers : "死霊術師"
+		neutral : "中立"
+		neutrality : "中立"
+		ninja : "忍者"
+		ninjas : "忍者"
+		nomad : "遊牧民"
+		nomads : "遊牧民"
+		novice : "見習い僧"
+		novices : "見習い僧"
+		odin : "オーディン"
+		offler : "オフラー"
+		ohtar : "エルフの戦士"
+		ohtie : "エルフの女戦士"
+		orb : "宝珠"
+		orb_of_detection : "探知の宝珠"
+		orb_of_fate : "運命の宝珠"
+		orion_s_camp : "オリオンの野営地"
+		paladin : "聖騎士"
+		paladins : "聖騎士"
+		palantir : "パランティア"
+		palantir_of_westernesse : "ウェスタネスのパランティア"
+		patriarch : "総主教"
+		patriarches : "総主教"
+		patriarchs : "総主教"
+		peregrinator : "遍歴者"
+		peregrinators : "遍歴者"
+		peregrinatrix : "女遍歴者"
+		peregrinatrixes : "女遍歴者"
+		physician : "医師"
+		physicians : "医師"
+		pilferer : "こそ泥"
+		pilferers : "こそ泥"
+		pillager : "強奪者"
+		pillagers : "強奪者"
+		pioneer : "開拓者"
+		pioneers : "開拓者"
+		platinum_yendorian_express_card : "イェンダー白金エクスプレスカード"
+		plunderer : "略奪者"
+		plunderers : "略奪者"
+		plunderess : "女略奪者"
+		plunderesses : "女略奪者"
+		poseidon : "ポセイドン"
+		priest : "僧侶"
+		priestess : "女僧侶"
+		priestesses : "女僧侶たち"
+		priests : "僧侶たち"
+		ptah : "プタハ"
+		quetzalcoatl : "ケツァルコアトル"
+		raider : "襲撃者"
+		raiders : "襲撃者"
+		raijin : "雷神"
+		rambler : "気まま旅人"
+		ramblers : "気まま旅人"
+		ranger : "レンジャー"
+		rangers : "レンジャーたち"
+		reaver : "略奪戦士"
+		reavers : "略奪戦士"
+		reconnoiterer : "偵察兵"
+		reconnoiterers : "偵察兵"
+		reconnoiteress : "女偵察兵"
+		reconnoiteresses : "女偵察兵"
+		rhizotomist : "薬草採り"
+		rhizotomists : "薬草採り"
+		roamer : "流浪の民"
+		roamers : "流浪の民"
+		robber : "強盗"
+		robbers : "強盗"
+		rogue : "盗賊"
+		rogue_rank : "ごろつき"
+		rogues : "盗賊たち"
+		ronin : "浪人"
+		ronins : "浪人"
+		rover : "荒野の民"
+		rovers : "荒野の民"
+		ryoshu : "領主"
+		ryoshus : "領主"
+		samurai : "侍"
+		sceptre : "権能の王杖"
+		sceptre_of_might : "権能の王杖"
+		scout : "斥候"
+		scouts : "斥候"
+		see : "見る"
+		seignieur : "領主"
+		seignieurs : "領主"
+		sense : "感じ取る"
+		sergeant : "軍曹"
+		sergeants : "軍曹"
+		set : "セト"
+		shan_lai_ching : "山来青"
+		sharpshooter : "名射手"
+		sharpshooters : "名射手"
+		she : "彼女"
+		shogun : "将軍"
+		shogun_s_castle : "将軍の城"
+		shoguns : "将軍"
+		shrine_of_destiny : "運命の社"
+		sightseer : "見物人"
+		sightseers : "見物人"
+		sister : "姉妹"
+		sisters : "姉妹たち"
+		skirmisher : "散兵"
+		skirmishers : "散兵"
+		slayer : "討伐者"
+		slayers : "討伐者"
+		solonor_thelandira : "ソロノール・セランディラ"
+		son : "息子"
+		sorcerer : "妖術師"
+		sorcerers : "妖術師"
+		sorceress : "女妖術師"
+		sorceresses : "女妖術師"
+		speleologist : "洞窟学者"
+		speleologists : "洞窟学者"
+		spelunker : "洞窟探検家"
+		spelunkers : "洞窟探検家"
+		staff : "アスクレピオスの杖"
+		staff_of_aesculapius : "アスクレピオスの杖"
+		stripling : "若武者"
+		striplings : "若武者"
+		student_of_fire : "火の門弟"
+		student_of_metals : "金の門弟"
+		student_of_stones : "石の門弟"
+		student_of_waters : "水の門弟"
+		student_of_winds : "風の門弟"
+		students_of_fire : "火の門弟"
+		students_of_metals : "金の門弟"
+		students_of_stones : "石の門弟"
+		students_of_waters : "水の門弟"
+		students_of_winds : "風の門弟"
+		susanowo : "スサノオ"
+		swashbuckler : "剣客"
+		swashbucklers : "剣客"
+		temple_of_coeus : "コイオスの神殿"
+		temple_of_epidaurus : "エピダウロスの神殿"
+		temple_of_nalzok : "ナルゾクの神殿"
+		tenderfoot : "新米斥候"
+		tenderfoots : "新米斥候"
+		thaumaturge : "奇術師"
+		thaumaturges : "奇術師"
+		the_amulet_of_yendor : "イェンダーの魔除け"
+		the_assassins_guild_hall : "暗殺者ギルドの館"
+		the_bell_of_opening : "開門の鐘"
+		the_camp_of_the_duali_tribe : "ドゥアリ部族の野営地"
+		the_castle_of_the_taro_clan : "太郎一族の城"
+		the_cave_of_surtur : "スルトの洞窟"
+		the_cave_of_the_wumpus : "ワンプスの洞窟"
+		the_caves_of_the_ancestors : "祖先の洞窟"
+		the_college_of_archeology : "考古学大学"
+		the_dragon_s_lair : "竜の巣"
+		the_duali_oasis : "ドゥアリのオアシス"
+		the_dungeons_of_doom : "運命の迷宮"
+		the_eye : "エチオピカの瞳"
+		the_eye_of_the_aethiopica : "エチオピカの瞳"
+		the_eyes : "異界の瞳"
+		the_eyes_of_the_overworld : "異界の瞳"
+		the_great_temple : "大神殿"
+		the_heart : "アーリマンの心臓"
+		the_heart_of_ahriman : "アーリマンの心臓"
+		the_isle_of_glass : "ガラスの島"
+		the_lady : "貴婦人"
+		the_lonely_tower : "孤独の塔"
+		the_longbow : "ディアナの長弓"
+		the_longbow_of_diana : "ディアナの長弓"
+		the_magic_mirror : "マーリンの魔法の鏡"
+		the_magic_mirror_of_merlin : "マーリンの魔法の鏡"
+		the_master_key : "盗賊王の万能鍵"
+		the_master_key_of_thievery : "盗賊王の万能鍵"
+		the_mitre : "聖なる司教冠"
+		the_mitre_of_holiness : "聖なる司教冠"
+		the_monastery_of_chan_sune : "チャン＝スネ修道院"
+		the_monastery_of_the_earth_lord : "地王の修道院"
+		the_orb : "宝珠"
+		the_orb_of_detection : "探知の宝珠"
+		the_orb_of_fate : "運命の宝珠"
+		the_palantir : "パランティア"
+		the_palantir_of_westernesse : "ウェスタネスのパランティア"
+		the_platinum_yendorian_express_card : "イェンダー白金エクスプレスカード"
+		the_sceptre : "権能の王杖"
+		the_sceptre_of_might : "権能の王杖"
+		the_shogun_s_castle : "将軍の城"
+		the_shrine_of_destiny : "運命の社"
+		the_staff : "アスクレピオスの杖"
+		the_staff_of_aesculapius : "アスクレピオスの杖"
+		the_temple_of_coeus : "コイオスの神殿"
+		the_temple_of_epidaurus : "エピダウロスの神殿"
+		the_temple_of_nalzok : "ナルゾクの神殿"
+		the_thieves_guild_hall : "盗賊ギルドの館"
+		the_tomb_of_the_toltec_kings : "トルテク王家の墓"
+		the_tower_of_darkness : "暗黒の塔"
+		the_tsurugi : "村正の剣"
+		the_tsurugi_of_muramasa : "村正の剣"
+		their : "彼らの"
+		them : "彼ら"
+		they : "彼ら"
+		thief : "盗賊頭"
+		thieves : "盗賊頭"
+		thieves_guild_hall : "盗賊ギルドの館"
+		thoth : "トト"
+		tomb_of_the_toltec_kings : "トルテク王家の墓"
+		tourist : "観光客"
+		tourists : "観光客たち"
+		tower_of_darkness : "暗黒の塔"
+		trailblazer : "先導者"
+		trailblazers : "先導者"
+		traveler : "旅行者"
+		travelers : "旅行者"
+		troglodyte : "穴居人"
+		troglodytes : "穴居人"
+		tsurugi : "村正の剣"
+		tsurugi_of_muramasa : "村正の剣"
+		tyr : "テュール"
+		vagrant : "さすらい人"
+		vagrants : "さすらい人"
+		valkyrie : "ワルキューレ"
+		valkyries : "ワルキューレたち"
+		venus : "ヴィーナス"
+		voyager : "航海者"
+		voyagers : "航海者"
+		wanderer : "放浪者"
+		wanderers : "放浪者"
+		warrior : "戦乙女"
+		warriors : "戦乙女"
+		wayfarer : "旅人"
+		wayfarers : "旅人"
+		wizard : "魔法使い"
+		wizard_rank : "大魔導士"
+		wizards : "魔法使いたち"
+		woman_at_arms : "女武人"
+		women_at_arms : "女武人"
+	scrolls :
+		common :
+			{ "\"you", "^\"You have betrayed all those who hold allegiance to (.-), as you once did%. My allegiance to (.-) holds fast and I cannot condone or accept what you have done%. Leave this place%. You shall never set foot at (.-) again%. That which you seek is now lost forever, for without the Bell of Opening, you will never be able to enter the place where he who has the Amulet resides%. Go now! You are banished from this place%.$", "d,d,H", "「そなたは、かつて自らも身を置いていた%dへの忠誠を誓う者たちすべてを裏切った。%dへのわが忠誠は揺るがぬもの。そなたの行いを許すことも受け入れることもできぬ。\n\nここを立ち去れ。二度と%Hに足を踏み入れることは許さぬ。そなたの求めるものは永遠に失われたのだ。開門の鐘なくして、魔除けを持つ者の棲処へ入ることは決してできぬのだからな。\n\nさあ行け！そなたはここより追放されたのだ。」" }
+			{ "it i", "^It is written in the Book of (.-): After the Creation, the cruel god Moloch rebelled against the authority of Marduk the Creator%. Moloch stole from Marduk the most powerful of all the artifacts of the gods, the Amulet of Yendor, and he hid it in the dark cavities of Gehennom, the Under World, where he now lurks, and bides his time%. Your (.-) (.-) seeks to possess the Amulet, and with it to gain deserved ascendance over the other gods%. You, a newly trained (.-), have been heralded from birth as the instrument of (.-)%. You are destined to recover the Amulet for your deity, or die in the attempt%. Your hour of destiny has come%. For the sake of us all: Go bravely with (.-)!$", "d,G,d,r,d,d", "『%dの書』にいわく：\n\n天地創造の後、残虐なる神モロクは創造主マルドゥクの権威に背いた。モロクは神々の神器のうち最も強大なる至宝「イェンダーの魔除け」をマルドゥクより奪い、冥界ゲヘナの暗き深淵へと隠した。今もなお彼はその奥底に潜み、時を窺っている。\n\n汝の仕える%G%dは、この魔除けを手に入れ、他の神々の上に立つべき当然の覇権を得んと望んでおられる。\n\n新たに鍛え上げられた%rたる汝は、生まれ落ちた時より%dの器として予言されてきた。主神のために魔除けを取り戻すか、さもなくばその途上に倒れるのが汝の定めである。運命の時は来た。我らすべてのために——%dと共に勇敢に進め！" }
+			{ "it i", "^It is written in the Book of (.-): After the Creation, the cruel god Moloch rebelled against the authority of Marduk the Creator%. Moloch stole from Marduk the most powerful of all the artifacts of the gods, the Amulet of Yendor, and he hid it in the dark cavities of Gehennom, the Under World, where he now lurks, and bides his time%. Your (.-) (.-) seeks to possess the Amulet, and with it to gain deserved ascendance over the other gods%. You, an untrained (.-), have been unable to adequately prepare to be the instrument of (.-)%. Nevertheless, you are destined to recover the Amulet for your deity, or die in the attempt%. Your hour of destiny has come%. For the sake of us all: Go bravely with (.-)!$", "d,G,d,r,d,d", "『%dの書』にいわく：\n\n天地創造の後、残虐なる神モロクは創造主マルドゥクの権威に背いた。モロクは神々の神器のうち最も強大なる至宝「イェンダーの魔除け」をマルドゥクより奪い、冥界ゲヘナの暗き深淵へと隠した。今もなお彼はその奥底に潜み、時を窺っている。\n\n汝の仕える%G%dは、この魔除けを手に入れ、他の神々の上に立つべき当然の覇権を得んと望んでおられる。\n\n十分な修行を積めぬままの%rたる汝は、%dの器として備えを整えることが叶わなかった。それでもなお、主神のために魔除けを取り戻すか、さもなくばその途上に倒れるのが汝の定めである。運命の時は来た。我らすべてのために——%dと共に勇敢に進め！" }
+			{ "\"the", "^\"The silver bell which was hoarded by (.-) will be essential in locating the Amulet of Yendor%.\"$", "n", "「%nが秘蔵していた銀の鐘は、イェンダーの魔除けの在処を探り当てるうえで欠かせぬ品となろう。」" }
+		Arc :
+			{ "\"gra", "^\"Grave times have befallen the college, for (.-) has stolen (.-)%. Without it, the board of directors of the university will soon have no choice but to revoke our research grants%. \"You must locate the entrance to (.-)%. Within it, you will find (.-)%. \"You must then defeat (.-) and return (.-) to me%. \"Only in this way will we be able to prevent the budget cuts that could close this college%. \"May the wisdom of (.-) be your guide%.\"$", "na,o,i,n,n,o,d", "「学院に由々しき事態が降りかかったのだ。%nが%oを盗み出してしまった。あれがなくては、大学の理事会も遠からず我々の研究助成金を打ち切らざるを得なくなるだろう。\n\n君は%iへの入口を探し出さねばならない。その奥に%nがいるはずだ。\n\nそして%nを倒し、%oを私の元へ持ち帰ってほしい。\n\nこの学院を閉鎖に追い込みかねない予算削減を防ぐ道は、それをおいて他にない。\n\n%dの叡智が君の導きとならんことを。」" }
+			{ "", "^\"(.-)! I've heard that you've been using sloppy techniques%. Your results lately can hardly be called suitable for (.-)! \"How could you have strayed from the (%S+) path%? Go from here, and come back only when you have purified yourself%.\"$", "pC,ra,a", "「%p！近頃、君はずさんな手法を用いていると耳にしたぞ。最近の成果は、およそ%rにふさわしいとは言い難い！\n\nどうして%aの道から踏み外してしまったのだ？ここを去り、己を清めてから出直したまえ。」" }
+			{ "", "^\"(.-), you are yet too inexperienced to undertake such a demanding quest%. A mere (.-) could not possibly face the rigors demanded and survive%. Go forth, and come here again when your adventures have further taught you%.\"$", "p,r", "「%p、これほど過酷な探索を担うには、君はまだ経験が浅すぎる。一介の%rでは、待ち受ける試練を乗り越えて生き延びることは到底かなうまい。旅に出てさらなる冒険から学び、腕を磨いてからまたここへ戻ってきたまえ。」" }
+			{ "you ", "^You are suddenly in familiar surroundings%. The buildings in the distance seem to be those of your old alma mater, but something is wrong%. It feels as if there has been a riot recently, or (.-) has been under siege%. All of the windows are boarded up, and there are objects scattered around the entrance%. Strange forbidding shapes seem to be moving in the distance%.$", "H", "気づけば見覚えのある光景の中に立っていた。遠くに見える建物はかつての母校のようだが、何かがおかしい。つい最近暴動でも起きたか、あるいは%Hが包囲攻撃を受けていたかのような気配がある。\n\n窓という窓はすべて板で打ち付けられ、入口の周囲には様々な品が散乱している。\n\n遠くで不気味でおぞましい影がうごめいているようだ。" }
+			{ "a st", "^A strange feeling washes over you, and you think back to things you learned during the many lectures of (.-)%. You realize the feeling must be the presence of (.-)%.$", "l,o", "奇妙な感覚が全身を包み込み、%lの数々の講義で学んだことが脳裏によみがえる。\n\nこの感覚こそ、%oの存在に違いないと悟った。" }
+			{ "the ", "^The power of (.-) flows through your body! You feel as if you could now take on the Wizard of Yendor himself and win, but you know you must return (.-) to (.-)%.$", "o,o,l", "%oの力が体中を駆け巡る！今の自分ならイェンダーの魔法使い本人に挑んでも勝てるような気さえするが、まずは%oを%lの元へ持ち帰らねばならない。" }
+			{ "\"con", "^\"Congratulations, (.-)%. I wondered if anyone could prevail against the Wizard and the minions of Moloch%. Now, you must embark on one final adventure%. \"Take the Amulet, and find your way onto the Astral Plane%. There you must find the altar of (.-) and sacrifice the Amulet on that altar to fulfill your destiny%. \"Remember, your path now should always be upwards%.\"$", "p,d", "「おめでとう、%p。魔法使いとモロクの手下どもに打ち勝てる者がいるものかと思っていたよ。さあ、いよいよ最後の冒険へと旅立つ時だ。\n\n魔除けを携え、星界への道を見出すのだ。そこに築かれた%dの祭壇を探し出し、魔除けを捧げて己の宿命を果たしたまえ。\n\n忘れるな、ここからの道は常に上方へと向かうのだ。」" }
+			{ "\"fin", "^\"Finally you have returned, (.-)%. You were always my most promising student%. Allow me to see if you are ready for the most difficult task of your career%.\"$", "p", "「ようやく戻ってきたな、%p。君はいつだって私の一番有望な教え子だった。君の経歴の中でも最も困難な務めを果たす準備ができているか、見極めさせてもらおう。」" }
+			{ "", "^\"(.-), you have failed us%. All of my careful training has been in vain%. Begone! Your tenure at this college has been revoked! \"You are a disgrace to the profession!\"$", "p", "「%p、君は我々を裏切ったのだ。私の手塩にかけた指導もすべて水の泡となった。立ち去りたまえ！この学院における君の終身在職権は剥奪された！\n\n君はこの道の恥さらしだ！」" }
+			{ "\"aga", "^\"Again, (.-), you stand before me%. Let me see if you have gained experience in the interim%.\"$", "p", "「また私の前に立ったな、%p。この間に経験を積んだかどうか見極めてやろう。」" }
+			{ "\"onc", "^\"Once more, (.-), you have returned from the field%. Are you finally ready for the task that must be accomplished%?\"$", "p", "「また現地調査から戻ってきたのだな、%p。今度こそ、成し遂げねばならぬ務めの準備はできたかね？」" }
+			{ "a pl", "^A plain opens before you%. Beyond the plain lies a foreboding edifice%. You have the feeling that you will soon find the entrance to (.-)%.$", "i", "目の前に広大な平原が開けた。その向こうには、不吉な気配を漂わせる壮大な建造物がそびえ立っている。\n\n間もなく%iの入口を見つけ出せるに違いない、そんな予感がした。" }
+			{ "\"so,", "^\"So, (.-), you think that you can succeed in recovering (.-), when your teacher, (.-), has already failed%. \"Come, try your best! I shall destroy you, and gnaw on your bones%.\"$", "p,o,l", "「ほう、%p。貴様の師である%lですら失敗したというのに、貴様ごときが%oを取り戻せると思っているのか。\n\nさあ、精一杯かかってくるがいい！貴様を滅ぼし、その骨をしゃぶり尽くしてくれよう。」" }
+			{ "\"aga", "^\"Again you try to best me, eh (.-)%? Well, you shall fail again%. \"You shall never recover (.-)%. \"I shall bear your soul to the Plane of Origins for my master's pleasure%.\"$", "p,o", "「また我に挑むというのか、%p？ふん、どうせ再び敗れ去るだけよ。\n\n貴様が%oを取り戻すことなど未来永劫あり得ぬ。\n\n貴様の魂は起源界へと運び、我が主の慰みものにしてくれよう。」" }
+			{ "\"i s", "^\"I shall have (.-) from you, (.-), then feast upon your entrails!\"$", "o,p", "「貴様から%oを奪い返し、%p、そのはらわたを喰らい尽くしてくれよう！」" }
+			{ "", "^(.-) touches (.-) briefly, gazes into it, then smiles at you and says: \"Well done, (.-)%. You have defeated (.-) and recovered (.-)%. But I fear that it shall never be safe here%. Please take (.-) with you%. You, (.-), can guard it now far better than I%. May the blessings of (.-) follow you and guard you%.\"$", "lC,o,p,n,o,o,p,d", "%lは%oにそっと触れ、その中を覗き込むと、あなたに向かって微笑みながら言った。\n\n「見事だ、%p。%nを打ち倒し、%oを取り戻してくれたのだな。だが残念なことに、この場に置いておいては決して安全とは言えまい。\n\nどうか%oを携えて行ってくれたまえ。%p、今の君ならば、私よりもはるかに立派にそれを守り抜けるはずだ。\n\n%dの祝福が常に君と共にあり、その身を守らんことを。」" }
+			{ "\"car", "^\"Careful, (.-)! (.-) might break, and that would be a tragic loss%. You are its keeper now, and the time has come to resume your search for the Amulet%. (.-) await your return through the magic portal that brought you here%.\"$", "p,oC,Z", "「気をつけたまえ、%p！%oが割れてしまっては取り返しのつかぬ痛手となる。今や君こそがその守護者だ。さあ、魔除けを探す旅を再開する時が来た。君をここへ運んだ魔法の門の向こうで、%Zが帰還を待っているぞ。」" }
+			{ "you ", "^You are back at (.-)%. You have an odd feeling this may be the last time you ever come here%.$", "H", "%Hへ戻ってきた。ここを訪れるのは、これが最後になるのではないかという奇妙な予感がする。" }
+			{ "\"wel", "^\"Welcome back, (.-)%. Have you progressed with your quest to regain the Amulet of Yendor for (.-)%?\"$", "p,d", "「よく戻ったね、%p。%dのためにイェンダーの魔除けを取り戻す探索は順調に進んでいるかな？」" }
+		Bar :
+			{ "\"the", "^\"The world is in great need of your assistance, (.-)%. \"About six months ago, I learned that a mysterious sorcerer, known as (.-), had begun to gather a large group of cutthroats and brigands about (%S+)%. \"At about the same time, these people you once rode with `liberated' a potent magical talisman, (.-), from a Turanian caravan%. \"(.-) and (%S+) Black Horde swept down upon (.-) and defeated the people there, driving them out into the desert%. He has taken (.-), and seeks to bend it to (%S+) will%. I detected the subtle changes in the currents of fate, and joined these people%. Then I sent forth a summons for you%. \"If (.-) can bend (.-) to (%S+) will, he will become almost indestructible%. He will then be able to enslave the minds of men across the world%. You are the only hope%. The gods smile upon you, and with (.-) behind you, you alone can defeat (.-)%. \"You must go to (.-)%. From there, you can track down (.-), defeat (%S+), and return (.-) to us%. Only then will the world be safe%.\"$", "p,n,ni,o,nC,nj,i,o,nj,n,o,nj,d,n,i,n,ni,o", "「今こそ世界がお前の力を必要としているのだ、%p。\n\nおよそ半年前のこと、%nと名乗る謎の魔術師が、己のもとに大勢の殺し屋や盗賊どもを集め始めたと私は知った。\n\nちょうど同じ頃、かつてお前が共に駆けたこの民たちが、トゥーランの隊商から強大な魔力を秘めた護符――%oを『頂戴』したのだ。\n\n%nは配下の暗黒軍団を率いて%iを急襲し、民を打ち破って砂漠へと追い払った。奴は%oを奪い取り、己の意のままに操ろうとしている。運命の流れに生じた微かな異変を察知した私は、この民のもとに身を寄せ、そしてお前を呼び寄せたのだ。\n\nもし%nが%oを完全に屈服させれば、奴はほぼ不死身と化すだろう。そうなれば世界中の人々の精神を奴隷とすることさえ可能になる。お前だけが唯一の希望だ。神々はお前に微笑みかけており、%dの加護を背負うお前だけが%nを倒せるのだ。\n\n%iへ向かうのだ。そこから%nの行方を追い、奴を倒して%oを我らの元へ持ち帰れ。そうして初めて、世界に安寧が戻るのである。」" }
+			{ "", "^\"(.-)! You have wandered from the path of the (%S+)! If you attempt to overcome (.-) in this state, he will surely enslave your soul%. Your only hope, and ours, lies in your purification%. Go forth, and return when you feel ready%.\"$", "pC,a,n", "「%p！お前は%aの道から踏み外してしまったのだ！そのような状態で%nに挑めば、間違いなく魂まで奴隷にされてしまうぞ。お前の、そして我らの唯一の望みは、お前が己を清めることにある。去るのだ、そして準備が整ったと感じた時に戻ってこい。」" }
+			{ "", "^\"(.-), I fear that you are as yet too inexperienced to face (.-)%. Only (.-) with the help of (.-) could ever hope to defeat (%S+)%.\"$", "p,n,Ra,d,ni", "「%p、残念ながら今のままでは、%nに立ち向かうには経験が浅すぎる。%dの助けを得た%Rでなければ、奴を打ち倒す望みはあるまい。」" }
+			{ "wari", "^Warily you scan your surroundings, all of your senses alert for signs of possible danger%. Off in the distance, you can (%S+) the familiar shapes of (.-)%. But why, you think, should (.-) be there%? Suddenly, the hairs on your neck stand on end as you detect the aura of evil magic in the air%. Without thought, you ready your weapon, and mutter under your breath: \"By (.-), there will be blood spilt today%.\"$", "x,H,l,d", "あらゆる感覚を研ぎ澄ませ、潜む危険の兆候を見逃すまいと周囲を油断なく見渡す。遠くに、%Hの見慣れた輪郭を%xことができる。\n\nだが、なぜ%lがあそこにいるのだろう？\n\n突如として首筋の毛が逆立った。大気の中に邪悪な魔力の気配を感じ取ったのだ。\n\n思わず武器を構え、低くつぶやく。\n\n「%dに誓って、今日は血が流れることになるぞ。」" }
+			{ "the ", "^The hairs on the nape of your neck lift as you sense an energy in the very air around you%. You fight down a primordial panic that seeks to make you turn and run%. This is surely the lair of (.-)%.$", "n", "周囲の空気そのものに満ちる異様な力を感じ取り、首筋の毛が逆立つ。背を向けて逃げ出させようとする原始的な恐怖を必死に抑え込む。ここが%nの巣窟であるに違いない。" }
+			{ "as y", "^As you pick up (.-), you feel the power of it flowing through your hands%. It seems to be in two or more places at once, even though you are holding it%.$", "o", "%oを手に取ると、その力が両手を通して流れ込んでくるのを感じる。確かに自分の手で握っているはずなのに、同時に二か所以上の場所に存在しているかのような不思議な感覚がある。" }
+			{ "\"thi", "^\"This is wondrous, (.-)%. I feared that you could not possibly succeed in your quest, but here you are in possession of the Amulet of Yendor! \"I have studied the texts of the magi constantly since you left%. In the Book of Skelos, I found this: (.-) will cause a child to be sent into the world%. This child is to be made strong by trial of battle and magic, for (.-) has willed it so%. It is said that the child of (.-) will recover the Amulet of Yendor that was stolen from the Creator at the beginning of time%. \"As you now possess the amulet, (.-), I suspect that the Book speaks of you%. The child of (.-) will take the Amulet, and travel to the Astral Plane, where the Great Temple of (.-) is to be found%. The Amulet will be sacrificed to (.-), there on (%S+) altar%. Then the child will stand by (.-) as champion of all (.-) for eternity%. \"This is all I know, (.-)%. I hope it will help you%.\"$", "p,d,d,d,p,d,d,d,dJ,d,cP,p", "「まことに驚嘆すべきことだ、%p。到底成し遂げられぬ探索かと案じていたが、こうしてイェンダーの魔除けを手にしているではないか！\n\nお前が旅立って以来、私は絶えず魔道師たちの古文書を紐解いてきた。そして『スケロスの書』の中に、次の一節を見出したのだ。\n\n『%dは一人の子をこの世へと遣わすであろう。%dの御心に従い、その子は戦と魔術の試練によって強大に鍛え上げられる。%dの子は、時の始まりに創造主より奪われしイェンダーの魔除けを取り戻すと伝えられる。』\n\n今やお前が魔除けを手にした以上、%p、この書が語っているのはお前のことに違いない。\n\n『%dの子は魔除けを携えて星界へと旅立ち、そこにある%dの大神殿を見出すであろう。魔除けは%dの祭壇にて%dへと捧げられる。しかる後、その子はすべての%cの勇者として、永遠に%dの傍らに立つであろう。』\n\n私が知ることはこれがすべてだ、%p。お前の助けとなることを願っている。」" }
+			{ "", "^(.-) falls to the ground, and utters a last curse at you%. Then (%S+) body fades slowly, seemingly dispersing into the air around you%. You slowly become aware that the overpowering aura of magic in the air has begun to fade%.$", "nC,nj", "%nは地に崩れ落ち、あなたに向かって最期の呪いの言葉を吐き出した。やがてその肉体はゆっくりと薄れ、周囲の空気へと溶け去るように消滅していく。大気を覆っていた圧倒的な魔力の気配が薄れ始めていることに、あなたは次第に気づいた。" }
+			{ "\"ah,", "^\"Ah, (.-)%. You have returned at last%. The world is in dire need of your help%. There is a great quest you must undertake%. \"But first, I must see if you are ready to take on such a challenge%.\"$", "p", "「おお、%p。ようやく戻ってきたか。世界はお前の助けを切実に必要としている。お前が担わねばならぬ大いなる探索があるのだ。\n\nだがその前に、これほどの試練に挑む覚悟ができているか見極めねばならない。」" }
+			{ "\"pah", "^\"Pah! You have betrayed the gods, (.-)%. You will never attain the glory which you aspire to%. Your failure to follow the true path has closed this future to you%. \"I will protect these people as best I can, but soon (.-) will overcome me and destroy all who once called you (%S+)%. Now begone!\"$", "p,n,s", "「ふん！お前は神々を裏切ったのだ、%p。望む栄光を掴むことなど二度とあるまい。正しき道を踏み外したことで、お前は自らの未来を閉ざしてしまったのだ。\n\n私は力の限りこの民を守り抜くつもりだが、遠からず%nに打ち負かされ、かつてお前を%sと呼んだ者たちもことごとく滅ぼされるだろう。さあ、立ち去れ！」" }
+			{ "the ", "^The scent of water comes to you in the desert breeze%. You know that you have located (.-)%.$", "i", "砂漠の風に乗って水の匂いが漂ってくる。%iを見つけ出したのだと悟った。" }
+			{ "\"so.", "^\"So%. This is what that second rate sorcerer (.-) sends to do (%S+) bidding%. I have slain many before you%. You shall give me little sport%. \"Prepare to die, (.-)%.\"$", "l,lj,c", "「ほう。三流魔術師%lめが、己の手先としてよこしたのは貴様か。貴様の前にも数多の者を葬ってきたのだ。余興にもなるまい。\n\n死ぬ覚悟をしろ、%c。」" }
+			{ "\"i s", "^\"I shall have (.-) back, you pitiful excuse for (.-)%. And your life as well%.\"$", "o,ca", "「%oを返してもらうぞ、%cの面汚しめ。そして貴様の命もな。」" }
+			{ "once", "^Once again, you near (.-)%. You know that (.-) will be waiting%.$", "H,l", "再び%Hへ近づいた。%lが待っているはずだと分かっている。" }
+			{ "when", "^When (.-) sees (.-), he smiles, and says: Well done, (.-)%. You have saved the world from certain doom%. What, now, should be done with (.-)%? These people, brave as they are, cannot hope to guard it from other sorcerers who will detect it, as surely as (.-) did%. Take (.-) with you, (.-)%. It will guard you in your adventures, and you can best guard it%. You embark on a quest far greater than you realize%. Remember me, (.-), and return when you have triumphed%. I will tell you then of what you must do%. You will understand when the time comes%.$", "l,o,p,o,n,o,p,p", "%lは%oを目にすると微笑み、こう語った。\n\n「見事だ、%p。お前は世界を逃れえぬ破滅から救ったのだ。さて、この%oをどうすべきか。\n\nこの民たちはどれほど勇敢であっても、いずれ%nと同じようにこれを察知してくる他の魔術師どもから守り抜くことはできまい。\n\n%oを携えて行け、%p。それはお前の冒険を守ってくれるだろうし、お前こそがそれを最もよく守れる者だ。お前は今、自らが思う以上に遥かに大いなる探索へと踏み出しているのだ。\n\n私のことを覚えておけ、%p。そして勝利を収めた暁にはここへ戻ってこい。その時、お前が為すべきことを教えよう。時が来れば、すべて理解できるはずだ。」" }
+			{ "", "^(.-) gazes reverently at (.-), then back at you%. \"You are its keeper now, and the time has come to resume your search for the Amulet%. (.-) await your return through the magic portal which brought you here%.\"$", "l,o,Z", "%lはうやうやしく%oを見つめ、それからあなたへと視線を戻した。\n\n「今やお前がその守護者だ。さあ、魔除けを探す旅を再開する時が来た。お前をここへ運んだ魔法の門の向こうで、%Zが帰還を待っているぞ。」" }
+			{ "agai", "^Again, and you think possibly for the last time, you approach (.-)%.$", "H", "再び、そしておそらくこれが最後になるだろうと思いつつ、%Hへと近づく。" }
+		Cav :
+			{ "\"you", "^\"You are indeed ready now, (.-)%. I shall tell you a tale of great suffering among your people: \"Shortly after you left on your vision quest, the caves were invaded by the creatures sent against us by (.-)%. \"She, herself, could not attack us due to her great size, but her minions have harassed us ever since%. In the first attacks, many died, and the minions of (.-) managed to steal (.-)%. They took it to (.-) and there, none of our (.-) warriors have been able to go%. \"You must find (.-), and within it wrest (.-) from (.-)%. She guards it as jealously as she guards all treasures she attains%. But with it, we can make our caves safe once more%. \"Please, (.-), recover (.-) for us, and return it here%.\"$", "p,n,n,o,i,g,i,o,n,p,o", "「%pよ、お前は確かに今、準備が整ったようだな。わが一族が被った大いなる苦難の物語を話して聞かせよう。\n\nお前が啓示の旅へ発った直後、%nが差し向けた魔物どもがこの洞窟を襲ったのだ。\n\n彼女自身はその巨体ゆえ我らを直接襲えなかったが、配下どもはそれ以来ずっと我らを苦しめ続けている。最初の襲撃で多くの者が命を落とし、%nの手下どもは%oを奪い去った。やつらはそれを%iへ持ち去り、わが%gの戦士たちも誰一人そこへ踏み込めずにいる。\n\nお前は%iを見つけ出し、そこで%nから%oを奪い返さねばならぬ。彼女は手に入れたすべての財宝と同じく、それを執念深く守っている。だがそれさえあれば、再びこの洞窟に安全を取り戻せるのだ。\n\n頼む、%pよ。我らのために%oを取り戻し、ここへ持ち帰ってくれ。」" }
+			{ "", "^\"(.-)! You have deviated from my teachings%. You no longer follow the path of the (%S+) as you should%. I banish you from these caves, to go forth and purify yourself%. Then, you might be able to accomplish this quest%.\"$", "pC,a", "「%p！お前はわしの教えから外れてしまった。本来歩むべき%aの道をもはや辿っておらぬ。お前をこの洞窟から追放する。外へ出て己を清めてまいれ。さすれば、この試練を成し遂げられるかもしれぬ。」" }
+			{ "\"ala", "^\"Alas, (.-), you are as yet too inexperienced to embark upon such a difficult quest as that I propose to give you%. \"(.-) could not possibly survive the rigors demanded to find (.-), never mind to confront (.-) herself%. \"Adventure some more, and you will learn the skills you will require%. (.-) decrees it%.\"$", "p,rA,i,n,d", "「無念だが、%pよ、お前はまだ経験が浅すぎ、わしが託そうとするこれほど過酷な使命には挑めぬ。\n\n%rの身では、%iを探し当てる苦難すら生き延びられまい。まして%n本人に立ち向かうなど到底無理だ。\n\nもっと冒険を重ねるがよい。さすれば必要な技を身につけられよう。これは%dの定めなのだ。」" }
+			{ "you ", "^You descend through a barely familiar stairwell that you remember (.-) showing you when you embarked upon your vision quest%. You arrive back at (.-), but something seems wrong here%. The usual smoke and glowing light of the fires of the outer caves are absent, and an uneasy quiet fills the damp air%.$", "l,H", "かろうじて見覚えのある階段を下りていく。かつて啓示の旅へ発つ際、%lが教えてくれた道だ。\n\n%Hへ戻ってきたが、どこか様子がおかしい。外の洞窟にいつも立ち込める煙も焚き火の明かりも消え失せ、湿った空気の中に不穏な静けさが漂っている。" }
+			{ "you ", "^You find yourself in a large cavern, with neatly polished walls, that nevertheless show signs of being scorched by fire%. Bones litter the floor, and there are objects scattered everywhere%. The air is close with the stench of sulphurous fumes%. (.-) is clearly visible, but (%S+) seems to be asleep%.$", "nC,nh", "あなたは広大な洞窟に足を踏み入れた。滑らかに磨かれた壁面には、炎に焼かれた跡が刻まれている。\n\n床には骨が散乱し、あたり一面にあらゆる品々が転がっている。淀んだ空気には硫黄の悪臭が満ちている。\n\n%nの姿がはっきりと見えるが、眠っているようだ。" }
+			{ "as y", "^As you pick up (.-) it seems heavy at first, but as you hold it strength flows into your arms%. You suddenly feel full of power, as if nothing could possibly stand in your path%.$", "o", "%oを拾い上げた瞬間は重く感じられたが、手に握りしめるにつれ、力が両腕へと流れ込んでくる。\n\nたちまち全身に力がみなぎり、もはや行く手を阻めるものなど何もないかのように感じられる。" }
+			{ "\"you", "^\"You have been successful, I see, (.-)%. \"Now that the Amulet of Yendor is yours, here is what you must do: \"Journey upwards to the open air%. The Amulet you carry will then take you into the Astral Planes, where the Great Temple of (.-) casts its influence throughout our world%. \"Sacrifice the Amulet on the altar%. Thus shall (.-) become supreme!\"$", "p,d,d", "「見事に成し遂げたようだな、%pよ。\n\nイェンダーの魔除けを手に入れた今、お前が為すべきことを伝えよう。\n\n地上へと昇り、大空の下へ出るのだ。さすれば携えた魔除けがお前を星界へと導こう。そこには%dの大神殿がそびえ、我らの世界全土へ威光を放っている。\n\nその祭壇に魔除けを捧げよ。さすれば%dこそが至高の存在となられるのだ！」" }
+			{ "", "^(.-) sinks to the ground, her heads flailing about%. As she dies, a cloud of noxious fumes billows about her%.$", "nC", "%nはいくつもの首をのたうたせながら地へと崩れ落ちた。息絶えるとともに、有毒な煙の塊がその周囲に立ち込める。" }
+			{ "\"you", "^\"You have returned from your vision quest, (.-)%. Thank (.-)%. \"We are in dire need of your help, my (%S+)%. \"But first, I must see if you are yet capable of the quest I would ask you to undertake%.\"$", "p,d,S", "「啓示の旅から戻ったか、%pよ。%dに感謝しよう。\n\nわが%Sよ、今こそお前の力が切実に必要なのだ。\n\nだがその前に、わしが託そうとする使命をお前が担えるかどうか確かめねばならぬ。」" }
+			{ "", "^\"(.-)! You have sealed our fate%. You seem unable to reform yourself, so I must select another to take your place%. \"Begone from (.-)! You have betrayed us by choosing the path of the (%S+) over the true path of the (%S+)%. \"You no longer live in our eyes%.\"$", "pC,H,C,L", "「%p！お前は我らの運命を閉ざしてしまった。もはや改心する見込みもないようだな。代わりに別の者を選ぶほかない。\n\n%Hから立ち去れ！真の%Lの道を捨てて%Cの道を選び、お前は我らを裏切ったのだ。\n\n我らの目には、お前はもはや死んだも同然だ。」" }
+			{ "you ", "^You (%S+) many large claw marks on the ground%. The tunnels ahead of you are larger than most of those in any cave complex you have ever been in before%. Your nose detects the smell of carrion from within, and bones litter the sides of the tunnels%.$", "x", "地面に数多くの大きな爪痕を%x。前方に伸びる坑道は、これまで踏み入ったどんな洞窟群のものよりもはるかに巨大だ。\n\n奥から腐肉の臭いが鼻をつき、坑道の両脇には骨が散乱している。" }
+			{ "\"so,", "^\"So, follower of (.-), you seek to invade the lair of (.-)%. Only my meals are allowed down here%. Prepare to be eaten!\"$", "l,n", "「ほう、%lの従者め、%nの巣窟を侵す気か。ここへ降りることを許されるのは我の餌だけだ。喰われる覚悟をせよ！」" }
+			{ "\"so,", "^\"So, again you face me, (.-)%. No one has ever before escaped me%. Now I shall kill you%.\"$", "c", "「ほう、また我の前に現れたか、%c。これまで我の手から逃れた者など一人もおらぬ。今度こそ命を絶ってくれよう。」" }
+			{ "", "^(.-) glimpses (.-) in your possession%. He smiles and says: You have done it! We are saved%. But I fear that (.-) will always be a target for (%S+) forces who will want it for their own%. To prevent further trouble, I would like you, (.-), to take (.-) away with you%. It will help you as you quest for the Amulet of Yendor%.$", "lC,o,o,C,p,o", "%lはあなたが手にする%oに目を留め、微笑んで語りかけた。\n\n「見事にやってのけたな！我らは救われたのだ。だが気がかりなことに、%oはこれからも%Cの勢力に狙われ続けるだろう。やつらは必ず己のものにしようと企むはずだ。\n\nさらなる災いを防ぐため、%pよ、お前に%oを携えて旅立ってほしいのだ。イェンダーの魔除けを求める旅路で、きっと大きな助けとなろう。」" }
+			{ "", "^(.-) grasps (.-) proudly for a moment, then looks at you%. \"You are its keeper now, and the time has come to resume your search for the Amulet%. (.-) await your return through the magic portal which brought you here%.\"$", "l,o,Z", "%lは誇らしげにしばし%oを握りしめ、それからあなたを見つめた。\n\n「今やお前がその守護者だ。再び魔除けの探索へ赴く時が来た。ここへ導いた魔法のポータルを通れば、%Zがお前の帰還を待っている。」" }
+			{ "for ", "^For some reason, you think that this may be the last time you will enter (.-)%.$", "H", "なぜか、%Hへ足を踏み入れるのはこれが最後になるかもしれないという予感がする。" }
+			{ "", "^\"(.-)! Welcome back%. How goes your quest to recover the Amulet for (.-)%?\"$", "pC,d", "「%p！よく戻った。%dのために魔除けを奪還する旅はどう進んでいる？」" }
+		Hea :
+			{ "for ", "^For the first time, you sense a smile on (.-) face%. \"You have indeed learned as much as we can teach you in preparation for this task%. Let me tell you what I know of the symptoms and hope that you can provide a cure%. \"A short while ago, the dreaded (.-) was fooled by the gods into thinking that (%S+) could use (.-) to find a cure for old age%. Think of it, eternal youth! But (%S+) good health is accomplished by drawing the health from those around (%S+)%. \"He has exhausted (%S+) own supply of healthy people and now (%S+) seeks to extend (%S+) influence into our world%. You must recover from (%S+) (.-) and break the spell%. \"You must travel into the swamps to (.-), and from there follow the trail to (.-) island lair%. Be careful%.\"$", "ls,nt,nh,o,nj,ni,nj,nh,nj,ni,o,i,ns", "初めて、あなたは%lの顔に浮かぶ微笑みを感じ取った。\n\n「この務めに備え、我らが授けられる教えはお前もすでにすべて修めたようだ。私が知る病状を話そう。お前が治療の道を見出してくれることを願っている。\n\n少し前、恐るべき%nは神々に欺かれ、%oを用いれば老いを癒やす術を見つけられると信じ込んだのだ。考えてみよ、永遠の若さを！だがその健やかさは、周囲の者たちから生気を吸い取ることで成り立っているにすぎぬ。\n\n自らの手元にいた健康な者たちをすでに吸い尽くし、今や彼はその影響を我らの世界へ広げようとしている。お前は彼から%oを奪還し、呪法を打ち砕かねばならぬ。\n\n沼地へ分け入って%iへ赴き、そこから痕跡を辿って%nの島の巣窟を目指すのだ。くれぐれも油断するな。」" }
+			{ "\"you", "^\"You have learned much of the remedies that benefit, but you must also know which physic for which ail%. That is why (.-) teachings are a part of your training%. \"Return to us when you have healed thyself%.\"$", "ds", "「お前は効能ある薬について多くを学んだが、どの病にどの薬を用いるべきかも弁えねばならぬ。それゆえ%dの教えもお前の修行の一部なのだ。\n\nまず己自身を癒やしてから、我らのもとへ戻ってまいれ。」" }
+			{ "\"ala", "^\"Alas, (.-), you are yet too inexperienced to deal with the rigors of such a task%. You must be able to draw on the knowledge of botany, alchemy and veterinary practices before I can send you on this quest with good conscience%. \"Return when you wear (.-)'s caduceus%.\"$", "p,Ra", "「無念だが、%pよ、このような過酷な務めを担うにはまだ経験が足りぬ。植物学、錬金術、そして獣医学の知識を自在に活かせるようになるまでは、私も良心にかけてお前をこの使命へ送り出すわけにはいかぬのだ。\n\n%Rのカドゥケウスを身につけたら戻ってくるがよい。」" }
+			{ "what", "^What sorcery has brought you back to (.-)%? The smell of fresh funeral pyres tells you that something is amiss with the healing powers that used to practice here%. No rhizotomists are tending the materia medica gardens, and where are the common folk who used to come for the cures%? You know that you must quickly make your way to the collegium, and (.-) iatreion, and find out what has happened in your absence%.$", "H,ls", "いかなる魔術があなたを%Hへ連れ戻したのか。新たに焚かれた火葬の煙の臭いが、かつてここに息づいていた治癒の力に異変が起きたことを告げている。\n\n薬草園の手入れをする薬草採りの姿はなく、治療を求めて訪れていた市井の人々もどこへ消えたのか。\n\nあなたは急ぎ医学校と%lの診療所へ向かい、不在の間に何が起きたのか確かめねばならないと悟った。" }
+			{ "you ", "^You stand within sight of the infamous Isle of (.-)%. Even the words of (.-) had not prepared you for this%. Steeling yourself against the wails of the ill that pierce your ears, you hurry on your task%. Maybe with (.-) you can heal them on your return, but not now%.$", "n,l,o", "悪名高き%nの島を望む場所にあなたは立っている。%lの言葉をもってしても、この光景への覚悟はできていなかった。\n\n耳をつんざく病人のうめき声に心を鬼にして、あなたは任務へ急ぐ。帰路に%oがあれば彼らを癒やせるかもしれないが、今ではない。" }
+			{ "as y", "^As you pick up (.-), you feel its healing begin to warm your soul%. You curse Zeus for taking it from its rightful owner, but at least you hope that (.-) can put it to good use once again%.$", "o,l", "%oを拾い上げると、その癒やしの力が魂を温め始めるのを感じる。正当な持ち主からこれを奪ったゼウスを呪いつつも、せめて再び%lが役立ててくれることを願う。" }
+			{ "\"ah,", "^\"Ah, you have recovered the Amulet, (.-)%. Well done! \"Now, you should know that you must travel through the Elemental Planes to the Astral, and there return the Amulet to (.-)%. Go forth and may our prayers be as a wind upon your back%.\"$", "p,d", "「おお、魔除けを奪還したか、%pよ。実に見事だ！\n\nさあ知っておくがよい。お前は元素界を通り抜けて星界へ至り、そこで魔除けを%dへ返還せねばならぬ。進め、我らの祈りが追い風となってお前の背中を押さんことを。」" }
+			{ "the ", "^The battered body of (.-) slumps to the ground and gasps out one last curse: \"You have defeated me, (.-), but I shall have my revenge%. How, I shall not say, but this curse shall be like a cancer on you%.\" With that (.-) dies%.$", "n,p,n", "傷だらけになった%nの巨体が地へ崩れ落ち、最後の呪いを絞り出す。\n\n「俺を倒したな、%p。だが必ず復讐してやる。どう現れるかは言わぬが、この呪いは病巣のように貴様を蝕み続けるだろう。」\n\nそう言い残し、%nは息絶えた。" }
+			{ "feeb", "^Feebly, (.-) raises (%S+) head to look at you%. \"It is good to see you again, (.-)%. I see the concern in your eyes, but do not worry for me%. I am not ready for Hades yet%. We have exhausted much of our healing powers holding off (.-)%. I need your fresh strength to carry on our work%. \"Come closer and let me lay hands on you, and determine if you have the skills necessary to accomplish this mission%.\"$", "l,lj,p,n", "%lは力なく頭を上げ、あなたを見つめた。\n\n「また会えて嬉しいぞ、%p。お前の瞳に浮かぶ案ずる色は見えるが、わしのことは気遣うな。まだハデスのもとへ行くつもりはない。%nを押しとどめるために、我らは治癒の力の大半を使い果たしてしまったのだ。我らの務めを継ぐには、お前の瑞々しい力が必要だ。\n\nもっと近くへ来い。手を当てて診させてもらい、この使命を果たすだけの技量があるか見極めよう。」" }
+			{ "\"you", "^\"You have failed us, (.-)%. You are a quack! A charlatan! \"Hades will be happy to hear that you are once again practicing your arts on the unsuspecting%.\"$", "p", "「お前は我らの期待を裏切った、%p。ヤブ医者め！ペテン師め！\n\n何も知らぬ人々を相手にまたその医術とやらを振るうと聞けば、ハデスもさぞ喜ぶことだろうよ。」" }
+			{ "\"aga", "^\"Again you return to me, (.-)%. I sense that each trip back the pleurisy and maladies of our land begin to infect you%. Let us hope and pray to (.-) that you become ready for your task before you fall victim to the bad humors%.\"$", "p,d", "「またわしのもとへ戻ってきたか、%p。行き来するたびに、この地に蔓延る胸膜炎や諸病がお前を蝕み始めているのがわかる。悪しき体液の犠牲となる前に、この務めを果たせるだけの備えが整うよう、ともに%dへ祈るとしよう。」" }
+			{ "\"chi", "^\"Chiron has fallen, Hermes has fallen, what else must I tell you to impress upon you the importance of your mission! I hope that you have come prepared this time%.\"$", "", "「ケイローンが倒れ、ヘルメスも倒れた。この使命の重みを悟らせるのに、これ以上何を語れと言うのだ！今度こそ備えを整えて来たことを願うぞ。」" }
+			{ "you ", "^You stand before the entrance to (.-)%. Strange scratching noises come from within the building%. The swampy ground around you seems to stink with disease%.$", "i", "あなたは%iの入口の前に立っている。建物の中から不気味な引っ掻き音が聞こえてくる。\n\n周囲の沼地は病の悪臭を放っているかのようだ。" }
+			{ "\"the", "^\"They have made a mistake in sending you, (.-)%. \"When I add your youth to mine, it will just make it easier for me to defeat (.-)%.\"$", "p,l", "「お前を寄越すとは、連中も判断を誤ったな、%p。\n\n貴様の若さを俺のものに加えれば、%lを倒すことなどさらに造作もなくなるわ。」" }
+			{ "\"i'l", "^\"I'll have (.-) back from you, (.-)%. You are not going to live to escape this place%.\"$", "o,r", "「貴様から%oを取り返してやる、%r。ここを生きて逃げられると思うなよ。」" }
+			{ "afte", "^After your last experience you expected to be here, but you certainly did not expect to see things so much worse%. This time you must succeed%.$", "", "前回の経験からここへ戻ることは予期していたが、状況がこれほどまでに悪化していようとは思いもしなかった。今度こそ必ず成し遂げねばならない。" }
+			{ "as s", "^As soon as (.-) sees (.-) (%S+) summons (%S+) (.-)%. Gently, (.-) reaches out and touches (.-)%. He instructs each of the assembled to do the same%. When everyone has finished (%S+) speaks to you%. \"Now that we have been replenished we can defeat this plague%. You must take (.-) with you and replenish the worlds you have been called upon to travel next%. I wish you could ride Chiron to the end of your journey, but I need him to help me spread the cure%. Go now and continue your journey%.\"$", "l,o,lh,lj,gP,l,o,lh,o", "%lは%oを見るやいなや、配下の%gたちを呼び集めた。\n\n%lはそっと手を伸ばして%oに触れ、集まった者たちにも一人ずつ同じようにするよう命じた。全員が終えると、彼はあなたに語りかけた。\n\n「力が満ち戻った今なら、この疫病を打ち払うことができる。お前は%oを携えて旅立ち、これから遣わされる世界をも癒やして回るのだ。旅の果てまでケイローンに乗せて行かせてやりたいところだが、治療を広めるために彼の助けが必要なのだ。さあ行きなさい、旅を続けるのだ。」" }
+			{ "", "^(.-) cautiously handles (.-) while watching you%. \"You are its keeper now, and the time has come to resume your search for the Amulet%. (.-) await your return through the magic portal which brought you here%.\"$", "l,o,Z", "%lはあなたを見つめながら、慎重に%oを手に取った。\n\n「今やお前がその守護者だ。再び魔除けの探索へ赴く時が来た。ここへ導いた魔法のポータルを通れば、%Zがお前の帰還を待っている。」" }
+			{ "agai", "^Again, you (%S+) (.-) in the distance%. The smell of death and disease permeates the air%. You do not have to be (.-) to know that (.-) is on the verge of victory%.$", "x,H,Ra,n", "再び遠くに%Hを%x。\n\n死と病の臭いが空気中に満ちている。%Rでなくとも、%nの勝利が目前に迫っていることは明らかだ。" }
+			{ "\"you", "^\"You have again returned to us, (.-)%. We have done well in your absence, yes%? How fare you upon your quest for the Amulet%?\"$", "p", "「また我らのもとへ戻ってきたか、%p。お前の留守中、我らもよく持ち直しただろう？魔除けを求める旅の首尾はどうかな？」" }
+		Kni :
+			{ "\"ah,", "^\"Ah, (.-)%. Thou art truly ready, as no (.-) before thee hath been%. Hear now Our words: \"As thou noticed as thou approached (.-), a great battle hath been fought recently in these fields%. Know thou that Merlin himself came to aid Us here as We battled the foul (.-)%. In the midst of that battle, (.-) struck Merlin a great blow, felling him%. Then, as Our forces were pressed back, (.-) stole (.-)%. \"We eventually turned the tide, but lost many (.-) in doing so%. Merlin was taken off by his apprentice, but hath not recovered%. We have been told that so long as (.-) possesseth (.-), Merlin will not regain his health%. \"We hereby charge thee with this most important of duties: \"Go forth from this place, to the fens, and there thou wilt find (.-)%. From there, thou must track down (.-)%. Destroy the beast, and return to Us (.-)%. Only then can We restore Merlin to health%.\"$", "p,c,H,n,n,n,o,cP,n,o,i,n,o", "「おお、%pよ。そなたは真に備えが整った。かつてこれほどの%cはおらなんだ。さあ、余の言葉を聞くがよい。\n\n%Hへ近づいた折に気づいたであろうが、この野原では先日、激しい合戦があったのだ。知るがよい、邪悪なる%nとの戦いに際し、マーリン自ら余らを助けるために駆けつけてくれた。だが激戦の最中、%nの一撃を受けてマーリンは倒れた。そして我らの軍勢が押し戻された隙に、%nは%oを奪い去ったのである。\n\nやがて我らは戦況を覆したが、その代償として数多の%cを失った。マーリンは弟子に連れ去られたものの、いまだ回復しておらぬ。聞くところによれば、%nが%oを手にしている限り、マーリンの容態は決して良くならぬという。\n\nここに余は、そなたへ最も重大なる使命を授ける。\n\nこの地を立ち、沼地へと向かえ。そこに%iがあるはずだ。そこから%nの行方を追い、あの魔獣を討ち果たして%oを余のもとへ持ち帰るのだ。そうして初めて、マーリンを癒やすことができる。」" }
+			{ "\"tho", "^\"Thou dishonourest Us, (.-)! Thou hast strayed from the path of chivalry! Go from Our presence and do penance%. Only when thou art again pure mayst thou return hence%.\"$", "p", "「余の面目を汚すとはな、%p！　そなたは騎士道から踏み外してしまった！　余の前から退き、罪を償うがよい。再び清らかな身とならぬ限り、ここへ戻ることは許さぬ。」" }
+			{ "\"ver", "^\"Verily, (.-), thou hast done well%. That thou hast survived thus far is a credit to thy valor, but thou art yet unprepared for the demands required as Our Champion%. (.-), no matter how pure, could never hope to defeat the foul (.-)%. \"Journey forth from this place, and hone thy skills%. Return to Our presence when thou hast attained the noble title of (.-)%.\"$", "p,rA,n,R", "「まことに、%pよ、そなたはよくやっておる。ここまで生き抜いたことはそなたの武勇の証だ。だが、余の守護騎士としての重責を担うには、まだ備えが足りぬ。どれほど気高き心を持とうとも、%rごときが邪悪なる%nに打ち勝つ望みはないのだ。\n\nこの地を離れて旅を続け、己の技を磨け。気高き%Rの称号を得た暁に、再び余のもとへ参るがよい。」" }
+			{ "you ", "^You materialize in the shadows of (.-)%. Immediately, you notice that something is wrong%. The fields around the castle are trampled and withered, as if some great battle has been recently fought%. Exploring further, you (%S+) long gouges in the walls of (.-)%. You know of only one creature that makes those kinds of marks%.%.%.$", "H,x,H", "あなたは%Hの陰に姿を現し、ただちに異変に気づく。城の周囲の野原は踏み荒らされて枯れ果てており、つい先日、凄絶な合戦が繰り広げられたかのようだ。\n\nさらに調べていくと、%Hの城壁に刻まれた長い爪痕を%x。このような傷跡を残す生き物を、あなたはただ一種しか知らない……" }
+			{ "as y", "^As you exit the swamps, you (%S+) before you a huge, gaping hole in the side of a hill%. From within, you smell the foul stench of carrion%. The pools on either side of the entrance are fouled with blood, and pieces of rusted metal and broken weapons show above the surface%.$", "x", "沼地を抜けると、目の前の丘の斜面にぽっかりと口を開けた巨大な穴を%x。その奥から、吐き気を催すような腐肉の悪臭が漂ってくる。\n\n入口の両脇にある水たまりは血で濁り、錆びた金属片や折れた武器が水面から突き出している。" }
+			{ "as y", "^As you pick up (.-), you feel its protective fields form around your body%. You also feel a faint stirring in your mind, as if you are in two places at once, and in the second, you are waking from a long sleep%.$", "o", "%oを手に取った瞬間、その守護の力場があなたの身を包み込むのを感じる。同時に、心の奥でかすかな揺らぎが走る。まるで同時に二つの場所に存在しており、もう一方の場所で長い眠りから目覚めつつあるかのような感覚だ。" }
+			{ "\"tho", "^\"Thou hast succeeded, We see, (.-)! Now thou art commanded to take the Amulet to be sacrificed to (.-) in the Plane of the Astral%. \"Merlin hath counseled Us that thou must travel always upwards through the Planes of the Elements, to achieve this goal%. \"Go with (.-), (.-)%.\"$", "p,d,d,p", "「成し遂げたのだな、%p！　これよりそなたに命じる。その魔除けを星界へ携え、%dへ捧げるのだ。\n\nマーリンの助言によれば、この使命を果たすには諸元素の界をひたすら上へと進まねばならぬという。\n\n%dのご加護とともに進め、%pよ。」" }
+			{ "", "^As (.-) sinks to the ground, blood gushing from (%S+) open mouth, (%S+) defiantly curses you and (.-): \"Thou hast not won yet, (.-)%. By the gods, I shall return and dog thy steps to the grave!\" (%S+) tail flailing madly, (.-) tries to crawl towards you, but slumps to the ground and dies in a pool of (%S+) own blood%.$", "n,nj,nh,l,r,nJ,n,nj", "%nは大きく開いた口から血を噴き出して崩れ落ちながら、不遜にもあなたと%lを呪う。\n\n「まだ勝ったと思うな、%rめ。神々に誓って、我は必ずや蘇り、貴様が墓に入るその日まで追い詰めてくれるわ！」\n\n尾を狂ったように打ち振りながら、%nはあなたのもとへ這い寄ろうとするが、やがて力尽きて自らの血だまりの中に倒れ伏し、息絶えた。" }
+			{ "\"ah,", "^\"Ah, (.-)%. We see thou hast received Our summons%. We are in dire need of thy prowess%. But first, We must needs decide if thou art ready for this great undertaking%.\"$", "p", "「おお、%pよ。余の召喚に応えて参ったか。今こそそなたの武勇が切実に求められておる。だがその前に、この大業を担うだけの備えがそなたにあるか見極めねばならぬ。」" }
+			{ "\"tho", "^\"Thou disgracest this noble court with thine impure presence%. We have been lenient with thee, but no more%. Thy name shall be spoken no more%. We hereby strip thee of thy title, thy lands, and thy standing as (.-)%. Begone from Our sight!\"$", "ca", "「そなたの不浄なる存在は、この気高き宮廷の恥辱である。これまで寛大に許してきたが、もはやこれまでだ。そなたの名が二度と口にされることはない。ここにそなたの爵位と領地、そして%cとしての身分を剥奪する。余の前から消え失せよ！」" }
+			{ "you ", "^You stand at the foot of (.-)%. Atop, you can (%S+) a shrine%. Strange energies seem to be focused here, and the hair on the back of your neck stands on end%.$", "i,x", "あなたは%iの麓に立っている。その頂に一つの社を%x。不可思議な力がこの地に集中しているようで、うなじの毛が逆立つ。" }
+			{ "\"hah", "^\"Hah! Another puny (.-) seeks death%. I shall dine well tonight, then tomorrow, (.-) shall fall!\"$", "c,H", "「はっ！　またちっぽけな%cが死を求めてやって来たか。今宵は上等な晩餐にありつけそうだ。そして明日には、%Hを滅ぼしてくれるわ！」" }
+			{ "\"so,", "^\"So, thou darest touch MY property! I shall have that bauble back, puny (.-)%. Thou wilt die in agony!\"$", "r", "「ほう、我の所有物に手を出すとはな！　その小道具を返してもらうぞ、ちっぽけな%rめ。苦悶の中で死ぬがいい！」" }
+			{ "as y", "^As you approach (.-), (%S+) beams at you and says: \"Well done! Thou art truly the Champion of (.-)%. We have received word that Merlin is recovering, and shall soon rejoin Us%. \"He hath instructed Us that thou art now to be the guardian of (.-)%. He feeleth that thou mayst have need of its powers in thine adventures%. It is Our wish that thou keepest (.-) with thee as thou searchest for the fabled Amulet of Yendor%.\"$", "l,lh,H,o,o", "あなたが%lに近づくと、その顔に晴れやかな笑みが浮かび、こう告げた。\n\n「見事である！　そなたこそ真に%Hの守護騎士だ。マーリンが快方に向かっており、間もなく我らのもとへ戻るという報せが届いておる。\n\nマーリンは、これよりそなたを%oの守護者とせよと伝えてきた。今後の冒険において、その力が必要となろうと考えたのだ。伝説のイェンダーの魔除けを求める旅路の間、%oを携えてゆくことこそ余の願いである。」" }
+			{ "\"car", "^\"Careful, (.-)! (.-) might break, and that would be a tragic loss%. Thou art its keeper now, and the time hath come to resume thy search for the Amulet%. (.-) await thy return through the magic portal that brought thee here%.\"$", "p,oC,Z", "「気をつけよ、%p！　%oが砕けてしまっては取り返しのつかぬ損失となる。今やそなたがその守り手なのだ。さあ、魔除けの探索を再開する時が来た。ここへ導いた魔法の門をくぐれば、%Zがそなたの帰還を待っておる。」" }
+			{ "agai", "^Again, you stand before (.-)%. You vaguely sense that this may be the last time you stand before (.-)%.$", "H,l", "再び%Hの前に立っている。%lの前に立つのは、あるいはこれが最後になるかもしれぬと漠然と感じる。" }
+		Mon :
+			{ "\"yes", "^\"Yes, (.-)%. You are truly ready now%. Attend to me and I shall tell you of what has transpired: \"During one of the Great Meditations a short time ago, (.-) and a legion of elementals invaded (.-)%. Many (.-) were killed, including the one bearing (.-)%. Now, there are barely enough (.-) left to keep the elementals at bay%. \"We need you to find (.-), then, from there, travel to (.-) lair%. If you can manage to defeat (.-) and return (.-) here, we can then drive off the legions of elementals that slay our students%. \"Go with (.-) as your guide, (.-)%.\"$", "p,n,H,gP,o,gP,i,ns,n,o,d,p", "「うむ、%p。今こそそなたは真に備えが整った。耳を傾けるがよい、これまでの経緯を語ろう。\n\n少し前に行われた大黙想の最中、%nが精霊の軍勢を率いて%Hへと襲来したのだ。多くの%gが命を落とし、その中には%oを携えていた者も含まれていた。\n\n今や残った%gの数はごくわずかで、精霊どもを食い止めるだけで精一杯の有様だ。\n\nそなたには%iを見つけ出し、そこから%nの巣窟へ向かってほしい。もし%nを倒し、%oをここへ持ち帰ることができれば、門下生たちを屠る精霊の軍勢を退けることができよう。\n\n%dの導きとともに進め、%pよ。」" }
+			{ "\"thi", "^\"This is terrible, (.-)%. You have deviated from the true path! You know that (.-) requires the most strident devotion of this order%. The (%S+)hood must stand for utmost piety%. \"Go from here, atone for your sins against (.-)%. Return only when you have purified yourself%.\"$", "p,d,s,d", "「嘆かわしいことだ、%p。そなたは正道から外れてしまった！　%dがこの教団にいかに厳格な信仰を求めておられるか、知らぬわけではあるまい。我ら%sの結社は、何よりも至高の信仰心を体現せねばならぬのだ。\n\nここを去り、%dに対する罪を償え。己が身を清め終えたときにのみ、戻ることを許そう。」" }
+			{ "\"ala", "^\"Alas, (.-), it is not yet to be%. A mere (.-) could never withstand the might of (.-)%. Go forth, again into the world, and return when you have attained the post of (.-)%.\"$", "p,r,n,R", "「残念だが、%p、まだその時ではない。%rの身では、とても%nの力に抗うことはできぬ。再び俗世へと旅立ち、%Rの位階に至ったときに戻ってまいれ。」" }
+			{ "you ", "^You find yourself standing in sight of (.-)%. Something is obviously wrong here%. Strange shapes lumber around outside (.-)! You realize that (.-) needs your assistance!$", "H,H,l", "気づけば%Hを望む場所に立っている。明らかにただならぬ事態だ。%Hの外を異形の影がのしのしとうろついている！\n\n%lがあなたの助力を必要としているのだと悟った！" }
+			{ "the ", "^The stench of brimstone is all about you, and the elementals close in from all sides! Ahead, there is a small clearing amidst the bubbling pits of lava%.%.%.$", "", "硫黄の悪臭が周囲に立ち込め、四方から精霊どもが迫り来る！\n\nその前方、煮えたぎる溶岩の穴の合間に小さな空き地が見える……" }
+			{ "as y", "^As you pick up (.-), you feel the essence of (.-) fill your soul%. You know now why (.-) stole (%S+) from (.-), for with (%S+), (.-) of (.-) could easily defeat his plans%. You sense a message from (.-)%. Though not verbal, you get the impression that you must return to (.-) as soon as possible%.$", "o,d,n,oi,H,oi,ca,d,d,l", "%oを手に取ると、%dの気配があなたの魂を満たすのを感じる。%nがなぜ%Hからこれを奪ったのか、今ようやく悟った。%oさえあれば、%dに仕える%cなら誰でも容易に奴の企みを打ち砕けるからだ。\n\n%dからの啓示を感じ取る。言葉にはならぬものの、一刻も早く%lのもとへ戻らねばならぬという思いが胸に響く。" }
+			{ "\"you", "^\"You have prevailed, (.-)! (.-) is surely with you%. Now, you must take the Amulet, and sacrifice it on (.-) altar on the Astral Plane%. I suspect that I shall never see you again in this life, but I hope to at (.-) feet%.\"$", "p,d,ds,ds", "「見事やり遂げたな、%p！　%dは確かにそなたと共におられる。今こそその魔除けを星界へ携え、%dの祭壇に捧げるのだ。現世でそなたと再び相まみえることはあるまいが、いずれ%dの御足元にて再会できることを願っておる。」" }
+			{ "", "^(.-) gasps: \"You have only defeated this mortal body%. Know this: my spirit is strong%. I shall return and reclaim what is mine!\" With that, (.-) expires%.$", "nC,n", "%nは息も絶え絶えに言い放つ。\n\n「お前が倒したのは、この滅びゆく肉体にすぎぬ。覚えておけ……我が魂は強大だ。必ずや舞い戻り、我がものを取り戻してくれる！」\n\nそう言い残し、%nは息絶えた。" }
+			{ "\"ah,", "^\"Ah, (.-), my (%S+)%. You have returned to us at last%. A great blow has befallen our order; perhaps you can help us%. First, however, I must determine if you are prepared for this great challenge%.\"$", "p,S", "「おお、%p、我が%Sよ。ようやく我らのもとへ戻ってまいったか。教団は大いなる災難に見舞われておる。そなたならば我らを救えるかもしれぬ。だがその前に、この大いなる試練に臨む備えがそなたにあるか見極めねばならぬ。」" }
+			{ "\"you", "^\"You are a heretic, (.-)! How can you, (.-), deviate so from the teachings of (.-)%? Begone from this temple%. You are no longer (.-) to this order%. We will pray to (.-) for other assistance, as you have failed us utterly%.\"$", "p,ra,d,sa,d", "「異端者め、%p！　%rでありながら、どうしてこれほどまでに%dの教えから逸脱できようか？　この寺院から立ち去れ。そなたはもはや、この教団の%sではない。そなたに裏切られた今、我らは%dへ別の助けを祈るほかあるまい。」" }
+			{ "you ", "^You remember the descriptions of (.-), given to you by (.-)%. It is ahead that you will find (.-)'s trail%.$", "i,l,n", "%lから聞かされていた%iの姿を思い出す。この先にこそ、%nの足跡があるはずだ。" }
+			{ "\"ah,", "^\"Ah, so (.-) has sent another (.-) to retrieve (.-)%. \"No, I see you are no (.-)%. Perhaps I shall have some fun today after all%. Prepare to die, (.-)! You shall never regain (.-)%.\"$", "l,g,o,g,r,o", "「ほう、%lは%oを取り戻させるため、また%gを寄越したか。\n\nいや、どうやらただの%gではないようだな。これならば今日は少し楽しめそうだ。死ぬ覚悟をせよ、%r！　%oを取り戻せると思うな。」" }
+			{ "\"you", "^\"You have returned, (.-)%. And with (.-), I see%. Congratulations%. \"I have been in meditation, and have received direction from a minion of (.-)%. (.-) commands that you retain (.-)%. With (%S+), you must recover the Amulet of Yendor%. \"Go forth, and let (.-) guide your steps%.\"$", "p,o,d,d,o,oi,d", "「よくぞ戻った、%p。しかも%oを携えておるな。まことに喜ばしい。\n\n先ほど黙想を行っていたところ、%dの使いより啓示を授かった。%dはそなたに%oを留め置くよう命じておられる。その力を借りて、イェンダーの魔除けを取り戻すのだ。\n\nさあ行け、%dがそなたの歩みを導いてくださるであろう。」" }
+			{ "", "^(.-) studies (.-) for a moment, then returns his gaze to you%. \"(.-) must remain with you%. Use (%S+) as you resume your search for the Amulet%. (.-) await your return through the magic portal that brought you here%.\"$", "lC,o,oC,oi,Z", "%lはしばし%oを見つめた後、再びあなたへと視線を戻した。\n\n「%oはそなたのもとに留め置かねばならぬ。それを用いて、魔除けの探索を再開するのだ。ここへ導いた魔法の門をくぐれば、%Zがそなたの帰還を待っておる。」" }
+			{ "agai", "^Again you face (.-)%. Your intuition hints that this may be the final time you come here%.$", "H", "再び%Hと向かい合っている。ここへ訪れるのはこれが最後になるかもしれぬと、直感が告げている。" }
+		Pri :
+			{ "\"yes", "^\"Yes, (.-)%. You are truly ready now%. Attend to me and I shall tell you of what has transpired: \"At one of the Great Festivals a short time ago, (.-) and a legion of undead invaded (.-)%. Many (.-) were killed, including the one carrying (.-)%. \"As a final act of vengefulness, (.-) desecrated the altar here%. Without it, we could not mount a counter%-attack%. Now, there are barely enough (.-) left to keep the undead at bay%. \"We need you to find (.-), then, from there, travel to (.-) lair%. If you can manage to defeat (.-) and return (.-) here, we can then drive off the legions of undead that befoul the land%. \"Go with (.-) as your guide, (.-)%.\"$", "p,n,H,gP,o,n,gP,i,ns,n,o,d,p", "「うむ、%p。お前は真に準備が整ったようだ。よく聞くがよい、これまでの経緯を語ろう。\n\n先ごろ執り行われた大祭の折、%nがアンデッドの軍勢を率いて%Hを襲撃したのだ。多くの%gが命を落とし、%oを携えていた者も討たれてしまった。\n\nさらに%nは執念深い仕打ちとして、ここの祭壇を汚していった。祭壇を失っては反撃に出ることもできぬ。今や生き残った%gはわずかばかりで、不死者どもを食い止めるのがやっとの状態なのだ。\n\nお前には%iを探し出し、そこから%nの巣窟へと向かってもらいたい。%nを打ち倒して%oをここへ持ち帰ることができれば、この地を汚すアンデッドの軍勢を追い払うことができるはずだ。\n\n%dの導きとともに進め、%pよ。」" }
+			{ "\"thi", "^\"This is terrible, (.-)%. You have deviated from the true path! You know that (.-) requires the most strident devotion of this order%. The (%S+)hood must stand for utmost piety%. \"Go from here, atone for your sins against (.-)%. Return only when you have purified yourself%.\"$", "p,d,s,d", "「何ということだ、%p。お前は正しき道から外れてしまった！%dがこの教団にどれほど揺るぎない信仰を求めているか、知らぬはずはあるまい。%sの誓いは至高の信仰心を体現せねばならぬのだ。\n\nここを去り、%dに対する罪を償うがよい。己を清めた折にのみ、再び戻ることを許そう。」" }
+			{ "\"ala", "^\"Alas, (.-), it is not yet to be%. A mere (.-) could never withstand the might of (.-)%. Go forth, again into the world, and return when you have attained the post of (.-)%.\"$", "p,r,n,R", "「嘆かわしいことだが、%p、まだその時ではない。一介の%rごときでは%nの力に到底抗えまい。再び世へ出て修行を積み、%Rの位に至ってから戻るがよい。」" }
+			{ "you ", "^You find yourself standing in sight of (.-)%. Something is obviously wrong here%. The doors to (.-), which usually stand open, are closed%. Strange human shapes shamble around outside%. You realize that (.-) needs your assistance!$", "H,H,l", "あなたは%Hを見渡せる場所に立っている。何か様子がおかしいことは一目瞭然だ。普段なら開け放たれているはずの%Hの扉が固く閉ざされ、外では異様な人影がよろよろとさまよっている。\n\nあなたは、%lが自分の助けを必要としていることを悟った！" }
+			{ "the ", "^The stench of brimstone is all about you, and the shrieks and moans of tortured souls assault your psyche%. Ahead, there is a small clearing amidst the bubbling pits of lava%.%.%.$", "", "辺り一面に硫黄の悪臭が立ち込め、責め苦にあえぐ魂の絶叫とうめき声があなたの精神を蝕む。\n\n前方には、煮えたぎる溶岩の穴に囲まれた小さな空き地が広がっている……" }
+			{ "as y", "^As you pick up (.-), you feel the essence of (.-) fill your soul%. You know now why (.-) stole it from (.-), for with it, (.-) of (.-) could easily defeat his plans%. You sense a message from (.-)%. Though not verbal, you get the impression that you must return to (.-) as soon as possible%.$", "o,d,n,H,ca,d,d,l", "%oを拾い上げると、%dの神髄があなたの魂を満たしていくのを感じた。%nがなぜ%Hからこれを奪ったのか、今や明らかだ――これを携えた%dの%cならば、奴の企みなど容易に打ち砕けるからだ。\n\nあなたは%dからの啓示を感じ取った。言葉こそないものの、一刻も早く%lのもとへ戻らねばならないという確信が胸に湧き上がった。" }
+			{ "\"you", "^\"You have prevailed, (.-)! (.-) is surely with you%. Now, you must take the amulet, and sacrifice it on (.-) altar on the Astral Plane%. I suspect that I shall never see you again in this life, but I hope to at (.-) feet%.\"$", "p,d,ds,ds", "「見事に成し遂げたな、%p！確かに%dはお前とともにある。さあ、その魔除けを携えて星界へ赴き、%dの祭壇に捧げるのだ。この世でお前と再び相まみえることはないだろうが、いずれ%dの御足元にて再会できることを願っている。」" }
+			{ "you ", "^You feel a wrenching shift in the ether as (.-) body dissolves into a cloud of noxious gas%. Suddenly, a voice booms out: \"Thou hast defeated the least of my minions, (.-)%. Know now that Moloch is aware of thy presence%. As for thee, (.-), I shall deal with thy failure at my leisure%.\" You then hear the voice of (.-), screaming in terror%.%.%.$", "ns,r,n,n", "%nの身体が有毒な霧と化して霧散するにつれ、空間が激しく歪むのをあなたは感じ取った。\n\n突如として、轟くような声が響き渡る。\n\n「汝は我が下僕の中で最も劣る者を倒したに過ぎぬ、%rよ。今やモロクが汝の存在を知ったと心得よ。そして%nよ、貴様の失態は追って存分に始末をつけてくれよう。」\n\n続いて、恐怖に引きつった%nの絶叫が聞こえた……" }
+			{ "\"ah,", "^\"Ah, (.-), my (%S+)%. You have returned to us at last%. A great blow has befallen our order; perhaps you can help us%. First, however, I must determine if you are prepared for this great challenge%.\"$", "p,S", "「おお、%p、我が%Sよ。ついに戻ってきてくれたか。我が教団は重大な危機に見舞われている。お前ならばあるいは力になってくれるかもしれぬ。だがその前に、この大いなる試練に挑む備えができているか見極めねばならぬ。」" }
+			{ "\"you", "^\"You are a heretic, (.-)! How can you, (.-), deviate so from the teachings of (.-)%? Begone from this temple%. You are no longer (.-) to this order%. We will pray to (.-) for other assistance, as you have failed us utterly%.\"$", "p,ra,d,sa,d", "「この異端者め、%p！%rたる身でありながら、よくもこれほど%dの教えに背いたものだ！この神殿から立ち去れ。お前はもはや我が教団の%sではない。お前には心底失望した。我らは別の救いを求めて%dに祈るほかない。」" }
+			{ "you ", "^You stand facing a large graveyard%. The sky above is filled with clouds that seem to get thicker closer to the center%. You sense the presence of undead in larger numbers than you have ever encountered before%. You remember the descriptions of (.-), given to you by (.-)%. It is ahead that you will find (.-) trail%.$", "i,l,ns", "あなたの前には広大な墓地が広がっている。頭上の空は雲に覆われ、中心に近づくほど暗く厚みを増しているように見える。かつて経験したことのないほどおびただしいアンデッドの気配が漂っている。\n\nあなたは%lから聞かされた%iの話を思い出した。この先にこそ、%nの足跡があるはずだ。" }
+			{ "\"ah,", "^\"Ah, so (.-) has sent another (.-) to retrieve (.-)%. \"No, I see you are no (.-)%. Perhaps I shall have some fun today after all%. Prepare to die, (.-)! You shall never regain (.-)%.\"$", "l,gC,o,gC,r,o", "「ほう、%lめ、また%gをよこして%oを取り戻させようというのか。\n\nいや、どうやら並の%gではないようだな。今日という日は少しは楽しめそうだ。死ぬ覚悟をしろ、%r！%oは二度とお前たちの手には戻らん。」" }
+			{ "\"you", "^\"You have returned, (.-)%. And with (.-), I see%. Congratulations%. \"I have been in meditation, and have received direction from a minion of (.-)%. (.-) commands that you retain (.-)%. With it, you must recover the Amulet of Yendor%. \"Go forth, and let (.-) guide your steps%.\"$", "p,o,d,d,o,d", "「戻ったか、%p。しかも%oを携えてとは。見事である。\n\n先ほど黙想していた折、%dの使いから託宣を授かった。%oはお前がそのまま保持し、それをもってイェンダーの魔除けを取り戻すようにとの%dのご命令だ。\n\nさあ行くがよい、%dの導きがお前の歩みとともにあるように。」" }
+			{ "", "^(.-) reiterates that (.-) is yours now%. \"The time has come to resume your search for the Amulet%. (.-) await your return through the magic portal that brought you here%.\"$", "lC,o,Z", "%lは、%oが今やあなたのものになったことを改めて告げた。\n\n「さあ、魔除けを探す旅を再開する時だ。ここへ来た魔法のポータルの向こうで、%Zがお前の帰還を待っている。」" }
+			{ "agai", "^Again you face (.-)%. Your intuition hints that this may be the final time you come here%.$", "H", "再び%Hを目の前にしている。ここを訪れるのもこれが最後になるかもしれない――そんな予感が胸をよぎった。" }
+		Ran :
+			{ "\"you", "^\"You are indeed ready, (.-)%. I shall tell you what has transpired, and why we so desperately need your help: \"A short time ago, the mountain centaurs to the east invaded and enslaved the plains centaurs in this area%. The local leader is now only a figurehead, and serves (.-)%. \"During our last gathering of worship here, we were beset by hordes of hostile centaurs, as you witnessed%. In the first onslaught a group, headed by (.-) (%S+)self, managed to breach the grove and steal (.-)%. \"Since then, we have been besieged%. We do not know how much longer we will be able to maintain our magical barriers%. \"If we are to survive, you, (.-), must infiltrate (.-)%. There, you will find a pathway down, to the underground cavern of (.-)%. He has always coveted (.-), and will surely keep it%. \"Recover (.-) for us, (.-)! Only then will (.-) be safe%.\"$", "p,n,n,ni,o,p,i,n,o,o,p,d", "「確かに準備は整っているな、%p。これまでの経緯と、我らがどれほど切実にお前の力を必要としているかを話そう。\n\n少し前のことだ。東の山ケンタウロスどもが攻め入り、この一帯の草原ケンタウロスを奴隷にしてしまった。地元の首領も今や飾り物に過ぎず、%nに仕えている有様だ。\n\n先ごろここで礼拝の集会を開いていた際、お前も目にした通り、敵対するケンタウロスの大群に襲われたのだ。最初の猛攻で%n自らが率いる一隊が森を突破し、%oを奪い去ってしまった。\n\nそれ以来、我らは包囲され続けている。魔法の結界をあとどれほど維持できるか分からぬ状態だ。\n\n我らが生き延びるには、%p、お前が%iへ潜入するほかない。そこに、%nの地下洞窟へと下る道があるはずだ。奴はずっと%oを狙っていたから、間違いなく手元に置いているだろう。\n\n我らのために%oを取り戻してくれ、%p！そうしてこそ、%dの安寧が守られるのだ。」" }
+			{ "\"you", "^\"You have strayed, (.-)! You know that (.-) requires that we maintain a pure devotion to things (%S+)! \"You must go from us%. Return when you have purified yourself%.\"$", "p,d,a", "「道を踏み外したな、%p！%dが我らに、%aなるものへの純粋な帰依を求めていることは知っているはずだ！\n\n我らのもとを去れ。己を清めてから戻ってくるのだ。」" }
+			{ "", "^\"(.-), you are yet too inexperienced to withstand the demands of that which we need you to do%. (.-) might just be able to do this thing%. \"Return to us when you have learned more, my (%S+)%.\"$", "p,RA,S", "「%p、お前にはまだ経験が足りず、我らが託したい務めの重さに耐えられまい。せめて%Rであれば、あるいはやり遂げられるかもしれぬが。\n\nもっと多くを学んでから戻るのだ、我が%Sよ。」" }
+			{ "you ", "^You arrive in familiar surroundings%. In the distance, you (%S+) the ancient forest grove, the place of worship to (.-)%. Something is wrong, though%. Surrounding the grove are centaurs! And they've noticed you!$", "x,d", "あなたは見慣れた地へと辿り着いた。遠くに、%dを祭る古の森を%x。\n\nだが様子がおかしい。森を取り囲んでいるのはケンタウロスの群れだ！しかも奴らはこちらに気づいている！" }
+			{ "you ", "^You descend into a weird place, in which roughly cut cave%-like walls join with smooth, finished ones, as if someone was in the midst of finishing off the construction of a subterranean complex%. Off in the distance, you hear a sound like the clattering of many hooves on rock%.$", "", "あなたは奇妙な場所へと降り立った。荒削りの洞窟のような壁と、滑らかに仕上げられた壁とが繋がっており、まるで誰かが地下の複合施設を造り上げようとして途中で手を止めたかのようだ。\n\n遠くの闇から、無数の蹄が岩を叩くような音が響いてくる。" }
+			{ "as y", "^As you pick up (.-), it seems to glow, and a warmth fills you completely%. You realize that its power is what has protected your (%S+) against their enemies for so long%. You must now return it to (.-) without delay %-%- their lives depend on your speed%.$", "o,sp,l", "%oを拾い上げると、それは淡い光を放ち、全身が温もりに満たされていくのを感じた。長きにわたり、%sたちを敵の手から守り続けてきたのは、まさにこの力だったのだとあなたは悟った。\n\n一刻の猶予もなく、これを%lのもとへ持ち帰らねばならない――仲間の命はあなたの速さにかかっている。" }
+			{ "\"you", "^\"You have it! You have recovered the Amulet of Yendor! Now attend to me, (.-), and I will tell you what must be done: \"The Amulet has within it magic, the capability to transport you to the Astral Plane, where the primary circle of (.-) resides%. \"To activate this magic, you must travel upwards as far as you can%. When you reach the temple, sacrifice the Amulet to (.-)%. \"Thus will you fulfill your destiny%.\"$", "p,d,d", "「手に入れたのか！イェンダーの魔除けを取り戻したのだな！よく聞くのだ、%p、これからなすべきことを伝えよう。\n\n魔除けの内部には、%dの主聖環が在す星界へとお前を運ぶ魔力が秘められている。\n\nその魔力を呼び覚ますには、行ける限り上へと登り続けねばならない。神殿に辿り着いたなら、魔除けを%dに捧げるのだ。\n\nさすれば、お前の宿命は成就する。」" }
+			{ "", "^(.-) collapses to the ground, cursing you and (.-), then says: \"You have defeated me, (.-)! But I curse you one final time, with my dying breath! You shall die before you leave my castle!\"$", "nC,l,r", "%nはあなたと%lに呪いの言葉を吐きながら崩れ落ち、こう言い放った。\n\n「よくも我を倒したな、%r！だが今際の際に、最後の呪いをかけてやる！貴様はこの城を出る前に必ず命を落とすのだ！」" }
+			{ "", "^\"(.-)! You have returned! Thank (.-)%. \"We have great need of you%. But first, I must see if you have the required abilities to take on this responsibility%.\"$", "pC,d", "「%p！戻ってきてくれたか！%dに感謝を。\n\n我らは今、お前の力を切実に必要としている。だがその前に、この重責を担うだけの力量があるか確かめねばならん。」" }
+			{ "", "^\"(.-)! You have doomed us all%. You fairly radiate (%S+) influences and weaken the power we have raised in this grove as a result! \"Begone! We renounce your (%S+)hood with us! You are an outcast now!\"$", "pC,L,s", "「%p！お前は我ら全員を破滅へ追いやった！その身から%Lの気配を放ち、この森に築き上げた力を弱めているのだ！\n\n出て行け！お前との%sの契りはこれまでだ！もはや追放者よ！」" }
+			{ "this", "^This must be (.-)%. You are in a cave built of many different rooms, all interconnected by tunnels%. Your quest is to find and shoot the evil wumpus that resides elsewhere in the cave without running into any bottomless pits or using up your limited supply of arrows%. Good luck%. You are in room 9 of the cave%. There are tunnels to rooms 5, 8, and 10%. %*rustle%* %*rustle%* %(must be bats nearby%.%) %*sniff%* %(I can smell the evil wumpus nearby!%)$", "i", "ここが%iに違いない。\n\nあなたはいくつもの部屋が通路で互いに繋がった洞窟の中にいる。あなたの使命は、底なしの穴に落ちることも、限られた矢を撃ち尽くすこともなく、洞窟のどこかに潜む邪悪なワンパスを探し出して射抜くことだ。健闘を祈る。\n\nあなたは洞窟の9番の部屋にいる。5番、8番、10番の部屋へ続く通路がある。\n*バサバサ* *バサバサ*（近くにコウモリがいるに違いない。）\n*クンクン*（近くに邪悪なワンパスの臭いがする！）" }
+			{ "once", "^Once again, you descend into (.-)%. %*whoosh%* %(I feel a draft from some pits%.%) %*rustle%* %*rustle%* %(must be bats nearby%.%)$", "i", "あなたは再び%iへと降り立った。\n\n*ヒュー*（どこかの穴から隙間風を感じる。）\n*バサバサ* *バサバサ*（近くにコウモリがいるに違いない。）" }
+			{ "\"so,", "^\"So, (.-)%. (.-) has sent you to recover (.-)%. \"Well, I shall keep that bauble%. It pleases me%. You, (.-), shall die%.\"$", "c,lC,o,c", "「ほう、%cか。%lめ、%oを取り戻すためにお前をよこしたのだな。\n\nだが、あの飾り物は我がもらっておくぞ。なかなか気に入ったからな。そして%c、貴様はここで死ぬのだ。」" }
+			{ "\"i s", "^\"I shall have (.-) from you, (.-)%. Then I shall kill you%.\"$", "o,r", "「お前から%oを奪い返してやる、%r。その上で殺してやろう。」" }
+			{ "", "^\"(.-)! You have succeeded! I feared it was not possible! \"You have returned with (.-)! \"I fear, now, that the Centaurs will regroup and plot yet another raid%. This will take some time, but if you can recover the Amulet of Yendor for (.-) before that happens, we will be eternally safe%. \"Take (.-) with you%. It will aid in your quest for the Amulet%.\"$", "pC,o,d,o", "「%p！やり遂げたか！到底叶わぬことかと案じていたのだ！\n\n本当に%oを持ち帰ってくれたのだな！\n\nだが案ずるに、ケンタウロスどもはいずれ体制を立て直し、再び襲撃を企てるだろう。それにはまだ時がかかる。その前に%dのためイェンダーの魔除けを取り戻せれば、我らは永遠の安寧を得られるのだ。\n\n%oを携えて行くがよい。魔除けを探す旅路の大きな力となるはずだ。」" }
+			{ "", "^(.-) flexes (.-) reverently%. \"With this wondrous bow, one need never run out of arrows%. You are its keeper now, and the time has come to resume your search for the Amulet%. (.-) await your return through the magic portal that brought you here%.\"$", "l,o,Z", "%lは恭しく%oの弦を引いてみせた。\n\n「この霊妙なる弓があれば、矢が尽きることは決してない。今やお前がその守り手だ。さあ、魔除けを探す旅を再開する時が来た。ここへ来た魔法のポータルの向こうで、%Zがお前の帰還を待っている。」" }
+			{ "you ", "^You have the oddest feeling that this may be the last time you are to enter (.-)%.$", "H", "ここ%Hを訪れるのもこれが最後になるのではないか――そんな不思議な予感がした。" }
+			{ "\"wel", "^\"Welcome, (.-)%. How have you fared on your quest for the Amulet of Yendor%?\"$", "p", "「お帰り、%p。イェンダーの魔除けを探す旅はどう進んでいる？」" }
+		Rog :
+			{ "\"wil", "^\"Will everyone not going to retrieve (.-) from that jerk, (.-), take one step backwards%. Good choice, (.-), because I was going to send you anyway%. My other (.-) are too valuable to me%. \"Here's the deal%. I want (.-), (.-) has (.-)%. You are going to get (.-) and bring it back to me%. So simple an assignment even you can understand it%.\"$", "o,n,p,gp,o,n,o,o", "「%nとかいうあの野郎から%oを取り返しに行く気がない奴は、一歩後ろへ下がれ。いい選択だぜ、%p。どうせ最初から、お前を行かせるつもりだったんだ。他の%gは俺にとって惜しすぎるんでな。\n\n話はこうだ。俺は%oが欲しい、そして%oを持っているのは%nだ。お前が%oを手に入れて、俺のところへ持ち帰る。お前にだって分かるくらい単純な仕事だろ。」" }
+			{ "\"may", "^\"Maybe I should chain you to my perch here for a while%. Perhaps watching real (%S+) men at work will bring some sense back to you%. I don't think I could stand the sight of you for that long though%. Come back when you can be trusted to act properly%.\"$", "a", "「いっそしばらく、俺の座るこの場所にお前を鎖で繋いでおいてやろうか。本物の%aの連中がどう仕事するか眺めてりゃ、少しは頭も冷えるかもしれんしな。もっとも、そんな長い間お前のツラを見てる気にはなれんが。ちゃんと信用できる振る舞いができるようになったら戻ってこい。」" }
+			{ "\"in ", "^\"In the time that you've been gone you've only been able to master the arts of (.-)%? I've trained ten times again as many (.-) in that time%. Maybe I should send one of them, no%? Where would that leave you, (.-)%? Oh yeah, I remember, I was going to kill you!\"$", "ra,Rp,p", "「これだけ留守にして、身につけたのがせいぜい%r程度の技だと？　その間に、俺は%Rを十倍も育て上げたんだぞ。いっそそいつらの誰かに行かせるか、ん？　そうなったら、お前はどうなるんだ、%p？　ああそうだ、思い出したぜ——お前を始末する予定だったな！」" }
+			{ "unex", "^Unexpectedly, you find yourself back in Ransmannsby, where you trained to be a thief%. Quickly you make the guild sign, hoping that you AND word of your arrival reach (.-) den%.$", "ls", "思いがけず、あなたは盗賊の技を磨いた地、ランズマンズビーに戻っていた。あなたはすかさずギルドの合図を送り、到着の知らせだけでなく自分自身の身も無事に%lの根城へたどり着くことを願う。" }
+			{ "you ", "^You feel a great swelling up of courage, sensing the presence of (.-)%. Or is it fear%?$", "o", "%oの気配を感じ取り、胸の奥から大きな勇気が湧き上がるのを感じる。……いや、それは恐怖だろうか？" }
+			{ "as y", "^As you pick up (.-), the hairs on the back of your neck fall out%. At once you realize why (.-) was willing to die to keep it out of (.-) hands%. Somehow you know that you must do likewise%.$", "o,n,ls", "%oを手に取った瞬間、うなじの毛がすっと抜け落ちるような感覚に襲われた。なぜ%nが命を懸けてまでこれを%lの手に渡すまいとしたのか、あなたは即座に悟る。そしてなぜか、自分もまた同じ道を選ばねばならぬと確信した。" }
+			{ "\"i s", "^\"I see that with your abilities, and my brains, we could rule this world%. \"All that we would need to be all%-powerful is for you to take that little trinket you've got there up to the Astral Plane%. From there, (.-) will show you what to do with it%. Once that's done, we will be invincible!\"$", "d", "「見たところ、お前の腕と俺の頭脳が揃えば、この世界を支配することもできそうだな。\n\n全能の力を手に入れるために必要なのは、お前が持ってるその小さな飾りを星界まで運ぶことだけだ。そこから先は、%dがどうすべきか示してくれるはずだ。それが済めば、俺たちは無敵だぜ！」" }
+			{ "\"i k", "^\"I know what you are thinking, (.-)%. It is not too late for you to use (.-) wisely%. For the sake of your guild (%S+), do what is right%.\" You sit and wait for death to come for (.-), and then you brace yourself for your next meeting with (.-)!$", "p,o,sp,n,l", "「あなたが何を考えているか分かっているよ、%p。%oを正しく使うのに、まだ遅すぎはしない。ギルドの%sたちのために、正しいことをしてくれ。」\n\nあなたは腰を下ろして%nに死が訪れるのを見届け、やがて来る%lとの再会に備えて気を引き締めた！" }
+			{ "\"wel", "^\"Well, look who it is boys %-%- (.-) has come home%. You seem to have fallen behind in your dues%. I should kill you as an example to these other worthless cutpurses, but I have a better plan%. If you are ready maybe you could work off your back dues by performing a little job for me%. Let us just see if you are ready%.%.%.\"$", "p", "「おい野郎ども、誰が来たか見てみろ——%pのお帰りだ。ずいぶん上納金が滞ってるようだな。この役立たずのスリどもの見せしめに始末してやるところだが、もっといい考えがある。準備ができているなら、俺のためにちょっとした仕事を片づけて借りを返してもいいんだぜ。さて、その覚悟があるか確かめてやろう……」" }
+			{ "\"wel", "^\"Well (.-), it looks like our friend has forgotten who is the boss around here%. Our friend seems to think that (.-) have been put in charge%. Wrong%. DEAD WRONG!\" Your sudden shift in surroundings prevents you from hearing the end of (.-) curse%.$", "gp,rp,ls", "「おい%gども、どうやらこのお仲間は、ここを仕切ってるのが誰か忘れちまったらしいな。%rごときが上に立つ番だと思い込んでるようだ。間違いだ。大間違いだぜ！」\n\n突然周囲の景色が切り替わり、%lの罵声の続きは聞こえなくなった。" }
+			{ "\"wel", "^\"Well, I didn't expect to see you back%. It shows that you are either stupid, or you are finally ready to accept my offer%. Let us hope for your sake it isn't stupidity that brings you back%.\"$", "", "「ほう、また戻ってくるとは思わなかったぜ。お前がよほどの馬鹿か、あるいはようやく俺の条件を飲む気になったか、どっちかだな。お前自身の身のためにも、馬鹿なせいで舞い戻ったんじゃないことを祈ろうぜ。」" }
+			{ "\"did", "^\"Did you perhaps mistake me for some other (.-)%? You must think me as stupid as your behavior%. I warn you not to try my patience%.\"$", "lt", "「俺をどこか別の%lとでも見間違えたか？　てめえの馬鹿な振る舞いと同じくらい俺も間抜けだと思ってるようだな。警告しておくが、俺の堪忍袋を試すんじゃねえぞ。」" }
+			{ "\"sur", "^\"Surely, (.-), you have learned that you cannot trust any bargains that (.-) has made%. I can show you how to continue on your quest without having to run into him again%.\"$", "p,l", "「%p、%lが交わす取引など何一つ信用できぬことは、もう十分に学んだはずだ。奴と二度と顔を合わせずに使命を続ける方法を、私が教えてやろう。」" }
+			{ "\"ple", "^\"Please, think for a moment about what you are doing%. Do you truly believe that (.-) would want (.-) to have (.-)%?\"$", "d,l,o", "「どうか一瞬だけでも、自分が何をしているか考えてみろ。%dが本当に、%lに%oを手にさせたいと望むとでも思うのか？」" }
+			{ "once", "^Once again, you find yourself back in Ransmannsby%. Fond memories are replaced by fear, knowing that (.-) is waiting for you%.$", "l", "再びランズマンズビーへ戻ってきた。%lが待ち構えていると知っている今、懐かしい思い出は恐怖へと塗り替えられる。" }
+			{ "\"wel", "^\"Well, I'll be damned%. You got it%. I am proud of you, a fine (.-) you've turned out to be%. \"While you were gone I got to thinking, you and (.-) together could bring me more treasure than either of you apart, so why don't you take it with you%. All I ask is a cut of whatever loot you come by%. That is a better deal than I offered (.-)%. \"But, you see what happened to (.-) when he refused%. Don't make me find another to send after you this time%.\"$", "r,o,n,n", "「へえ、たまげたな。本当に手に入れやがったか。誇らしいぜ、立派な%rに育ったもんだ。\n\nお前がいない間に考えてみたんだがな、お前と%oが組めば、別々にあるよりずっと多くの宝を俺に運んでこられる。だから、そいつはそのまま持っていけ。俺が求めるのは、お前が稼いだ分け前だけさ。%nに持ちかけた条件よりずっと気前がいいだろ。\n\nだがな、それを断った%nがどうなったか、お前も見たはずだ。今度はお前の後を追わせる別の奴を捜す羽目にさせんなよ。」" }
+			{ "", "^(.-) seems tempted to swap (.-) for the mundane one you detect in his pocket, but noticing your alertness, evidently chickens out%. \"Go filch the Amulet before someone else beats you to it%. (.-) are back the way you came, through the magic portal%.\"$", "lC,o,Z", "%lは、ポケットに忍ばせていたありふれた鍵と%oをすり替えようと企んだようだが、あなたの鋭い警戒に気づくと、あっさり諦めたようだ。\n\n「誰かに先を越される前に、イェンダーの魔除けをかっぱらってこい。来た道を戻って魔法の門をくぐれば、%Zへ帰れるぞ。」" }
+			{ "you ", "^You rub your hands through your hair, hoping that the little ones on the back of your neck stay down, and prepare yourself for your meeting with (.-)%.$", "l", "あなたは髪に手を通し、うなじの毛が逆立たないよう願いながら、%lとの面会に備えた。" }
+			{ "\"qui", "^\"Quite the little thief, aren't we, (.-)%. Can I interest you in a swap for (.-)%? Look around, anything in the keep is yours for the asking%.\"$", "p,o", "「たいしたこそ泥になったもんだな、%p。どうだ、%oと何か交換してみないか？　見回してみろ、この砦にあるものなら何でもくれてやるぜ。」" }
+		Sam :
+			{ "\"dom", "^\"Domo (.-)%-san, indeed you are ready%. I can now tell you what it is that I require of you%. \"The daimyo, (.-), has betrayed us%. He has stolen from us (.-) and taken it to his donjon deep within (.-)%. \"If I cannot show the emperor (.-) when he comes for the festival he will know that I have failed in my duty, and request that I commit seppuku%. \"You must gain entrance to (.-) and retrieve the emperor's property%. Be quick! The emperor will be here for the cha%-no%-you in 5 sticks%. \"Wakarimasu ka%?\"$", "p,n,o,i,o,i", "「うむ、%p殿、いかにも覚悟は整ったようだな。今こそそなたに託す務めを明かそう。\n\n大名%nが我らを裏切った。奴は我らから%oを奪い、%iの奥深くにある天守へと持ち去ったのだ。\n\n祭事にお成りになる帝に%oをお見せできねば、我が不忠は明らかとなり、切腹を命じられるであろう。\n\nそなたは%iへ踏み入り、帝の御宝を取り戻さねばならぬ。急げ！　線香五本の刻限には、帝が茶の湯にお成りになるのだ。\n\n心得たか？」" }
+			{ "", "^\"(.-)%-san, you would do better to join the kyokaku%. \"You have skills, but until you can call upon the bushido to know when and how to use them you are not samurai%. When you can think (%S+) and act (%S+) then return%.\"$", "p,a,a", "「%p殿、そなたは侠客の群れにでも加わった方が似合いであろう。\n\n腕前は確かだが、武士道に照らしてその技をいつどう用いるべきか悟らぬ限り、侍とは言えぬ。心を%aに定め、%aをもって行えるようになったとき、再び参るがよい。」" }
+			{ "", "^\"(.-)%-san, you have learned well and honored your family%. I require the skills of (.-) in order to defeat (.-)%. Go and seek out teachers%. Learn what they have learned%. When you are ready, return to me%.\"$", "p,Ra,n", "「%p殿、よく励み、家名を上げてくれた。だが%nを討つには、%Rの技量が必要である。旅立ち、師を尋ね、その教えを余すところなく学んでまいれ。準備が整ったら、再び私の前に現れるがよい。」" }
+			{ "even", "^Even before your senses adjust, you recognize the kami of (.-)%. You (%S+) the standard of your teki, (.-), flying above the town%. How could such a thing have happened%? Why are ninja wandering freely; where are the samurai of your daimyo, (.-)%? You quickly say a prayer to Izanagi and Izanami and walk towards town%.$", "H,x,n,l", "感覚が馴染むよりも早く、あなたは%Hの神気を悟った。\n\n町の頭上に、敵である%nの旗印が翻っているのをあなたは%x。一体どうしてこのような事態に？　なぜ忍者どもが我が物顔で歩き回り、主君たる大名%lの侍たちはどこへ行ったのか？\n\nあなたは急ぎイザナギとイザナミに祈りを捧げ、町へと歩を進めた。" }
+			{ "in y", "^In your mind, you hear the taunts of (.-)%. You become like the rice plant and bend to the ground, offering a prayer to (.-)%. But when the wind has passed, you stand proudly again%. Putting your kami in the hands of fate, you advance%.$", "n,d", "脳裏に%nのあざけりの声が響く。\n\nあなたは稲穂のごとく地へ身を伏せ、%dへ祈りを捧げる。やがて風が過ぎ去ると、再び誇らしげに立ち上がった。己の魂を天命に委ね、あなたは歩を進める。" }
+			{ "as y", "^As you arrive once again at the home of (.-), your thoughts turn only to (.-)%.$", "n,o", "再び%nの居城へたどり着いたあなたの胸にあるのは、ただ%oのことのみであった。" }
+			{ "as y", "^As you pick up (.-), you feel the strength of its karma%. You realize at once why so many good samurai had to die to defend it%. You are humbled knowing that you hold one of the artifacts of the sun goddess%.$", "o", "%oを手に取った瞬間、そこに宿る強大な業の力を感じ取った。なぜこれほど多くの立派な侍たちが、これを守るために命を落とさねばならなかったのか、即座に悟る。太陽の女神ゆかりの宝具の一つを手中にしていることを知り、あなたは深い畏敬の念に打たれた。" }
+			{ "\"ah,", "^\"Ah, (.-)%-sama%. You have wasted your efforts returning home%. Now that you are in possession of the Amulet, you are honor%-bound to finish the quest you have undertaken%. There will be plenty of time for saki and stories when you have finished%. \"Go now, and may our prayers be a wind at your back%.\"$", "p", "「おお、%p様。わざわざお戻りになられるまでもありませんでしたのに。すでにイェンダーの魔除けを手にされたからには、武士の誉れにかけて、担われた使命を最後まで果たされねばなりませぬ。酒を酌み交わし武勇伝を語り合う時は、すべてを終えてからいくらでもございましょう。\n\nさあ行かれよ。我らの祈りが追い風となり、お背中を押さんことを。」" }
+			{ "your", "^Your healing skills tell you that (.-) wounds are mortal%. You know that the bushido tells you to finish him and let his kami die with honor, but the thought of so many samurai dead due to this man's dishonor prevents you from giving the final blow%. You order that his unwashed head be given to the crows and his body thrown into the sea%.$", "ns", "傷を診る眼が、%nの傷は致命傷であると告げている。\n\n武士道に従えば、ここでとどめを刺し、その魂を誉れのうちに旅立たせるべきだと分かっている。だが、この男の不義によってどれほど多くの侍が命を落としたかを思うと、最後の一太刀を振るう気にはなれなかった。\n\nあなたは、洗い清めることもせぬその首をカラスにくれてやり、骸は海へ投げ捨てるよう命じた。" }
+			{ "\"ah,", "^\"Ah, (.-)%-san, it is good to see you again%. I need someone who can lead my samurai against (.-)%. If you are ready, you will be that person%.\"$", "p,n", "「おお、%p殿、また会えて喜ばしい。私には、配下の侍たちを率いて%nに立ち向かう者が必要なのだ。覚悟が整っているなら、その大役はそなたに託そう。」" }
+			{ "\"you", "^\"You are no longer my samurai, (.-)%. \"Hara%-kiri is denied%. You are ordered to shave your head and then to become a monk%. Your fief and family are forfeit%. Wakarimasu ka%?\"$", "p", "「%p、貴様はもはや我が配下の侍ではない。\n\n切腹は許さぬ。頭を丸めて出家し、僧となれ。所領も家名もすべて没収とする。分かったか！」" }
+			{ "\"onc", "^\"Once again, (.-)%-san, you kneel before me%. Are you yet capable of being my vassal%?\"$", "p", "「再び我が前にひざまずいたか、%p殿。今度こそ我が家臣たる器を示せるか？」" }
+			{ "\"you", "^\"You begin to test my matsu, (.-)%-san%. If you cannot determine what I want in a samurai, how can I rely on you to figure out what I need from a samurai%?\"$", "p", "「%p殿、そろそろ私の忍耐も限界に近づいておるぞ。私が侍に何を求めているのかすら察せぬようでは、侍として果たすべき務めをどうして任せられようか？」" }
+			{ "you ", "^You instinctively reach for your swords%. You do not recognize the lay of this land, but you know that your teki are everywhere%.$", "", "あなたは本能的に刀の柄へ手を伸ばした。この土地の地理は見知らぬものだが、いたる所に敵が潜んでいることだけは分かる。" }
+			{ "than", "^Thankful that your (%S+) at (.-) cannot see your fear, you prepare again to advance%.$", "sp,H", "%Hにいる%sたちに己の恐れを見られずに済んだことを感謝しつつ、あなたは再び歩を進める構えをとった。" }
+			{ "\"ah,", "^\"Ah, so it is to be you, (.-)%-san%. I offer you seppuku%. I will be your second if you wish%.\"$", "p", "「ほう、貴様が相手か、%p殿。切腹の場をくれてやろう。望むなら、私が介錯を務めてやってもよいぞ。」" }
+			{ "\"i h", "^\"I have offered you the honorable exit%. Now I will have your head to send unwashed to (.-)%.\"$", "l", "「誉れある死に場所は与えてやったはずだ。こうなれば貴様の首をはね、洗いもせず%lのもとへ送り届けてくれよう。」" }
+			{ "\"you", "^\"You have fought my samurai; surely you must know that you will not be able to take (.-) back to (.-)%.\"$", "o,H", "「我が配下の侍どもと剣を交えたのなら分かるはずだ。%oを%Hへ持ち帰ることなど、到底かなわぬとな。」" }
+			{ "as y", "^As you bow before (.-), he welcomes you: \"You have brought your family great honor, (.-)%-sama%. \"While you have been gone the emperor's advisors have discovered in the ancient texts that the karma of the samurai who seeks to recover the Amulet and the karma of (.-) are joined as the seasons join to make a year%. \"Because you have shown such fidelity, the emperor requests that you take leave of other obligations and continue on the road that fate has set your feet upon%. I would consider it an honor if you would allow me to watch your household until you return with the Amulet%.\" With that, (.-) bows, and places his sword atop (.-)%.$", "l,p,o,l,o", "%lの前で深く一礼すると、主君はあなたを丁重に迎え入れた。\n\n「%p様、ご一門に大いなる誉れをもたらされましたな。\n\nお留守の間に、帝の側近たちが古文書より見いだしたのです。イェンダーの魔除けを取り戻さんとする侍の宿縁と、%oの宿縁とは、四季が巡り一年を成すように固く結ばれていると。\n\nかくも厚き忠義を示されたゆえ、帝は他の務めをすべて免じ、天命の定めた道を進み続けるようお望みです。イェンダーの魔除けを携えてご帰還になるまで、お留守の家門を私がお預かりできれば、これに過ぎる栄誉はございませぬ。」\n\nそう述べて%lは深々と頭を下げ、己の刀を%oの上にそっと置いた。" }
+			{ "", "^(.-) holds (.-) tightly for a moment, then returns his gaze to you%. \"The time is ripe to recover the Amulet%. Return to (.-) through the magic portal that transported you here so that you may achieve the destiny which awaits you%.\"$", "l,o,Z", "%lはしばし%oを固く握りしめた後、再びあなたへ視線を向けた。\n\n「今こそイェンダーの魔除けを取り戻す好機。そなたをここへ導いた魔法の門をくぐり%Zへ戻り、待ち受ける宿命を果たすがよい。」" }
+			{ "you ", "^You are back at (.-)%. Instantly you sense a subtle change in your karma%. You seem to know that if you do not succeed in your quest, (.-) will have destroyed the kami of (.-) before you return again%.$", "H,n,H", "あなたは%Hへ戻ってきた。\n\n瞬間、己の因縁に微かな変化が生じたのを感じ取る。もしこの使命を果たせなければ、次に戻る頃には%nによって%Hの神気が滅ぼされてしまうだろうと、不思議と悟った。" }
+		Tou :
+			{ "\"yes", "^\"Yes, you've become a great (.-) since I last saw you%. \"Sadly, things haven't been going so well here in (.-)%. A new (.-) was appointed, and he hosted a dinner to meet other civic leaders%. At the door, one of his henchmen offered to look after my wallet%. \"I know what you're thinking: 'How kind!' But it turns out that even in the Thieves' Guild, there are people you can't trust%. My wallet contained %-%- you know the Royal Mint has been trialing credit cards, so we won't have to carry bags of gold around%? Most of the prototypes haven't worked, and are only good for picking locks%. This one, (.-), is one of a kind%. As the highest spending and most often mugged resident of (.-), it was entrusted to me%. But when I got my wallet back, the Card was missing%. I appealed to the Patrician, and he said the matter fell under the doctrine of _detectores custodes_%. \"We believe (.-) has the Card, and that he's holed himself up in (.-)%. With the power of (.-), the Thieves are bolder than ever%. Citizens are frightened, and tourism is down%. We need somebody to find their way into (.-) and recover the Card before there are no (.-) left! \"So, (.-), are you ready for a little Detour%?\"$", "c,H,nt,o,H,n,i,o,i,cp,p", "「ああ、最後に会った時から、お前は実に立派な%cになったな。\n\n残念なことに、ここ%Hの事情はあまり芳しくないのだ。新たな%nが就任し、町の有力者たちを招いて晩餐会を開いたのだが、入り口で手下の一人が私の財布を預かろうと申し出てくれてね。\n\nお前が何を思っているかは分かるさ――『なんて親切なんだ！』だろう？だが、あろうことか盗賊ギルドにさえ信用できぬ輩がいるとはな。私の財布の中には――王立造幣局が、金貨の袋を持ち歩かずに済むようクレジットカードを試作しているのは知っているかい？試作品のほとんどは使い物にならず、鍵開けにしか役に立たないのだが、この一枚――%oは唯一無二の逸品なのだ。%Hで最も金遣いが荒く、最もよく追剥に遭う住人として、私に託されていたんだよ。ところが財布を受け取ってみると、そのカードが消えていた。執政官に訴え出たのだが、これは『拾った者勝ち』の法理に該当すると言われてしまってね。\n\n我々は%nがカードを持ち去り、%iに立てこもっていると踏んでいる。%oの力を得た盗賊どもは、かつてないほど大胆不敵になった。市民は怯え、観光業もすっかり寂れてしまったよ。%cが一人もいなくなる前に、誰かが%iへ乗り込み、カードを取り戻さねばならんのだ！\n\nさあ、%p。ちょっとした『寄り道ツアー』に出かける準備はできたかい？」" }
+			{ "\"oh,", "^\"Oh, (.-), you haven't stayed true to the (%S+) path%. You know (.-) doesn't like it when you stray%. You can't possibly go after (.-) like this! \"Get back to the Dungeon%. Work on yourself%. Come back when you're truly (%S+), and we'll talk%.\"$", "p,a,d,n,a", "「おお、%p、お前は%aの道を守り通せていないな。道を外れるのを%dが喜ばぬことは知っているだろう。そんな状態ではとても%nに挑めはしないぞ！\n\n迷宮へ戻って自分を見つめ直してこい。真に%aとなって戻ってきたら、また話をしよう。」" }
+			{ "", "^\"(.-), you're still only (.-)%. I don't think you're prepared to take on (.-) yet%. \"Carry on with your Tour%. Explore%. Take photos%. Learn things%. Come back when you're a (.-), and you might stand a chance%. (.-) will still be here when you're ready for him%.\"$", "pC,ra,n,R,nC", "「%pよ、お前はまだ%rにすぎない。%nに挑む準備はまだ整っていないと思うぞ。\n\n旅を続けるんだ。探検し、写真を撮り、見聞を広めてくるといい。%Rになって戻ってくれば、勝機も見えてくるだろう。準備が整うまで、%nは逃げも隠れもせずここにいるはずさ。」" }
+			{ "you ", "^You come round to find yourself looking at the familiar sights of (.-)%. You breathe a sigh of relief, taking in the polluted air%. But this isn't (.-) as you remember it%. The streets are%.%.%. quiet%? Doors close, curtains twitch, and a few residents scurry about nervously, but you can't hear the hawkers selling their ropy meat pies, or the cargo barges bulldozing their way along the river%. A whiff of rotten cabbages suggests that the fields outside the city aren't being tended properly%. Something isn't right%. Hopefully, it's all some sort of misunderstanding%. (.-) will sort it out, when you find him%.$", "H,H,lC", "気がつくと、そこは見慣れた%Hの街並みだった。よどんだ空気を胸いっぱいに吸い込み、あなたはほっと安堵の息をつく。\n\nだが、これは記憶にある%Hではない。通りが……静かすぎる？戸は閉ざされ、カーテンがわずかに揺れ、数人の住民が落ち着きなく足早に通り過ぎるだけだ。怪しげなミートパイを売り歩く物売りの声も、川を強引に押し分けて進む荷船の轟音も聞こえない。腐ったキャベツの臭いが漂ってきて、城外の畑もまともに手入れされていないことがうかがえる。\n\n何かがおかしい。ただの誤解であればよいのだが。%lを見つければ、きっと事情を片付けてくれるだろう。" }
+			{ "you ", "^You feel a rich contentment as you pick up (.-)%. That'll do nicely! You'd better return it to (.-) as soon as possible%.$", "o,l", "%oを拾い上げると、豊かな満足感が胸に満ちた。これなら万事うまくいく！一刻も早く%lのもとへ持ち帰ろう。" }
+			{ "", "^\"(.-)! And you found the Amulet of Yendor%? Amazing! \"But you can't keep it here in (.-)%. It won't be safe! \"Besides, the Amulet isn't for us (.-), it's for (.-)%. I've heard (%S+) has a temple on the Astral Plane, which incidentally is a gorgeous place to visit this time of year%. Find your way there, then offer it to (.-) on (%S+) high altar%. (%S+)'ll be delighted to have it to (%S+)self at last! Safe journey, (.-)%.\"$", "pC,H,cp,d,dh,d,dj,dH,dI,p", "「%p！それにイェンダーの魔除けを見つけたのか？すごいじゃないか！\n\nだが、それをここ%Hに置いておくわけにはいかない。安全じゃないからね！\n\nそれに、魔除けは我々%cのものではなく、%dのものだ。聞くところによると、星界に%dの神殿があるそうだよ。そういえば、ちょうど今の時期の星界は見事な観光名所らしい。そこまで辿り着き、高位の祭壇で%dに捧げるといい。ついに手中に収められると知れば、%dも大喜びするはずだ！\n\nよい旅を、%p。」" }
+			{ "", "^(.-)' body buckles%. As he gasps for breath, (%S+) manages to curse: \"You won't get away, (.-)! My guys will come after you wherever you go, and take (.-) back for the Thieves%.\" And he's gone%. For a moment, a black cloaked figure flickers in the corner of your eye, and you thought you could hear hoofbeats%.$", "nC,nh,p,o", "%nの体が崩れ落ちる。息も絶え絶えになりながら、なおも呪いの言葉を吐き捨てた。\n\n「逃げおおせると思うなよ、%p！お前がどこへ行こうと俺の手下どもが追い詰め、盗賊どものために%oを取り返してやるからな！」\nそう言い残して事切れた。\n\n一瞬、視界の端に黒いマントをまとった人影がちらつき、馬の蹄の音が聞こえたような気がした。" }
+			{ "\"alo", "^\"Aloha (.-), it's so good to see you! How goes your Tour%? Listen, I'm so sorry to cut your vacation short, but we've got a little bit of a situation here%. Somebody has to do something about (.-)! Could that somebody be you%? Let me take a look at you%.%.%.\"$", "p,n", "「アロハ、%p！また会えて本当にうれしいよ！旅の調子はどうだい？\n\nなあ、休暇を途中で切り上げさせてしまって本当にすまないんだが、ここはいささか厄介なことになっていてね。誰かが%nをどうにかしなければならんのだ！その誰かとは、お前のことじゃないか？ちょっと見せてごらん……」" }
+			{ "\"oh,", "^\"Oh, no, (.-)%. You're no (.-)%. Leave (.-), and don't show your face here again%. Your membership of the (.-) Guild of Trespassers is revoked%. Aloha%.\"$", "p,c,H,H", "「ああ、だめだ、%p。お前は%c失格だ。%Hから立ち去り、二度とここに顔を見せるな。%H不法侵入者ギルドの会員資格は剥奪された。アロハ。」" }
+			{ "this", "^This isn't the friendliest part of town%. There are Thieves' marks everywhere, and (.-) flunkies creep along the alleyways%.$", "ns", "ここは町のなかでも、およそ親切とは言いがたい一帯だ。至るところに盗賊の符丁が刻まれ、路地裏には%nの手下どもが這い回っている。" }
+			{ "\"so,", "^\"So, (.-), (.-) thinks you're gonna take (.-) from me%. How cute is that%? \"He sends (.-) to defeat me%. Me! When this is over, I'll put you in cement shoes and throw you onto the river!\"$", "p,l,o,ra", "「ほう、%pか。%lの奴、お前なら俺から%oを奪い返せるとでも思ってるのか？微笑ましい話だな。\n\nたかが%rを俺の相手によこすとはな。この俺にだぞ！片付いたら、セメント靴を履かせて川の上に放り込んでやる！」" }
+			{ "\"i l", "^\"I let you get away the last time, (.-)%. This time, I'll destroy you%.\"$", "p", "「前回は逃がしてやったが、%p、今度こそお前を叩き潰してやる。」" }
+			{ "\"the", "^\"These meetings are starting to bore me%. You're eating into my precious scheming time%. \"If you don't run away now, I'm gonna make you suffer so bad that (.-) will feel guilty for sending you here%.\"$", "l", "「こう何度も顔を合わせるのはもう退屈だ。俺の貴重な悪巧みの時間を奪いやがって。\n\n今すぐ逃げ出さないなら、お前をここへ送り込んだ%lが罪悪感を覚えるほど、たっぷり苦しめてやるぜ。」" }
+			{ "\"you", "^\"You putz%. You don't even know how to use (.-)%. Give it back to me and I'll teach you, and together, we can rule (.-)%. And we really can! I'm not just saying that so you'll give me (.-) back, I swear%. Thief's honor! \"But do it now, 'cause I'm running out of patience%.\"$", "o,H,o", "「この間抜けめ。%oの使い方さえ知らないくせに。俺に返せば使い方を教えてやるよ。そうすれば二人で%Hを支配できるんだ。本当だとも！%oを取り戻すためだけの方便じゃない、誓っていいぜ。盗賊の名誉にかけてな！\n\nだが今すぐ返せよ、そろそろ我慢の限界なんだ。」" }
+			{ "", "^(.-) takes (.-) and flexes it in his hand, then looks up and smiles%. \"(.-), while you were away, (.-) appeared to me, and suggested I transfer (.-) to you%. Carry it with you on your quest for the Amulet of Yendor, and you'll travel in good company%. \"Remember %-%- there are some things gold can buy%. For everything else, there's (.-)%.\"$", "lC,o,pC,d,o,o", "%lは%oを受け取って手の中で軽くしならせると、顔を上げて微笑んだ。\n\n「%p、お前が留守にしていた間、%dが私の前に現れ、%oをお前に譲るよう告げてくださったのだ。イェンダーの魔除けを探す旅に携えていくといい、頼もしい道連れになってくれるはずだ。\n\n忘れるなよ――金貨で買えるものもある。それ以外のすべてには、%oがある。」" }
+			{ "", "^\"(.-) is yours%. Don't leave home without it! (.-) are right on the other side of the magic portal you used to get here%.\"$", "oC,Z", "「%oはお前のものだ。出かける時は忘れずに持って行けよ！ここへ来るのに使った魔法のポータルのすぐ向こうが%Zだ。」" }
+			{ "you ", "^You are back at (.-)%. Things are looking so dead, you feel there may soon be no (.-) here at all%.$", "H,cp", "%Hへ戻ってきた。あまりにも活気が失われており、このままではやがてここには%cが一人もいなくなってしまうのではないかと感じる。" }
+			{ "\"jus", "^\"Just look at you, (.-)! Tell me all about your Tour%. Did you find the Amulet of Yendor yet%?\"$", "p", "「いやあ、見違えたな、%p！旅の話を残らず聞かせてくれよ。イェンダーの魔除けはもう見つけたかい？」" }
+		Val :
+			{ "\"it ", "^\"It is not clear, (.-), for my sight is limited without our relic%. But it is now likely that you can defeat (.-), and recover (.-)%. \"A short time ago, (.-) and his minions attacked this place%. They opened the huge volcanic vents you (%S+) about the hill, and attacked%. I knew that this was to come to pass, and had asked (.-) for a group of (.-) to help defend this place%. The few you (%S+) here are the mightiest of Valhalla's own, and are all that are left of one hundred (.-) sent%. \"Despite the great and glorious battle we fought, (.-) managed at last to steal (.-)%. This has upset the balance of the universe, and unless (%S+) is returned into my care, (.-) may start Ragnarok%. \"You must find the entrance to (.-)%. Travel downward from there and you will find (.-) lair%. Defeat him and return (.-) to me%.\"$", "p,n,o,n,x,d,gP,x,d,n,o,oh,n,i,ns,o", "「明確には見通せぬ、%pよ。聖遺物なくして我が予見の力は限られているのだ。だが今ならば、お前が%nを打ち倒し、%oを奪還できる見込みは十分にある。\n\n少し前、%nとその手下どもがこの地を襲った。奴らは丘の周囲でお前が%x巨大な火山の噴気孔を開き、攻め込んできたのだ。私はこうなることを予見しており、この地を守るため%dに%gの一団を願い出ていた。お前がここに%xわずかな者たちは、ヴァルハラ随一の猛者であり、%dが遣わした百人のうち生き残ったすべてなのだ。\n\n壮絶にして栄光ある戦いを繰り広げたにもかかわらず、%nはついに%oを奪い去ってしまった。これにより万物の均衡は崩れ、%oが我が手元に戻らねば、%nはラグナロクを引き起こしかねぬ。\n\nお前は%iの入り口を探し出さねばならぬ。そこから下へ進めば%nの巣窟に行き着くはずだ。奴を討ち倒し、%oを私のもとへ持ち帰れ。」" }
+			{ "\"no!", "^\"NO! This is terrible%. I see you becoming an ally of (.-), and leading his armies in the final great battles%. This must not come to pass! You have strayed from the (%S+) path%. You must purge yourself, and return here only when you have regained a state of purity%.\"$", "n,a", "「ならぬ！恐ろしいことだ。お前が%nの同盟者となり、終末の大戦で奴の軍勢を率いる姿が見える。決してあってはならぬことだ！お前は%aの道から外れてしまった。己を清め、再び純粋な境地を取り戻した時のみ、ここへ戻ってまいれ。」" }
+			{ "\"i s", "^\"I see you and (.-) fighting, (.-)%. But you are not prepared and shall die at (.-) hand if you proceed%. No%. This will not do%. Go back out into the world, and grow more experienced at the ways of war%. Only when you have returned (.-) will you be able to defeat (.-)%.\"$", "n,p,ns,Ra,n", "「お前と%nが戦う姿が見える、%pよ。だがお前はまだ備えが足りず、このまま進めば%nの手にかかって命を落とすであろう。ならぬ、それではだめだ。再び世へ戻り、戦の術をさらに極めるのだ。%Rとなって戻ってきた時こそ、%nを打ち倒せるであろう。」" }
+			{ "you ", "^You materialize at the base of a snowy hill%. Atop the hill sits a place you know well, (.-)%. You immediately realize that something here is very wrong! In places, the snow and ice have been melted into steaming pools of water%. Fumaroles and pools of bubbling lava surround the hill%. The stench of sulphur is carried through the air, and you (%S+) creatures that should not be able to live in this environment moving towards you%.$", "H,x", "雪に覆われた丘の麓に、あなたの姿が実体化する。丘の頂にはよく知る場所――%Hがたたずんでいる。だが直ちに、何かがおかしいと悟った！\n\nあちこちで雪と氷が溶け、湯気の立つ水たまりとなっている。丘の周囲には噴気孔と煮えたぎる溶岩の池が広がっていた。空気には硫黄の悪臭が漂い、この環境では生きられぬはずの魔物たちがこちらへ迫り来るのをあなたは%x。" }
+			{ "thro", "^Through clouds of sulphurous gasses, you (%S+) a rock palisade surrounded with a moat of bubbling lava%. You remember the description from something that (.-) said%. This is the lair of (.-)%.$", "x,l,n", "立ち込める硫黄の煙の向こうに、煮えたぎる溶岩の堀に囲まれた岩の砦をあなたは%x。かつて%lが語っていた情景を思い出す。こここそ%nの巣窟だ。" }
+			{ "as y", "^As you pick up (.-), your mind is suddenly filled with images, and you perceive all of the possibilities of each potential choice you could make%. As you begin to control and channel your thoughts, you realize that you must return (.-) to (.-) immediately%.$", "o,o,l", "%oを拾い上げた瞬間、おびただしい幻視が脳裏を満たし、自らが選び得るあらゆる選択とその可能性のすべてが視界に広がった。やがて思考を鎮め制御するにつれ、一刻も早く%oを%lのもとへ持ち帰らねばならぬと悟った。" }
+			{ "\"exc", "^\"Excellent, (.-)%. I see you have recovered the Amulet! \"You must take the Amulet to the Great Temple of (.-), on the Astral Plane%. There you must offer the Amulet to (.-)%. \"Go now, my (%S+)%. I cannot tell you your fate, as the power of the Amulet interferes with mine%. I hope for your success%.\"$", "p,d,d,S", "「見事だ、%pよ。魔除けを取り戻したのだな！\n\nその魔除けを星界にある%dの大神殿へと運び、そこで%dに捧げるのだ。\n\nさあ行け、我が%Sよ。魔除けの力が我が力と干渉するため、お前の運命を見通すことはできぬ。だが、勝利を祈っている。」" }
+			{ "a lo", "^A look of surprise and horror appears on (.-) face%. \"No!!! (.-) has lied to me! I have been misled!\" Suddenly, (.-) grasps his head and screams in agony, then dies%.$", "ns,o,n", "%nの顔に驚きと恐怖の色が浮かぶ。\n\n「馬鹿なっ！！%oめ、俺を欺いたな！だまされただと！」\n\n突如、%nは頭を抱えて断末魔の叫びを上げ、そのまま息絶えた。" }
+			{ "\"ah,", "^\"Ah, (.-), my (%S+)%. You have returned to (.-) at last%. We are in dire need of your aid, but I must determine if you are yet ready for such an undertaking%. \"Let me read your fate%.%.%.\"$", "p,S,H", "「おお、%p、我が%Sよ。ついに%Hへ戻ってきたな。我らはお前の助けを切に必要としている。だが、この大任を果たす備えができているか見極めねばならぬ。\n\nお前の運命を読み解こう……」" }
+			{ "\"no,", "^\"No, (.-)%. Your fate is sealed%. I must cast about for another champion%. Begone from my presence, and never return%. Know this, that you shall never succeed in this life, and Valhalla is denied to you%.\"$", "p", "「ならぬ、%pよ。お前の運命はもはや決した。別の勇者を探さねばなるまい。我が前から立ち去り、二度と戻ってくるな。心に刻め――お前はこの生において決して成し遂げることなく、ヴァルハラへの門も永遠に閉ざされるであろう。」" }
+			{ "\"let", "^\"Let me read the future for you now, (.-), perhaps you have managed to change it enough%.%.%.\"$", "p", "「今一度お前の未来を読み解こう、%pよ。あるいは十分に運命を変えられたかもしれぬ……」" }
+			{ "\"aga", "^\"Again, I shall read your fate, my (%S+)%. Let us both hope that you have made changes to become ready for this task%.%.%.\"$", "S", "「再びお前の運命を読み解こう、我が%Sよ。この使命を果たすべく己を変えられたことを、共に願おうではないか……」" }
+			{ "the ", "^The ice and snow gives way to a valley floor%. You (%S+) ahead of you a huge round hill surrounded by pools of lava%. This then is the entrance to (.-)%. It looks like you're not going to get in without a fight though%.$", "x,i", "氷雪が途切れ、谷底が広がっている。前方に、溶岩の池に囲まれた巨大な円丘があるのをあなたは%x。こここそ%iの入り口だ。もっとも、戦わずして中へ入ることはできそうにない。" }
+			{ "\"so!", "^\"So! (.-) has finally sent (.-) to challenge me! \"I thought that mastering (.-) would enable me to challenge (.-), but it has shown me that first I must kill you! So come, little (%S+)%. Once I defeat you, I can at last begin the final battle with (.-)%.\"$", "lC,ca,o,d,s,d", "「ほう！%lめ、ついに%cを俺に差し向けてきたか！\n\n%oを従えれば%dに挑めると思っていたが、宝珠はまずお前を殺さねばならぬと示してくれたのだ！さあ来るがいい、ちっぽけな%sよ。お前を討ち果たせば、ついに%dとの最終決戦を始められるのだ。」" }
+			{ "as y", "^As you approach, (.-) rises and touches (.-)%. \"You may take (.-) with you, (.-)%. I have removed from it the power to foretell the future, for that power no mortal should have%. Its other abilities, however, you have at your disposal%. \"You must now begin in (.-) name to search for the Amulet of Yendor%. May your steps be guided by (.-), my (%S+)%.\"$", "l,o,o,p,ds,d,S", "あなたが近づくと、%lは立ち上がり%oにそっと触れた。\n\n「%oを携えてゆくがよい、%pよ。未来を予知する力だけは取り除いておいた。それは定命の者が持つべき力ではないからだ。だが、その他の力はすべてお前の意のままに振るえる。\n\nさあ今より、%dの名においてイェンダーの魔除けを探す旅に出よ。%dがお前の歩みを導かんことを、我が%Sよ。」" }
+			{ "\"car", "^\"Careful, (.-)! (.-) might break, and that would be a tragic loss%. You are its keeper now, and the time has come to resume your search for the Amulet%. (.-) await your return through the magic portal that brought you here%.\"$", "p,oC,Z", "「気をつけよ、%p！%oが砕けるようなことがあれば、痛恨の極みだ。今やお前がその守り手なのだ。さあ、魔除けを探す旅を再開する時が来た。ここへ導いた魔法のポータルの向こうで、%Zがお前の帰還を待っている。」" }
+			{ "agai", "^Again you materialize near (.-) abode%. You have a nagging feeling that this may be the last time you come here%.$", "ls", "再び%lの居所の近くに実体化した。ここへ来るのはこれが最後になるのではないかという胸騒ぎが消えない。" }
+			{ "\"gre", "^\"Greetings, (.-)%. I have not been able to pay as much attention to your search for the Amulet as I have wished%. How do you fare%?\"$", "p", "「よく参った、%pよ。お前の魔除け探しの行方に、思うほど目を配れずにおった。旅の首尾はどうだ？」" }
+		Wiz :
+			{ "\"yes", "^\"Yes, (.-), you truly are ready for this dire task%. Listen, carefully, for what I tell you now will be of vital importance%. \"Since you left us to hone your skills in the world, we unexpectedly came under attack by the forces of (.-)%. As you know, we thought (.-) had perished at the end of the last age, but, alas, this was not the case%. \"(.-) sent an army of abominations against us%. Among them was a minion, mindless and ensorcelled, and thus, in the confusion, it was able to penetrate our defenses%. Alas, this creature has stolen (.-) and I fear has delivered (%S+) to (.-)%. \"Over the years, I had woven most of my power into this amulet, and thus, without it, I have but a shadow of my former power, and I fear that I shall soon perish%. \"You must travel to (.-), and within its dungeons, find and overcome (.-), and return (.-) to me%. \"Go now, with (.-), and complete this quest before it is too late%.\"$", "p,n,n,nC,o,oh,n,i,n,o,d", "「そうだ、%p。そなたは確かにこの過酷な使命に臨む準備ができている。よく聞くのだ、今から話すことは極めて重要ゆえな。\n\nそなたが腕を磨くため外界へ旅立って以来、我々は思いがけず%nの軍勢に襲撃された。知っている通り、%nは前時代の終わりに滅びたものとばかり思っていたのだが、無念にもそうではなかったのだ。\n\n%nは忌まわしき異形の軍勢を差し向けてきた。その中に、心を失い呪縛された手下が紛れており、混乱に乗じて我々の防壁を突破したのだ。ああ、その魔物は%oを奪い去り、おそらくすでに%nの手に渡してしまったであろう。\n\n長年にわたり、私は己の魔力の大半をこの護符へ織り込んできた。それを失った今、かつての力の影ほども残っておらず、ほどなく命尽きるのではないかと案じている。\n\nそなたは%iへ赴き、その地下迷宮にて%nを探し出して打ち倒し、%oを私の元へ持ち帰らねばならぬ。\n\nさあ行け、%dの加護と共に。手遅れになる前にこの使命を成し遂げるのだ。」" }
+			{ "\"you", "^\"You amaze me, (.-)! How many times did I tell you that the way of a mage is an exacting one%. One must use the world with care, lest one leave it in ruins and simplify the task of (.-)%. \"You must go back and show your worthiness%. Do not return until you are truly ready for this quest%. May (.-) guide you in this task%.\"$", "p,n,d", "「呆れたものだ、%p！魔道士の道は厳格なものだと何度言い聞かせたことか。世界を慎重に扱わねば、荒廃を招いて%nの思うつぼとなるだけなのだぞ。\n\n引き返して己が相応しき者であることを示してこい。真にこの使命へ挑む資格を得るまで戻ってはならぬ。%dの導きがあらんことを。」" }
+			{ "\"ala", "^\"Alas, (.-), you have not yet shown your proficiency as a worthy spellcaster%. As (.-), you would surely be overcome in the challenge ahead%. Go, now, expand your horizons, and return when you have attained renown as (.-)%.\"$", "p,ra,Ra", "「無念だが、%pよ、そなたはまだ一人前の術士たる技量を示せてはおらぬ。今の%rの身では、待ち受ける試練に必ずや屈してしまうだろう。さあ行き、見聞を広めよ。そして%Rとして名声を得た時、再び戻るのだ。」" }
+			{ "you ", "^You are suddenly in familiar surroundings%. You notice what appears to be a large, squat stone structure nearby%. Wait! That looks like the tower of your former teacher, (.-)%. However, things are not the same as when you were last here%. Mists and areas of unexplained darkness surround the tower%. There is movement in the shadows%. Your teacher would never allow such unaesthetic forms to surround the tower%.%.%. unless something were dreadfully wrong!$", "l", "突如として見覚えのある光景が広がった。近くにずっしりと構えた大きな石造りの建造物が見える。待てよ！あれはかつての師、%lの塔ではないか。\n\nだが、前回訪れた時とは様子が違う。霧と得体の知れない暗闇が塔の周囲を包み込み、その影の中で何かがうごめいている。\n\n師がこのような無粋な存在に塔を囲まれるのを許すはずがない……何か恐ろしい異変が起きていない限りは！" }
+			{ "as y", "^As you touch (.-), its comforting power infuses you with new energy%. You feel as if you can detect others' thoughts flowing through it%. Although you yearn to wear (.-) and attack the Wizard of Yendor, you know you must return it to its rightful owner, (.-)%.$", "o,o,l", "%oに触れた瞬間、心地よい魔力が全身へ満ち渡り、新たな活力が湧き上がる。それを通して他者の思考の流れすら読み取れそうな気がした。%oを身に着けてイェンダーの魔法使いに挑みたいという衝動に駆られるものの、本来の持ち主である%lのもとへ返さねばならぬと分かっている。" }
+			{ "\"con", "^\"Congratulations, (.-)%. I always knew that if anyone could succeed in defeating the Wizard of Yendor and his minions, it would be you%. \"Go now, and take the Amulet to the Astral Plane%. Once there, present the Amulet on the altar of (.-)%. Along the way you shall pass through the four Elemental Planes%. These planes are like nothing you have ever experienced before, so be prepared! \"For this you were born, (%S+)! I am very proud of you%.\"$", "p,d,s", "「よくぞ成し遂げた、%p。イェンダーの魔法使いとその手下どもを打ち倒せる者がいるとすれば、それはそなたをおいて他におらぬと常々信じていたぞ。\n\nさあ行き、その魔除けを星界へ運ぶのだ。辿り着いたなら、%dの祭壇へ魔除けを捧げよ。その道中、四つの元素界を通り抜けることになる。いずれもこれまでに経験したことのない異界ゆえ、十分に備えて挑むのだ！\n\nそなたはこの日のために生まれてきたのだ、%sよ！まことに誇らしいぞ。」" }
+			{ "", "^(.-), whose body begins to shrivel up, croaks out: \"I shall haunt your progress until the end of time%. A thousand curses on you and (.-)%.\" Then, the body bursts into a cloud of choking dust, and blows away%.$", "nC,l", "%nの肉体がみるみる干からびていき、しわがれた声でうめいた：\n\n「時の終わりまで貴様の行く手にたたってやるぞ。貴様と%lに千の呪いあれ！」\n\nその直後、亡骸はむせ返るような塵の塊となって砕け散り、風に乗って吹き飛んでいった。" }
+			{ "\"com", "^\"Come closer, (.-), for my voice falters in my old age%. Yes, I see that you have come a long way since you went out into the world, leaving the safe confines of this tower%. However, I must first determine if you have all of the skills required to take on the task I require of you%.\"$", "p", "「近くへ寄れ、%p。老いゆえに声もかすれてな。うむ、この安らかな塔を離れて外界へ出て以来、そなたが随分と成長したことは見て取れる。だがまずは、私が課す使命を果たすだけの力を十分に備えているか見極めねばならぬ。」" }
+			{ "\"you", "^\"You fool, (.-)! Why did I waste all of those years teaching you the esoteric arts%? Get out of here! I shall find another%.\"$", "p", "「この愚か者が、%p！何のために長年もかけて秘術を教え込んだと思っているのだ？ここから出て行け！別の者を探すとしよう。」" }
+			{ "\"thi", "^\"This is getting tedious, (.-), but perseverance is a sign of a true mage%. I certainly hope that you are truly ready this time!\"$", "p", "「些か長引いてきたな、%p。だが不屈の忍耐こそ真の魔道士の証でもある。今度こそ万全であることを心から願っているぞ！」" }
+			{ "\"ah,", "^\"Ah, I recognize you, (.-)%. So, (.-) has sent you to steal (.-) from me, hmmm%? Well, (%S+) is a fool to send such a mental weakling against me%. \"Your destruction, however, should make for good sport%. In the end, you shall beg me to kill you!\"$", "p,l,o,lh", "「ほう、見覚えがあるぞ、%p。なるほど、%lが私から%oを盗み出すために貴様を寄越したというわけか？ふっ、これほど心弱き小物を差し向けるとは、%lも愚かなものだな。\n\nとはいえ、貴様を滅ぼすのはよい余興になりそうだ。最後にはいっそ殺してくれと懇願することになるぞ！」" }
+			{ "\"how", "^\"How nice of you to return, (.-)! I enjoyed our last meeting%. Are you still hungry for more pain%? \"Come! Your soul, like (.-), shall soon be mine to command%.\"$", "p,o", "「よく戻ってきたな、%p！前回の対面はじつに楽しかったぞ。まださらなる苦痛を味わいたいと見えるな？\n\nさあ来い！貴様の魂も%oと同じく、まもなく我が意のままとなるのだ！」" }
+			{ "\"i'm", "^\"I'm sure that your perseverance shall be the subject of innumerable ballads, but you shall not be around to hear them, I fear!\"$", "", "「貴様のしぶとさはきっと数多の吟遊詩に語り継がれることだろう——もっとも、貴様自身はそれを聞くまで生きてはおれまいがな！」" }
+			{ "\"thi", "^\"Thief! (.-) belongs to me, now%. I shall feed your living flesh to my minions%.\"$", "oC", "「盗人め！%oは今や私のものだ。貴様の生肉を手下どもの餌にしてくれる！」" }
+			{ "", "^(.-) notices (.-) in your possession, beams at you and says: \"I knew you could defeat (.-) and retrieve (.-)%. We shall never forget this brave service%. \"Take (%S+) with you in your quest for the Amulet of Yendor%. I can sense that it has attuned (%S+)self to you already%. \"May (.-) guide you in your quest, and keep you from harm%.\"$", "lC,o,n,o,oh,oi,d", "%lはあなたが%oを手にしていることに気づくと、顔をほころばせて言った：\n\n「そなたなら%nを打ち倒し、%oを取り戻してくれると信じていたぞ。この勇敢なる働き、決して忘れはせぬ。\n\nイェンダーの魔除けを求める旅路に、%oを携えていくがよい。それはすでにそなたと共鳴し、同調しておるのが感じられるゆえな。\n\n%dの導きが旅路にあり、そなたを災厄より守り給わんことを。」" }
+			{ "\"you", "^\"You are the keeper of (.-) now%. It is time to recover the /other/ Amulet%. (.-) await your return through the magic portal which brought you here%.\"$", "o,Z", "「今やそなたが%oの守り手だ。さあ、『もう一つの』魔除けを取り戻す時が来た。ここへ導いた魔法の転送門をくぐれば、%Zがそなたの帰還を待っているぞ。」" }
+			{ "you ", "^You are back at (.-)%. You have an odd feeling this may be the last time you ever come here%.$", "H", "再び%Hへ戻ってきた。ここを訪れるのはこれが最後になるかもしれない、という奇妙な予感がする。" }
+			{ "\"com", "^\"Come near, my (%S+), and share your adventures with me%. So, have you succeeded in your quest for the Amulet of Yendor%?\"$", "S", "「近くへ参れ、わが%Sよ。旅の冒険談を聞かせてくれぬか。して、イェンダーの魔除けを求める旅は首尾よく果たせたかな？」" }
+	lines :
+		common :
+			{ "\"rep", "^\"Repent, and thou shalt be saved!\"$", "", "「悔い改めよ、さらば救われん！」" }
+			{ "\"tho", "^\"Thou shalt pay for thine insolence!\"$", "", "「その不遜、必ずや償わせてくれよう！」" }
+			{ "\"ver", "^\"Very soon, my child, thou shalt meet thy maker%.\"$", "", "「我が子よ、間もなく汝は創造主の御前へ召されるであろう。」" }
+			{ "\"the", "^\"The great (.-) has sent me to make you pay for your sins!\"$", "D", "「偉大なる%Dが、そなたの罪を償わせるべく私を遣わしたのだ！」" }
+			{ "\"the", "^\"The wrath of (.-) is now upon you!\"$", "D", "「%Dの怒りが今、そなたの上に降り注ぐ！」" }
+			{ "\"thy", "^\"Thy life belongs to (.-) now!\"$", "D", "「汝の命は今、%Dのものとなる！」" }
+			{ "\"dos", "^\"Dost thou wish to receive thy final blessing%?\"$", "", "「最後の祝福を受ける覚悟はよいか？」" }
+			{ "\"tho", "^\"Thou art but a godless void%.\"$", "", "「汝は神を恐れぬ空虚なる存在に過ぎぬ。」" }
+			{ "\"tho", "^\"Thou art not worthy to seek the Amulet%.\"$", "", "「汝に魔除けを求める資格はない。」" }
+			{ "\"no ", "^\"No one expects the Spanish Inquisition!\"$", "", "「スペイン異端審問の襲来を予期できる者など誰もおらぬ！」" }
+			{ "\"jud", "^\"Judgment hath been passed upon thee, (.-)%.\"$", "p", "「%pよ、汝への審判はすでに下された。」" }
+			{ "\"thy", "^\"Thy reckoning is at hand, (.-)%.\"$", "p", "「%pよ、報いを受ける時は今だ。」" }
+			{ "\"tho", "^\"Thou shalt be brought before (.-) for thy crimes!\"$", "D", "「その罪ゆえ、汝を%Dの御前へ引き立ててくれる！」" }
+			{ "\"wit", "^\"With (.-) as my witness, I shall strike thee down%.\"$", "D", "「%Dを証人とし、汝をここで討ち滅ぼさん。」" }
+			{ "[you", "^%[You are banished from (.-) for betraying your allegiance to (.-)%.%]$", "H,d", "[%dへの忠誠を裏切ったため、あなたは%Hから追放された。]" }
+			{ "\"i f", "^\"I first mistook thee for a statue, when I regarded thy head of stone%.\"$", "", "「その石頭を見て、最初は石像かと見間違えたぞ。」" }
+			{ "\"com", "^\"Come here often%?\"$", "", "「ここへはよく来るのか？」" }
+			{ "\"dot", "^\"Doth pain excite thee%? Wouldst thou prefer the whip%?\"$", "", "「痛みで興奮する口か？それとも鞭の方が好みかな？」" }
+			{ "\"thi", "^\"Thinkest thou it shall tickle as I rip out thy lungs%?\"$", "", "「お前の肺を引きずり出したら、くすぐったいと思うか？」" }
+			{ "\"eat", "^\"Eat slime and die!\"$", "", "「スライムでも食ってくたばれ！」" }
+			{ "\"go ", "^\"Go ahead, fetch thy mama! I shall wait%.\"$", "", "「さあ、母ちゃんでも呼んでこい！待っててやるぞ。」" }
+			{ "\"go ", "^\"Go play leapfrog with a herd of unicorns!\"$", "", "「ユニコーンの群れと馬跳びでもして遊んでこい！」" }
+			{ "\"has", "^\"Hast thou been drinking, or art thou always so clumsy%?\"$", "", "「酒でも飲んできたのか、それともいつもそんなに不器用なのか？」" }
+			{ "\"thi", "^\"This time I shall let thee off with a spanking, but let it not happen again%.\"$", "", "「今回はお仕置きだけで勘弁してやるが、次は容赦せんぞ。」" }
+			{ "\"i'v", "^\"I've met smarter %(and prettier%) acid blobs%.\"$", "", "「お前より賢くて（しかも美形な）酸スライムに会ったことがあるぞ。」" }
+			{ "\"loo", "^\"Look! Thy bootlace is undone!\"$", "", "「見ろ！靴ひもがほどけているぞ！」" }
+			{ "\"mer", "^\"Mercy! Dost thou wish me to die of laughter%?\"$", "", "「勘弁してくれ！私を笑い死にさせる気か？」" }
+			{ "\"run", "^\"Run away! Live to flee another day!\"$", "", "「逃げろ逃げろ！また明日逃げるために生き延びるんだな！」" }
+			{ "\"tho", "^\"Thou hadst best fight better than thou canst dress!\"$", "", "「そのダサい格好よりはマシな戦いができるんだろうな！」" }
+			{ "\"twi", "^\"Twixt thy cousin and thee, Medusa is the prettier%.\"$", "", "「お前と、お前のいとこのメデューサを比べたら、メデューサの方がよっぽど美人だぞ。」" }
+			{ "\"met", "^\"Methinks thou wert unnaturally stirred by yon corpse back there, eh, varlet%?\"$", "", "「さっき後ろにあった死体に妙にそそられていたようだな、この下郎め？」" }
+			{ "\"up ", "^\"Up thy nose with a rubber hose!\"$", "", "「その鼻の穴にゴムホースを突っ込んでやろうか！」" }
+			{ "\"ver", "^\"Verily, thy corpse could not smell worse!\"$", "", "「まったく、お前が死体になってもこれ以上臭くはなるまいよ！」" }
+			{ "\"wai", "^\"Wait! I shall polymorph into a grid bug to give thee a fighting chance!\"$", "", "「待て！お前に勝ち目をやるため、格子虫に変身してやろう！」" }
+			{ "\"why", "^\"Why search for the Amulet%? Thou wouldst but lose it, cretin%.\"$", "", "「魔除けなど探してどうする？どうせすぐに失くすのがオチだぞ、愚か者め。」" }
+			{ "\"tho", "^\"Thou ought to be a comedian, thy skills are so laughable!\"$", "", "「その腕前は笑いものだ、いっそ道化師にでもなればどうだ！」" }
+			{ "\"thy", "^\"Thy gaze is so vacant, I thought thee a floating eye!\"$", "", "「あまりに虚ろな目つきなので、浮遊目玉かと思ったぞ！」" }
+			{ "\"thy", "^\"Thy head is unfit for a mind flayer to munch upon!\"$", "", "「お前の頭なんぞ、マインドフレイヤーですらかじるのを嫌がるぞ！」" }
+			{ "\"onl", "^\"Only thy reflection could love thee!\"$", "", "「お前を愛してくれるのは、鏡に映る自分くらいのものだ！」" }
+			{ "\"has", "^\"Hast thou considered masking thine odour%?\"$", "", "「その体臭を隠すことは考えたことがないのか？」" }
+			{ "\"hol", "^\"Hold! Thy face is a most exquisite torture!\"$", "", "「やめろ！お前の顔を見るだけで極上の拷問だ！」" }
+			{ "\"i s", "^\"I should fart in thy direction, but it might improve thy smell!\"$", "", "「お前の方角へおならをしてやりたいが、かえって匂いがマシになりそうだからやめておくぞ！」" }
+			{ "", "^%[(.-) has chosen you to recover the Amulet of Yendor for (%S+)%.%]$", "dC,dI", "[%dはあなたを選び、イェンダーの魔除けを取り戻す使命を授けた。]" }
+			{ "", "^%[(.-) has chosen you to recover the Amulet of Yendor for (%S+)%.%]$", "dC,dI", "[%dはあなたを選び、イェンダーの魔除けを取り戻す使命を授けた。]" }
+			{ "you ", "^You receive a faint telepathic message from (.-):$", "l", "%lからかすかな念話が届いた：" }
+			{ "your", "^Your help is urgently needed at (.-)!$", "H", "「%Hで至急、助けが必要だ！」" }
+			{ "look", "^Look for a %.%.%.ic transporter%.$", "", "「……法の転送門を探せ。」" }
+			{ "you ", "^You couldn't quite make out that last message%.$", "", "最後の言葉はよく聞き取れなかった。" }
+			{ "you ", "^You again sense (.-) pleading for help%.$", "l", "再び%lが助けを求める気配を感じ取った。" }
+			{ "you ", "^You again sense (.-) demanding your attendance%.$", "l", "再び%lが即座の出頭を命じる気配を感じ取った。" }
+		Arc :
+			{ "", "^%[(.-) has stolen (.-)%. Locate (.-), defeat (%S+), and return (.-)%.%]$", "nC,o,i,ni,O", "[%nが%oを盗んだ。%iを探し出し、%nを倒して%Oを取り戻せ。]" }
+			{ "", "^%[\"(.-), you have strayed from the (%S+) path%. Purify yourself!\"%]$", "pC,a", "[「%p、君は%aの道から外れてしまった。己を清めてくるのだ！」]" }
+			{ "", "^%[(.-), a mere (.-) is too inexperienced%.%]$", "pC,r", "[%p、一介の%rではまだ経験不足だ。]" }
+			{ "\"try", "^\"Try your best, (.-)%. You cannot defeat me%.\"$", "p", "「精一杯あがくがいい、%p。貴様に我は倒せぬ。」" }
+			{ "\"i s", "^\"I shall rend the flesh from your body whilst you still breathe!\"$", "", "「貴様がまだ息をしているうちに、その肉を体から引き裂いてくれよう！」" }
+			{ "\"fir", "^\"First you, (.-), then I shall destroy your mentor, (.-)%.\"$", "p,l", "「まずは貴様だ、%p。次に貴様の恩師%lを滅ぼしてくれよう。」" }
+			{ "\"tir", "^\"Tiring yet, (.-)%? I draw my power from my master and cannot falter!\"$", "p", "「もう疲れたか、%p？我は主より力を得ている、決して揺らぐことはない！」" }
+			{ "\"i s", "^\"I shall rend thy soul from thy body and consume it!\"$", "", "「貴様の魂を肉体から引き剥がし、喰らい尽くしてくれよう！」" }
+			{ "\"you", "^\"You are far too (%S+) %-%- it weakens you%. You shall die in this place%.\"$", "a", "「貴様はあまりにも%aすぎる――それが貴様を弱くしているのだ。ここでくたばるがいい。」" }
+			{ "", "^\"(.-) has forsaken you! You are lost now!\"$", "d", "「%dは貴様を見捨てたのだ！もはや助かる道はない！」" }
+			{ "\"a m", "^\"A mere (.-) cannot hope to defeat me!\"$", "r", "「一介の%rごときが、我を倒せると思うな！」" }
+			{ "\"if ", "^\"If you are the best (.-) can send, I have nothing to fear%.\"$", "l", "「%lがよこせる最強の駒が貴様程度なら、恐れるに足らぬな。」" }
+			{ "\"die", "^\"Die (.-)! I shall exhibit your carcass as a trophy%.\"$", "c", "「死ね、%c！貴様の屍を戦利品として展示してくれよう。」" }
+			{ "\"bew", "^\"Beware, for (.-) is powerful and cunning%.\"$", "n", "「気をつけたまえ、%nは強大で悪賢いぞ。」" }
+			{ "\"to ", "^\"To locate the entrance to (.-), you must pass many traps%.\"$", "i", "「%iの入口を探し出すには、数多くのわなをくぐり抜けねばならない。」" }
+			{ "", "^\"A (.-) may be vulnerable to attacks by magical cold%.\"$", "nt", "「%nは魔法の冷気による攻撃に弱いかもしれないぞ。」" }
+			{ "\"cal", "^\"Call upon (.-) when you encounter (.-)%.\"$", "d,n", "「%nと相まみえた折には、%dの名を呼んで祈るのだ。」" }
+			{ "\"you", "^\"You must destroy (.-)%. It will pursue you otherwise%.\"$", "n", "「%nは必ず滅ぼさねばならない。さもなくばどこまでも追ってくるだろう。」" }
+			{ "", "^\"(.-) is a mighty talisman%. With it you can destroy (.-)%.\"$", "oC,n", "「%oは強大な力を持つ護符だ。あれがあれば%nを滅ぼすことができる。」" }
+			{ "\"go ", "^\"Go forth with the blessings of (.-)%.\"$", "d", "「%dの祝福と共に出発したまえ。」" }
+			{ "\"i w", "^\"I will have my (.-) watch for your return%.\"$", "gP", "「私の%gたちに、君の帰還を見守らせておこう。」" }
+			{ "\"rem", "^\"Remember not to stray from the true (%S+) path%.\"$", "a", "「真の%aの道から決して踏み外さぬよう心掛けたまえ。」" }
+			{ "\"you", "^\"You may be able to sense (.-) when you are near%.\"$", "o", "「近くに寄れば、%oの気配を感じ取れるかもしれぬ。」" }
+			{ "[you", "^%[You arrive at (.-), but all is not well%.%]$", "H", "[%Hにたどり着いたが、様子がおかしい。]" }
+			{ "you ", "^You have returned to (.-) lair%.$", "ns", "再び%nの巣窟へと戻ってきた。" }
+			{ "[thi", "^%[This strange feeling must be the presence of (.-)%.%]$", "o", "[この奇妙な感覚は%oの存在に違いない。]" }
+			{ "the ", "^The familiar presence of (.-) is in the ether%.$", "o", "大気の中に%oの見覚えのある気配が漂っている。" }
+			{ "[the", "^%[The power of (.-) flows through your body! You must return it to (.-)%.%]$", "o,l", "[%oの力が体中を駆け巡る！これを%lの元へ持ち帰らねばならない。]" }
+			{ "\"did", "^\"Did you see Lash LaRue in 'Song of Old Wyoming' the other night%?\"$", "", "「こないだの夜、ラッシュ・ラルー主演の『オールド・ワイオミングの歌』を見たかい？」" }
+			{ "\"hey", "^\"Hey man, got any potions of hallucination for sale%?\"$", "", "「なああんた、幻覚の薬を売ってくれないか？」" }
+			{ "\"i g", "^\"I guess you are guaranteed to make full professor now%.\"$", "", "「これで正教授の座は間違いなしってところだな。」" }
+			{ "\"so,", "^\"So, what was worse, (.-) or your entrance exams%?\"$", "n", "「なあ、%nと入学試験、どっちの方がきつかった？」" }
+			{ "", "^\"(.-) is impressive, but nothing like the bones I dug up!\"$", "oC", "「%oもすごいが、俺が掘り出した骨には遠く及ばないね！」" }
+			{ "\"did", "^\"Did you see Lash LaRue in 'Song of Old Wyoming' the other night%?\"$", "", "「こないだの夜、ラッシュ・ラルー主演の『オールド・ワイオミングの歌』を見たかい？」" }
+			{ "\"hey", "^\"Hey man, got any potions of hallucination for sale%?\"$", "", "「なああんた、幻覚の薬を売ってくれないか？」" }
+			{ "\"did", "^\"Did you see the artifact (.-) brought back from the last dig%?\"$", "l", "「前回の発掘で%lが持ち帰った遺物を見たかい？」" }
+			{ "\"so ", "^\"So what species do %*you%* think we evolved from%?\"$", "", "「それで、『君』は俺たちがどんな種から進化したと思うんだい？」" }
+			{ "\"so ", "^\"So you're (.-) prize pupil! I don't know what he sees in you%.\"$", "ls", "「へえ、君が%lの秘蔵っ子か！あの人が君のどこを買っているんだか分からないな。」" }
+			{ "[tak", "^%[Take the Amulet to the Astral Plane and sacrifice it at the altar of (.-)%.%]$", "d", "[魔除けを星界へ携え、%dの祭壇に捧げよ。]" }
+			{ "the ", "^The body of (.-) dissipates in a cloud of noxious fumes%.$", "n", "%nの肉体は有毒な煙の雲となって霧散した。" }
+			{ "[\"yo", "^%[\"You have returned, (.-), to a difficult task%.\"%]$", "p", "[「よく戻った、%p。困難な務めが待っているぞ。」]" }
+			{ "", "^%[\"(.-), you have failed us%. Begone!\"%]$", "pC", "[「%p、君は我々の期待を裏切った。立ち去りたまえ！」]" }
+			{ "[thi", "^%[This foreboding edifice must hide the entrance to (.-)%.%]$", "i", "[この不吉な建造物に%iの入口が隠されているに違いない。]" }
+			{ "once", "^Once again, you are near the entrance to (.-)%.$", "i", "再び%iの入口の近くにやって来た。" }
+			{ "[\"co", "^%[\"Come, (.-), I shall destroy you!\"%]$", "p", "[「かかってこい、%p、貴様を滅ぼしてくれよう！」]" }
+			{ "[\"ag", "^%[\"Again you try to best me, (.-)%? You shall never recover (.-)%.\"%]$", "p,o", "[「また我に挑むのか、%p？貴様が%oを取り戻せるはずがない。」]" }
+			{ "\"you", "^\"You persist yet (.-)! Good%. Now, you shall die!\"$", "p", "「まだ諦めぬか、%p！よいだろう。今こそ貴様の命を絶ってくれる！」" }
+			{ "once", "^Once again, you are back at (.-)%.$", "H", "再び%Hへ戻ってきた。" }
+			{ "", "^%[(.-) instructs you to guard (.-) from now on%.%]$", "lC,o", "[%lはこれから%oを守るようあなたに託した。]" }
+			{ "[\"re", "^%[\"Resume your search for the Amulet beyond the magic portal to (.-)%.\"%]$", "Z", "[「魔法の門を越えて%Zへ戻り、魔除けの探索を再開せよ。」]" }
+			{ "[\"ha", "^%[\"Have you progressed with your quest to regain the Amulet of Yendor for (.-)%?\"%]$", "d", "[「%dのためにイェンダーの魔除けを取り戻す探索は進んでいるかな？」]" }
+		Bar :
+			{ "[\"fi", "^%[\"Find (.-), defeat (%S+), and return (.-) to us%.\"%]$", "n,ni,o", "[「%nを探し出して倒し、%oを我らの元へ持ち帰れ。」]" }
+			{ "[\"yo", "^%[\"You have wandered from the path of the (%S+)%. Come back when you have atoned%.\"%]$", "a", "[「お前は%aの道から外れた。罪を償ってから戻ってこい。」]" }
+			{ "[\"yo", "^%[\"You are too inexperienced%. Come back when you are (.-)%.\"%]$", "Ra", "[「まだ経験が浅すぎる。%Rとなってから戻ってこい。」]" }
+			{ "\"my ", "^\"My pets will dine on your carcass tonight!\"$", "", "「今夜は私のペットどもが貴様の屍をご馳走にしてくれるわ！」" }
+			{ "\"you", "^\"You are a sorry excuse for (.-)%.\"$", "ra", "「%rを名乗るのもおこがましい見苦しいザマだな。」" }
+			{ "\"run", "^\"Run while you can, (.-)%. My next spell will be your last%.\"$", "c", "「逃げられるうちに逃げるがいい、%c。私の次の呪文が貴様の最期となるぞ。」" }
+			{ "\"i s", "^\"I shall use your very skin to bind my next grimoire%.\"$", "", "「貴様のその皮を剥ぎ、次の魔導書の装丁に使ってやろう。」" }
+			{ "", "^\"(.-) cannot protect you now%. Here, you die%.\"$", "d", "「今や%dも貴様を守れぬ。ここが貴様の死に場所だ。」" }
+			{ "\"you", "^\"Your (%S+) nature makes you weak%. You cannot defeat me%.\"$", "a", "「貴様の%aなる気質が貴様を弱くしているのだ。私を倒すことなどできぬ。」" }
+			{ "\"com", "^\"Come, (.-)%. I shall kill you, then unleash the horde on your tribe%.\"$", "c", "「かかってこい、%c。貴様を殺した後、我が軍勢を貴様の部族に解き放ってやろう。」" }
+			{ "\"onc", "^\"Once you are dead, my horde shall finish off (.-), and your tribe%.\"$", "l", "「貴様が死ねば、我が軍勢が%lと貴様の部族にとどめを刺してくれるわ。」" }
+			{ "\"fig", "^\"Fight, (.-), or are you afraid of the mighty (.-)%?\"$", "c,n", "「戦え、%c。それとも大いなる%nが恐ろしいか？」" }
+			{ "\"you", "^\"You have failed, (.-)%. Now, my victory is complete%.\"$", "c", "「貴様は敗れたのだ、%c。これで私の勝利は揺るぎないものとなった。」" }
+			{ "", "^\"(.-) is strong in the dark arts, but not immune to cold steel%.\"$", "nC", "「%nは黒魔術に長けているが、冷たい鋼の刃に無敵というわけではない。」" }
+			{ "\"rem", "^\"Remember that (.-) is a great sorcerer%. He lived in the time of Atlantis%.\"$", "n", "「%nが大いなる魔術師であることを忘れるな。奴はアトランティスの時代から生きてきたのだ。」" }
+			{ "\"if ", "^\"If you fail, (.-), I will not be able to protect these people long%.\"$", "p", "「%p、もしお前が敗れれば、私もこの民たちを長くは守りきれまい。」" }
+			{ "\"to ", "^\"To enter (.-), you must be very stealthy%. The horde will be on guard%.\"$", "i", "「%iへ侵入する際は細心の注意を払え。軍勢が厳重に見張っているはずだ。」" }
+			{ "\"cal", "^\"Call upon (.-) in your time of need%.\"$", "d", "「窮地に陥った時は%dの名を呼ぶのだ。」" }
+			{ "\"may", "^\"May (.-) protect you, and guide your steps%.\"$", "d", "「%dがお前を守り、その歩みを導いてくださるように。」" }
+			{ "\"if ", "^\"If you can lay hands upon (.-), carry it for good fortune%.\"$", "o", "「%oを手にすることができたなら、幸運のお守りとして携えるがよい。」" }
+			{ "\"i c", "^\"I cannot stand against (.-) sorcery%. But (.-) will help you%.\"$", "ns,d", "「私は%nの魔術には抗えぬ。だが%dがお前を助けてくださるだろう。」" }
+			{ "\"do ", "^\"Do not fear (.-)%. I know you can defeat (%S+)%.\"$", "n,ni", "「%nを恐れるな。お前なら必ず奴を倒せると私は知っている。」" }
+			{ "\"you", "^\"You have a great road to travel, (.-), but only after you defeat (.-)%.\"$", "p,n", "「お前の前にはまだ偉大なる道のりが広がっている、%p。だがそれも%nを倒してからの話だ。」" }
+			{ "[you", "^%[You reach the vicinity of (.-), but sense evil magic nearby%.%]$", "H", "[%Hの近くへたどり着いたが、周囲に邪悪な魔力の気配を感じる。]" }
+			{ "[thi", "^%[This is surely the lair of (.-)%.%]$", "n", "[ここが%nの巣窟であるに違いない。]" }
+			{ "yet ", "^Yet again you feel the air around you heavy with malevolent magical energy%.$", "", "再び、邪悪な魔力によって重くよどんだ空気を周囲に感じる。" }
+			{ "[you", "^%[You feel the power of (.-) flowing through your hands%.%]$", "o", "[%oの力が両手を通して流れ込んでくるのを感じる。]" }
+			{ "\"the", "^\"The battles here have been good %-%- our enemies' blood soaks the soil!\"$", "", "「ここの戦は最高だったぜ――敵どもの血が大地に染み込んでやがる！」" }
+			{ "\"rem", "^\"Remember that glory is crushing your enemies beneath your feet!\"$", "", "「覚えておけ、栄光とは敵を足下に踏み砕くことだ！」" }
+			{ "\"tim", "^\"Times will be good again, now that the horde is vanquished%.\"$", "", "「暗黒軍団が滅んだ今、また良い時代が戻ってくるぞ。」" }
+			{ "\"you", "^\"You have brought our clan much honor in defeating (.-)%.\"$", "n", "「%nを打ち倒したことで、お前は我ら一族に大いなる名誉をもたらした。」" }
+			{ "\"you", "^\"You will be a worthy successor to (.-)%.\"$", "l", "「お前なら%lの跡継ぎにふさわしいはずだ。」" }
+			{ "\"the", "^\"The battles here have been good %-%- our enemies' blood soaks the soil!\"$", "", "「ここの戦は最高だったぜ――敵どもの血が大地に染み込んでやがる！」" }
+			{ "\"rem", "^\"Remember that glory is crushing your enemies beneath your feet!\"$", "", "「覚えておけ、栄光とは敵を足下に踏み砕くことだ！」" }
+			{ "\"the", "^\"There has been little treasure to loot, since the horde arrived%.\"$", "", "「あの軍勢が来てからというもの、略奪できる宝がめっきり減っちまったぜ。」" }
+			{ "\"the", "^\"The horde is mighty in numbers, but they have little courage%.\"$", "", "「あの軍勢は数だけは多いが、肝っ玉はちっぽけなもんだ。」" }
+			{ "", "^\"(.-) is a strange one, but he has helped defend us%.\"$", "lC", "「%lは変わった奴だが、俺たちを守るのに力を貸してくれたぜ。」" }
+			{ "[\"ta", "^%[\"Take the Amulet to the altar of (.-) on the Astral Plane and offer it%.\"%]$", "d", "[「星界にある%dの祭壇へ魔除けを運び、捧げるのだ。」]" }
+			{ "", "^%[(.-) curses you, but you feel the overpowering aura of magic fading%.%]$", "nC", "[%nはあなたを呪ったが、圧倒的な魔力の気配が薄れていくのを感じる。]" }
+			{ "[\"at", "^%[\"At last you have returned%. There is a great quest you must undertake%.\"%]$", "", "[「ようやく戻ってきたな。お前が担うべき大いなる探索がある。」]" }
+			{ "[\"yo", "^%[\"You have betrayed (.-); soon (.-) will destroy us%. Begone!\"%]$", "d,n", "[「お前は%dを裏切った。間もなく%nが我らを滅ぼすだろう。立ち去れ！」]" }
+			{ "", "^\"(.-), you are back%. Are you ready now for the challenge%?\"$", "p", "「%p、戻ってきたか。今度こそ試練に挑む準備はできたか？」" }
+			{ "\"aga", "^\"Again, you stand before me, (.-)%. Surely you have prepared yourself%.\"$", "p", "「再び私の前に立ったな、%p。今度こそ十分に備えてきたに違いないな。」" }
+			{ "[you", "^%[You have located (.-)%.%]$", "i", "[%iを見つけ出した。]" }
+			{ "yet ", "^Yet again you have a chance to infiltrate (.-)%.$", "i", "再び%iへ潜入する機会を得た。" }
+			{ "", "^%[(.-) boasts that (%S+) has slain many%. \"Prepare to die, (.-)%.\"%]$", "nC,nh,c", "[%nはこれまで数多の者を葬ってきたとうそぶいた。「死ぬ覚悟をしろ、%c。」]" }
+			{ "\"i h", "^\"I have wasted too much time on you already%. Now, you shall die%.\"$", "", "「貴様ごときに時間を費やしすぎた。今こそ死ね。」" }
+			{ "\"you", "^\"You return yet again, (.-)! Are you prepared for death now%?\"$", "c", "「またしても舞い戻ったか、%c！今度こそ死ぬ覚悟はできたか？」" }
+			{ "", "^%[(.-) tells you to guard (.-), and to return when you have triumphed%.%]$", "lC,o", "[%lは%oを守り、勝利を収めた暁には戻るよう告げた。]" }
+			{ "[\"yo", "^%[\"You keep (.-)%. Return to (.-) to search for the Amulet%.\"%]$", "o,Z", "[「%oはお前が持て。%Zへ戻り、魔除けを探し出せ。」]" }
+			{ "\"tel", "^\"Tell us, (.-), have you fared well on your great quest%?\"$", "p", "「聞かせてくれ、%p、大いなる探索の旅は順調か？」" }
+		Cav :
+			{ "[fin", "^%[Find and defeat (.-), recover (.-), and return with it%.%]$", "n,o", "[%nを探し出して倒し、%oを奪還して持ち帰れ。]" }
+			{ "[\"yo", "^%[\"You no longer follow the path of the (%S+)%. Go, and purify yourself%.\"%]$", "a", "[「お前はもはや%aの道を歩んでおらぬ。行って己を清めてまいれ。」]" }
+			{ "", "^%[\"(.-) is too inexperienced%. Come back when you have progressed%.\"%]$", "rA", "[「%rではまだ経験が足りない。腕を磨いてから戻ってこい。」]" }
+			{ "\"you", "^\"You are weak, (.-)%. No challenge for the Mother of all Dragons%.\"$", "c", "「弱いな、%c。すべてのドラゴンの母である我の相手にはならぬ。」" }
+			{ "\"i g", "^\"I grow hungry, (.-)%. You look like a nice appetizer!\"$", "r", "「腹が減ってきたぞ、%r。ちょうどよい前菜に見えてきたわ！」" }
+			{ "\"joi", "^\"Join me for lunch%? You're the main course, (.-)%.\"$", "c", "「昼餐をともにせぬか？お前が主菜だがな、%c。」" }
+			{ "\"wit", "^\"With (.-), I am invincible! You cannot succeed%.\"$", "o", "「%oがある限り、我は無敵だ！お前に勝ち目はない。」" }
+			{ "\"you", "^\"Your mentor, (.-) has failed%. You are nothing to fear%.\"$", "l", "「お前の師である%lですら敗れたのだ。お前など恐るるに足らぬ。」" }
+			{ "\"you", "^\"You shall die here, (.-)%. (.-) cannot hope to defeat me%.\"$", "c,rA", "「ここがお前の墓場だ、%c。%rごときに我を倒せるはずがない。」" }
+			{ "\"you", "^\"You, a mere (.-) challenge the might of (.-)%? Hah!\"$", "r,n", "「たかが%rの分際で、%nの力に挑もうというのか？ふはは！」" }
+			{ "\"i a", "^\"I am the Mother of all Dragons! You cannot hope to defeat me%.\"$", "", "「我はすべてのドラゴンの母ぞ！お前に我を倒すことなどできぬ。」" }
+			{ "\"my ", "^\"My claws are sharp now%. I shall rip you to shreds!\"$", "", "「わが爪は今や研ぎ澄まされておる。お前をずたずたに引き裂いてくれよう！」" }
+			{ "", "^\"(.-) has deserted you, (.-)%. This is my domain%.\"$", "d,c", "「%dはお前を見放したぞ、%c。ここは我の領域だ。」" }
+			{ "", "^\"(.-) is immune to her own breath weapons%. You should use magic upon her that she does not use herself%.\"$", "nC", "「%nは自らのブレス攻撃を無効化する。彼女自身が操らぬ魔法で攻めるがよい。」" }
+			{ "\"whe", "^\"When you encounter (.-), call upon (.-) for assistance%.\"$", "n,d", "「%nと相まみえた折には、%dに助けを求めるのだ。」" }
+			{ "\"the", "^\"There will be nowhere to hide inside (.-) inner sanctum%.\"$", "ns", "「%nの奥の間には、身を隠せる場所などどこにもない。」" }
+			{ "\"you", "^\"Your best chance with (.-) will be to keep moving%.\"$", "n", "「%nを相手にするなら、動き続けることこそが最大の勝機だ。」" }
+			{ "\"do ", "^\"Do not be distracted by the great treasures in (.-) lair%. Concentrate on (.-)%.\"$", "ns,o", "「%nの巣窟にある莫大な財宝に気を取られるな。%oに集中せよ。」" }
+			{ "", "^\"(.-) is the only object that (.-) truly fears%.\"$", "oC,n", "「%nが真に恐れるものは、ただ%oのみだ。」" }
+			{ "\"do ", "^\"Do not be fooled by (.-) size%. She is fast, and it is rumored that she uses magic%.\"$", "ns", "「%nの巨体に惑わされるな。動きは素早く、魔法すら操るという噂だ。」" }
+			{ "\"i w", "^\"I would send a party of (.-) with you, but we will need all of our strength to defend ourselves%.\"$", "gP", "「%gの一隊を同行させたいところだが、ここを守り抜くだけで精一杯なのだ。」" }
+			{ "\"rem", "^\"Remember, be (%S+) at all times%. This is your strength%.\"$", "a", "「忘れるな、常に%aであれ。それこそがお前の力となる。」" }
+			{ "\"if ", "^\"If only we had an amulet of reflection, this would not have happened%.\"$", "", "「反射の魔除けさえあれば、このようなことにはならなかったものを。」" }
+			{ "[you", "^%[You arrive back at (.-), but something is wrong here%.%]$", "H", "[%Hに戻ってきたが、どこか様子がおかしい。]" }
+			{ "[you", "^%[You enter a large cavern%. (.-) is present%.%]$", "nC", "[広大な洞窟に入った。%nがそこにいる。]" }
+			{ "once", "^Once again, you find yourself in the lair of (.-)%.$", "n", "あなたは再び%nの巣窟に足を踏み入れた。" }
+			{ "", "^%[(.-) fills you with a feeling of power%.%]$", "oC", "[%oがあなたに満ちあふれる力を授ける。]" }
+			{ "\"the", "^\"The rains have returned and the land grows lush again%.\"$", "", "「雨が戻り、大地は再び緑豊かに蘇った。」" }
+			{ "\"pea", "^\"Peace has returned, give thanks to (.-)!\"$", "d", "「平和が戻った。%dに感謝を！」" }
+			{ "\"wel", "^\"Welcome back! Did you find (.-)%?\"$", "o", "「おかえり！%oは見つかったか？」" }
+			{ "\"so,", "^\"So, (.-), tell us the story of your fight with (.-)%.\"$", "p,n", "「さあ、%p、%nとの戦いの話を聞かせてくれよ。」" }
+			{ "", "^\"(.-) grows old%. Perhaps you will guide us after he ascends%.\"$", "lC", "「%lも老いたな。彼が昇天された後は、お前が俺たちを導いてくれるのだろうな。」" }
+			{ "\"we ", "^\"We have not been able to gather as much food since the Giants sealed off our access to the outer world%.\"$", "", "「巨人たちが外界への道を塞いで以来、十分な食料を集められずにいるんだ。」" }
+			{ "\"sin", "^\"Since (.-) sent her minions, we have been constantly fighting%.\"$", "n", "「%nが手下どもを送り込んできてから、ずっと戦いが絶えないんだ。」" }
+			{ "\"i h", "^\"I have heard your vision quest was successful%. Is this so%?\"$", "", "「お前の啓示の旅が成功したと聞いたが、本当なのか？」" }
+			{ "\"so,", "^\"So, tell me, (.-), how have you fared%?\"$", "p", "「なあ、教えてくれ、%p、これまでの旅はどうだった？」" }
+			{ "", "^\"(.-) grows old%. We know not who will guide us after he ascends%.\"$", "lC", "「%lも老いたな。彼が昇天された後、誰が俺たちを導くのか見当もつかないよ。」" }
+			{ "[\"ta", "^%[\"Take the Amulet to the altar of (.-) on the Astral Plane and offer it%.\"%]$", "d", "[「魔除けを星界の%dの祭壇へ運び、捧げるのだ。」]" }
+			{ "[\"yo", "^%[\"You have returned%. We are in dire need of your help%.\"%]$", "", "[「よく戻った。今こそお前の力が切実に必要なのだ。」]" }
+			{ "[\"yo", "^%[\"You have betrayed the (%S+)%. Begone!\"%]$", "L", "[「お前は%Lを裏切った。立ち去れ！」]" }
+			{ "\"aga", "^\"Again, you return to us, (.-)%. Let me see if you are ready now%.\"$", "p", "「また戻ってきたな、%pよ。今度こそ準備が整ったか確かめさせてもらおう。」" }
+			{ "\"ah,", "^\"Ah, (.-)%. Are you finally ready%?\"$", "p", "「おお、%pよ。ついに準備が整ったか？」" }
+			{ "[you", "^%[You (%S+) many large claw marks, smell carrion, and notice bones%.%]$", "x", "[数多くの大きな爪痕を%x。腐肉の臭いが漂い、骨が散乱している。]" }
+			{ "once", "^Once again, you approach (.-)%.$", "i", "あなたは再び%iへと近づいた。" }
+			{ "", "^%[(.-) threatens to eat you%.%]$", "nC", "[%nはあなたを喰らい尽くすと脅している。]" }
+			{ "\"you", "^\"You are getting annoying, (.-)%. Prepare to die%.\"$", "c", "「目障りになってきたぞ、%c。死ぬ覚悟をせよ。」" }
+			{ "\"i'l", "^\"I'll have (.-) from you, (.-)%. You shall die%.\"$", "o,c", "「お前から%oを取り返してやるぞ、%c。ここで死ぬがよい。」" }
+			{ "once", "^Once again, you arrive back at (.-)%.$", "H", "あなたは再び%Hへ戻ってきた。" }
+			{ "[\"ta", "^%[\"Take (.-) with you%. It will help in your quest for the Amulet of Yendor%.\"%]$", "o", "[「%oを携えて行け。イェンダーの魔除けを探す旅の助けとなろう。」]" }
+			{ "[\"yo", "^%[\"You are the keeper of (.-) now%. Return to (.-) to search for the Amulet%.%]$", "o,Z", "[「今や%oの守護者はお前だ。%Zへ戻り、魔除けを探し続けよ。」]" }
+		Hea :
+			{ "[tra", "^%[Travel to (.-) on your way to recover (.-) from (.-)%.%]$", "i,o,n", "[%iへ赴き、%nから%oを奪還せよ。]" }
+			{ "[ret", "^%[Return when you are more (%S+)%.%]$", "a", "[さらに%aに近づいてから戻ってこい。]" }
+			{ "[you", "^%[You are too inexperienced%. Return when you are (.-)%.%]$", "Ra", "[経験が足りない。%Rになってから戻ってこい。]" }
+			{ "\"the", "^\"They might as well give scalpels to wizards as to let you try to use (.-)!\"$", "o", "「お前に%oを使わせるくらいなら、魔法使いにメスを持たせたほうがマシだな！」" }
+			{ "\"if ", "^\"If I could strike (.-), surrounded by (%S+) (.-), imagine what I can do to you here by yourself%.\"$", "l,lj,gP", "「%gどもに囲まれた%lでさえ俺は叩きのめしたんだ。ここで独りきりの貴様をどう料理してやれるか、想像してみろ！」" }
+			{ "\"i w", "^\"I will put my (.-) to work making a physic out of your ashes%.\"$", "Rp", "「俺の配下の%Rどもに、貴様の灰から煎じ薬を作らせてやるぜ。」" }
+			{ "\"as ", "^\"As we speak, Hades gathers your patients to join you%.\"$", "", "「今この瞬間にも、ハデスが貴様の患者どもを集めてお前と合流させようとしているぞ。」" }
+			{ "\"aft", "^\"After I'm done with you, I'll destroy (.-) as well%.\"$", "l", "「貴様を片づけたら、次は%lも滅ぼしてやる。」" }
+			{ "\"you", "^\"You will have to kill me if you ever hope to leave this place%.\"$", "", "「ここから生きて出たいなら、俺を殺していくしかないな。」" }
+			{ "\"i w", "^\"I will impale your head on my caduceus for all to see%.\"$", "", "「貴様の首を俺のカドゥケウスに突き刺し、皆の晒し者にしてやる。」" }
+			{ "\"the", "^\"There is no materia medica in your sack which will cure you of me!\"$", "", "「貴様の袋の中に、俺という病を治せる薬草など入っていないぞ！」" }
+			{ "\"do ", "^\"Do not fight too hard, I want your soul strong, not weakened!\"$", "", "「あまり激しく抗うなよ。俺が欲しいのは弱った魂ではなく、健やかな魂なのだ！」" }
+			{ "\"you", "^\"You should have stopped studying at veterinary%.\"$", "", "「獣医学のあたりで学ぶのをやめておくべきだったな。」" }
+			{ "\"rem", "^\"Remember, (.-), to always wash your hands before operating%.\"$", "p", "「忘れるなよ、%p、手術の前には必ず手を洗うのだ。」" }
+			{ "", "^\"(.-) has no real magic of (%S+) own%. To this (%S+) is vulnerable%.\"$", "nC,nj,nh", "「%n自身は真の魔法を持たぬ。それゆえ魔法には脆いのだ。」" }
+			{ "\"if ", "^\"If you have been true to (.-), you can draw on the power of (.-)%.\"$", "d,o", "「%dへの信仰に誠実であるならば、%oの力を引き出せるはずだ。」" }
+			{ "\"bri", "^\"Bring with you antidotes for poisons%.\"$", "", "「毒に対する解毒薬を携えていくのだ。」" }
+			{ "\"rem", "^\"Remember this, (.-) can twist the powers of (.-) to hurt instead of heal%.\"$", "n,o", "「心に留めておけ、%nは%oの力を歪め、癒やしではなく傷つけるために操ることができるのだ。」" }
+			{ "\"i h", "^\"I have sent for Chiron, but I am afraid he will come too late%.\"$", "", "「ケイローンに使いを送ったが、間に合わぬかもしれぬと案じている。」" }
+			{ "\"may", "^\"Maybe when you return the snakes will once again begin to shed%.\"$", "", "「お前が戻る頃には、蛇たちも再び脱皮を始めるかもしれぬな。」" }
+			{ "\"the", "^\"The plague grows worse as we speak%. Hurry, (.-)!\"$", "p", "「こうしている間にも疫病は悪化している。急ぐのだ、%p！」" }
+			{ "\"man", "^\"Many times (.-) has caused trouble in these lands%. It is time that (%S+) was eradicated like the diseases (%S+) has caused%.\"$", "n,nh,nh", "「%nは幾度もこの地に災いをもたらしてきた。自ら広めた病と同じく、今こそ根絶すべき時だ。」" }
+			{ "\"wit", "^\"With but one eye, (.-) should be easy to blind%. Remember this%.\"$", "n", "「目が一つしかない%nなら、視力を奪うのは容易いはずだ。覚えておけ。」" }
+			{ "[you", "^%[You arrive back at (.-) and must find (.-)%.%]$", "H,l", "[%Hに戻ってきた。%lを探し出さねばならない。]" }
+			{ "[you", "^%[You have reached the lair of (.-)%. Take (.-) away from (%S+)%.%]$", "n,o,ni", "[%nの巣窟に到達した。%oを奪い返せ。]" }
+			{ "once", "^Once again, you (%S+) the Isle of (.-) in the distance%.$", "x,n", "再び遠くに%nの島を%x。" }
+			{ "[you", "^%[You feel the healing power of (.-) and should return it to (.-)%.%]$", "o,l", "[%oの癒やしの力を感じた。%lのもとへ持ち帰るべきだ。]" }
+			{ "\"did", "^\"Did you read that new treatise on the therapeutic use of leeches%?\"$", "", "「ヒルを用いた治療法についての新しい論文はもう読んだかい？」" }
+			{ "\"pai", "^\"Paint a red caduceus on your shield and monsters won't hit you%.\"$", "", "「盾に赤いカドゥケウスを描いておけば、怪物も攻撃してこないそうだぞ。」" }
+			{ "\"how", "^\"How are you feeling%? Perhaps a good bleeding will improve your spirits%.\"$", "", "「体調はどうだい？一度しっかり血抜きすれば気分も晴れるかもしれないよ。」" }
+			{ "\"hav", "^\"Have you heard the absurd new theory that diseases are caused by microscopic organisms, and not ill humors%?\"$", "", "「あの馬鹿げた新説を聞いたかい？病気の原因は悪しき体液ではなく、目に見えないほど小さな生き物だっていうんだぜ？」" }
+			{ "\"i s", "^\"I see that you bring (.-), now you can cure this plague!\"$", "o", "「%oを持ち帰ったんだな！これでこの疫病を治せるぞ！」" }
+			{ "\"did", "^\"Did you read that new treatise on the therapeutic use of leeches%?\"$", "", "「ヒルを用いた治療法についての新しい論文はもう読んだかい？」" }
+			{ "\"pai", "^\"Paint a red caduceus on your shield and monsters won't hit you%.\"$", "", "「盾に赤いカドゥケウスを描いておけば、怪物も攻撃してこないそうだぞ。」" }
+			{ "\"i p", "^\"I passed handwriting so they are demoting me a rank%.\"$", "", "「筆跡試験に合格してしまったせいで、階級を一つ落とされるんだ。」" }
+			{ "\"i'v", "^\"I've heard that even (.-) has not been able to cure Chiron%.\"$", "l", "「%lでさえ、ケイローンを治せなかったと聞いているよ。」" }
+			{ "\"we ", "^\"We think (.-) has used (%S+) alchemists, and (.-), to unleash a new disease we call 'the cold' on Gehennom%.\"$", "n,nj,o", "「%nは配下の錬金術師と%oを使って、ゲヘナ深淵に『風邪』と呼ぶ新種の病を放ったんじゃないかと思ってるんだ。」" }
+			{ "[\"yo", "^%[\"You have recovered the Amulet%. Travel to the Astral Plane and return it to (.-)%.\"%]$", "d", "[「魔除けを奪還したな。星界へ赴き、%dへ返還せよ。」]" }
+			{ "", "^%[(.-) curses you as (%S+) dies%.%]$", "nC,nh", "[%nは死に際にあなたへ呪いを吐きかけた。]" }
+			{ "", "^%[(.-) is weak from the struggle with (.-)%. (%S+) wants to examine you%.%]$", "l,n,lH", "[%lは%nとの戦いで衰弱している。%lはあなたを診察しようとしている。]" }
+			{ "[you", "^%[You are a failure as a healer%.%]$", "", "[治療師として、あなたは失格だ。]" }
+			{ "[you", "^%[You have reached (.-) but all is not well%.%]$", "i", "[%iに到達したが、ただならぬ気配が漂っている。]" }
+			{ "once", "^Once again you stand at the entrance to (.-)%.$", "i", "あなたは再び%iの入口に立っている。" }
+			{ "[\"i ", "^%[\"I will take your life, then defeat (.-)%.\"%]$", "l", "[「貴様の命を奪い、そのうえで%lを倒してやる。」]" }
+			{ "\"unl", "^\"Unlike your patients, you seem to keep coming back, (.-)!\"$", "p", "「貴様の患者どもとは違って、お前は何度も舞い戻ってくるようだな、%p！」" }
+			{ "\"whi", "^\"Which would you like, (.-)%? Boils, pleurisy, convulsions%?\"$", "p", "「どれがお望みだ、%p？腫れ物か、胸膜炎か、それともけいれんか？」" }
+			{ "", "^%[(.-) touches (.-) and tells (%S+) (.-) to do so too, then tells you to take it with you%.%]$", "l,o,lj,gP", "[%lは%oに触れ、配下の%gたちにも同様にさせた後、それを携えて行くよう告げた。]" }
+			{ "", "^%[(.-) tells you to keep (.-) and return to (.-) to search for the Amulet%.%]$", "l,o,Z", "[%lは%oを携え、%Zへ戻って魔除けを探すよう告げた。]" }
+		Kni :
+			{ "[pas", "^%[Pass through (.-) to reach (.-)%. Destroy (%S+) and return with (.-)%.%]$", "i,n,ni,o", "[%iを越えて%nのもとへ向かえ。%nを討ち、%oを持ち帰れ。]" }
+			{ "[go ", "^%[Go and do penance%. Return when you are truly (%S+)%.%]$", "a", "[罪を償え。真に%aとなったときに戻るがよい。]" }
+			{ "[you", "^%[You are not prepared to face (.-)%. Return when you are (.-)%.%]$", "n,Ra", "[%nに挑むにはまだ力不足だ。%Rとなってから戻るがよい。]" }
+			{ "\"a m", "^\"A mere (.-) can never withstand me!\"$", "r", "「たかが%rごときが、我に抗えるものか！」" }
+			{ "\"i s", "^\"I shall kill thee now, and feast!\"$", "", "「今ここで貴様を屠り、喰らってくれるわ！」" }
+			{ "\"pun", "^\"Puny (.-)%. What manner of death dost thou wish%?\"$", "c", "「ちっぽけな%cめ。どのような死に様がお望みだ？」" }
+			{ "\"fir", "^\"First thee, (.-), then I shall feast upon (.-)%.\"$", "p,l", "「まずは貴様だ、%p。その次に%lを喰らってやろう。」" }
+			{ "\"hah", "^\"Hah! Thou hast failed, (.-)%. Now thou shalt die%.\"$", "r", "「はっ！　敗れたな、%r。さあ、死ぬがよい。」" }
+			{ "\"die", "^\"Die, (.-)%. Thou art as nothing against my might%.\"$", "c", "「死ね、%c。我が力の前では、貴様など塵芥にすぎぬ。」" }
+			{ "\"i s", "^\"I shall suck the marrow from thy bones, (.-)%.\"$", "c", "「貴様の骨の髄まで吸い尽くしてくれるわ、%c！」" }
+			{ "\"let", "^\"Let's see%.%.%. Baked%? No%. Fried%? Nay%. Broiled%? Yea verily, that is the way I like my (.-) for dinner%.\"$", "c", "「さてと……蒸し焼きか？　いや違う。揚げ物か？　それも違う。あぶり焼きだ！　そう、今宵の晩餐にいただく%cは、あぶり焼きに限るわ。」" }
+			{ "\"thy", "^\"Thy strength waneth, (.-)%. The time of thy death draweth near%.\"$", "p", "「貴様の力は衰えておるぞ、%p。死の刻はもう目前だ。」" }
+			{ "\"cal", "^\"Call upon thy precious (.-), (.-)%. It shall not avail thee%.\"$", "d,p", "「大事にしている%dの名でも呼ぶがいい、%p。何の役にも立たぬがな。」" }
+			{ "\"rem", "^\"Remember, (.-), follow always the path of (.-)%.\"$", "p,d", "「忘れるな、%p。常に%dの道に従うのだ。」" }
+			{ "\"tho", "^\"Though (.-) is verily a mighty foe, We have confidence in thy victory%.\"$", "n", "「%nはまことに強敵だが、余はそなたの勝利を信じておる。」" }
+			{ "\"bew", "^\"Beware, for (.-) hath surrounded (%S+)self with hordes of foul creatures%.\"$", "n,ni", "「気をつけよ、%nは忌まわしき魔物の大群で周囲を固めておる。」" }
+			{ "\"gre", "^\"Great treasure, 'tis said, is hoarded in the lair of (.-)%.\"$", "n", "「聞くところでは、%nの巣窟には莫大な財宝が蓄えられておるそうだ。」" }
+			{ "\"if ", "^\"If thou possessest (.-), (.-), (.-) magic shall therewith be thwarted%.\"$", "o,p,ns", "「%oを手にすれば、%pよ、%nの魔力もそれで退けられよう。」" }
+			{ "\"the", "^\"The gates of (.-) are guarded by forces unseen, (.-)%. Go carefully%.\"$", "i,p", "「%iの門は目に見えぬ力に守られておる、%p。慎重に進め。」" }
+			{ "\"ret", "^\"Return (.-) to Us quickly, (.-)%.\"$", "o,p", "「一刻も早く%oを余のもとへ持ち帰れ、%p。」" }
+			{ "\"des", "^\"Destroy (.-), (.-), else (.-) shall surely fall%.\"$", "n,p,H", "「%nを討ち果たせ、%p。さもなくば%Hは必ずや滅びよう。」" }
+			{ "\"cal", "^\"Call upon (.-) when thou art in need%.\"$", "d", "「窮地に陥ったときは%dに助けを求めるのだ。」" }
+			{ "\"to ", "^\"To find (.-), thou must keep thy heart pure%.\"$", "i", "「%iを見つけ出すには、心を清らかに保たねばならぬ。」" }
+			{ "[sig", "^%[Signs of battle include long gouges in the walls of (.-)%.%]$", "H", "[戦いの痕跡として、%Hの城壁に長い爪痕が残っている。]" }
+			{ "[you", "^%[You (%S+) the entrance to a cavern inside a hill%.%]$", "x", "[丘の内部へ続く洞窟の入口を%x。]" }
+			{ "agai", "^Again, you stand at the entrance to (.-) lair%.$", "ns", "再び、%nの巣窟の入口に立っている。" }
+			{ "[you", "^%[You feel the magic of (.-)%.%]$", "o", "[%oの魔力を感じ取った。]" }
+			{ "\"hai", "^\"Hail, (.-)! Verily, thou lookest well%.\"$", "p", "「ご機嫌麗しゅう、%p殿！　誠にお健やかとお見受けいたします。」" }
+			{ "\"so,", "^\"So, (.-), didst thou find (.-) in the fens near (.-)%?\"$", "p,n,i", "「それで、%p殿、%iの近くの沼地で%nを見つけ出されたのですか？」" }
+			{ "\"wor", "^\"Worthy (.-), hast thou proven thy right purpose on the body of (.-)%?\"$", "p,n", "「気高き%p殿、%nの身をもって正しき大義を証明なされましたか？」" }
+			{ "\"ver", "^\"Verily, (.-) could have no better champion, (.-)%.\"$", "l,p", "「誠に、%lにとってあなた以上の守護騎士はおられますまい、%p殿。」" }
+			{ "\"has", "^\"Hast thou indeed recovered (.-)%?\"$", "o", "「まことに%oを取り戻されたのですか？」" }
+			{ "\"hai", "^\"Hail, (.-)! Verily, thou lookest well%.\"$", "p", "「ご機嫌麗しゅう、%p殿！　誠にお健やかとお見受けいたします。」" }
+			{ "\"the", "^\"There is word, (.-), that (.-) hath been sighted in the fens near (.-)%.\"$", "p,n,i", "「噂によれば、%p殿、%iの近くの沼地で%nの姿が目撃されたそうです。」" }
+			{ "\"tho", "^\"Thou art our only hope now, (.-)%.\"$", "p", "「今やあなただけが我らの唯一の希望です、%p殿。」" }
+			{ "\"ver", "^\"Verily, (.-) could have no better champion, (.-)%.\"$", "l,p", "「誠に、%lにとってあなた以上の守護騎士はおられますまい、%p殿。」" }
+			{ "\"man", "^\"Many brave (.-) died when (.-) attacked%.\"$", "cP,n", "「%nの襲撃により、数多の勇敢なる%cが命を落としました。」" }
+			{ "[tak", "^%[Take the Amulet to the Astral Plane and deliver it to (.-)%.%]$", "d", "[魔除けを星界へ運び、%dに捧げよ。]" }
+			{ "", "^%[(.-) curses you as (%S+) dies%.%]$", "nC,nh", "[%nは死の間際にあなたを呪った。]" }
+			{ "", "^%[(.-) checks whether you are ready for a great undertaking%.%]$", "lC", "[%lは大業に挑む備えがあなたにあるか見極めようとしている。]" }
+			{ "[you", "^%[You are a disgrace as (.-)%.%]$", "ca", "[あなたは%cとしての面目を完全に失った。]" }
+			{ "\"wel", "^\"Welcome again, (.-)%. We hope thou art ready now%.\"$", "p", "「よくぞ戻った、%pよ。今度こそ備えが整っておることを望む。」" }
+			{ "\"onc", "^\"Once again, thou standest before Us, (.-)%. Art thou ready now%?\"$", "p", "「再び余の前に立ったな、%pよ。今こそ備えは整ったか？」" }
+			{ "[you", "^%[You have reached (.-) and can (%S+) a shrine%.%]$", "i,x", "[%iに到達し、社を%x。]" }
+			{ "agai", "^Again, you stand at the foot of (.-)%.$", "i", "再び、%iの麓に立っている。" }
+			{ "", "^%[(.-) taunts you and issues a threat against (.-)%.%]$", "nC,H", "[%nはあなたをあざけり、%Hを滅ぼすと脅した。]" }
+			{ "\"aga", "^\"Again, thou challengest me, (.-)%? So be it%. Thou wilt die here%.\"$", "r", "「また我に挑むというのか、%r？　よかろう、ここで果てるがいい。」" }
+			{ "\"tho", "^\"Thou art truly foolish, (.-)%. I shall dispatch thee anon%.\"$", "r", "「まことに愚かな奴よ、%r。今すぐ片付けてくれよう。」" }
+			{ "once", "^Once again you stand in the shadows of (.-)%.$", "H", "再び、%Hの陰に立っている。" }
+			{ "", "^%[(.-) is yours now%. It will aid in your search for the Amulet%.%]$", "oC", "[%oはあなたのものとなった。魔除け探索の助けとなるだろう。]" }
+			{ "[you", "^%[You are the keeper of (.-)%. Return to (.-) and find the Amulet%.%]$", "o,Z", "[あなたは%oの守り手だ。%Zへ戻り、魔除けを探し出せ。]" }
+			{ "\"wel", "^\"Well met, (.-)%. How goeth thy search for the Amulet of Yendor%?\"$", "p", "「よくぞ参った、%pよ。イェンダーの魔除けを探す旅の首尾はいかがかな？」" }
+		Mon :
+			{ "[fin", "^%[Find (.-), then continue to (.-) lair%. Defeat (%S+) and return with (.-)%.%]$", "i,ns,ni,o", "[%iを探し出し、さらに%nの巣窟へ向かえ。%nを倒し、%oを持ち帰れ。]" }
+			{ "[you", "^%[You must atone%. Come back when you are worthy of (.-)%.%]$", "d", "[罪を償わねばならない。%dにふさわしき者となってから戻れ。]" }
+			{ "[you", "^%[You are not ready to face (.-)%. Come back when you are (.-)%.%]$", "n,Ra", "[%nに挑む備えがまだ整っていない。%Rとなってから戻れ。]" }
+			{ "\"sub", "^\"Submit to my will, (.-), and I shall spare you%.\"$", "c", "「我が意志に屈せよ、%c。さすれば命だけは助けてやろう。」" }
+			{ "\"you", "^\"Your puny powers are no match for me, (.-)%.\"$", "c", "「その程度のちっぽけな力では、私の敵ではないぞ、%c。」" }
+			{ "\"i s", "^\"I shall have you turned into a zombie for my pleasure!\"$", "", "「お前をゾンビに変えて、我が慰みものにしてくれよう！」" }
+			{ "\"des", "^\"Despair now, (.-)%. (.-) cannot help you%.\"$", "r,d", "「絶望するがいい、%r。%dとてお前を救うことはできぬ。」" }
+			{ "\"i s", "^\"I shall feast upon your soul for many days, (.-)%.\"$", "c", "「何日もかけて、お前の魂をじっくり味わってやろう、%c。」" }
+			{ "\"you", "^\"Your death will be slow and painful%. That I promise!\"$", "", "「お前の死は長く苦痛に満ちたものとなる。それだけは約束してやろう！」" }
+			{ "\"you", "^\"You cannot defeat (.-), you fool%. I shall kill you now%.\"$", "n", "「愚か者め、%nを倒すことなどできはせぬ。今ここで息の根を止めてやろう。」" }
+			{ "\"you", "^\"Your precious (.-) will be my next victim%.\"$", "lt", "「お前の敬愛する%lが、次の餌食となる番だ。」" }
+			{ "\"i f", "^\"I feel your powers failing you, (.-)%. You shall die now%.\"$", "r", "「お前の力が尽きかけているのがわかるぞ、%r。今こそ死の時だ。」" }
+			{ "\"wit", "^\"With (.-), nothing can stand in my way%.\"$", "o", "「%oを手にした今、我が道を阻めるものなど何もない。」" }
+			{ "\"you", "^\"You can prevail, if you rely on (.-)%.\"$", "d", "「%dを信じて頼れば、必ずや打ち勝つことができよう。」" }
+			{ "\"rem", "^\"Remember that (.-) has great magic at his command%.\"$", "n", "「%nが恐るべき魔力を操ることを、決して忘れてはならぬ。」" }
+			{ "\"be ", "^\"Be pure, my (%S+)%.\"$", "S", "「清らかな心を保つのだ、我が%Sよ。」" }
+			{ "\"bew", "^\"Beware, (.-) is surrounded by hordes of earth elementals%.\"$", "i", "「気をつけよ、%iの周囲は土の精霊の大群に囲まれておる。」" }
+			{ "\"rem", "^\"Remember your studies, and you will prevail!\"$", "", "「これまでの修行を思い出せ。さすれば必ず勝利を掴めよう！」" }
+			{ "\"acq", "^\"Acquire and wear (.-) if you can%. They will aid you against (.-)%.\"$", "o,n", "「できることなら%oを手に入れ、身につけるがよい。%nとの戦いで力となるはずだ。」" }
+			{ "\"cal", "^\"Call upon (.-) when your need is greatest%. You will be answered%.\"$", "d", "「最も窮地に陥ったとき、%dに祈りを捧げよ。必ずや応えがあろう。」" }
+			{ "\"rem", "^\"Remember to use the elementals' strength against them!\"$", "", "「精霊どもの力を逆手に取って戦うことを忘れるな！」" }
+			{ "\"do ", "^\"Do not lose faith, (.-)%. If you do so, (.-) will grow stronger%.\"$", "p,n", "「信仰を失ってはならぬ、%p。心が揺らげば、それだけ%nの力が増してしまう。」" }
+			{ "\"wea", "^\"Wear (.-)%. They will assist you in your efforts%.\"$", "o", "「%oを身につけよ。そなたの助けとなるであろう。」" }
+			{ "[you", "^%[You have reached (.-) but something is wrong%. (.-) needs your aid%.%]$", "H,lC", "[%Hに到達したが異変が起きている。%lが助力を求めている。]" }
+			{ "[you", "^%[You are surrounded by brimstone, lava, and elementals%.%]$", "", "[硫黄と溶岩、そして精霊どもに囲まれている。]" }
+			{ "agai", "^Again, you have invaded (.-) domain%.$", "ns", "再び、%nの領域へ踏み込んだ。" }
+			{ "[you", "^%[You feel the essence of (.-) and realize that you should take (.-) to (.-)%.%]$", "d,o,l", "[%dの気配を感じ、%oを%lのもとへ持ち帰るべきだと悟った。]" }
+			{ "\"gre", "^\"Greetings, honorable (.-)%. It is good to see you again%.\"$", "r", "「ご機嫌よう、気高き%rよ。再びお会いできて嬉しく存じます。」" }
+			{ "\"ah,", "^\"Ah, (.-)! Our deepest gratitude for all of your help%.\"$", "p", "「おお、%p！　これまでのご助力に、心より感謝申し上げます。」" }
+			{ "\"gre", "^\"Greetings, (%S+)%. Perhaps you will take some time to meditate with us%?\"$", "s", "「ご機嫌よう、%s。よろしければ我らと共に黙想のひとときを過ごしませんか？」" }
+			{ "\"wit", "^\"With this test behind you, may (.-) bring you enlightenment%.\"$", "d", "「この試練を乗り越えた今、%dがあなたに悟りをもたらされますように。」" }
+			{ "\"may", "^\"May (.-) be with you, (%S+)%.\"$", "d,s", "「%dのご加護があなたと共にありますように、%s。」" }
+			{ "\"gre", "^\"Greetings, honorable (.-)%. It is good to see you%.\"$", "r", "「ご機嫌よう、気高き%rよ。再びお会いできて嬉しく存じます。」" }
+			{ "\"ah,", "^\"Ah, (.-)! Surely you can help us in our hour of need%.\"$", "p", "「おお、%p！　この危急の折、あなたならきっと我らを助けてくださるでしょう。」" }
+			{ "\"gre", "^\"Greetings, (%S+)%. (.-) has great need of your help%.\"$", "s,lC", "「ご機嫌よう、%s。%lがあなたの助力を切に求めておられます。」" }
+			{ "\"ala", "^\"Alas, it seems as if even (.-) has deserted us%.\"$", "d", "「ああ、もはや%dさえも我らを見捨てられたかのようです。」" }
+			{ "\"may", "^\"May (.-) be with you, (%S+)%.\"$", "d,s", "「%dのご加護があなたと共にありますように、%s。」" }
+			{ "[tak", "^%[Take the Amulet to the Astral Plane and deliver it to (.-)%.%]$", "d", "[魔除けを星界へ運び、%dに捧げよ。]" }
+			{ "[as ", "^%[As (.-) dies, (%S+) threatens to return%.%]$", "n,nh", "[%nは死の間際に、再び戻ってくると言い残した。]" }
+			{ "", "^%[(.-) checks whether you are ready for the great challenge%.%]$", "lC", "[%lは大いなる試練に挑む備えがあなたにあるか見極めようとしている。]" }
+			{ "[you", "^%[You are a heretic and have failed utterly%.%]$", "", "[あなたは異端と断じられ、完全に期待を裏切ってしまった。]" }
+			{ "\"aga", "^\"Again, my (%S+), you stand before me%. Are you ready now to help us%?\"$", "S", "「再び我が前に立ったな、我が%Sよ。今こそ我らを助ける備えは整ったか？」" }
+			{ "\"onc", "^\"Once more, (.-), you stand within the sanctum%. Are you ready now%?\"$", "p", "「またも聖域に足を踏み入れたな、%p。今度こそ備えはできたか？」" }
+			{ "[you", "^%[You have reached (.-)%. (.-) lurks further ahead%.%]$", "i,nC", "[%iに到達した。%nはこのさらに先に潜んでいる。]" }
+			{ "agai", "^Again, you stand before (.-)%.$", "i", "再び、%iの前に立っている。" }
+			{ "[you", "^%[You are no (.-)%. You shall never regain (.-)%.%]$", "g,o", "[あなたは%gではない。%oを取り戻させはせぬと敵は言い放つ。]" }
+			{ "\"so,", "^\"So, (.-)%. Again you challenge me%.\"$", "r", "「ほう、%r。また私に挑むつもりか。」" }
+			{ "\"die", "^\"Die now, (.-)%. (.-) has no power here to aid you%.\"$", "r,d", "「今ここで死ね、%r。この地では%dの力もお前を救えぬ。」" }
+			{ "\"you", "^\"You shall die, (.-), and I will have (.-) back%.\"$", "r,o", "「お前はここで死に、%oは再び我が手に戻るのだ、%r。」" }
+			{ "once", "^Once again, you stand before (.-)%.$", "H", "再び、%Hの前に立っている。" }
+			{ "[kee", "^%[Keep (.-)%. (%S+) will help you recover the Amulet of Yendor%.%]$", "o,oH", "[%oを携えよ。イェンダーの魔除けを取り戻す助けとなるだろう。]" }
+			{ "[kee", "^%[Keep (.-) and return to (.-) to search for the Amulet%.%]$", "o,Z", "[%oを携え、%Zへ戻って魔除けを探し出せ。]" }
+			{ "\"wel", "^\"Welcome back, (.-)%. How is your quest for the Amulet going%?\"$", "p", "「よくぞ戻った、%p。魔除けを求める旅は順調かな？」" }
+		Pri :
+			{ "", "^%[(.-) invaded (.-) and captured (.-)%. Defeat (%S+) and retrieve (%S+)%.%]$", "nC,H,o,ni,oh", "[%nが%Hを襲い%oを奪った。%nを倒し、%oを取り戻せ。]" }
+			{ "[you", "^%[You have deviated from the path%. Return when you have purified yourself%.%]$", "", "[お前は道から外れた。身を清めてから戻るがよい。]" }
+			{ "", "^%[(.-) cannot withstand (.-)%. Come back when you are (.-)%.%]$", "rA,n,Ra", "[%rでは%nに抗えない。%Rになってから戻れ。]" }
+			{ "\"sub", "^\"Submit to my will, (.-), and I shall spare you%.\"$", "c", "「我が意志に屈せよ、%c。そうすれば命だけは助けてやろう。」" }
+			{ "\"you", "^\"Your puny powers are no match for me, (.-)%.\"$", "c", "「その程度のちっぽけな力では我が敵ではないぞ、%c。」" }
+			{ "\"i s", "^\"I shall have you turned into a zombie for my pleasure!\"$", "", "「お前をゾンビに変えて、慰み者にしてやろう！」" }
+			{ "\"des", "^\"Despair now, (.-)%. (.-) cannot help you%.\"$", "r,d", "「絶望せよ、%r。%dはお前を救えぬ。」" }
+			{ "\"i s", "^\"I shall feast upon your soul for many days, (.-)%.\"$", "c", "「お前の魂は幾日もかけてじっくり味わってやろう、%c。」" }
+			{ "\"you", "^\"Your death will be slow and painful%. That I promise!\"$", "", "「ゆっくりと、苦痛に満ちた死を与えてやろう。約束するぞ！」" }
+			{ "\"you", "^\"You cannot defeat (.-), you fool%. I shall kill you now%.\"$", "n", "「愚か者め、%nを倒せるはずがなかろう。今ここで殺してやる。」" }
+			{ "\"you", "^\"Your precious (.-) will be my next victim%.\"$", "lt", "「お前の大切な%lが次の餌食だ。」" }
+			{ "\"i f", "^\"I feel your powers failing you, (.-)%. You shall die now%.\"$", "r", "「お前の力が衰えていくのを感じるぞ、%r。今こそ死ぬ時だ。」" }
+			{ "\"wit", "^\"With (.-), nothing can stand in my way%.\"$", "o", "「%oがある限り、我が道を阻むものなど存在せぬ。」" }
+			{ "\"you", "^\"You can prevail, if you rely on (.-)%.\"$", "d", "「%dを信じ頼れば、きっと打ち勝てる。」" }
+			{ "\"rem", "^\"Remember that (.-) has great magic at his command%.\"$", "n", "「忘れるな、%nは強大な魔力を操る。」" }
+			{ "\"be ", "^\"Be pure, my (%S+)%.\"$", "S", "「清らかであれ、我が%Sよ。」" }
+			{ "\"bew", "^\"Beware, (.-) is surrounded by a great graveyard%.\"$", "i", "「気をつけよ、%iは広大な墓地に囲まれている。」" }
+			{ "\"you", "^\"You may be able to affect (.-) with magical cold%.\"$", "n", "「%nには魔法の冷気が効くかもしれぬ。」" }
+			{ "\"acq", "^\"Acquire and wear (.-) if you can%. It will aid you against (.-)%.\"$", "o,n", "「できることなら%oを手に入れ、身につけるがよい。%nとの戦いで力になってくれるはずだ。」" }
+			{ "\"cal", "^\"Call upon (.-) when your need is greatest%. You will be answered%.\"$", "d", "「真に窮した時は%dに呼びかけるのだ。必ずや応えがあろう。」" }
+			{ "\"the", "^\"The undead legions are weakest during the daylight hours%.\"$", "", "「アンデッドの軍勢は昼間のうちに最も弱まる。」" }
+			{ "\"do ", "^\"Do not lose faith, (.-)%. If you do so, (.-) will grow stronger%.\"$", "p,n", "「信仰を失ってはならぬ、%p。さもなくば%nはさらに力を増すであろう。」" }
+			{ "\"wea", "^\"Wear (.-)%. It will assist you against the undead%.\"$", "o", "「%oを身につけよ。不死者どもに対抗する助けとなろう。」" }
+			{ "[you", "^%[You are at (.-); the doors are closed%. (.-) needs your help!%]$", "H,lC", "[%Hに着いたが扉は閉ざされている。%lが助けを求めている！]" }
+			{ "[the", "^%[The stench of brimstone surrounds you, the shrieks and moans are endless%.%]$", "", "[硫黄の悪臭が漂い、絶叫とうめき声が止まない。]" }
+			{ "agai", "^Again, you have invaded (.-) domain%.$", "ns", "あなたは再び%nの領域へと踏み込んだ。" }
+			{ "[you", "^%[You feel (.-) as you pick up (.-); return (%S+) to (.-)%.%]$", "d,o,oh,l", "[%oを手にすると%dの気配を感じた。%oを%lのもとへ持ち帰れ。]" }
+			{ "\"gre", "^\"Greetings, (.-)%. It is good to see you again%.\"$", "r", "「ご機嫌よう、%r。またお会いできて嬉しく思います。」" }
+			{ "\"ah,", "^\"Ah, (.-)! Our deepest gratitude for all of your help%.\"$", "p", "「ああ、%p！これまでのご尽力に心より感謝申し上げます。」" }
+			{ "\"wel", "^\"Welcome back, (%S+)! With (.-), no undead can stand against us%.\"$", "s,o", "「お帰りなさい、%s！%oがあれば、もはやアンデッドなど恐るるに足りません。」" }
+			{ "\"pra", "^\"Praise be to (.-), for delivering us from (.-)%.\"$", "d,n", "「%nの手から我らをお救いくださった%dに賛美あれ。」" }
+			{ "\"may", "^\"May (.-) be with you, (%S+)%.\"$", "d,s", "「%dのご加護があなたとともにありますように、%s。」" }
+			{ "\"gre", "^\"Greetings, honored (.-)%. It is good to see you%.\"$", "r", "「ご機嫌よう、高名な%r。お会いできて光栄です。」" }
+			{ "\"ah,", "^\"Ah, (.-)! Surely you can help us in our hour of need%.\"$", "p", "「ああ、%p！この窮地を救ってくださるのはあなたをおいて他にいません。」" }
+			{ "\"gre", "^\"Greetings, (%S+)%. (.-) has great need of your help%.\"$", "s,lC", "「ご機嫌よう、%s。%lがあなたの助力を切に求めています。」" }
+			{ "\"ala", "^\"Alas, it seems as if even (.-) has deserted us%.\"$", "d", "「ああ、もはや%dにさえ見放されてしまったかのようです。」" }
+			{ "\"may", "^\"May (.-) be with you, (%S+)%.\"$", "d,s", "「%dのご加護があなたとともにありますように、%s。」" }
+			{ "[tak", "^%[Take the Amulet to the Astral Plane and offer it on (.-) altar%.%]$", "ds", "[魔除けを星界へ運び、%dの祭壇に捧げよ。]" }
+			{ "", "^%[(.-) dies%. Moloch is aware of you and angry at (.-)%.%]$", "nC,n", "[%nは倒れた。モロクはあなたに気づき、%nに怒りを向けた。]" }
+			{ "[you", "^%[You have returned and we need your help%. Are you ready%?%]$", "", "[戻ってきてくれたか。助けが必要だが、準備はできているか？]" }
+			{ "[you", "^%[You are a heretic who has deviated from the teachings of (.-)%.%]$", "d", "[お前は%dの教えから外れた異端者だ。]" }
+			{ "\"aga", "^\"Again, my (%S+), you stand before me%. Are you ready now to help us%?\"$", "S", "「再び我が前に立ったか、我が%Sよ。今度こそ我らを助ける準備はできているか？」" }
+			{ "\"onc", "^\"Once more, (.-), you stand within the sanctum%. Are you ready now%?\"$", "p", "「またしても聖域に足を踏み入れたか、%p。今度こそ覚悟はできているか？」" }
+			{ "[you", "^%[You have found (.-)%. The trail to (.-) lies ahead%.%]$", "i,n", "[%iを発見した。%nへ続く道はこの先にある。]" }
+			{ "agai", "^Again, you stand before (.-)%.$", "i", "あなたは再び%iの前に立っている。" }
+			{ "", "^%[(.-) has sent you, but you are no (.-)%. I shall destroy you%.%]$", "lC,gC", "[%lに遣わされたようだが、並の%gではないな。滅ぼしてくれる。]" }
+			{ "\"so,", "^\"So, (.-)%. Again you challenge me%.\"$", "r", "「ほう、%r。またも我に挑むというのか。」" }
+			{ "\"die", "^\"Die now, (.-)%. (.-) has no power here to aid you%.\"$", "r,d", "「今ここで死ね、%r。ここにはお前を助ける%dの力など及ばぬ。」" }
+			{ "\"you", "^\"You shall die, (.-), and I will have (.-) back%.\"$", "r,o", "「貴様は死ぬのだ、%r。そして%oは我が手に取り戻す。」" }
+			{ "once", "^Once again, you stand before (.-)%.$", "H", "あなたは再び%Hの前に立っている。" }
+			{ "[con", "^%[Congratulations, (.-)%. Keep (.-); go and recover the Amulet%.%]$", "p,o", "[見事だ、%p。%oを携え、魔除けを取り戻しに行け。]" }
+			{ "", "^%[(.-) is yours now%. Return to (.-) and find the Amulet%.%]$", "oC,Z", "[%oは今やあなたのものだ。%Zへ戻り魔除けを探せ。]" }
+			{ "\"wel", "^\"Welcome back, (.-)%. How is your quest for the Amulet going%?\"$", "p", "「お帰り、%p。魔除けを探す旅はどう進んでいる？」" }
+		Ran :
+			{ "", "^%[(.-) has stolen (.-)%. Infiltrate (.-) and retrieve (%S+) for us%.%]$", "nC,o,i,oh", "[%nが%oを奪った。%iへ潜入し、%oを取り戻せ。]" }
+			{ "[you", "^%[You are not sufficiently (%S+)%. Come back when you have purified yourself%.%]$", "a", "[お前の%aは不十分だ。身を清めてから戻ってこい。]" }
+			{ "[you", "^%[You are too inexperienced%. Come back when you are (.-)%.%]$", "Ra", "[お前は経験不足だ。%Rになってから戻れ。]" }
+			{ "\"you", "^\"Your (.-) is nothing, (.-)%. You are mine now!\"$", "d,c", "「お前の%dなど取るに足らん、%c。今やお前は我が獲物だ！」" }
+			{ "\"run", "^\"Run away little (.-)! You can never hope to defeat (.-)!\"$", "c,n", "「逃げ帰れ、ちっぽけな%cめ！%nに勝てるわけがなかろう！」" }
+			{ "\"my ", "^\"My servants will rip you to shreds!\"$", "", "「我が手下どもがお前をずたずたに引き裂いてくれるわ！」" }
+			{ "\"i s", "^\"I shall display your head as a trophy%. What do you think about that wall%?\"$", "", "「お前の首を戦利品として飾ってやろう。あの壁などはどうだ？」" }
+			{ "\"i s", "^\"I shall break your (.-) grove, and destroy all the (.-)!\"$", "ls,gP", "「%lの森を踏み荒らし、%gどもを一人残らず滅ぼしてやる！」" }
+			{ "", "^\"(.-) has abandoned you, (.-)%. You are doomed%.\"$", "d,c", "「%dはお前を見捨てたのだ、%c。破滅は免れん。」" }
+			{ "", "^\"(.-)%? (.-) sends a mere (.-) against me%? Hah!\"$", "rA,lC,r", "「%rだと？%lはたかが%rごときを我に差し向けたのか？はっ！」" }
+			{ "", "^\"(.-) has failed, (.-)%. (.-) will never leave here%.\"$", "lC,c,oC", "「%lは敗れたのだ、%c。%oは二度とここからは出られん。」" }
+			{ "\"you", "^\"You really think you can defeat me, eh (.-)%? You are wrong!\"$", "c", "「本気で我を倒せると思っているのか、%c？大間違いだ！」" }
+			{ "\"you", "^\"You weaken, (.-)%. I shall kill you now%.\"$", "c", "「弱ってきたな、%c。今ここで命を絶ってやろう。」" }
+			{ "\"it ", "^\"It is rumored that the Forest and Mountain Centaurs have resolved their ancient feud and now band together against us%.\"$", "", "「森ケンタウロスと山ケンタウロスが長年の確執を解き、手を組んで我らに敵対しているという噂だ。」" }
+			{ "", "^\"(.-) is strong, and very smart%.\"$", "nC", "「%nは強い上に、非常に頭が切れる。」" }
+			{ "\"use", "^\"Use (.-), when you find it%. It will help you survive to reach us%.\"$", "o", "「%oを見つけたら必ず使うのだ。我らのもとへ生還する助けになるだろう。」" }
+			{ "\"rem", "^\"Remember, let (.-) be your guide%.\"$", "d", "「忘れるな、%dを導き手とするのだ。」" }
+			{ "\"cal", "^\"Call upon (.-) when you face (.-)%. The very act of doing so will infuriate him, and give you advantage%.\"$", "d,n", "「%nと向かい合う時は%dの名を呼べ。それだけで奴は激昂し、お前に好機が訪れるはずだ。」" }
+			{ "", "^\"(.-) and his kind have always hated us%.\"$", "n", "「%nと奴の同族は昔から我らを憎み続けてきた。」" }
+			{ "\"we ", "^\"We cannot hold the grove much longer, (.-)%. Hurry!\"$", "p", "「もう長くは森を守りきれん、%p。急いでくれ！」" }
+			{ "\"to ", "^\"To infiltrate (.-), you must be very stealthy%.\"$", "i", "「%iへ潜入するには、細心の隠密行動が必要だ。」" }
+			{ "\"rem", "^\"Remember that (.-) is a braggart%. Trust not what he says%.\"$", "n", "「忘れるな、%nは法螺吹きだ。奴の言葉など信じてはならん。」" }
+			{ "\"you", "^\"You can triumph, (.-), if you trust in (.-)%.\"$", "p,d", "「%dを信じれば、きっと勝利をつかめるぞ、%p。」" }
+			{ "[the", "^%[The ancient forest grove is surrounded by centaurs%.%]$", "", "[古の森がケンタウロスたちに包囲されている。]" }
+			{ "[you", "^%[You descend into a subterranean complex%. Hooves clatter in the distance%.%]$", "", "[地下施設へ降り立った。遠くで蹄の音が響いている。]" }
+			{ "once", "^Once again, you enter the distorted castle of (.-)%.$", "n", "あなたは再び%nの歪んだ城へと足を踏み入れた。" }
+			{ "[you", "^%[You pick up (.-) and feel power%. It's time to return (%S+) to (.-)%.%]$", "o,oh,l", "[%oを拾い、その力を感じた。今すぐ%oを%lへ持ち帰れ。]" }
+			{ "", "^\"(.-)! I have not seen you in many moons%. How do you fare%?\"$", "pC", "「%p！幾月ぶりの再会だな。息災だったか？」" }
+			{ "\"bir", "^\"Birdsong has returned to the grove, surely this means you have defeated (.-)%.\"$", "n", "「森に鳥のさえずりが戻った。お前が%nを倒した証に違いない。」" }
+			{ "", "^\"(.-) seems to have regained some of his strength%.\"$", "lC", "「%lもいくらか生気を取り戻したようだ。」" }
+			{ "\"so,", "^\"So, tell us how you entered (.-), in case some new evil arises there%.\"$", "i", "「なあ、%iへどうやって潜り込んだのか教えてくれ。また新たな邪悪が湧いた時の備えにな。」" }
+			{ "\"is ", "^\"Is that truly (.-) that I see you carrying%?\"$", "o", "「お前が背負っているそれは、本当に%oなのか？」" }
+			{ "", "^\"(.-)! I have not seen you in many moons%. How do you fare%?\"$", "pC", "「%p！幾月ぶりの再会だな。息災だったか？」" }
+			{ "", "^\"(.-) continues to threaten the grove%. But we hold fast%.\"$", "nC", "「%nはなおも森を脅かし続けている。だが我らは踏みとどまっているぞ。」" }
+			{ "", "^\"(.-) is growing weak%. The magic required to defend the grove drains us%.\"$", "lC", "「%lは弱りつつある。森を守る魔法が我らの力を削り続けているのだ。」" }
+			{ "\"rem", "^\"Remember (.-) is hard to enter%. Beware the distraction of leatherwings%.\"$", "i", "「覚えておけ、%iは侵入が難しい。革翼のコウモリどもに気を取られるな。」" }
+			{ "\"we ", "^\"We must regain (.-)%. Without it we will be overrun%.\"$", "o", "「何としても%oを取り戻さねば。あれがなければ我らは押し潰されてしまう。」" }
+			{ "[you", "^%[You have the Amulet! Take it to the Astral Plane and offer it to (.-)%.%]$", "d", "[魔除けを手に入れた！星界へ運び、%dに捧げよ。]" }
+			{ "", "^%[(.-) curses you as (%S+) dies%.%]$", "nC,nh", "[%nは死の間際にあなたへ呪いをかけた。]" }
+			{ "[you", "^%[You have returned, (.-)%. We need your help%. Are you ready%?%]$", "p", "[戻ってきたな、%p。助けが必要だが、準備はできているか？]" }
+			{ "[you", "^%[You are not sufficiently (%S+)%. We renounce your (%S+)hood%.%]$", "a,s", "[お前の%aは不十分だ。%sの契りを断ち切る。]" }
+			{ "\"onc", "^\"Once again, (.-), you stand in our midst%. Are you ready now%?\"$", "p", "「再び我らの前に戻ってきたな、%p。今度こそ準備はできているか？」" }
+			{ "\"ah,", "^\"Ah, you are here again, (.-)%. Allow me to determine your readiness%.%.%.\"$", "p", "「ああ、また来てくれたか、%p。どれ、準備が整っているか確かめさせてもらおう……」" }
+			{ "[thi", "^%[This is (.-)%. There are bats nearby%. Beware the wumpus!%]$", "i", "[ここが%iだ。近くにコウモリがいる。ワンパスに気をつけろ！]" }
+			{ "[you", "^%[You are in (.-)%. There are pits%. There are bats nearby%.%]$", "i", "[あなたは%iにいる。穴があり、近くにコウモリもいる。]" }
+			{ "[you", "^%[You have come to recover (.-), but I shall keep (%S+) and you shall die%.%]$", "o,oh", "[%oを取り戻しに来たようだが、%oは渡さずお前を殺す。]" }
+			{ "\"bac", "^\"Back again, eh%? Well, a mere (.-) is no threat to me! Die, (.-)!\"$", "r,c", "「また舞い戻ってきたか？ふん、たかが%rごとき、我が脅威ではないわ！死ね、%c！」" }
+			{ "\"you", "^\"You haven't learned your lesson, (.-)%. You can't kill me! You shall die now%.\"$", "c", "「まだ懲りておらぬようだな、%c。貴様に我は殺せぬ！今ここで果てよ。」" }
+			{ "once", "^Once again, you stand before (.-)%.$", "H", "あなたは再び%Hの前に立っている。" }
+			{ "[you", "^%[You have succeeded%. Take (.-) with you as you go to find the Amulet%.%]$", "o", "[やり遂げたな。%oを携え、魔除けを探しに行け。]" }
+			{ "[you", "^%[You are the keeper of (.-) now%. Go and find the Amulet%.%]$", "o", "[あなたは今や%oの守り手だ。魔除けを探しに行け。]" }
+		Rog :
+			{ "[get", "^%[Get (.-) from (.-) and bring it to (.-)%.%]$", "o,n,l", "[%nから%oを奪い、%lのもとへ持ち帰れ。]" }
+			{ "[com", "^%[Come back when you are really (%S+)%.%]$", "a", "[真に%aとなってから戻れ。]" }
+			{ "", "^%[(.-) is not adequately trained to handle this job%.%]$", "rA", "[%r程度ではこの仕事は務まらない。]" }
+			{ "\"may", "^\"May I suggest a compromise%. Are you interested in gold or gems%?\"$", "", "「妥協案を出そうではないか。金貨や宝石に興味はないかね？」" }
+			{ "\"ple", "^\"Please don't force me to kill you%.\"$", "", "「どうか、私にあなたを殺させるような真似はしないでくれ。」" }
+			{ "\"gri", "^\"Grim times are upon us all%. Will you not see reason%?\"$", "", "「我々みなにとって厳しい時代だ。少しは道理をわきまえてはくれないか？」" }
+			{ "\"i k", "^\"I knew (.-), and you're no (.-), thankfully%.\"$", "l,lt", "「私は%lをよく知っている。ありがたいことに、あなたは%lとは似ても似つかぬようだがね。」" }
+			{ "\"it ", "^\"It is a shame that we are not meeting under more pleasant circumstances%.\"$", "", "「もっと穏やかな場で出会えなかったのが実に残念だ。」" }
+			{ "\"i w", "^\"I was once like you are now, (.-)%. Believe in me %-%- our way is better%.\"$", "p", "「かつての私も今のあなたと同じだった、%p。私を信じろ——我々の道の方がずっと正しい。」" }
+			{ "\"sta", "^\"Stay with me, and I will make you (.-) guardian%.\"$", "os", "「私のもとに留まれ。そうすればあなたを%oの守護者にしてやろう。」" }
+			{ "\"whe", "^\"When you return, with or without (.-), (.-) will have you killed%.\"$", "o,l", "「%oを持ち帰ろうが持ち帰るまいが、戻れば%lは必ずあなたを殺させるぞ。」" }
+			{ "\"do ", "^\"Do not be fooled; I am prepared to kill to defend (.-)%.\"$", "o", "「甘く見るな。%oを守るためなら、私は喜んで手を血に染める覚悟がある。」" }
+			{ "\"i c", "^\"I can reunite you with the Twain%. Oh, the stories you can swap%.\"$", "", "「あのトウェインの二人と再会させてやってもいいぞ。ああ、さぞや話が弾むことだろうな。」" }
+			{ "\"you", "^\"You don't seem to understand, (.-) isn't here so neither should you be!\"$", "o", "「まだ分からんのか？　%oはここにないんだ、だからお前もここにいる筋合いはない！」" }
+			{ "\"may", "^\"May (.-) curse you with lead fingers%. Get going!\"$", "d", "「%dの呪いで指先が鉛のように鈍っちまえ！　さっさと行け！」" }
+			{ "\"we ", "^\"We don't have all year%. GET GOING!\"$", "", "「一年中待ってやる暇はねえんだ。さっさと行け！」" }
+			{ "\"how", "^\"How would you like a scar necklace%? I'm just the jeweler to do it!\"$", "", "「傷跡の首飾りはどうだ？　俺はそういう細工の腕は確かなんでな！」" }
+			{ "\"laz", "^\"Lazy S%.O%.B%. Maybe I should call up someone else%.%.%.\"$", "", "「この怠け者のクソ野郎め。いっそ別の奴を呼ぶとするか……」" }
+			{ "\"may", "^\"Maybe I should open your skull and see if my instructions are inside%?\"$", "", "「いっそお前の頭蓋骨をかち割って、俺の指図が中に入ってるか確かめてやろうか？」" }
+			{ "\"thi", "^\"This is not a task you can complete in the afterlife, you know%.\"$", "", "「いいか、あの世へ行ってから片づけられる仕事じゃねえんだぞ。」" }
+			{ "\"ins", "^\"Inside every living person is a dead person trying to get out, and I have your key!\"$", "", "「生きている人間の内側には、外に出たがってる死人が閉じ込められてるもんだ——そして俺はお前の鍵を握ってるんだぜ！」" }
+			{ "\"we'", "^\"We're almost out of hell%-hound chow, so why don't you just get moving!\"$", "", "「ヘルハウンドの餌がそろそろ切れそうなんでな、さっさと動きやがれ！」" }
+			{ "\"you", "^\"You know, (.-) isn't going to come when you whistle%. You must get it yourself%.\"$", "o", "「いいか、口笛を吹いたって%oは飛んできちゃくれねえ。自分で取りに行くんだよ。」" }
+			{ "[you", "^%[You are in Ransmannsby, where you trained%. Find (.-)%.%]$", "l", "[かつて修行を積んだランズマンズビーにいる。%lを探せ。]" }
+			{ "[you", "^%[You sense (.-)%.%]$", "o", "[%oの気配を感じ取る。]" }
+			{ "the ", "^The hairs on the back of your neck whisper %-%- it's fear%.$", "", "うなじの毛が逆立ち、そっとささやく——やはり恐怖だ。" }
+			{ "[you", "^%[You pick up (.-) and know that (.-) should not have it%.%]$", "o,l", "[%oを手に入れ、%lには渡してはならないと悟る。]" }
+			{ "\"i w", "^\"I was sure wrong about Lady Tyvefelle's house; I barely got away with my life and lost my lock pick in the process%.\"$", "", "「ティヴェフェル夫人の屋敷は完全に読み違えたよ。命からがら逃げ出した挙句、解錠具まで失くしちまった。」" }
+			{ "\"you", "^\"You're back%? Even the Twain don't come back anymore%.\"$", "", "「戻ってきたのか？　あのトウェインの二人ですら、もう戻ってこないっていうのに。」" }
+			{ "\"can", "^\"Can you spare an old cutpurse a zorkmid for some grog%?\"$", "", "「老いぼれのスリに、安酒代の1ゾークミッドでも恵んでくれんか？」" }
+			{ "\"fri", "^\"Fritz tried to join the other side, and now he's hell%-hound chow%.\"$", "", "「フリッツは向こう側に寝返ろうとして、今じゃヘルハウンドの餌さ。」" }
+			{ "\"be ", "^\"Be careful what you steal, I hear the boss has perfected turning rocks into worthless pieces of glass%.\"$", "", "「盗むもんには気をつけな。なんでもボスは、石ころを値打ちのないガラス片に変える技を極めたらしいぜ。」" }
+			{ "\"i h", "^\"I hear that Lady Tyvefelle's household is lightly guarded%.\"$", "", "「ティヴェフェル夫人の屋敷は、警備が手薄らしいぜ。」" }
+			{ "\"you", "^\"You're back%? Even the Twain don't come back anymore%.\"$", "", "「戻ってきたのか？　あのトウェインの二人ですら、もう戻ってこないっていうのに。」" }
+			{ "\"can", "^\"Can you spare an old cutpurse a zorkmid for some grog%?\"$", "", "「老いぼれのスリに、安酒代の1ゾークミッドでも恵んでくれんか？」" }
+			{ "\"fri", "^\"Fritz tried to join the other side, and now he's hell%-hound chow%.\"$", "", "「フリッツは向こう側に寝返ろうとして、今じゃヘルハウンドの餌さ。」" }
+			{ "\"be ", "^\"Be careful what you steal, I hear the boss has perfected turning rocks into worthless pieces of glass%.\"$", "", "「盗むもんには気をつけな。なんでもボスは、石ころを値打ちのないガラス片に変える技を極めたらしいぜ。」" }
+			{ "[tak", "^%[Take the Amulet to the Astral Plane and find (.-) temple%.%]$", "ds", "[イェンダーの魔除けを星界へ運び、%dの神殿を探せ。]" }
+			{ "[bef", "^%[Before dying, (.-) tells you to use the (.-) wisely%.%]$", "n,o", "[死の間際、%nは%oを賢く使うよう告げた。]" }
+			{ "[you", "^%[You owe back dues to your guild%. You can pay them off if you're up to the job%.%]$", "", "[ギルドへの上納金が滞っている。仕事が務まるなら、それで借りを返せる。]" }
+			{ "[you", "^%[You must go%.%]$", "", "[ここを去らねばならない。]" }
+			{ "[are", "^%[Are you stupid or are you ready%?%]$", "", "[馬鹿なのか、それとも覚悟ができたのか？]" }
+			{ "thos", "^Those damn little hairs tell you that you are nearer to (.-)%.$", "o", "あの忌々しいうなじの産毛が、%oに近づいていると知らせている。" }
+			{ "not ", "^Not wanting to face (.-) without having stolen (.-), you continue%.$", "l,o", "%oを盗み出さずに%lと顔を合わせたくはないので、あなたは歩を進めた。" }
+			{ "\"ah!", "^\"Ah! You must be (.-) %.%.%. er, `hero'%. A pleasure to meet you%.\"$", "ls", "「おお！　あなたが%lの……ええと、『英雄』様だな。お目にかかれて光栄だよ。」" }
+			{ "\"we ", "^\"We meet again%. Please reconsider your actions%.\"$", "", "「また会ったな。どうかその行いを考え直してくれ。」" }
+			{ "[you", "^%[You cannot trust (.-)%.%]$", "l", "[%lは信用できない。]" }
+			{ "", "^%[(.-) should not have (.-)%.%]$", "lC,o", "[%lに%oを渡してはならない。]" }
+			{ "[tak", "^%[Take (.-) with you and go%.%]$", "o", "[%oを携えて旅立て。]" }
+			{ "[tak", "^%[Take (.-) and acquire the Amulet%.%]$", "o", "[%oを携え、イェンダーの魔除けを手に入れろ。]" }
+			{ "[how", "^%[How about trading (.-) for something%?%]$", "o", "[%oを何かと交換しないか？]" }
+		Sam :
+			{ "[you", "^%[You must enter (.-), then regain (.-) from (.-)%.%]$", "i,o,n", "[%iへ入り、%nから%oを取り戻せ。]" }
+			{ "[whe", "^%[When you can think (%S+) and act (%S+) then return%.%]$", "a,a", "[心を%aに定め、%aの行いができるようになったら戻れ。]" }
+			{ "[\"i ", "^%[\"I require (.-) to defeat (.-)%. Return when you are ready%.\"%]$", "Ra,n", "[「%nを討つには%Rの技量が必要だ。準備が整ったら戻れ。」]" }
+			{ "\"ahh", "^\"Ahh, I finally meet the daimyo of the kyokaku!\"$", "", "「ほう、ついに侠客どもの大名と相まみえることができたか！」" }
+			{ "\"the", "^\"There is no honor for me in your death%.\"$", "", "「貴様ごときを斬ったとて、私に誉れはない。」" }
+			{ "\"you", "^\"You know that I cannot resash my swords until they have killed%.\"$", "", "「我が刀はひとたび抜けば、人を斬るまで鞘に収められぬと知っておろう。」" }
+			{ "\"you", "^\"Your presence only compounds the dishonor of (.-) in not coming (%S+)self%.\"$", "l,li", "「%l自らが参らぬばかりか、貴様ごときが罷り越すとは、さらなる恥の上塗りよ！」" }
+			{ "\"i w", "^\"I will make tea with your hair and serve it to (.-)%.\"$", "l", "「貴様の髪で茶を点て、%lに振る舞ってやろう。」" }
+			{ "\"you", "^\"Your fear shows in your eyes, coward!\"$", "", "「目に恐れが浮かんでおるぞ、臆病者め！」" }
+			{ "\"i h", "^\"I have not heard of you, (.-)%-san; has your life been that unworthy%?\"$", "p", "「%p殿とやら、聞き覚えのない名だな。それほど取るに足らぬ生涯であったか？」" }
+			{ "\"if ", "^\"If you will not obey me, you will die%.\"$", "", "「私に従わぬのなら、死あるのみ。」" }
+			{ "\"kne", "^\"Kneel now and make the two cuts of honor%. I will tell your (%S+) of your honorable death%.\"$", "sp", "「今すぐひざまずき、潔く十文字に腹を切れ。そなたの誉れある最期は、%sたちに伝えてやろう。」" }
+			{ "\"you", "^\"Your master was a poor teacher%. You will pay for his mistakes in your teaching%.\"$", "", "「そなたの師は教え方が下手だったようだな。その誤りの代償は、そなたの命で償ってもらおう。」" }
+			{ "\"to ", "^\"To defeat (.-) you must overcome the seven emotions: hate, adoration, joy, anxiety, anger, grief, and fear%.\"$", "n", "「%nを討つには、憎しみ、愛慕、喜び、憂い、怒り、悲しみ、恐れの七情を乗り越えねばならぬ。」" }
+			{ "\"rem", "^\"Remember your honor is my honor, you perform in my name%.\"$", "", "「忘れるな、そなたの誉れは我が誉れ。我が名にかけて務めを果たすのだ。」" }
+			{ "\"i w", "^\"I will go to the temple and burn incense for your safe return%.\"$", "", "「私は寺へ参り、そなたの無事の帰還を祈って香を焚いておこう。」" }
+			{ "\"say", "^\"Sayonara%.\"$", "", "「さらばだ。」" }
+			{ "\"the", "^\"There can be honor in defeat, but no gain%.\"$", "", "「敗北にも誉れはあろうが、得るものは何もない。」" }
+			{ "\"you", "^\"Your kami must be strong in order to succeed%.\"$", "", "「成し遂げるには、己の魂が揺るぎなく強くあらねばならぬ。」" }
+			{ "\"you", "^\"You are indeed a worthy (.-), but now you must be a worthy samurai%.\"$", "R", "「そなたはまことに立派な%Rだが、今こそ真の侍たる器を示すときだ。」" }
+			{ "\"if ", "^\"If you fail, (.-) will be like a tai%-fun on the land%.\"$", "n", "「そなたが敗れれば、%nはこの国を荒らし回る台風のごとき災いとなろう。」" }
+			{ "\"if ", "^\"If you are truly (%S+), (.-) will listen%.\"$", "a,d", "「そなたが真に%aの徒であるなら、%dはきっと耳を傾けてくださる。」" }
+			{ "\"sha", "^\"Sharpen your swords and your wits for the task before you%.\"$", "", "「目の前の務めに備え、刃と知略を研ぎ澄ませよ。」" }
+			{ "[the", "^%[The banner of (.-) flies above town%. What has happened to (.-)%?%]$", "n,l", "[町の上に%nの旗が翻っている。%lの身に何が起きたのか？]" }
+			{ "as y", "^As you arrive once again at the home of (.-)%.$", "n", "あなたは再び%nの居城へとたどり着いた。" }
+			{ "[you", "^%[You feel the taunts (.-), but after offering a prayer to (.-), you proceed%.%]$", "n,d", "[%nの挑発を感じつつも、%dに祈りを捧げて前へ進む。]" }
+			{ "[you", "^%[You feel the power of (.-) and are humbled%.%]$", "o", "[%oの力を感じ、畏敬の念に打たれる。]" }
+			{ "\"com", "^\"Come, join us in celebrating with some sake%.\"$", "", "「さあ、共に酒を酌み交わし、祝いましょう。」" }
+			{ "\"ika", "^\"Ikaga desu ka%?\"$", "", "「いかがお過ごしですか？」" }
+			{ "\"you", "^\"You have brought our clan and (.-) much honor%.\"$", "l", "「我が一門と%lに、大いなる誉れをもたらしてくださいました。」" }
+			{ "\"ple", "^\"Please (.-), sit for a while and tell us how you overcame the Ninja%.\"$", "r", "「どうぞ%r、しばし腰を下ろし、いかにして忍者どもを退けられたのかお聞かせください。」" }
+			{ "", "^\"(.-) still lives! You have saved us from becoming ronin%.\"$", "lC", "「%lはご無事でしたか！　我らを浪人の身から救ってくださいました。」" }
+			{ "\"to ", "^\"To succeed, you must walk like a butterfly on the wind%.\"$", "", "「事を成すには、風に乗る蝶のごとく軽やかに歩まねばなりません。」" }
+			{ "\"ika", "^\"Ikaga desu ka%?\"$", "", "「いかがお過ごしですか？」" }
+			{ "\"i f", "^\"I fear for The Land of The Gods%.\"$", "", "「この神国の行く末が案じられます。」" }
+			{ "", "^\"(.-) has hired the Ninja %-%- be careful%.\"$", "nC", "「%nは忍者どもを雇っております——どうかお気をつけください。」" }
+			{ "\"if ", "^\"If (.-) is not returned, we will all be ronin%.\"$", "o", "「%oを取り戻せねば、我らはみな浪人となってしまいます。」" }
+			{ "[tak", "^%[Take the Amulet to the Astral Plane to finish your task%.%]$", "", "[イェンダーの魔除けを星界へ運び、使命を果たせ。]" }
+			{ "", "^%[(.-) dies without honor%.%]$", "nC", "[%nは誉れなく果てた。]" }
+			{ "", "^%[(.-) needs someone to lead (%S+) samurai against (.-)%. Are you ready%?%]$", "lC,lj,n", "[%lは%nに立ち向かう侍たちを率いる者を求めている。覚悟はできているか？]" }
+			{ "[lea", "^%[Leave and do not come back%.%]$", "", "[去れ、二度と戻るな。]" }
+			{ "[are", "^%[Are you truly a samurai%?%]$", "", "[そなたは真に侍か？]" }
+			{ "\"aft", "^\"After I have dispatched you, I will curse your kami%.\"$", "", "「貴様を斬り伏せた後、その魂まで呪ってくれよう。」" }
+			{ "once", "^Once again, you are back at (.-)%.$", "H", "あなたは再び%Hへと戻ってきた。" }
+			{ "[the", "^%[The emperor wants you to take (.-) and recover the Amulet%.%]$", "o", "[帝は、そなたが%oを携えイェンダーの魔除けを取り戻すことを望んでいる。]" }
+			{ "[tak", "^%[Take (.-), return to (.-), and recover the Amulet%.%]$", "o,Z", "[%oを携えて%Zへ戻り、イェンダーの魔除けを取り戻せ。]" }
+			{ "", "^%[(.-) is threatened by (.-)%.%]$", "HC,n", "[%Hは%nの脅威にさらされている。]" }
+			{ "", "^(.-) bows%. \"(.-)%-sama, tell us of your search for the Amulet%.\"$", "lC,p", "%lは深く頭を下げた。「%p様、イェンダーの魔除けを求めての旅路をお聞かせください。」" }
+		Tou :
+			{ "[ent", "^%[Enter (.-) and recover (.-) from (.-)%.%]$", "i,o,n", "[%iへ入り、%nから%oを取り戻せ。]" }
+			{ "[you", "^%[You are not sufficiently (%S+)%. Return when you are%.%]$", "a", "[%aの道から外れている。改めてから戻ってこい。]" }
+			{ "[ret", "^%[Return when you are (.-)%.%]$", "Ra", "[%Rになってから戻ってこい。]" }
+			{ "\"i b", "^\"I beat (.-) real bad and I'll beat you even worse, (.-)%.\"$", "l,p", "「%lをひどい目に遭わせてやったが、お前はもっと悲惨な目にしてやるぜ、%p。」" }
+			{ "\"not", "^\"Not even (.-) can help you here%.\"$", "d", "「ここでは%dでさえお前を助けられやしないぜ。」" }
+			{ "\"beg", "^\"Beg for mercy, and maybe I'll consider thinking about going easy on you%.\"$", "", "「命乞いでもしてみろ、そしたら少しは手加減を考えてやらなくもないぜ。」" }
+			{ "\"you", "^\"You coulda made a good Thief if you weren't so damn (%S+)%.\"$", "a", "「お前がそこまで%aにこだわらなきゃ、なかなかの盗賊になれたのにな。」" }
+			{ "\"wri", "^\"Write your postcards, (.-)%. Your Tour ends here%.\"$", "p", "「絵葉書でも書いておきな、%p。お前のツアーはここで終わりだ。」" }
+			{ "\"cou", "^\"Couldn't (.-) send me a better (.-) to beat up%?\"$", "l,c", "「%lはもう少し殴りがいのある%cをよこせなかったのかね？」" }
+			{ "\"wit", "^\"With (.-), I'm gonna run up a bill that'll bankrupt (.-)%.\"$", "o,H", "「%oがあれば、%Hを破産させるほどの請求書を積み上げてやれるぜ。」" }
+			{ "\"nob", "^\"Nobody defeats (.-)%. NOBODY!\"$", "n", "「%nを倒せる奴などいない。誰一人としてな！」" }
+			{ "\"poo", "^\"Poor, naive (.-)%. Did he send you to ask me nicely to give (.-) back%?\"$", "l,o", "「哀れでお人好しな%lめ。%oを大人しく返してくれと頼みに、お前をよこしたってわけか？」" }
+			{ "\"how", "^\"How do you spell (.-)%? I want to make sure your grave is spelled right%.\"$", "p", "「%pってどう書くんだっけな？お前の墓標に名前を間違えず彫ってやりたいんでね。」" }
+			{ "\"who", "^\"Who'd have thought (.-) would be such a criminal!\"$", "n", "「まさか%nがこれほどの悪党だったとはな！」" }
+			{ "\"loo", "^\"Look out for the traps on the way to (.-)%. Some date back to the Mage Wars!\"$", "i", "「%iへ向かう道中のわなに気をつけろよ。魔道士戦争の時代から残ってるやつもあるんだ！」" }
+			{ "\"get", "^\"Get (.-) back, and hopefully I can cancel (.-) transactions%.\"$", "o,ns", "「%oを取り戻してくれ。そうすれば%nの使った分をキャンセルできるかもしれない！」" }
+			{ "\"if ", "^\"If you're stuck, try praying to (.-)%. (%S+)'s whimsical, but (%S+) sometimes helps (.-) out%.\"$", "d,dH,dh,cp", "「行き詰まったら%dに祈ってみるといい。気まぐれなお方だが、時々%cたちを助けてくれることがあるぞ。」" }
+			{ "\"you", "^\"You have to defeat (.-), or (%S+)'ll follow you back here!\"$", "n,nh", "「%nを倒さなければ、ここまで追ってくるぞ！」" }
+			{ "\"if ", "^\"If you can grab (.-) from (.-), it might help you beat (%S+)%.\"$", "o,n,ni", "「%nから%oを奪い返せれば、奴を倒す助けになるかもしれないぞ。」" }
+			{ "\"hur", "^\"Hurry, (.-)! We're all depending on you%.\"$", "p", "「急いでくれ、%p！みんなお前に期待しているんだ。」" }
+			{ "\"i k", "^\"I know you won't let me down, (.-)!\"$", "p", "「お前ならきっと期待に応えてくれると信じているよ、%p！」" }
+			{ "\"sta", "^\"Stay (%S+)%. Remember, (.-) don't take sides, we take photos%.\"$", "a,cp", "「%aを保てよ。覚えておけ、%cはどちらにも味方しない、ただ写真を撮るだけだ。」" }
+			{ "\"if ", "^\"If anybody gives you trouble, remember: a smile can go a long way%.\"$", "", "「誰かに厄介ごとを吹っかけられても忘れるな、笑顔ひとつで道は開けるものさ。」" }
+			{ "[you", "^%[You're back at (.-), but it's still ominously quiet%.%]$", "H", "[%Hへ戻ってきたが、不気味なほど静まり返っている。]" }
+			{ "you'", "^You're back at (.-) lair%.$", "ns", "再び%nのねぐらに戻ってきた。" }
+			{ "you ", "^You feel the presence of (.-) nearby%.$", "o", "すぐ近くに%oの気配を感じる。" }
+			{ "you'", "^You'll find (.-) this time, for sure!$", "o", "今度こそ、きっと%oを見つけ出せるはずだ！" }
+			{ "[you", "^%[You feel contented as you pick up (.-)%. Now to return it to (.-)%.%]$", "o,l", "[%oを手にして満足感を覚えた。さあ%lへ返しに行こう。]" }
+			{ "\"geh", "^\"Gehennom on 5 zorkmids a day %-%- more like 500 a day if you ask me%.\"$", "", "「『1日5ゾークミッドで行くゲヘナ』だって？私に言わせりゃ1日500はかかるね。」" }
+			{ "\"do ", "^\"Do you know where I could find some nice postcards of The Gnomish Mines%?\"$", "", "「ノームの鉱山の素敵な絵葉書はどこで買えるか知ってるかい？」" }
+			{ "\"hav", "^\"Have you tried the weird toilets%?\"$", "", "「あの妙なトイレは試してみたかい？」" }
+			{ "\"if ", "^\"If you stick around, I'll show you the pictures from my latest trip%.\"$", "", "「もう少しいるなら、この前の旅行で撮った写真を見せてあげるよ。」" }
+			{ "\"did", "^\"Did you bring me back any souvenirs%?\"$", "", "「お土産は何か買ってきてくれたかい？」" }
+			{ "\"geh", "^\"Gehennom on 5 zorkmids a day %-%- more like 500 a day if you ask me%.\"$", "", "「『1日5ゾークミッドで行くゲヘナ』だって？私に言わせりゃ1日500はかかるね。」" }
+			{ "\"do ", "^\"Do you know where I could find some nice postcards of The Gnomish Mines%?\"$", "", "「ノームの鉱山の素敵な絵葉書はどこで買えるか知ってるかい？」" }
+			{ "\"hav", "^\"Have you tried the weird toilets%?\"$", "", "「あの妙なトイレは試してみたかい？」" }
+			{ "\"don", "^\"Don't stay at the Inn, I hear the food is terrible and it has rats%.\"$", "", "「あの宿屋には泊まるなよ、飯はまずいしネズミも出るって話だ。」" }
+			{ "\"the", "^\"They told me that this was the off season!\"$", "", "「今はオフシーズンだって聞いてたのに！」" }
+			{ "[you", "^%[You have the Amulet%. Take it to the Astral Plane to finish your task%.%]$", "", "[魔除けを手に入れた。星界へ運び、使命を果たせ。]" }
+			{ "", "^%[(.-) curses at you as (%S+) dies%.%]$", "nC,nh", "[%nは死の間際にあなたを呪った。]" }
+			{ "[som", "^%[Someone must defeat (.-)%. Are you ready%?%]$", "n", "[誰かが%nを倒さねばならない。準備はできているか？]" }
+			{ "[lea", "^%[Leave (.-) and never return%.%]$", "H", "[%Hから立ち去り、二度と戻るな。]" }
+			{ "\"alo", "^\"Aloha again, (.-)%. Feeling ready this time%?\"$", "p", "「また会ったね、アロハ、%p。今度こそ準備はできたかい？」" }
+			{ "\"i h", "^\"I hope you've prepared yourself this time%.\"$", "", "「今度こそしっかり準備を整えてきたと願いたいね。」" }
+			{ "[you", "^%[You (%S+) the handiwork of (.-) flunkies%.%]$", "x,ns", "[あなたは%nの手下たちの仕業を%x。]" }
+			{ "you ", "^You know that this time you'll have to destroy (.-)%.$", "n", "今度こそ%nを滅ぼさねばならないと、あなたは悟った。" }
+			{ "", "^%[(.-) will not defeat me%.%]$", "rA", "[たかが%rごときに俺は倒せん。]" }
+			{ "[run", "^%[Run away or you will suffer severely%.%]$", "", "[逃げなければひどい目に遭うぞ。]" }
+			{ "[\"re", "^%[\"Return (.-) to me and we will rule (.-)%.\"%]$", "o,H", "[「%oを返せ、そうすれば二人で%Hを支配できる。」]" }
+			{ "once", "^Once again, you are back at (.-)%.$", "H", "再び%Hへ戻ってきた。" }
+			{ "[tak", "^%[Take (.-) and with (.-) guidance, recover the Amulet%.%]$", "o,ds", "[%oを携え、%dの導きのもと魔除けを取り戻せ。]" }
+			{ "[kee", "^%[Keep (.-) and return to (.-) through the portal%.%]$", "o,Z", "[%oを持ち、ポータルを抜けて%Zへ戻れ。]" }
+		Val :
+			{ "[fin", "^%[Find (.-); defeat (.-); return with (.-)%.%]$", "i,n,o", "[%iを探し出し、%nを倒して%oを持ち帰れ。]" }
+			{ "[you", "^%[You have strayed from the (%S+) path%. Return after you purify yourself%.%]$", "a", "[%aの道から外れている。身を清めてから戻れ。]" }
+			{ "[com", "^%[Come back when you are (.-)%.%]$", "Ra", "[%Rになってから戻ってこい。]" }
+			{ "\"i a", "^\"I am your death, (.-)%.\"$", "c", "「俺がお前の死そのものだ、%cよ。」" }
+			{ "\"you", "^\"You cannot prevail, (.-)%. I have foreseen your every move%.\"$", "r", "「勝ち目などないぞ、%r。お前の動きはすべて見通しているのだ。」" }
+			{ "\"wit", "^\"With you out of the way, Valhalla will be mine for the taking%.\"$", "", "「お前さえ片付ければ、ヴァルハラは我が掌中のものよ。」" }
+			{ "\"i k", "^\"I killed scores of (.-) best when I took (.-)%. Do you really think that one (.-) can stand against me%?\"$", "ds,o,c", "「%oを奪った折、俺は%dの精鋭どもを何十人も屠ったのだ。たかが%c一人で俺に抗えるとでも思うか？」" }
+			{ "\"who", "^\"Who bears the souls of (.-) to Valhalla, (.-)%?\"$", "cP,r", "「%rよ、%cたちの魂は一体誰がヴァルハラへ運ぶのだろうな？」" }
+			{ "\"no,", "^\"No, (.-) cannot help you here%.\"$", "d", "「無駄だ、ここでは%dもお前を救えはせぬ。」" }
+			{ "\"som", "^\"Some instrument of (.-) you are, (.-)%. You are a weakling!\"$", "d,p", "「%pよ、それで%dの尖兵のつもりか。なんと脆弱なことよ！」" }
+			{ "\"nev", "^\"Never have I seen (.-) so clumsy in battle%.\"$", "ca", "「これほど戦いの拙い%cは見たことがないぞ。」" }
+			{ "\"you", "^\"You die now, little (%S+)%.\"$", "s", "「今こそ死ぬ時だ、ちっぽけな%sよ。」" }
+			{ "\"you", "^\"Your body I destroy now, your soul when my hordes overrun Valhalla!\"$", "", "「今はその肉体を砕いてやろう。そして我が軍勢がヴァルハラを踏み荒らす時、貴様の魂も滅ぼしてくれる！」" }
+			{ "\"go ", "^\"Go with the blessings of (.-)%.\"$", "d", "「%dの祝福とともに進め。」" }
+			{ "\"cal", "^\"Call upon (.-) when you are in need%.\"$", "d", "「窮地に陥った時は%dの名を呼ぶのだ。」" }
+			{ "\"use", "^\"Use (.-) if you can%. It will protect you%.\"$", "o", "「使えるならば%oを使うがよい。お前を守ってくれるはずだ。」" }
+			{ "\"mag", "^\"Magical cold is very effective against (.-)%.\"$", "n", "「冷気の魔法は%nによく効くぞ。」" }
+			{ "\"to ", "^\"To face (.-), you will need to be immune to fire%.\"$", "n", "「%nに立ち向かうには、火炎への耐性が不可欠だ。」" }
+			{ "\"may", "^\"May (.-) strengthen your sword%-arm%.\"$", "d", "「%dがお前の剣腕に力を授けんことを。」" }
+			{ "\"tru", "^\"Trust in (.-)%. He will not desert you%.\"$", "d", "「%dを信じよ。お前を見捨てることはない。」" }
+			{ "\"it ", "^\"It becomes more likely that Ragnarok will come with every passing moment%. You must hurry, (.-)%.\"$", "p", "「一刻過ぎるごとにラグナロクの到来が近づいている。急ぐのだ、%pよ。」" }
+			{ "\"if ", "^\"If (.-) can master (.-), he will be powerful enough to face (.-) far earlier than is fated%. This must not be!\"$", "n,o,d", "「もし%nが%oを完全に操れば、宿命の時よりはるか早く%dに挑み得る力を手にしてしまう。決して許してはならぬ！」" }
+			{ "\"rem", "^\"Remember your training, (.-)%. You can succeed%.\"$", "p", "「修練の日々を忘れるな、%p。お前なら成し遂げられる。」" }
+			{ "[you", "^%[You arrive below (.-)%. Something is wrong; there is lava present%.%]$", "H", "[%Hの麓へ辿り着いた。何かがおかしい――溶岩が広がっている。]" }
+			{ "[thi", "^%[This is the lair of (.-)%.%]$", "n", "[ここが%nの巣窟だ。]" }
+			{ "once", "^Once again, you stand in sight of (.-) lair%.$", "ns", "再び、%nの巣窟を望む場所に立った。" }
+			{ "[you", "^%[You must return (.-) to (.-)%.%]$", "o,l", "[%oを%lのもとへ持ち帰らねばならない。]" }
+			{ "\"hai", "^\"Hail, and well met, brave (.-)%.\"$", "c", "「よくぞ参られた、勇敢なる%cよ。」" }
+			{ "\"may", "^\"May (.-) guide your steps, (.-)%.\"$", "d,p", "「%dが貴殿の歩みを導かんことを、%p。」" }
+			{ "", "^\"(.-) told us you had succeeded!\"$", "lC", "「%l様より、貴殿が成し遂げたと伺ったぞ！」" }
+			{ "\"you", "^\"You recovered (.-) just in time, (.-)%.\"$", "o,p", "「まさに間一髪で%oを取り戻してくれたな、%p。」" }
+			{ "\"hai", "^\"Hail (.-), for delivering (.-) back to us%.\"$", "d,o", "「%oを我らのもとへ返し給うた%dに栄光あれ！」" }
+			{ "\"hai", "^\"Hail, and well met, brave (.-)%.\"$", "c", "「よくぞ参られた、勇敢なる%cよ。」" }
+			{ "\"may", "^\"May (.-) guide your steps, (.-)%.\"$", "d,p", "「%dが貴殿の歩みを導かんことを、%p。」" }
+			{ "", "^\"(.-) weakens%. Without (.-), her foresight is dim%.\"$", "lC,o", "「%l様は弱っておられる。%oなくしては、その予見の力もかすんでしまうのだ。」" }
+			{ "\"you", "^\"You must hurry, (.-), else Ragnarok may well come%.\"$", "p", "「急がねばならぬ、%p。さもなくばラグナロクが到来しかねん。」" }
+			{ "\"i w", "^\"I would deal with this foul (.-) myself, but (.-) forbids it%.\"$", "n,d", "「忌まわしき%nめ、この手で始末してやりたいところだが、%dがそれを禁じておられるのだ。」" }
+			{ "[tak", "^%[Take the Amulet to (.-) temple on the Astral Plane and offer it%.%]$", "ds", "[星界にある%dの神殿へ魔除けを運び、捧げよ。]" }
+			{ "", "^%[(.-) dies%.%]$", "nC", "[%nは倒れた。]" }
+			{ "[we ", "^%[We need your aid%. Are you ready%?%]$", "", "[助けが必要だ。準備はできているか？]" }
+			{ "[\"be", "^%[\"Begone from my presence and never return%.\"%]$", "", "[「我が前から立ち去り、二度と戻るな。」]" }
+			{ "[thi", "^%[This is the entrance to (.-)%.%]$", "i", "[ここが%iの入り口だ。]" }
+			{ "once", "^Once again, you stand before the entrance to (.-)%.$", "i", "再び、%iの入り口の前に立った。" }
+			{ "", "^%[\"(.-) has shown me that I must kill you%.\"%]$", "oC", "[「%oはお前を殺せと示している。」]" }
+			{ "\"aga", "^\"Again you challenge me, (.-)%. Good%. I will kill you now%.\"$", "r", "「また俺に挑むか、%r。上等だ、今度こそ殺してやる。」" }
+			{ "\"hav", "^\"Have you not learned yet%? You cannot defeat (.-)!\"$", "n", "「まだ懲りぬのか？%nを倒すことなどできはせぬ！」" }
+			{ "\"i w", "^\"I will kill you, (.-), and wrest (.-) from your mangled hands%.\"$", "c,o", "「貴様を殺し、ずたずたにした手から%oをもぎ取ってくれるわ、%c！」" }
+			{ "once", "^Once again, you are near the abode of (.-)%.$", "l", "再び%lの棲まう地の近くにいる。" }
+			{ "[tak", "^%[Take (.-)%. Search for the Amulet%.%]$", "o", "[%oを携え、魔除けを探し求めよ。]" }
+			{ "[you", "^%[You are (.-) keeper now%. Return through the portal and find the Amulet%.%]$", "os", "[今やあなたは%oの守り手だ。ポータルを抜け、魔除けを探し出せ。]" }
+		Wiz :
+			{ "[tra", "^%[Travel to (.-); overcome (.-); return with (.-)%.%]$", "i,n,o", "[%iへ赴き、%nを倒して%oを持ち帰れ。]" }
+			{ "[go;", "^%[Go; come back when you are worthy of (.-)%.%]$", "d", "[立ち去れ。%dに相応しき者となってから戻れ。]" }
+			{ "[go;", "^%[Go; return when you are (.-)%.%]$", "Ra", "[立ち去れ。%Rとなってから戻れ。]" }
+			{ "\"you", "^\"Your puny powers are no match for me, fool!\"$", "", "「愚か者め、そのちっぽけな魔力など私の敵ではない！」" }
+			{ "\"whe", "^\"When you are defeated, your torment will last for a thousand years%.\"$", "", "「貴様が敗れた暁には、千年にわたる苦痛を味わわせてやろう。」" }
+			{ "\"aft", "^\"After your downfall, (.-), I shall devour (.-) for dessert!\"$", "p,l", "「貴様を葬った後でな、%p、%lは食後のデザートに喰らってやろう！」" }
+			{ "\"are", "^\"Are you ready yet to beg for mercy%? I could be lenient%.%.%.\"$", "", "「そろそろ命乞いをする気にはなったか？慈悲をかけてやらぬでもないぞ……」" }
+			{ "\"you", "^\"Your soul shall join the enslaved multitude I command!\"$", "", "「貴様の魂も、我が支配下に隷属する無数の亡者どもの一員となるのだ！」" }
+			{ "\"you", "^\"Your lack of will is evident, and you shall die as a result%.\"$", "", "「貴様の意志の弱さは見え透いている。そのせいで命を落とすことになるのだ。」" }
+			{ "\"you", "^\"Your faith in (.-) is for naught! Come, submit to me now!\"$", "d", "「%dへの信仰など無益だ！さあ、今すぐ私にひれ伏せ！」" }
+			{ "\"a m", "^\"A mere (.-) is nothing compared to my skill!\"$", "r", "「たかが%rごとき、我が技量の前には塵にも等しい！」" }
+			{ "\"so,", "^\"So, you are the best hope of (.-)%? How droll%.\"$", "l", "「ほう、貴様が%lの切り札というわけか？実に滑稽だな。」" }
+			{ "\"fee", "^\"Feel my power, (.-)! My victory is imminent!\"$", "c", "「我が力を思い知れ、%cめ！勝利はもはや目前だ！」" }
+			{ "\"bew", "^\"Beware, for (.-) is immune to most magical attacks%.\"$", "n", "「気をつけよ、%nは大半の魔法攻撃を寄せつけぬ。」" }
+			{ "\"to ", "^\"To enter (.-) you must pass many traps%.\"$", "i", "「%iへ入るには、数多のわなをかいくぐらねばならぬ。」" }
+			{ "", "^\"(.-) may be vulnerable to physical attacks%.\"$", "nC", "「%nには物理攻撃が通じやすいかもしれぬ。」" }
+			{ "", "^\"(.-) will come to your aid when you call%.\"$", "d", "「祈りを捧げれば、%dは必ずや力を貸してくださろう。」" }
+			{ "\"you", "^\"You must utterly destroy (.-)%. He will pursue you otherwise%.\"$", "n", "「%nを完全に滅ぼさねばならぬ。さもなくば奴はどこまでも追ってくるだろう。」" }
+			{ "", "^\"(.-) is a mighty artifact%. With it you can destroy (.-)%.\"$", "oC,n", "「%oは強大なる神器だ。それを用いれば%nを滅ぼすことができよう。」" }
+			{ "\"go ", "^\"Go forth with the blessings of (.-)%.\"$", "d", "「%dの祝福と共に前へ進め。」" }
+			{ "\"i w", "^\"I will have my (.-) watch for your return%.\"$", "gP", "「わが%gたちにそなたの帰還を見守らせておこう。」" }
+			{ "\"fee", "^\"Feel free to take any items in that chest that might aid you%.\"$", "", "「あの宝箱の中にあるもので役に立ちそうな品は、遠慮なく持っていくがよい。」" }
+			{ "\"you", "^\"You will know when (.-) is near%. Proceed with care!\"$", "o", "「%oが近づけば自然と分かるはずだ。慎重に進めよ！」" }
+			{ "[you", "^%[You have arrived at (.-) tower but something is very wrong%.%]$", "ls", "[%lの塔に到着したが、ただならぬ異変が起きている。]" }
+			{ "you ", "^You have returned to (.-) lair%.$", "ns", "再び%nの根城に戻ってきた。" }
+			{ "you ", "^You feel your mentor's presence; perhaps (.-) is nearby%.$", "o", "師の気配を感じる。おそらく%oが近くにあるのだろう。" }
+			{ "the ", "^The aura of (.-) tingles at the edge of your perception%.$", "o", "%oの放つ波動が、知覚の端で微かにうずいている。" }
+			{ "[you", "^%[You feel (.-) power and know you should return (%S+) to (.-)%.%]$", "os,oh,l", "[%oの力を感じ取り、それを%lへ返すべきだと悟った。]" }
+			{ "\"i h", "^\"I have some eye of newt to trade, do you have a spare blind%-worm's sting%?\"$", "", "「イモリの目玉なら交換に出せるんだが、余った盲蛇の毒針は持っていないかい？」" }
+			{ "\"the", "^\"The magic portal now seems like it will remain stable for quite some time%.\"$", "", "「魔法の転送門は、これでしばらく安定して保たれそうだな。」" }
+			{ "\"hav", "^\"Have you noticed how much stronger (.-) is since (.-) was recovered%?\"$", "l,o", "「%oを取り戻してから、%lがどれほど強くなられたか気づいたかい？」" }
+			{ "\"tha", "^\"Thank (.-)! We weren't positive you would defeat (.-)%.\"$", "d,n", "「%dに感謝を！まさか本当に%nを倒せるとは、確信が持てなかったんだ。」" }
+			{ "\"i, ", "^\"I, too, will venture into the world, because (.-) was but one of many evils to be vanquished%.\"$", "n", "「私も外の世界へ旅立つことにするよ。%nなど、討伐すべき数多の悪の一つに過ぎないのだから。」" }
+			{ "\"wou", "^\"Would you happen to have some eye of newt in that overstuffed pack, (%S+)%?\"$", "s", "「そのはち切れそうな背負い袋に、イモリの目玉は入っていないかい、%s？」" }
+			{ "\"ah,", "^\"Ah, the spell to create the magic portal worked%. Outstanding!\"$", "", "「おお、魔法の転送門を開く術が成功したか。見事だ！」" }
+			{ "\"hur", "^\"Hurry! (.-) may not survive that casting of the portal spell!\"$", "lC", "「急いで！あの転送門の術を詠唱した後では、%lの命がもたないかもしれない！」" }
+			{ "\"the", "^\"The spells of (.-) were just too powerful for us to withstand%.\"$", "n", "「%nの魔術はあまりにも強大で、我々には到底太刀打ちできなかったんだ。」" }
+			{ "\"i, ", "^\"I, too, will venture into the world, because (.-) is but one of many evils to be vanquished%.\"$", "n", "「私も外の世界へ旅立つことにするよ。%nなど、討伐すべき数多の悪の一つに過ぎないのだから。」" }
+			{ "[tak", "^%[Take the Amulet to (.-) altar on the Astral Plane%.%]$", "ds", "[魔除けを星界にある%dの祭壇へ運べ。]" }
+			{ "", "^%[(.-) curses you as (%S+) dies%.%]$", "nC,nh", "[%nは死の間際にあなたへ呪いの言葉を残した。]" }
+			{ "[you", "^%[You have come a long way, but are you ready for the task I require%?%]$", "", "[随分と成長したが、課された使命に挑む準備はできているだろうか？]" }
+			{ "[\"ge", "^%[\"Get out of here!\"%]$", "", "[「ここから出て行け！」]" }
+			{ "\"wel", "^\"Well, (.-), you have returned%. Perhaps you are now ready%.%.%.\"$", "p", "「おお、%pよ、戻ったか。今度こそ準備は整ったかな……」" }
+			{ "wisp", "^Wisps of fog swirl nearby%. You feel that (.-) lair is close%.$", "ns", "薄霧の筋が近くで渦巻いている。%nの根城が間近に迫っているのを感じる。" }
+			{ "you ", "^You believe that you may once again invade (.-)%.$", "i", "再び%iへ踏み込むことができそうだと確信した。" }
+			{ "[\"yo", "^%[\"Your destruction should make for good sport%.\"%]$", "", "[「貴様を滅ぼすのはよい余興になりそうだ。」]" }
+			{ "[\"yo", "^%[\"Your soul shall soon be mine to command%.\"%]$", "", "[「貴様の魂もまもなく我が意のままとなるのだ。」]" }
+			{ "once", "^Once again, you are back at (.-)%.$", "H", "再び%Hへ戻ってきた。" }
+			{ "[tak", "^%[Take (.-) with you in your quest for the Amulet%.%]$", "o", "[魔除けを求める旅路に%oを携えて行け。]" }
+			{ "[kee", "^%[Keep (.-), return through the portal to (.-); find the other Amulet%.%]$", "o,Z", "[%oを携え、転送門を通って%Zへ戻り、もう一つの魔除けを探せ。]" }

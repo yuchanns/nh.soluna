@@ -27,6 +27,8 @@ global <const> none
 local lang <const> = {}
 
 local DATA = {}
+local ENC_DATA <const> = {}
+local SUBCAT_FAILED <const> = {}
 local CURRENT = "english"
 local ROOT_DIR = nil
 local IMPORTED_FILES <const> = {}
@@ -563,6 +565,64 @@ end
 function lang.t(key, args)
 	local _ <const> = current_sig()
 	return localization.convert(key, args)
+end
+
+function lang.section(name)
+	local cur <const> = current_sig()
+	local cat <const> = DATA[cur]
+	if cat and type(cat[name]) == "table" then
+		return cat[name]
+	end
+	return nil
+end
+
+local function load_subcatalog(prefix, field, name, cache_tbl)
+	local key <const> = name or current_sig()
+	if key == "english" then
+		return nil
+	end
+	if cache_tbl then
+		local cached <const> = cache_tbl[key]
+		if cached ~= nil then
+			return cached or nil
+		end
+	elseif SUBCAT_FAILED[prefix .. key] then
+		return nil
+	end
+	local path <const> = "localization/" .. prefix .. key .. ".dl"
+	local raw <const> = load_raw(path)
+	if not raw then
+		return nil
+	end
+	local ok <const>, parsed <const> = pcall(datalist.parse, raw)
+	if not ok or type(parsed) ~= "table" or type(parsed[field]) ~= "table" then
+		print("[nh.soluna] Failed to parse " .. path .. ": " .. tostring(parsed))
+		if cache_tbl then
+			cache_tbl[key] = false
+		else
+			SUBCAT_FAILED[prefix .. key] = true
+		end
+		return nil
+	end
+	local tbl <const> = parsed[field]
+	if cache_tbl then
+		cache_tbl[key] = tbl
+	end
+	return tbl
+end
+
+function lang.encyclopedia(name)
+	return load_subcatalog("encyclopedia_", "encyclopedia", name, ENC_DATA)
+end
+
+-- Quest and message catalogs are indexed once by nh.localize into its own tables;
+-- do not retain a second raw copy here.
+function lang.quest(name)
+	return load_subcatalog("quest_", "quest", name, nil)
+end
+
+function lang.messages(name)
+	return load_subcatalog("messages_", "messages", name, nil)
 end
 
 return lang

@@ -1,5 +1,5 @@
--- Wizard (-D) debug action dialog.
--- Declarative reactive Yoga tree (ui.view + ui.signal) with cached integer rects and direct hit-testing.
+-- Style C Wizard (-D) debug action dialog: keeps the EXACT 9 real actions (a..h, t),
+-- hides keyboard key prefixes ('a -'..'t -') on touch_ui, and renders geometrically centered close 'x'.
 local math_floor <const> = math.floor
 local math_max <const> = math.max
 local math_min <const> = math.min
@@ -11,8 +11,9 @@ local matquad <const> = require "soluna.material.quad"
 local matclip <const> = require "soluna.material.clip"
 local lang <const> = require "core.language"
 local input_mod <const> = require "nh.input"
-local theme <const> = require "ui.theme"
 local draw_mod <const> = require "ui.draw"
+local pui <const> = require "ui.pixel_ui"
+local icons <const> = require "ui.pixel_icons"
 local S <const> = require "ui.signal"
 local V <const> = require "ui.view"
 
@@ -21,31 +22,31 @@ global <const> none
 local Box <const> = V.Box
 local Row <const> = V.Row
 
-local UI <const> = theme
 local ALIGN_LV <const> = draw_mod.ALIGN_LV
 local pt_in <const> = draw_mod.pt_in
 
 local SPEC <const> = {
-	max_w = 500,
-	max_h = 440,
-	row_h = 26,
-	compact_row_h = 22,
+	max_w = 480,
+	max_h = 420,
+	row_h = 28,
+	compact_row_h = 26,
 	extra_top = 0,
-	body_pad = "6 12 6 12",
-	body_pad_x = 24,
+	body_pad = "6 14 6 12",
+	body_pad_x = 26,
 	body_pad_y = 12,
 }
 
+-- EXACT 9 real debug actions (ZERO invented items)
 local ACTIONS <const> = {
-	{ ch = "a", key_label = "a -", label_key = "debug.wizmap",       ctrl_byte = 6  }, -- ^F
-	{ ch = "b", key_label = "b -", label_key = "debug.wizlevelport", ctrl_byte = 22 }, -- ^V
-	{ ch = "c", key_label = "c -", label_key = "debug.wizwish",      ctrl_byte = 23 }, -- ^W
-	{ ch = "d", key_label = "d -", label_key = "debug.wizgenesis",   ctrl_byte = 7  }, -- ^G
-	{ ch = "e", key_label = "e -", label_key = "debug.wizidentify",  ctrl_byte = 9  }, -- ^I
-	{ ch = "f", key_label = "f -", label_key = "debug.wizdetect",    ctrl_byte = 5  }, -- ^E
-	{ ch = "g", key_label = "g -", label_key = "debug.wizmakemap",   ext_name = "wizmakemap" },
-	{ ch = "h", key_label = "h -", label_key = "debug.wizkill",      ext_name = "wizkill" },
-	{ ch = "t", key_label = "t -", label_key = "debug.cycle_tod",    cycle_tod = true },
+	{ ch = "a", key_label = "a", label_key = "debug.wizmap",       icon = "map",     ctrl_byte = 6  }, -- ^F
+	{ ch = "b", key_label = "b", label_key = "debug.wizlevelport", icon = "stairs_down", ctrl_byte = 22 }, -- ^V
+	{ ch = "c", key_label = "c", label_key = "debug.wizwish",      icon = "amulet",  ctrl_byte = 23 }, -- ^W
+	{ ch = "d", key_label = "d", label_key = "debug.wizgenesis",   icon = "monster", ctrl_byte = 7  }, -- ^G
+	{ ch = "e", key_label = "e", label_key = "debug.wizidentify",  icon = "eye",     ctrl_byte = 9  }, -- ^I
+	{ ch = "f", key_label = "f", label_key = "debug.wizdetect",    icon = "search",  ctrl_byte = 5  }, -- ^E
+	{ ch = "g", key_label = "g", label_key = "debug.wizmakemap",   icon = "gear",    ext_name = "wizmakemap" },
+	{ ch = "h", key_label = "h", label_key = "debug.wizkill",      icon = "skull",   ext_name = "wizkill" },
+	{ ch = "t", key_label = "t", label_key = "debug.cycle_tod",    icon = "sun",     cycle_tod = true },
 }
 local TOTAL <const> = #ACTIONS
 
@@ -71,9 +72,7 @@ function DebugDialog:_execute(act, session, on_cycle_tod)
 		if on_cycle_tod then on_cycle_tod() end
 		return
 	end
-	if not session:is_command() then
-		return
-	end
+	if not session:is_command() then return end
 	self:close()
 	if act.ctrl_byte then
 		session:send_key(act.ctrl_byte)
@@ -83,9 +82,7 @@ function DebugDialog:_execute(act, session, on_cycle_tod)
 end
 
 function DebugDialog:toggle(prompt, session, inp)
-	if not session.debug or not session.started then
-		return
-	end
+	if not session.debug or not session.started then return end
 	if self.open_sig() then
 		self:close()
 	elseif prompt.command or (session.paused and prompt.kind ~= "exited" and not prompt.targeting) then
@@ -115,24 +112,16 @@ end
 function DebugDialog:on_key(keycode, _prompt, _session, _on_quit, is_repeat)
 	local p <const> = self._page()
 	local step <const> = math_max(1, p.count - 2)
-	if keycode == input_mod.K_UP then
-		self:on_scroll(-1)
-	elseif keycode == input_mod.K_DOWN then
-		self:on_scroll(1)
-	elseif keycode == input_mod.K_PAGE_UP then
-		self:on_scroll(-step)
-	elseif keycode == input_mod.K_PAGE_DOWN then
-		self:on_scroll(step)
-	elseif not is_repeat and keycode == input_mod.K_ESCAPE then
-		self:close()
-	end
+	if keycode == input_mod.K_UP then self:on_scroll(-1)
+	elseif keycode == input_mod.K_DOWN then self:on_scroll(1)
+	elseif keycode == input_mod.K_PAGE_UP then self:on_scroll(-step)
+	elseif keycode == input_mod.K_PAGE_DOWN then self:on_scroll(step)
+	elseif not is_repeat and keycode == input_mod.K_ESCAPE then self:close() end
 	return true, nil
 end
 
 function DebugDialog:on_char(_codepoint, ch, _prompt, session, on_cycle_tod, is_repeat)
-	if is_repeat then
-		return true
-	end
+	if is_repeat then return true end
 	for i = 1, TOTAL do
 		if ACTIONS[i].ch == ch then
 			self:_execute(ACTIONS[i], session, on_cycle_tod)
@@ -144,14 +133,14 @@ end
 
 function DebugDialog:handle_click(x, y, _prompt, session, on_cycle_tod)
 	local r <const> = self._rects
+	if pt_in(x, y, r.hdr_close) or pt_in(x, y, r.cancel) then
+		self:close()
+		return true
+	end
 	local sc_hit <const> = self._shared.hit_scroll(x, y, r, self._scroll_ui.has_scroll())
 	if sc_hit then
 		local step <const> = math_max(1, self._page().count - 1)
 		self:on_scroll(sc_hit == "page_up" and -step or step)
-		return true
-	end
-	if pt_in(x, y, r.cancel) then
-		self:close()
 		return true
 	end
 	local p <const> = self._page()
@@ -165,27 +154,22 @@ function DebugDialog:handle_click(x, y, _prompt, session, on_cycle_tod)
 	return pt_in(x, y, r.modal)
 end
 
-function DebugDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
+function DebugDialog:draw(batch, ctx, hover_x, hover_y, _mono_font, ui_font)
 	local r <const> = self._rects
-	if not r.modal or r.modal.w <= 0 then
-		return
-	end
+	if not r.modal or r.modal.w <= 0 then return end
 	local m <const> = self._m
 	local copy <const> = self._copy()
 	local shared <const> = self._shared
-	shared.draw_frame(batch, ctx, m.vw(), m.vh(), r, copy.title, m.title_fs(), ui_font)
+	shared.draw_frame(batch, ctx, m.vw(), m.vh(), r, copy.title, m.title_fs(), ui_font, hover_x, hover_y)
 
 	local p <const> = self._page()
 	local r_body <const> = r.body
 	local fs <const> = m.fs()
 	local wiz_ok <const> = self._can_wiz()
-	local k_blk <const> = ctx:block(mono_font, fs, UI.debug_fg, ALIGN_LV)
-	local l_blk <const> = ctx:block(ui_font, fs, UI.text, ALIGN_LV)
-	local dim_k_blk <const> = not wiz_ok and ctx:block(mono_font, fs, UI.text_muted, ALIGN_LV) or nil
-	local dim_l_blk <const> = not wiz_ok and ctx:block(ui_font, fs, UI.text_muted, ALIGN_LV) or nil
+	local touch <const> = m.touch_ui()
 	local labels <const> = copy.labels
 
-	batch:add(matclip.rect(r_body.w, r_body.h), r_body.x, r_body.y)
+	batch:add(matclip.rect(r_body.w - 8, r_body.h), r_body.x, r_body.y)
 	for i = 1, p.count do
 		local idx <const> = p.scroll + i
 		local act <const> = ACTIONS[idx]
@@ -195,16 +179,23 @@ function DebugDialog:draw(batch, ctx, hover_x, hover_y, mono_font, ui_font)
 		local rl <const> = r[LBL_IDS[i]]
 		local enabled <const> = act.cycle_tod == true or wiz_ok
 		if enabled and pt_in(hover_x, hover_y, rr) then
-			batch:add(matquad.quad(rr.w, rr.h - 1, UI.row_hover), rr.x, rr.y)
+			batch:add(matquad.quad(rr.w, rr.h - 1, 0xff22305c), rr.x, rr.y)
+			draw_mod.border(batch, rr.x, rr.y, rr.w, rr.h - 1, pui.GOLD)
 		end
-		batch:add((enabled and k_blk or dim_k_blk)(act.key_label, rk.w, rk.h), rk.x, rk.y)
-		batch:add((enabled and l_blk or dim_l_blk)(ctx:esc(labels[idx]), rl.w, rl.h), rl.x, rl.y)
+		-- Icon (always) + desktop-only letter key (STRICTLY hidden on touch_ui!)
+		local ico_alpha = nil
+		if not enabled then ico_alpha = 0x60 end
+		icons.draw(batch, act.icon, rk.x, rk.y, 18, rk.h, 1, ico_alpha)
+		if not touch and rk.w >= 34 then
+			pui.shadow_text(batch, ctx, ui_font, fs - 1, act.key_label, rk.x + 20, rk.y, 14, rk.h, enabled and pui.AMBER or pui.DIM, pui.INK, draw_mod.ALIGN_CV)
+		end
+		pui.shadow_text(batch, ctx, ui_font, fs, labels[idx], rl.x, rl.y, rl.w, rl.h, enabled and pui.TXT or pui.DIM, pui.INK, ALIGN_LV)
 	end
 	batch:add(matclip.rect())
 
 	local btn <const> = self._cancel_btn()
-	shared.draw_footer_chrome(batch, ctx, r, hover_x, hover_y, self._scroll_ui.has_scroll(), self._scroll_ui.scroll_info(), mono_font, ui_font)
-	ctx:button(batch, r.cancel, btn.label, hover_x, hover_y, ui_font, m.bfs())
+	shared.draw_footer_chrome(batch, ctx, r, hover_x, hover_y, self._scroll_ui.has_scroll(), self._scroll_ui.scroll_info(), ui_font, p, false)
+	pui.btn(batch, ctx, ui_font, m.bfs(), r.cancel, btn.label, false, pt_in(hover_x, hover_y, r.cancel))
 end
 
 local mod <const> = {}
@@ -212,9 +203,7 @@ local mod <const> = {}
 function mod.new(layout, ctx, prompt, shared, open_sig, set_open, is_active_fn)
 	local self <const> = setmetatable(table_create(0, 10), DebugDialog)
 	local scroll_sig <const>, set_scroll <const> = S.signal(0)
-	self.open_sig = open_sig
-	self._set_open = set_open
-	self._set_scroll = set_scroll
+	self.open_sig = open_sig; self._set_open = set_open; self._set_scroll = set_scroll
 	self._shared = shared
 
 	local is_active <const> = is_active_fn or open_sig
@@ -224,70 +213,51 @@ function mod.new(layout, ctx, prompt, shared, open_sig, set_open, is_active_fn)
 	end)
 	local m <const> = shared.make_frame_metrics(layout, SPEC)
 	local page <const> = S.memo(function()
-		if not is_active() then
-			return EMPTY_PAGE
-		end
+		if not is_active() then return EMPTY_PAGE end
 		local vis <const> = math_max(1, math_floor(m.body_h() / m.row_h()))
 		local max_sc <const> = math_max(0, TOTAL - vis)
 		local sc <const> = math_max(0, math_min(max_sc, scroll_sig()))
-		local cnt <const> = math_min(vis, TOTAL - sc)
-		return { scroll = sc, count = cnt, max_scroll = max_sc, total = TOTAL }
+		return { scroll = sc, count = math_min(vis, TOTAL - sc), max_scroll = max_sc, total = TOTAL }
 	end)
 
 	local copy <const> = S.memo(function()
 		local labels <const> = table_create(TOTAL, 0)
-		for i = 1, TOTAL do
-			labels[i] = lang.t(ACTIONS[i].label_key)
-		end
-		return {
-			title = lang.t("modal.debug_title"),
-			labels = labels,
-		}
+		for i = 1, TOTAL do labels[i] = lang.t(ACTIONS[i].label_key) end
+		return { title = lang.t("modal.debug_title"), labels = labels }
 	end)
 
 	local has_scroll <const> = S.memo(function()
 		local p <const> = page()
 		return p.total > 0 and (p.scroll > 0 or p.count < p.total)
 	end)
-	local cancel_btn <const> = shared.make_single_close_btn(m, ctx, "modal.cancel", "modal.cancel_s", has_scroll)
+	local cancel_btn <const> = shared.make_single_close_btn(m, ctx, "modal.close", "modal.close_s", has_scroll)
 	local cancel_w <const> = S.memo(function() return cancel_btn().w end)
 	local scroll_ui <const> = shared.make_scroll_state(m, ctx, page, cancel_w)
 
 	local key_col_w <const> = S.memo(function()
-		return math_max(28, ctx:mono_text_width("w -", m.fs()) + 8)
+		return m.touch_ui() and 22 or 38
 	end)
 
 	local body_children <const> = table_create(TOTAL, 0)
 	for i = 1, TOTAL do
 		local idx <const> = i
 		body_children[i] = Row {
-			id = ROW_IDS[i],
-			width = "100%",
-			height = m.row_h,
-			padding = "0 6 0 8",
-			alignItems = "center",
+			id = ROW_IDS[i], width = "100%", height = m.row_h, padding = "0 6 0 6", gap = 4, alignItems = "center",
 			display = S.memo(function() return idx <= page().count and "flex" or "none" end),
 			Box { id = KEY_IDS[i], width = key_col_w, height = "100%" },
 			Box { id = LBL_IDS[i], flex = 1, height = "100%" },
 		}
 	end
 
-	local footer_right <const> = {
-		Box { id = "cancel", width = cancel_w, height = m.btn_h },
-	}
+	local footer_right <const> = { Box { id = "cancel", width = cancel_w, height = m.btn_h } }
 	local ready <const> = S.memo(function()
-		return is_active() and m.vw() > 0 and m.vh() > 0 and ctx.ui_font() > 0 and ctx.mono_font() > 0
+		return is_active() and m.vw() > 0 and m.vh() > 0 and ctx.ui_font() > 0
 	end)
 	local view <const> = shared.build_modal_view(m, body_children, footer_right, scroll_ui.scroll_disp, nil, SPEC.body_pad)
 	local tree <const> = V.mount(view, { ready = ready })
 
-	self._m = m
-	self._page = page
-	self._can_wiz = can_wiz
-	self._copy = copy
-	self._cancel_btn = cancel_btn
-	self._scroll_ui = scroll_ui
-	self._rects = tree.rects
+	self._m = m; self._page = page; self._can_wiz = can_wiz; self._copy = copy
+	self._cancel_btn = cancel_btn; self._scroll_ui = scroll_ui; self._rects = tree.rects
 	return self
 end
 

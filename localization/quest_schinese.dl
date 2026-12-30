@@ -1,0 +1,1466 @@
+quest :
+	terms :
+		aborigine : "荒原土著"
+		aborigines : "荒原土著"
+		acolyte : "侍僧"
+		acolytes : "侍僧"
+		adept : "宗师"
+		adepts : "宗师"
+		adventurer : "大冒险家"
+		adventurers : "大冒险家"
+		aerdrie_faenya : "艾尔德里·法恩雅"
+		amaterasu_omikami : "天照大神"
+		amulet_of_yendor : "炎陀护符"
+		anhur : "安胡尔"
+		ankh_morpork : "安克-莫波克"
+		anshar : "安沙尔"
+		anu : "安努"
+		arandur : "精灵侍臣"
+		aranduriel : "精灵女侍臣"
+		arbalester : "劲弩手"
+		arbalesters : "劲弩手"
+		archeologist : "寻古客"
+		archeologists : "寻古客们"
+		archer : "神射手"
+		archers : "神射手"
+		aredhel : "精灵贵女"
+		arwen : "精灵圣女"
+		aspirant : "问道徒"
+		aspirants : "问道徒"
+		assassins_guild_hall : "刺客公会大厅"
+		athena : "雅典娜"
+		bachelor : "游侠骑士"
+		bachelors : "游侠骑士"
+		bandit : "草莽悍徒"
+		bandits : "草莽悍徒"
+		banneret : "旗勋骑士"
+		bannerets : "旗勋骑士"
+		barbarian : "蛮荒战修"
+		barbarians : "蛮荒战修们"
+		bell_of_opening : "开门之铃"
+		blind_io : "盲眼艾奥"
+		brigand : "大盗"
+		brigands : "大盗"
+		brigit : "布里吉德"
+		brother : "师兄"
+		brothers : "同门师兄弟"
+		burglar : "飞贼"
+		burglars : "飞贼"
+		camaxtli : "卡马斯特利"
+		camelot_castle : "卡美洛城堡"
+		camp_of_the_duali_tribe : "杜阿里部族营地"
+		candidate : "入门行者"
+		candidates : "入门行者"
+		canon : "圣职长"
+		canoness : "女圣职长"
+		canonesses : "女圣职长"
+		canons : "圣职长"
+		castle_of_the_taro_clan : "太郎氏族之城"
+		cave_of_surtur : "苏尔特尔洞窟"
+		cave_of_the_wumpus : "乌姆普斯洞窟"
+		caveman : "荒古巫修"
+		cavemen : "荒古巫修们"
+		caves_of_the_ancestors : "先祖洞窟"
+		cavewoman : "荒古巫修"
+		cavewomen : "荒古巫修们"
+		champion : "天命战神"
+		champions : "天命战神"
+		chaos : "混沌之道"
+		chaotic : "混沌"
+		chevalier : "勋爵骑士"
+		chevaliere : "女勋爵骑士"
+		chevalieres : "女勋爵骑士"
+		chevaliers : "勋爵骑士"
+		chieftain : "部族酋长"
+		chieftainess : "部族女酋长"
+		chieftainesses : "部族女酋长"
+		chieftains : "部族酋长"
+		chih_sung_tzu : "赤松子"
+		chirurgeon : "神医圣手"
+		chirurgeons : "神医圣手"
+		collector : "藏珍客"
+		collectors : "藏珍客"
+		college_of_archeology : "考古学院"
+		conjurer : "招魂术士"
+		conjurers : "招魂术士"
+		conqueress : "女征服霸主"
+		conqueresses : "女征服霸主"
+		conqueror : "征服霸主"
+		conquerors : "征服霸主"
+		crom : "克罗姆"
+		curate : "司祭"
+		curates : "司祭"
+		curator : "典藏宗师"
+		curators : "典藏宗师"
+		cutpurse : "扒手"
+		cutpurses : "扒手"
+		daimyo : "大名"
+		daimyoes : "大名"
+		daimyos : "大名"
+		dame : "女爵"
+		dames : "女爵"
+		daughter : "女"
+		digger : "掘土徒"
+		diggers : "掘土徒"
+		dragon_s_lair : "巨龙巢穴"
+		dresser : "裹伤手"
+		dressers : "裹伤手"
+		duali_oasis : "杜阿里绿洲"
+		dungeons_of_doom : "九幽地宫"
+		edhel : "精灵"
+		elentar : "星辰精灵"
+		elentari : "星辰女精灵"
+		elentariel : "星辰圣女"
+		elleth : "精灵少女"
+		embalmer : "防腐师"
+		embalmers : "防腐师"
+		empiric : "行医者"
+		empirics : "行医者"
+		enchanter : "附魔师"
+		enchanters : "附魔师"
+		enchantress : "女附魔师"
+		enchantresses : "女附魔师"
+		ernil : "精灵王子"
+		esquire : "侍从骑士"
+		esquires : "侍从骑士"
+		evoker : "唤灵童子"
+		evokers : "唤灵童子"
+		excavator : "开陵手"
+		excavators : "开陵手"
+		excursionist : "远足客"
+		excursionists : "远足客"
+		exhumer : "启冢客"
+		exhumers : "启冢客"
+		explorer : "探险家"
+		explorers : "探险家"
+		eye : "灵眼护符"
+		eye_of_the_aethiopica : "灵眼护符"
+		eyes : "冥界之眼"
+		eyes_of_the_overworld : "冥界之眼"
+		field_worker : "勘察弟子"
+		field_workers : "勘察弟子"
+		fighter : "女战士"
+		fighters : "女战士"
+		filcher : "妙手空空"
+		filchers : "妙手空空"
+		footpad : "剪径小贼"
+		footpads : "剪径小贼"
+		gallant : "见习骑士"
+		gallants : "见习骑士"
+		god : "神明"
+		goddess : "女神"
+		great_temple : "大圣殿"
+		hatamoto : "旗本武士"
+		hatamotoes : "旗本武士"
+		hatamotos : "旗本武士"
+		he : "他"
+		healer : "炼丹医修"
+		healers : "炼丹医修们"
+		heart : "阿里曼之心"
+		heart_of_ahriman : "阿里曼之心"
+		her : "她"
+		herbalist : "本草师"
+		herbalists : "本草师"
+		hermes : "赫尔墨斯"
+		hero : "大英雄"
+		heroes : "大英雄"
+		heroine : "女英雄"
+		heroines : "女英雄"
+		heros : "大英雄"
+		high_priest : "大祭司"
+		high_priestess : "女大祭司"
+		high_priestesses : "女大祭司"
+		high_priests : "大祭司"
+		him : "他"
+		hir : "精灵领主"
+		hiril : "精灵女领主"
+		his : "他的"
+		huan_ti : "黄帝"
+		huhetotl : "胡赫托特尔"
+		initiate : "入室弟子"
+		initiates : "入室弟子"
+		investigator : "考据行者"
+		investigators : "考据行者"
+		ishtar : "伊什塔尔"
+		isle_of_glass : "琉璃之岛"
+		issek : "伊塞克"
+		it : "它"
+		its : "它的"
+		joshu : "城主"
+		joshus : "城主"
+		journeyer : "行脚客"
+		journeyers : "行脚客"
+		kanie : "精灵勇士"
+		kano : "精灵统领"
+		knight : "天策神将"
+		knights : "天策神将们"
+		kokushu : "国主"
+		kokushus : "国主"
+		kos : "科斯"
+		kuge : "公卿"
+		kuges : "公卿"
+		kunoichi : "女忍"
+		kunoichis : "女忍"
+		ladies : "女领主"
+		lady : "女领主"
+		lama : "上师"
+		lamas : "上师"
+		law : "秩序之道"
+		lawful : "秩序"
+		loki : "洛基"
+		lolth : "罗丝"
+		lonely_tower : "孤绝高塔"
+		longbow : "黛安娜长弓"
+		longbow_of_diana : "黛安娜长弓"
+		lookout : "哨探"
+		lookouts : "哨探"
+		lord : "领主"
+		lords : "领主"
+		lugh : "鲁格"
+		mage : "太虚法圣"
+		mages : "太虚法圣"
+		magic_mirror : "梅林魔镜"
+		magic_mirror_of_merlin : "梅林魔镜"
+		magician : "法师"
+		magicians : "法师"
+		magister : "大医官"
+		magisters : "大医官"
+		magistra : "女大医官"
+		magistras : "女大医官"
+		magsman : "骗术大师"
+		magsmen : "骗术大师"
+		magswoman : "女骗术大师"
+		magswomen : "女骗术大师"
+		man_at_arms : "武装侍卫"
+		manannan_mac_lir : "马纳南·麦克利尔"
+		marksman : "神箭宗师"
+		marksmen : "神箭宗师"
+		markswoman : "女箭宗师"
+		markswomen : "女箭宗师"
+		mars : "玛尔斯"
+		master : "武道宗师"
+		master_key : "盗圣万能钥"
+		master_key_of_thievery : "盗圣万能钥"
+		masters : "武道宗师"
+		matriarch : "圣母教宗"
+		matriarches : "圣母教宗"
+		matriarchs : "圣母教宗"
+		medica_ossia : "接骨女医"
+		medica_ossium : "接骨女医"
+		medicus_ossia : "接骨医士"
+		medicus_ossium : "接骨医士"
+		men_at_arms : "武装侍卫"
+		mercury : "墨丘利"
+		mitra : "密特拉"
+		mitre : "圣洁法冠"
+		mitre_of_holiness : "圣洁法冠"
+		mog : "莫格"
+		moloch : "摩洛"
+		monastery_of_chan_sune : "禅宗古寺"
+		monastery_of_the_earth_lord : "地主魔寺"
+		monk : "苦行禅修"
+		monks : "苦行禅修们"
+		necromancer : "死灵法尊"
+		necromancers : "死灵法尊"
+		neutral : "中立"
+		neutrality : "中立之道"
+		ninja : "暗夜忍者"
+		ninjas : "暗夜忍者"
+		nomad : "游牧者"
+		nomads : "游牧者"
+		novice : "初阶弟子"
+		novices : "初阶弟子"
+		odin : "奥丁"
+		offler : "奥弗勒"
+		ohtar : "精灵战士"
+		ohtie : "精灵女战士"
+		orb : "宝珠"
+		orb_of_detection : "洞察宝珠"
+		orb_of_fate : "天命宝珠"
+		orion_s_camp : "俄里翁营地"
+		paladin : "圣骑士"
+		paladins : "圣骑士"
+		palantir : "真知晶球"
+		palantir_of_westernesse : "西方真知晶球"
+		patriarch : "教宗"
+		patriarches : "教宗"
+		patriarchs : "教宗"
+		peregrinator : "游历者"
+		peregrinators : "游历者"
+		peregrinatrix : "女游历者"
+		peregrinatrixes : "女游历者"
+		physician : "名医"
+		physicians : "名医"
+		pilferer : "顺手贼"
+		pilferers : "顺手贼"
+		pillager : "劫掠者"
+		pillagers : "劫掠者"
+		pioneer : "开拓先驱"
+		pioneers : "开拓先驱"
+		platinum_yendorian_express_card : "延多尔白金通卡"
+		plunderer : "掠夺者"
+		plunderers : "掠夺者"
+		plunderess : "女掠夺者"
+		plunderesses : "女掠夺者"
+		poseidon : "波塞冬"
+		priest : "清虚道士"
+		priestess : "清虚女道"
+		priestesses : "清虚女道众"
+		priests : "清虚道众"
+		ptah : "普塔"
+		quetzalcoatl : "羽蛇神"
+		raider : "突袭勇士"
+		raiders : "突袭勇士"
+		raijin : "雷神"
+		rambler : "漫游客"
+		ramblers : "漫游客"
+		ranger : "穿云箭修"
+		rangers : "穿云箭修们"
+		reaver : "铁血战狂"
+		reavers : "铁血战狂"
+		reconnoiterer : "侦察兵"
+		reconnoiterers : "侦察兵"
+		reconnoiteress : "女侦察兵"
+		reconnoiteresses : "女侦察兵"
+		rhizotomist : "采药徒"
+		rhizotomists : "采药徒"
+		roamer : "漫游者"
+		roamers : "漫游者"
+		robber : "江洋大盗"
+		robbers : "江洋大盗"
+		rogue : "暗影诡盗"
+		rogue_rank : "诡盗"
+		rogues : "暗影诡盗们"
+		ronin : "浪人剑客"
+		ronins : "浪人剑客"
+		rover : "荒野行者"
+		rovers : "荒野行者"
+		ryoshu : "领主"
+		ryoshus : "领主"
+		samurai : "青莲剑修"
+		sceptre : "权能节杖"
+		sceptre_of_might : "权能节杖"
+		scout : "斥候"
+		scouts : "斥候"
+		see : "看见"
+		seignieur : "领主骑士"
+		seignieurs : "领主骑士"
+		sense : "感知到"
+		sergeant : "军士长"
+		sergeants : "军士长"
+		set : "赛特"
+		shan_lai_ching : "山来青"
+		sharpshooter : "百步穿杨手"
+		sharpshooters : "百步穿杨手"
+		she : "她"
+		shogun : "征夷大将军"
+		shogun_s_castle : "将军之城"
+		shoguns : "征夷大将军"
+		shrine_of_destiny : "命运神祠"
+		sightseer : "观光客"
+		sightseers : "观光客"
+		sister : "师姐"
+		sisters : "同门师姐妹"
+		skirmisher : "散兵勇士"
+		skirmishers : "散兵勇士"
+		slayer : "屠戮者"
+		slayers : "屠戮者"
+		solonor_thelandira : "索洛诺·塞兰迪拉"
+		son : "子"
+		sorcerer : "大巫师"
+		sorcerers : "大巫师"
+		sorceress : "女大巫师"
+		sorceresses : "女大巫师"
+		speleologist : "洞幽学者"
+		speleologists : "洞幽学者"
+		spelunker : "探穴者"
+		spelunkers : "探穴者"
+		staff : "医神长杖"
+		staff_of_aesculapius : "医神长杖"
+		stripling : "初阵女武士"
+		striplings : "初阵女武士"
+		student_of_fire : "炼火行者"
+		student_of_metals : "炼金行者"
+		student_of_stones : "炼石行者"
+		student_of_waters : "炼水行者"
+		student_of_winds : "炼风行者"
+		students_of_fire : "炼火行者"
+		students_of_metals : "炼金行者"
+		students_of_stones : "炼石行者"
+		students_of_waters : "炼水行者"
+		students_of_winds : "炼风行者"
+		susanowo : "须佐之男"
+		swashbuckler : "豪侠剑士"
+		swashbucklers : "豪侠剑士"
+		temple_of_coeus : "科俄斯神殿"
+		temple_of_epidaurus : "埃皮达鲁斯神殿"
+		temple_of_nalzok : "纳尔佐克神殿"
+		tenderfoot : "新丁斥候"
+		tenderfoots : "新丁斥候"
+		thaumaturge : "奇术师"
+		thaumaturges : "奇术师"
+		the_amulet_of_yendor : "炎陀护符"
+		the_assassins_guild_hall : "刺客公会大厅"
+		the_bell_of_opening : "开门之铃"
+		the_camp_of_the_duali_tribe : "杜阿里部族营地"
+		the_castle_of_the_taro_clan : "太郎氏族之城"
+		the_cave_of_surtur : "苏尔特尔洞窟"
+		the_cave_of_the_wumpus : "乌姆普斯洞窟"
+		the_caves_of_the_ancestors : "先祖洞窟"
+		the_college_of_archeology : "考古学院"
+		the_dragon_s_lair : "巨龙巢穴"
+		the_duali_oasis : "杜阿里绿洲"
+		the_dungeons_of_doom : "九幽地宫"
+		the_eye : "灵眼护符"
+		the_eye_of_the_aethiopica : "灵眼护符"
+		the_eyes : "冥界之眼"
+		the_eyes_of_the_overworld : "冥界之眼"
+		the_great_temple : "大圣殿"
+		the_heart : "阿里曼之心"
+		the_heart_of_ahriman : "阿里曼之心"
+		the_isle_of_glass : "琉璃之岛"
+		the_lady : "命运女神"
+		the_lonely_tower : "孤绝高塔"
+		the_longbow : "黛安娜长弓"
+		the_longbow_of_diana : "黛安娜长弓"
+		the_magic_mirror : "梅林魔镜"
+		the_magic_mirror_of_merlin : "梅林魔镜"
+		the_master_key : "盗圣万能钥"
+		the_master_key_of_thievery : "盗圣万能钥"
+		the_mitre : "圣洁法冠"
+		the_mitre_of_holiness : "圣洁法冠"
+		the_monastery_of_chan_sune : "禅宗古寺"
+		the_monastery_of_the_earth_lord : "地主魔寺"
+		the_orb : "宝珠"
+		the_orb_of_detection : "洞察宝珠"
+		the_orb_of_fate : "天命宝珠"
+		the_palantir : "真知晶球"
+		the_palantir_of_westernesse : "西方真知晶球"
+		the_platinum_yendorian_express_card : "延多尔白金通卡"
+		the_sceptre : "权能节杖"
+		the_sceptre_of_might : "权能节杖"
+		the_shogun_s_castle : "将军之城"
+		the_shrine_of_destiny : "命运神祠"
+		the_staff : "医神长杖"
+		the_staff_of_aesculapius : "医神长杖"
+		the_temple_of_coeus : "科俄斯神殿"
+		the_temple_of_epidaurus : "埃皮达鲁斯神殿"
+		the_temple_of_nalzok : "纳尔佐克神殿"
+		the_thieves_guild_hall : "盗贼公会大厅"
+		the_tomb_of_the_toltec_kings : "托尔特克王陵"
+		the_tower_of_darkness : "暗黑高塔"
+		the_tsurugi : "村正妖刀"
+		the_tsurugi_of_muramasa : "村正妖刀"
+		their : "他们的"
+		them : "他们"
+		they : "他们"
+		thief : "盗圣"
+		thieves : "盗圣"
+		thieves_guild_hall : "盗贼公会大厅"
+		thoth : "托特"
+		tomb_of_the_toltec_kings : "托尔特克王陵"
+		tourist : "游方公子"
+		tourists : "游方公子们"
+		tower_of_darkness : "暗黑高塔"
+		trailblazer : "开路先锋"
+		trailblazers : "开路先锋"
+		traveler : "旅行家"
+		travelers : "旅行家"
+		troglodyte : "穴居人"
+		troglodytes : "穴居人"
+		tsurugi : "村正妖刀"
+		tsurugi_of_muramasa : "村正妖刀"
+		tyr : "提尔"
+		vagrant : "游民"
+		vagrants : "游民"
+		valkyrie : "广寒仙子"
+		valkyries : "广寒仙子们"
+		venus : "维纳斯"
+		voyager : "远航者"
+		voyagers : "远航者"
+		wanderer : "流浪者"
+		wanderers : "流浪者"
+		warrior : "女战将"
+		warriors : "女战将"
+		wayfarer : "旅人"
+		wayfarers : "旅人"
+		wizard : "炼气士"
+		wizard_rank : "大炼气师"
+		wizards : "炼气士们"
+		woman_at_arms : "女武装侍卫"
+		women_at_arms : "女武装侍卫"
+	scrolls :
+		common :
+			{ "\"you", "^\"You have betrayed all those who hold allegiance to (.-), as you once did%. My allegiance to (.-) holds fast and I cannot condone or accept what you have done%. Leave this place%. You shall never set foot at (.-) again%. That which you seek is now lost forever, for without the Bell of Opening, you will never be able to enter the place where he who has the Amulet resides%. Go now! You are banished from this place%.$", "d,d,H", "「你背叛了所有效忠%d之人，而你曾亦是其中一员。我对%d的忠心坚定不移，绝不能容忍或接受你的所作所为。\n\n离开这里吧。你永世不得再踏足%H半步。你所追寻之物如今已永远失落——没有开门之铃，你绝无可能踏入炎陀护符持有者栖身之地。\n\n快滚吧！你已被逐出此地。」" }
+			{ "it i", "^It is written in the Book of (.-): After the Creation, the cruel god Moloch rebelled against the authority of Marduk the Creator%. Moloch stole from Marduk the most powerful of all the artifacts of the gods, the Amulet of Yendor, and he hid it in the dark cavities of Gehennom, the Under World, where he now lurks, and bides his time%. Your (.-) (.-) seeks to possess the Amulet, and with it to gain deserved ascendance over the other gods%. You, a newly trained (.-), have been heralded from birth as the instrument of (.-)%. You are destined to recover the Amulet for your deity, or die in the attempt%. Your hour of destiny has come%. For the sake of us all: Go bravely with (.-)!$", "d,G,d,r,d,d", "《%d圣典》有载：\n\n太初创世之后，残暴邪神摩洛背叛创世神马尔杜克之威权。摩洛自马尔杜克手中盗走众神神器中最为强大的至宝——炎陀护符，并将其藏匿于地底冥界赤焰幽冥的幽暗深渊之中；如今他正蛰伏于彼处，静待时机。\n\n你所信奉的%G%d渴望得到炎陀护符，借此凌驾于众神之上，登临应得之尊位。\n\n你乃初成修行的%r，自降生起便被预言为%d的执行者。你命中注定要为所信奉的神明夺回炎陀护符，否则便葬身此途。宿命之刻已至。为了苍生众人：怀着%d的庇佑，勇敢前行吧！" }
+			{ "it i", "^It is written in the Book of (.-): After the Creation, the cruel god Moloch rebelled against the authority of Marduk the Creator%. Moloch stole from Marduk the most powerful of all the artifacts of the gods, the Amulet of Yendor, and he hid it in the dark cavities of Gehennom, the Under World, where he now lurks, and bides his time%. Your (.-) (.-) seeks to possess the Amulet, and with it to gain deserved ascendance over the other gods%. You, an untrained (.-), have been unable to adequately prepare to be the instrument of (.-)%. Nevertheless, you are destined to recover the Amulet for your deity, or die in the attempt%. Your hour of destiny has come%. For the sake of us all: Go bravely with (.-)!$", "d,G,d,r,d,d", "《%d圣典》有载：\n\n太初创世之后，残暴邪神摩洛背叛创世神马尔杜克之威权。摩洛自马尔杜克手中盗走众神神器中最为强大的至宝——炎陀护符，并将其藏匿于地底冥界赤焰幽冥的幽暗深渊之中；如今他正蛰伏于彼处，静待时机。\n\n你所信奉的%G%d渴望得到炎陀护符，借此凌驾于众神之上，登临应得之尊位。\n\n你乃未经历练的%r，未能做好充分准备来担当%d的执行者。即便如此，你依然命中注定要为所信奉的神明夺回炎陀护符，否则便葬身此途。宿命之刻已至。为了苍生众人：怀着%d的庇佑，勇敢前行吧！" }
+			{ "\"the", "^\"The silver bell which was hoarded by (.-) will be essential in locating the Amulet of Yendor%.\"$", "n", "「%n所私藏的那只银铃，将是寻得炎陀护符的关键所在。」" }
+		Arc :
+			{ "\"gra", "^\"Grave times have befallen the college, for (.-) has stolen (.-)%. Without it, the board of directors of the university will soon have no choice but to revoke our research grants%. \"You must locate the entrance to (.-)%. Within it, you will find (.-)%. \"You must then defeat (.-) and return (.-) to me%. \"Only in this way will we be able to prevent the budget cuts that could close this college%. \"May the wisdom of (.-) be your guide%.\"$", "na,o,i,n,n,o,d", "「学院正面临危急存亡之秋，因为%n盗走了%o。若是失了这件宝物，大学校董会很快便不得不撤销我们的研究经费。\n\n你必须找到通往%i的入口。在其中，你将寻得%n的踪迹。\n\n接着，你必须击败%n，并将%o带回给我。\n\n唯有如此，我们才能避免可能导致本学院关门大吉的经费削减。\n\n愿%d的智慧为你指引前路。」" }
+			{ "", "^\"(.-)! I've heard that you've been using sloppy techniques%. Your results lately can hardly be called suitable for (.-)! \"How could you have strayed from the (%S+) path%? Go from here, and come back only when you have purified yourself%.\"$", "pC,ra,a", "「%p！我听闻你近来治学行事颇为敷衍草率。你最近的成果，实在难称配得上一名%r的身份！\n\n你怎么能偏离%a之道？离开这里吧，待你涤净自身之后再来见我。」" }
+			{ "", "^\"(.-), you are yet too inexperienced to undertake such a demanding quest%. A mere (.-) could not possibly face the rigors demanded and survive%. Go forth, and come here again when your adventures have further taught you%.\"$", "p,r", "「%p，以你如今的资历，尚不足以担此重任。区区一名%r，绝无可能经受如此严苛的考验并生还归来。动身历练去吧，待冒险为你带来更多阅历之后，再回来找我。」" }
+			{ "you ", "^You are suddenly in familiar surroundings%. The buildings in the distance seem to be those of your old alma mater, but something is wrong%. It feels as if there has been a riot recently, or (.-) has been under siege%. All of the windows are boarded up, and there are objects scattered around the entrance%. Strange forbidding shapes seem to be moving in the distance%.$", "H", "眼前的景象骤然变得熟悉起来。远处的建筑看起来正是你的母校，但隐隐透着几分异样。仿佛不久前这里刚爆发过一场暴乱，又或是%H正遭受围攻。\n\n所有的窗户都被木板钉死，入口四周散落着凌乱的杂物。\n\n远处似乎有诡异而森然的身影在蠢蠢欲动。" }
+			{ "a st", "^A strange feeling washes over you, and you think back to things you learned during the many lectures of (.-)%. You realize the feeling must be the presence of (.-)%.$", "l,o", "一股奇异的感应涌上心头，令你不禁回想起曾在%l无数堂课上学到的种种知识。\n\n你猛然醒悟，这股感应必定来自%o的气息。" }
+			{ "the ", "^The power of (.-) flows through your body! You feel as if you could now take on the Wizard of Yendor himself and win, but you know you must return (.-) to (.-)%.$", "o,o,l", "%o的力量奔涌过你的全身！你只觉此刻纵然直面延多尔大法师本人也能战而胜之，但你深知眼下必须先将%o带回给%l。" }
+			{ "\"con", "^\"Congratulations, (.-)%. I wondered if anyone could prevail against the Wizard and the minions of Moloch%. Now, you must embark on one final adventure%. \"Take the Amulet, and find your way onto the Astral Plane%. There you must find the altar of (.-) and sacrifice the Amulet on that altar to fulfill your destiny%. \"Remember, your path now should always be upwards%.\"$", "p,d", "「祝贺你，%p。我曾怀疑世间是否真有人能战胜大法师与摩洛的爪牙。如今，你必须踏上最后一段征程。\n\n带上炎陀护符，设法登临太虚星界。在那里，你必须找到%d的祭坛，并将护符献祭于祭坛之上，以成就你的天命。\n\n谨记，从今往后，你的道路应当一路向上。」" }
+			{ "\"fin", "^\"Finally you have returned, (.-)%. You were always my most promising student%. Allow me to see if you are ready for the most difficult task of your career%.\"$", "p", "「你终于回来了，%p。你向来是我最具潜力的学生。且让我看看，你是否已做好准备，迎接你生涯中最为艰巨的任务。」" }
+			{ "", "^\"(.-), you have failed us%. All of my careful training has been in vain%. Begone! Your tenure at this college has been revoked! \"You are a disgrace to the profession!\"$", "p", "「%p，你辜负了我们的期望。我悉心的栽培全数付诸东流。滚出去吧！你在本学院的教职已被撤销！\n\n你简直是整个学界的耻辱！」" }
+			{ "\"aga", "^\"Again, (.-), you stand before me%. Let me see if you have gained experience in the interim%.\"$", "p", "「%p，你又一次站到了我面前。且让我看看，这段时日你是否增长了些许历练。」" }
+			{ "\"onc", "^\"Once more, (.-), you have returned from the field%. Are you finally ready for the task that must be accomplished%?\"$", "p", "「%p，你再次从田野考察中归来了。你如今终于做好准备，完成那项非办不可的使命了吗？」" }
+			{ "a pl", "^A plain opens before you%. Beyond the plain lies a foreboding edifice%. You have the feeling that you will soon find the entrance to (.-)%.$", "i", "一片旷野在你眼前豁然展开。旷野尽头，矗立着一座透着不祥气息的宏伟建筑。\n\n你隐隐觉得，很快便能找到通往%i的入口。" }
+			{ "\"so,", "^\"So, (.-), you think that you can succeed in recovering (.-), when your teacher, (.-), has already failed%. \"Come, try your best! I shall destroy you, and gnaw on your bones%.\"$", "p,o,l", "「哦？%p，连你的恩师%l都铩羽而归，你竟以为凭自己就能夺回%o？\n\n来吧，尽管使出全力！我要将你彻底粉碎，再慢慢啃噬你的骸骨。」" }
+			{ "\"aga", "^\"Again you try to best me, eh (.-)%? Well, you shall fail again%. \"You shall never recover (.-)%. \"I shall bear your soul to the Plane of Origins for my master's pleasure%.\"$", "p,o", "「又来挑战我了么，%p？哼，你注定会再次落败。\n\n你休想夺回%o。\n\n我要将你的灵魂献往起源位面，博吾主欢心。」" }
+			{ "\"i s", "^\"I shall have (.-) from you, (.-), then feast upon your entrails!\"$", "o,p", "「我要从你手里夺回%o，%p，再将你的脏腑大快朵颐！」" }
+			{ "", "^(.-) touches (.-) briefly, gazes into it, then smiles at you and says: \"Well done, (.-)%. You have defeated (.-) and recovered (.-)%. But I fear that it shall never be safe here%. Please take (.-) with you%. You, (.-), can guard it now far better than I%. May the blessings of (.-) follow you and guard you%.\"$", "lC,o,p,n,o,o,p,d", "%l轻触了一下%o，凝神端详片刻，随即朝你微微一笑说道：\n\n「干得漂亮，%p。你击败了%n，成功夺回了%o。但恐怕此物留在这里永远难保周全。\n\n请将%o带在身边吧。%p，如今你比我更能妥善守护它。\n\n愿%d的恩泽常伴你左右，佑护你的前程。」" }
+			{ "\"car", "^\"Careful, (.-)! (.-) might break, and that would be a tragic loss%. You are its keeper now, and the time has come to resume your search for the Amulet%. (.-) await your return through the magic portal that brought you here%.\"$", "p,oC,Z", "「当心点，%p！%o若是不慎摔碎，那可是无法挽回的惨重损失。如今你已是它的守护者，是时候继续追寻炎陀护符了。穿过带你来到此处的魔法传送门，%Z正等待着你的归来。」" }
+			{ "you ", "^You are back at (.-)%. You have an odd feeling this may be the last time you ever come here%.$", "H", "你回到了%H。你心中泛起一丝奇异的预感，这或许是你最后一次来到这里了。" }
+			{ "\"wel", "^\"Welcome back, (.-)%. Have you progressed with your quest to regain the Amulet of Yendor for (.-)%?\"$", "p,d", "「欢迎回来，%p。你为%d寻回炎陀护符的征途可有所进展？」" }
+		Bar :
+			{ "\"the", "^\"The world is in great need of your assistance, (.-)%. \"About six months ago, I learned that a mysterious sorcerer, known as (.-), had begun to gather a large group of cutthroats and brigands about (%S+)%. \"At about the same time, these people you once rode with `liberated' a potent magical talisman, (.-), from a Turanian caravan%. \"(.-) and (%S+) Black Horde swept down upon (.-) and defeated the people there, driving them out into the desert%. He has taken (.-), and seeks to bend it to (%S+) will%. I detected the subtle changes in the currents of fate, and joined these people%. Then I sent forth a summons for you%. \"If (.-) can bend (.-) to (%S+) will, he will become almost indestructible%. He will then be able to enslave the minds of men across the world%. You are the only hope%. The gods smile upon you, and with (.-) behind you, you alone can defeat (.-)%. \"You must go to (.-)%. From there, you can track down (.-), defeat (%S+), and return (.-) to us%. Only then will the world be safe%.\"$", "p,n,ni,o,nC,nj,i,o,nj,n,o,nj,d,n,i,n,ni,o", "「这个世界急需你的援手，%p。\n\n大约半年前，我得知一位名为%n的神秘术士，开始在身边网罗大批亡命之徒与悍匪。\n\n几乎就在同一时期，你昔日并肩驰骋的这些族人，从一支图兰商队手中『顺手牵羊』夺来了一件威力惊人的魔导秘宝——%o。\n\n%n率领麾下的黑潮大军席卷了%i，击溃了当地族人，将他们驱赶进茫茫大漠。他夺走了%o，企图将其强行收为己用。我察觉到命运长河中的微妙异动，便前来加入这些族人，随后向你发出了召唤。\n\n倘若%n得以随心驱策%o，他便会近乎金刚不坏，届时世间万民的心智都将沦为他的奴仆。你是唯一的希望。众神眷顾于你，有%d作为你的后盾，普天之下唯有你能击败%n。\n\n你必须前往%i。从那里循迹追查%n的下落，将其击败，并将%o带回给我们。唯有如此，世间方能重归安宁。」" }
+			{ "", "^\"(.-)! You have wandered from the path of the (%S+)! If you attempt to overcome (.-) in this state, he will surely enslave your soul%. Your only hope, and ours, lies in your purification%. Go forth, and return when you feel ready%.\"$", "pC,a,n", "「%p！你已偏离了%a之道！若以如此状态去对抗%n，你的灵魂必将沦为他的奴仆。你唯一的生机——也是我们众人的希望——唯在于涤清自身。离去吧，待你自认准备妥当时再回来。」" }
+			{ "", "^\"(.-), I fear that you are as yet too inexperienced to face (.-)%. Only (.-) with the help of (.-) could ever hope to defeat (%S+)%.\"$", "p,n,Ra,d,ni", "「%p，恐怕以你眼下的历练，尚不足以直面%n。唯有蒙受%d庇佑的%R，方有望将其击败。」" }
+			{ "wari", "^Warily you scan your surroundings, all of your senses alert for signs of possible danger%. Off in the distance, you can (%S+) the familiar shapes of (.-)%. But why, you think, should (.-) be there%? Suddenly, the hairs on your neck stand on end as you detect the aura of evil magic in the air%. Without thought, you ready your weapon, and mutter under your breath: \"By (.-), there will be blood spilt today%.\"$", "x,H,l,d", "你警惕地扫视着四周，全身感官紧绷，提防着任何潜在的凶险。远处，你能%x%H那熟悉的轮廓。\n\n然而你心生疑窦：%l为何会出现在那里？\n\n陡然间，你后颈汗毛倒竖——空气中弥漫着一股阴邪魔法的气息。\n\n你本能地握紧兵刃，低声喃喃道：\n\n「以%d之名起誓，今日必将血流成河。」" }
+			{ "the ", "^The hairs on the nape of your neck lift as you sense an energy in the very air around you%. You fight down a primordial panic that seeks to make you turn and run%. This is surely the lair of (.-)%.$", "n", "你感到周遭空气中涌动着一股诡异的能量，后颈的汗毛不禁根根竖起。你强压下心底那股几欲令你转身狂奔的原始惊惧。此处定然便是%n的巢穴。" }
+			{ "as y", "^As you pick up (.-), you feel the power of it flowing through your hands%. It seems to be in two or more places at once, even though you are holding it%.$", "o", "当你拾起%o的刹那，便感到其蕴含的力量顺着双掌奔涌流淌。尽管它正牢牢握在你手中，却仿佛同时存在于两处乃至更多地方。" }
+			{ "\"thi", "^\"This is wondrous, (.-)%. I feared that you could not possibly succeed in your quest, but here you are in possession of the Amulet of Yendor! \"I have studied the texts of the magi constantly since you left%. In the Book of Skelos, I found this: (.-) will cause a child to be sent into the world%. This child is to be made strong by trial of battle and magic, for (.-) has willed it so%. It is said that the child of (.-) will recover the Amulet of Yendor that was stolen from the Creator at the beginning of time%. \"As you now possess the amulet, (.-), I suspect that the Book speaks of you%. The child of (.-) will take the Amulet, and travel to the Astral Plane, where the Great Temple of (.-) is to be found%. The Amulet will be sacrificed to (.-), there on (%S+) altar%. Then the child will stand by (.-) as champion of all (.-) for eternity%. \"This is all I know, (.-)%. I hope it will help you%.\"$", "p,d,d,d,p,d,d,d,dJ,d,cP,p", "「真是不可思议，%p。我原担心你绝无可能完成此番伟业，如今你却已将炎陀护符握于掌中！\n\n自你离去以来，我日夜研读诸贤典籍。在《斯克洛斯之书》中，我寻得这样一段预言：\n\n『%d将遣一子降临尘世。此子必经战火与魔法的千锤百炼而日渐强盛，盖因%d之意志如此。相传，%d之子将寻回那枚在创世之初便从造物主手中被窃的炎陀护符。』\n\n如今护符已在你手，%p，我想书中所言之人必定就是你。\n\n『%d之子将携炎陀护符远赴太虚星界，那里矗立着%d大圣殿。护符将在%d的祭坛上献祭予%d。自此，此子将永立于%d身侧，成为全体%c万世不朽的至高勇士。』\n\n这便是我所知晓的一切，%p。但愿能助你一臂之力。」" }
+			{ "", "^(.-) falls to the ground, and utters a last curse at you%. Then (%S+) body fades slowly, seemingly dispersing into the air around you%. You slowly become aware that the overpowering aura of magic in the air has begun to fade%.$", "nC,nj", "%n颓然倒地，临死前向你吐出一道最后的恶咒。随后其身躯缓缓淡去，仿佛化作青烟消散于四周空气之中。你渐渐察觉，弥漫在空气中那股令人窒息的强横魔力正在悄然消退。" }
+			{ "\"ah,", "^\"Ah, (.-)%. You have returned at last%. The world is in dire need of your help%. There is a great quest you must undertake%. \"But first, I must see if you are ready to take on such a challenge%.\"$", "p", "「啊，%p，你终于归来了。这世间正迫切需要你的援手，有一项伟大的使命非你莫属。\n\n但在此之前，我必须先试探一番，看你是否已做好迎接如此挑战的准备。」" }
+			{ "\"pah", "^\"Pah! You have betrayed the gods, (.-)%. You will never attain the glory which you aspire to%. Your failure to follow the true path has closed this future to you%. \"I will protect these people as best I can, but soon (.-) will overcome me and destroy all who once called you (%S+)%. Now begone!\"$", "p,n,s", "「呸！你背叛了众神，%p。你永生永世都别想触及自己所渴求的荣耀。你未能坚守正道，已亲手断送了这份前程。\n\n我会竭尽所能守护这些族人，但用不了多久，%n便会击溃我，将所有曾唤你为%s之人尽数毁灭。现在给我滚吧！」" }
+			{ "the ", "^The scent of water comes to you in the desert breeze%. You know that you have located (.-)%.$", "i", "大漠微风中飘来湿润的水汽。你明白，自己已找到了%i。" }
+			{ "\"so.", "^\"So%. This is what that second rate sorcerer (.-) sends to do (%S+) bidding%. I have slain many before you%. You shall give me little sport%. \"Prepare to die, (.-)%.\"$", "l,lj,c", "「呵。%l那三流术士，竟派了你这么个家伙来替他卖命。在你之前，我已斩杀过无数人。你恐怕连给我解闷都不够格。\n\n受死吧，%c。」" }
+			{ "\"i s", "^\"I shall have (.-) back, you pitiful excuse for (.-)%. And your life as well%.\"$", "o,ca", "「我要夺回%o，你这丢人现眼的%c——顺带取走你的性命。」" }
+			{ "once", "^Once again, you near (.-)%. You know that (.-) will be waiting%.$", "H,l", "你再次临近%H。你深知%l定在那里等候着你。" }
+			{ "when", "^When (.-) sees (.-), he smiles, and says: Well done, (.-)%. You have saved the world from certain doom%. What, now, should be done with (.-)%? These people, brave as they are, cannot hope to guard it from other sorcerers who will detect it, as surely as (.-) did%. Take (.-) with you, (.-)%. It will guard you in your adventures, and you can best guard it%. You embark on a quest far greater than you realize%. Remember me, (.-), and return when you have triumphed%. I will tell you then of what you must do%. You will understand when the time comes%.$", "l,o,p,o,n,o,p,p", "%l一见到%o，脸上便露出欣慰的笑容，说道：\n\n「干得好，%p。你把这世界从必临的浩劫中拯救了出来。如今，又该如何处置%o呢？\n\n这些族人纵然英勇无畏，却无法抵御其他必定会像%n一样察觉其踪迹的术士。\n\n把%o带在身边吧，%p。它会在你的冒险中护佑你，而你也最能妥善守护它。你所踏上的，是一场远比你想象中更为宏大的征程。\n\n记住我，%p，待你凯旋之日再回来找我。届时我会告知你必须去做之事。时机成熟之时，你自然便会明白。」" }
+			{ "", "^(.-) gazes reverently at (.-), then back at you%. \"You are its keeper now, and the time has come to resume your search for the Amulet%. (.-) await your return through the magic portal which brought you here%.\"$", "l,o,Z", "%l满怀敬畏地凝视了%o片刻，随即抬眼望向你。\n\n「如今你已是它的守护者，是时候继续追寻炎陀护符了。穿过带你来到此处的魔法传送门，%Z正等待着你的归来。」" }
+			{ "agai", "^Again, and you think possibly for the last time, you approach (.-)%.$", "H", "你再次临近%H，心中暗忖，这或许已是最后一次了。" }
+		Cav :
+			{ "\"you", "^\"You are indeed ready now, (.-)%. I shall tell you a tale of great suffering among your people: \"Shortly after you left on your vision quest, the caves were invaded by the creatures sent against us by (.-)%. \"She, herself, could not attack us due to her great size, but her minions have harassed us ever since%. In the first attacks, many died, and the minions of (.-) managed to steal (.-)%. They took it to (.-) and there, none of our (.-) warriors have been able to go%. \"You must find (.-), and within it wrest (.-) from (.-)%. She guards it as jealously as she guards all treasures she attains%. But with it, we can make our caves safe once more%. \"Please, (.-), recover (.-) for us, and return it here%.\"$", "p,n,n,o,i,g,i,o,n,p,o", "「%p，你如今确实已经准备好了。让我向你诉说族人们所遭受的深重苦难：\n\n就在你踏上灵视试炼后不久，%n便派来群魔入侵了我们的洞窟。\n\n她自己因身躯过于庞大而无法亲至，但她的爪牙从此便不断滋扰我们。在最初的袭击中，许多族人惨遭杀害，%n的爪牙还趁机盗走了%o。他们将其带往%i，而我们的%g战士无一能踏足彼处。\n\n你必须找到%i，在其中从%n手中夺回%o。她对待它的戒心，就如同对待所有收入囊中的珍宝一样苛刻。可只要有了它，我们就能让洞窟重归安宁。\n\n拜托了，%p，为我们寻回%o，将它带回这里吧。」" }
+			{ "", "^\"(.-)! You have deviated from my teachings%. You no longer follow the path of the (%S+) as you should%. I banish you from these caves, to go forth and purify yourself%. Then, you might be able to accomplish this quest%.\"$", "pC,a", "「%p！你背离了我的教诲，已不再恪守本该遵循的%a之路。我将你逐出这些洞窟，前去涤净自身吧。待到那时，你或许才有能力完成这项使命。」" }
+			{ "\"ala", "^\"Alas, (.-), you are as yet too inexperienced to embark upon such a difficult quest as that I propose to give you%. \"(.-) could not possibly survive the rigors demanded to find (.-), never mind to confront (.-) herself%. \"Adventure some more, and you will learn the skills you will require%. (.-) decrees it%.\"$", "p,rA,i,n,d", "「唉，%p，你如今阅历尚浅，还不足以担负我欲托付于你的如此艰巨的使命。\n\n区区一名%r，绝无可能在寻找%i的重重险阻中幸存，更遑论直面%n本尊了。\n\n多去历练一番吧，你终会习得所需的本领。此乃%d之旨意。」" }
+			{ "you ", "^You descend through a barely familiar stairwell that you remember (.-) showing you when you embarked upon your vision quest%. You arrive back at (.-), but something seems wrong here%. The usual smoke and glowing light of the fires of the outer caves are absent, and an uneasy quiet fills the damp air%.$", "l,H", "你顺着一条依稀熟悉的阶梯下行——你记得当初踏上灵视试炼时，%l曾指引你走过这里。\n\n你回到了%H，但这里似乎有些不对劲。外洞往常升腾的炊烟与摇曳的火光尽数不见，潮湿的空气中弥漫着令人不安的死寂。" }
+			{ "you ", "^You find yourself in a large cavern, with neatly polished walls, that nevertheless show signs of being scorched by fire%. Bones litter the floor, and there are objects scattered everywhere%. The air is close with the stench of sulphurous fumes%. (.-) is clearly visible, but (%S+) seems to be asleep%.$", "nC,nh", "你置身于一座宽阔的洞穴之中，四壁打磨得光滑平整，却仍残留着烈焰灼烧的痕迹。\n\n地上白骨累累，各色器物散落一地。闷热的空气里充斥着刺鼻的硫磺恶臭。\n\n%n赫然在目，但似乎正在沉睡。" }
+			{ "as y", "^As you pick up (.-) it seems heavy at first, but as you hold it strength flows into your arms%. You suddenly feel full of power, as if nothing could possibly stand in your path%.$", "o", "你拾起%o时起初觉其沉重，但握在手中片刻，澎湃之力便顺着双臂涌入体内。\n\n你顿时感到浑身充满力量，仿佛世间万物皆无法阻挡你的脚步。" }
+			{ "\"you", "^\"You have been successful, I see, (.-)%. \"Now that the Amulet of Yendor is yours, here is what you must do: \"Journey upwards to the open air%. The Amulet you carry will then take you into the Astral Planes, where the Great Temple of (.-) casts its influence throughout our world%. \"Sacrifice the Amulet on the altar%. Thus shall (.-) become supreme!\"$", "p,d,d", "「我看得出，你已经成功了，%p。\n\n既然炎陀护符已归你所有，接下来你必须如此行事：\n\n一路向上，重返天日之下。你携带着的护符便会引你踏入太虚星界——%d的宏伟神殿正坐落于彼处，将神威播撒至我们的世界。\n\n在祭坛上献祭护符吧。如此，%d必将登临至高之位！」" }
+			{ "", "^(.-) sinks to the ground, her heads flailing about%. As she dies, a cloud of noxious fumes billows about her%.$", "nC", "%n颓然倒地，数颗龙首疯狂甩动。弥留之际，一团刺鼻的毒烟在她周身翻涌弥漫。" }
+			{ "\"you", "^\"You have returned from your vision quest, (.-)%. Thank (.-)%. \"We are in dire need of your help, my (%S+)%. \"But first, I must see if you are yet capable of the quest I would ask you to undertake%.\"$", "p,d,S", "「你终于结束灵视试炼归来了，%p。感谢%d。\n\n我的%S，我们如今急需你的相助。\n\n不过首先，我必须查验你是否已具备承担这项使命的实力。」" }
+			{ "", "^\"(.-)! You have sealed our fate%. You seem unable to reform yourself, so I must select another to take your place%. \"Begone from (.-)! You have betrayed us by choosing the path of the (%S+) over the true path of the (%S+)%. \"You no longer live in our eyes%.\"$", "pC,H,C,L", "「%p！你断送了我们的命运。看来你已无法改过自新，我只能另选他人来替代你。\n\n滚出%H吧！你舍弃真正的%L正途，转投%C之路，彻底背叛了我们。\n\n在我们眼中，你已是死人一个。」" }
+			{ "you ", "^You (%S+) many large claw marks on the ground%. The tunnels ahead of you are larger than most of those in any cave complex you have ever been in before%. Your nose detects the smell of carrion from within, and bones litter the sides of the tunnels%.$", "x", "你%x地面上留有许多巨大的爪痕。前方的隧道远比你以往踏足过的绝大多数洞窟都要宽阔高大。\n\n鼻端嗅到从深处飘来的腐肉臭气，隧道两侧白骨遍地。" }
+			{ "\"so,", "^\"So, follower of (.-), you seek to invade the lair of (.-)%. Only my meals are allowed down here%. Prepare to be eaten!\"$", "l,n", "「原来如此，%l的追随者，竟敢闯入%n的巢穴。此地只准我的口粮踏足。做好被吞食的觉悟吧！」" }
+			{ "\"so,", "^\"So, again you face me, (.-)%. No one has ever before escaped me%. Now I shall kill you%.\"$", "c", "「哼，又来与我为敌了吗，%c？从未有人能从我手下逃脱。这一次，我必取你性命。」" }
+			{ "", "^(.-) glimpses (.-) in your possession%. He smiles and says: You have done it! We are saved%. But I fear that (.-) will always be a target for (%S+) forces who will want it for their own%. To prevent further trouble, I would like you, (.-), to take (.-) away with you%. It will help you as you quest for the Amulet of Yendor%.$", "lC,o,o,C,p,o", "%l瞥见你手中的%o，露出了欣慰的笑容，说道：\n\n「你做到了！我们得救了。不过我担心，%o终究会成为%C势力觊觎的目标，他们定会想方设法将其据为己有。\n\n为免后患，我希望由你——%p——带着%o离去。在你追寻炎陀护符的征途上，它必将助你一臂之力。」" }
+			{ "", "^(.-) grasps (.-) proudly for a moment, then looks at you%. \"You are its keeper now, and the time has come to resume your search for the Amulet%. (.-) await your return through the magic portal which brought you here%.\"$", "l,o,Z", "%l自豪地握紧%o片刻，随后目光落在你身上。\n\n「如今你便是它的守护者，也是时候继续追寻炎陀护符了。穿过带你来到此处的魔法传送门，%Z正等待着你的归来。」" }
+			{ "for ", "^For some reason, you think that this may be the last time you will enter (.-)%.$", "H", "不知为何，你心生预感，这或许会是你最后一次踏入%H。" }
+			{ "", "^\"(.-)! Welcome back%. How goes your quest to recover the Amulet for (.-)%?\"$", "pC,d", "「%p！欢迎回来。为%d寻回炎陀护符的使命进展如何？」" }
+		Hea :
+			{ "for ", "^For the first time, you sense a smile on (.-) face%. \"You have indeed learned as much as we can teach you in preparation for this task%. Let me tell you what I know of the symptoms and hope that you can provide a cure%. \"A short while ago, the dreaded (.-) was fooled by the gods into thinking that (%S+) could use (.-) to find a cure for old age%. Think of it, eternal youth! But (%S+) good health is accomplished by drawing the health from those around (%S+)%. \"He has exhausted (%S+) own supply of healthy people and now (%S+) seeks to extend (%S+) influence into our world%. You must recover from (%S+) (.-) and break the spell%. \"You must travel into the swamps to (.-), and from there follow the trail to (.-) island lair%. Be careful%.\"$", "ls,nt,nh,o,nj,ni,nj,nh,nj,ni,o,i,ns", "你头一次从%l的脸上察觉到了一丝微笑。\n\n「为了这项重任，我们所能传授的学识你确已尽数掌握。让我将我所知的病症原委道与你听，期盼你能开出根治的良方。\n\n不久之前，令人闻风丧胆的%n受诸神蒙蔽，误以为借%o之力便能寻得治愈衰老之法。试想一番，青春永驻！然而他的康健，却是以汲取周遭之人的生机换来的。\n\n如今他身边的健康之人已被耗尽，便企图将魔爪伸向我们的世界。你必须从他手中夺回%o，破除这道邪咒。\n\n你须深入沼泽前往%i，再从那里循迹追往%n盘踞的孤岛巢穴。务必小心谨慎。」" }
+			{ "\"you", "^\"You have learned much of the remedies that benefit, but you must also know which physic for which ail%. That is why (.-) teachings are a part of your training%. \"Return to us when you have healed thyself%.\"$", "ds", "「你已熟知诸多良药妙方，但更须明白对症下药之理。这正是为何%d的教诲同样是你修行的一部分。\n\n待你先治愈自身之后，再回到我们这里来吧。」" }
+			{ "\"ala", "^\"Alas, (.-), you are yet too inexperienced to deal with the rigors of such a task%. You must be able to draw on the knowledge of botany, alchemy and veterinary practices before I can send you on this quest with good conscience%. \"Return when you wear (.-)'s caduceus%.\"$", "p,Ra", "「唉，%p，你如今阅历尚浅，还不足以应对如此严峻的重任。唯有等你能够融会贯通本草、炼金与兽医之学，我才能问心无愧地派你踏上此行。\n\n等你佩上%R的双蛇杖之时，再回来吧。」" }
+			{ "what", "^What sorcery has brought you back to (.-)%? The smell of fresh funeral pyres tells you that something is amiss with the healing powers that used to practice here%. No rhizotomists are tending the materia medica gardens, and where are the common folk who used to come for the cures%? You know that you must quickly make your way to the collegium, and (.-) iatreion, and find out what has happened in your absence%.$", "H,ls", "究竟是何等法术将你带回了%H？新焚葬柴的焦烟气味告诉你，往日在此悬壶济世的疗愈之力定然出了变故。\n\n药草园里不见采药人照料的身影，那些素来前来求医问药的寻常百姓又都去哪儿了？\n\n你深知必须尽快赶往医馆学院与%l的诊室，查明你离去期间究竟发生了什么。" }
+			{ "you ", "^You stand within sight of the infamous Isle of (.-)%. Even the words of (.-) had not prepared you for this%. Steeling yourself against the wails of the ill that pierce your ears, you hurry on your task%. Maybe with (.-) you can heal them on your return, but not now%.$", "n,l,o", "你已立于声名狼藉的%n之岛视野之内。饶是早听过%l的告诫，眼前的景象仍令你措手不及。\n\n你强忍刺耳的病患哀号，硬起心肠加快脚步。或许归途手握%o时，你能回来救治他们，但绝非此刻。" }
+			{ "as y", "^As you pick up (.-), you feel its healing begin to warm your soul%. You curse Zeus for taking it from its rightful owner, but at least you hope that (.-) can put it to good use once again%.$", "o,l", "当你拾起%o时，一股疗愈暖流顿时沁入灵魂。你暗骂宙斯竟将它从合法主人手中夺走，但至少你期盼着%l能再次令其物尽其用。" }
+			{ "\"ah,", "^\"Ah, you have recovered the Amulet, (.-)%. Well done! \"Now, you should know that you must travel through the Elemental Planes to the Astral, and there return the Amulet to (.-)%. Go forth and may our prayers be as a wind upon your back%.\"$", "p,d", "「啊，你已寻回炎陀护符了，%p。干得漂亮！\n\n如今你须知晓，你必须穿越五行天界，抵达太虚星界，并在那里将护符归还给%d。去吧，愿我们的祈祷化作清风，一路送你前行。」" }
+			{ "the ", "^The battered body of (.-) slumps to the ground and gasps out one last curse: \"You have defeated me, (.-), but I shall have my revenge%. How, I shall not say, but this curse shall be like a cancer on you%.\" With that (.-) dies%.$", "n,p,n", "伤痕累累的%n轰然倒地，喘息着吐出最后一句诅咒：\n\n「你击败了我，%p，但我定会复仇。如何降临我不会明言，但这道诅咒必将如恶瘤般缠蚀于你。」\n\n话音未落，%n便断了气。" }
+			{ "feeb", "^Feebly, (.-) raises (%S+) head to look at you%. \"It is good to see you again, (.-)%. I see the concern in your eyes, but do not worry for me%. I am not ready for Hades yet%. We have exhausted much of our healing powers holding off (.-)%. I need your fresh strength to carry on our work%. \"Come closer and let me lay hands on you, and determine if you have the skills necessary to accomplish this mission%.\"$", "l,lj,p,n", "%l虚弱地抬起头望向你。\n\n「能再见到你真好，%p。我看到了你眼中的担忧，但不必为我挂心，我还远未到去见哈得斯的时候。为了抵御%n，我们已耗尽了大半疗愈之力，我需要你这股生力军来接续我们的事业。\n\n走近些，让我伸手为你诊察，看看你是否已具备完成这项使命所需的本领。」" }
+			{ "\"you", "^\"You have failed us, (.-)%. You are a quack! A charlatan! \"Hades will be happy to hear that you are once again practicing your arts on the unsuspecting%.\"$", "p", "「你辜负了我们，%p。你就是个庸医！是个江湖骗子！\n\n哈得斯听说你又要拿无辜之人试手施术，想必会高兴得很吧。」" }
+			{ "\"aga", "^\"Again you return to me, (.-)%. I sense that each trip back the pleurisy and maladies of our land begin to infect you%. Let us hope and pray to (.-) that you become ready for your task before you fall victim to the bad humors%.\"$", "p,d", "「你又回到我面前了，%p。我能察觉到，每往返一次，这片土地上的胸膜炎与沉疴便开始侵蚀你的身躯。让我们共同祈祷%d保佑，愿你在沦为恶液的牺牲品之前，便已做好肩负重任的准备。」" }
+			{ "\"chi", "^\"Chiron has fallen, Hermes has fallen, what else must I tell you to impress upon you the importance of your mission! I hope that you have come prepared this time%.\"$", "", "「喀戎倒下了，赫尔墨斯也倒下了，我还要多说什么才能让你明白此行使命有多紧迫！希望你这一次是有备而来。」" }
+			{ "you ", "^You stand before the entrance to (.-)%. Strange scratching noises come from within the building%. The swampy ground around you seems to stink with disease%.$", "i", "你立于%i的入口之前，建筑深处传来阵阵诡异的抓挠声。\n\n周遭泥泞的沼泽地似乎弥漫着瘟疫般的恶臭。" }
+			{ "\"the", "^\"They have made a mistake in sending you, (.-)%. \"When I add your youth to mine, it will just make it easier for me to defeat (.-)%.\"$", "p,l", "「派你前来，他们可真是大错特错，%p。\n\n等我将你的青春纳为己用，要击败%l就更加轻而易举了。」" }
+			{ "\"i'l", "^\"I'll have (.-) back from you, (.-)%. You are not going to live to escape this place%.\"$", "o,r", "「我要从你手里夺回%o，%r。你绝不可能活着逃离此地。」" }
+			{ "afte", "^After your last experience you expected to be here, but you certainly did not expect to see things so much worse%. This time you must succeed%.$", "", "经历过上次之后，你早料到会重返此地，却万万没想到局势竟已恶化至此。这一次，你必须成功。" }
+			{ "as s", "^As soon as (.-) sees (.-) (%S+) summons (%S+) (.-)%. Gently, (.-) reaches out and touches (.-)%. He instructs each of the assembled to do the same%. When everyone has finished (%S+) speaks to you%. \"Now that we have been replenished we can defeat this plague%. You must take (.-) with you and replenish the worlds you have been called upon to travel next%. I wish you could ride Chiron to the end of your journey, but I need him to help me spread the cure%. Go now and continue your journey%.\"$", "l,o,lh,lj,gP,l,o,lh,o", "%l一见到%o，便立刻召来麾下的%g。\n\n%l轻柔地伸出手触碰%o，并示意在场众人依次效仿。待所有人都触摸完毕后，他便向你开口说道：\n\n「如今我们元气复原，定能战胜这场瘟疫。你必须带着%o同行，去滋养救治你接下来奉命踏足的诸界。我真希望你能骑着喀戎走完余下的旅途，但我需要他助我播撒解方。去吧，继续你的征程。」" }
+			{ "", "^(.-) cautiously handles (.-) while watching you%. \"You are its keeper now, and the time has come to resume your search for the Amulet%. (.-) await your return through the magic portal which brought you here%.\"$", "l,o,Z", "%l一边注视着你，一边小心翼翼地捧着%o。\n\n「如今你便是它的守护者，也是时候继续追寻炎陀护符了。穿过带你来到此处的魔法传送门，%Z正等待着你的归来。」" }
+			{ "agai", "^Again, you (%S+) (.-) in the distance%. The smell of death and disease permeates the air%. You do not have to be (.-) to know that (.-) is on the verge of victory%.$", "x,H,Ra,n", "你再次%x远方的%H。\n\n空气中弥漫着死亡与疫病的腐臭。不必成为%R也能看出，%n已胜券在握。" }
+			{ "\"you", "^\"You have again returned to us, (.-)%. We have done well in your absence, yes%? How fare you upon your quest for the Amulet%?\"$", "p", "「你又回到我们这里了，%p。你不在的这段日子里，我们恢复得还不错吧？你追寻炎陀护符的旅途进展如何？」" }
+		Kni :
+			{ "\"ah,", "^\"Ah, (.-)%. Thou art truly ready, as no (.-) before thee hath been%. Hear now Our words: \"As thou noticed as thou approached (.-), a great battle hath been fought recently in these fields%. Know thou that Merlin himself came to aid Us here as We battled the foul (.-)%. In the midst of that battle, (.-) struck Merlin a great blow, felling him%. Then, as Our forces were pressed back, (.-) stole (.-)%. \"We eventually turned the tide, but lost many (.-) in doing so%. Merlin was taken off by his apprentice, but hath not recovered%. We have been told that so long as (.-) possesseth (.-), Merlin will not regain his health%. \"We hereby charge thee with this most important of duties: \"Go forth from this place, to the fens, and there thou wilt find (.-)%. From there, thou must track down (.-)%. Destroy the beast, and return to Us (.-)%. Only then can We restore Merlin to health%.\"$", "p,c,H,n,n,n,o,cP,n,o,i,n,o", "「啊，%p。你确已准备就绪，过往从未有%c能及你分毫。且听本王道来：\n\n正如你临近%H时所见，这片原野上不久前刚经历了一场惨烈大战。须知，当本王与邪恶的%n激战之时，梅林亲自前来相助。混战之中，%n重创梅林，将其击倒。随后趁我军阵线受挫之际，%n夺走了%o。\n\n我们最终虽扭转了战局，却也折损了无数英勇的%c。梅林已被其学徒带走救治，至今仍未痊愈。据闻只要%o仍在%n手中，梅林便无法恢复康健。\n\n本王特此委你以至重之任：\n\n自此出发，前往沼泽之地，你将在那里寻得%i。由此继续追踪%n的踪迹，诛杀那头孽畜，将%o带回给本王。唯有如此，我们方能令梅林重获生机。」" }
+			{ "\"tho", "^\"Thou dishonourest Us, (.-)! Thou hast strayed from the path of chivalry! Go from Our presence and do penance%. Only when thou art again pure mayst thou return hence%.\"$", "p", "「你令本王蒙羞，%p！你已背离了骑士之道！速速退下，前去忏悔赎罪。唯有当你重归纯粹之时，方可再回此处觐见。」" }
+			{ "\"ver", "^\"Verily, (.-), thou hast done well%. That thou hast survived thus far is a credit to thy valor, but thou art yet unprepared for the demands required as Our Champion%. (.-), no matter how pure, could never hope to defeat the foul (.-)%. \"Journey forth from this place, and hone thy skills%. Return to Our presence when thou hast attained the noble title of (.-)%.\"$", "p,rA,n,R", "「诚然，%p，你已表现得相当出色。你能一路生还至此，足以证明你的英勇，但要肩负本王冠军骑士之重任，你尚欠火候。区区一名%r，纵然心志再如何纯洁，也绝无可能战胜邪恶的%n。\n\n离开此地继续游历，磨砺你的武艺吧。待你获得尊贵的%R位阶后，再回来觐见本王。」" }
+			{ "you ", "^You materialize in the shadows of (.-)%. Immediately, you notice that something is wrong%. The fields around the castle are trampled and withered, as if some great battle has been recently fought%. Exploring further, you (%S+) long gouges in the walls of (.-)%. You know of only one creature that makes those kinds of marks%.%.%.$", "H,x,H", "你在%H的阴影下现出身形，旋即察觉到事态有异。城堡四周的原野满目疮痍、草木枯萎，仿佛不久前才经历过一场惨烈大战。\n\n继续向前探查，你%x%H的城墙上刻着一道道狭长深刻的爪痕。据你所知，世间唯有那一种生物能留下这般印记……" }
+			{ "as y", "^As you exit the swamps, you (%S+) before you a huge, gaping hole in the side of a hill%. From within, you smell the foul stench of carrion%. The pools on either side of the entrance are fouled with blood, and pieces of rusted metal and broken weapons show above the surface%.$", "x", "刚走出沼泽，你便%x前方山腹上赫然裂开一个幽深巨口，阵阵令人作呕的腐尸恶臭自洞内扑面而来。\n\n洞口两侧的水洼已被鲜血染污，锈蚀的残铁与折断的兵刃零星露在水面之上。" }
+			{ "as y", "^As you pick up (.-), you feel its protective fields form around your body%. You also feel a faint stirring in your mind, as if you are in two places at once, and in the second, you are waking from a long sleep%.$", "o", "当你拾起%o的刹那，便感到一层护体结界悄然笼罩周身。同时，你心神深处泛起一丝微弱的悸动，仿佛自己正同时置身于两处所在，而另一处的自己，正从漫长沉眠中悠悠苏醒。" }
+			{ "\"tho", "^\"Thou hast succeeded, We see, (.-)! Now thou art commanded to take the Amulet to be sacrificed to (.-) in the Plane of the Astral%. \"Merlin hath counseled Us that thou must travel always upwards through the Planes of the Elements, to achieve this goal%. \"Go with (.-), (.-)%.\"$", "p,d,d,p", "「本王看得出你已成功了，%p！现在本王命你携炎陀护符前往太虚星界，将其献祭予%d。\n\n梅林曾向本王进言，欲达此境，你必须一路向上穿越诸元素位面，方能功成。\n\n愿%d伴你同行，%p。」" }
+			{ "", "^As (.-) sinks to the ground, blood gushing from (%S+) open mouth, (%S+) defiantly curses you and (.-): \"Thou hast not won yet, (.-)%. By the gods, I shall return and dog thy steps to the grave!\" (%S+) tail flailing madly, (.-) tries to crawl towards you, but slumps to the ground and dies in a pool of (%S+) own blood%.$", "n,nj,nh,l,r,nJ,n,nj", "当%n轰然倒地、鲜血自其张开的血口中喷涌而出之际，它仍桀骜不驯地诅咒着你与%l：\n\n「你尚未赢得最终胜利，%r！凭诸神起誓，我必将归来，如影随形地纠缠你直至坟墓！」\n\n%n疯狂甩动长尾，挣扎着想朝你爬来，却终究无力地瘫倒在自己的血泊之中，就此毙命。" }
+			{ "\"ah,", "^\"Ah, (.-)%. We see thou hast received Our summons%. We are in dire need of thy prowess%. But first, We must needs decide if thou art ready for this great undertaking%.\"$", "p", "「啊，%p，本王知你已接获诏令。眼下我等正亟需你的武勇相助。但在此之前，本王须先察验你是否已足以担此大任。」" }
+			{ "\"tho", "^\"Thou disgracest this noble court with thine impure presence%. We have been lenient with thee, but no more%. Thy name shall be spoken no more%. We hereby strip thee of thy title, thy lands, and thy standing as (.-)%. Begone from Our sight!\"$", "ca", "「你以如此污浊之身玷污了这庄严王庭。本王曾对你屡加宽容，然到此为止了。从此世间再无人会提及你的名讳。本王即刻褫夺你的爵位、封地，以及身为%c的荣光与身份。速速滚出本王的视线！」" }
+			{ "you ", "^You stand at the foot of (.-)%. Atop, you can (%S+) a shrine%. Strange energies seem to be focused here, and the hair on the back of your neck stands on end%.$", "i,x", "你正伫立在%i的山脚之下。仰望高处，你能%x一座神殿。奇异的能量似乎正汇聚于此，令你颈后汗毛倒竖。" }
+			{ "\"hah", "^\"Hah! Another puny (.-) seeks death%. I shall dine well tonight, then tomorrow, (.-) shall fall!\"$", "c,H", "「哈！又来一个自寻死路的渺小%c。今晚我定能大快朵颐，明日便是%H覆灭之日！」" }
+			{ "\"so,", "^\"So, thou darest touch MY property! I shall have that bauble back, puny (.-)%. Thou wilt die in agony!\"$", "r", "「哼，你竟敢染指本座的宝物！我要夺回那件玩意儿，渺小的%r。你必将在剧痛中死去！」" }
+			{ "as y", "^As you approach (.-), (%S+) beams at you and says: \"Well done! Thou art truly the Champion of (.-)%. We have received word that Merlin is recovering, and shall soon rejoin Us%. \"He hath instructed Us that thou art now to be the guardian of (.-)%. He feeleth that thou mayst have need of its powers in thine adventures%. It is Our wish that thou keepest (.-) with thee as thou searchest for the fabled Amulet of Yendor%.\"$", "l,lh,H,o,o", "当你走近%l时，对方满面欣喜地望向你，朗声说道：\n\n「干得漂亮！你无愧为%H的冠军骑士。本王已收到捷报，梅林正在日渐康复，不日便将重返我等身边。\n\n他特嘱咐本王，自今而后由你担任%o的守护者。他深知你在日后的历险中或需借重此宝之力。本王亦愿你随身携持%o，前去寻觅传说中的炎陀护符。」" }
+			{ "\"car", "^\"Careful, (.-)! (.-) might break, and that would be a tragic loss%. Thou art its keeper now, and the time hath come to resume thy search for the Amulet%. (.-) await thy return through the magic portal that brought thee here%.\"$", "p,oC,Z", "「小心些，%p！%o若是不慎损毁，那将是莫大的损失。如今你是它的守护者，也是时候继续踏上寻找炎陀护符的征途了。穿过带你来到此处的魔法传送门，%Z正等待着你的归来。」" }
+			{ "agai", "^Again, you stand before (.-)%. You vaguely sense that this may be the last time you stand before (.-)%.$", "H,l", "你再次立于%H之前。冥冥之中，你隐约感到这或许是你最后一次站到%l的面前。" }
+		Mon :
+			{ "\"yes", "^\"Yes, (.-)%. You are truly ready now%. Attend to me and I shall tell you of what has transpired: \"During one of the Great Meditations a short time ago, (.-) and a legion of elementals invaded (.-)%. Many (.-) were killed, including the one bearing (.-)%. Now, there are barely enough (.-) left to keep the elementals at bay%. \"We need you to find (.-), then, from there, travel to (.-) lair%. If you can manage to defeat (.-) and return (.-) here, we can then drive off the legions of elementals that slay our students%. \"Go with (.-) as your guide, (.-)%.\"$", "p,n,H,gP,o,gP,i,ns,n,o,d,p", "「是的，%p。如今你确已准备就绪。且静心聆听，容我将近来发生的变故道与你听：\n\n不久前的一次大禅修期间，%n率领一支元素大军悍然闯入了%H。许多%g惨遭杀害，其中便包括掌管%o的那一位。\n\n眼下，幸存的%g已寥寥无几，勉强才能将元素生物挡在门外。\n\n我们需要你去寻找%i，再由那里深入%n的巢穴。倘若你能击败%n并将%o带回此处，我们便能击退那些屠戮本门弟子的元素大军。\n\n愿%d为你指引前路，%p。」" }
+			{ "\"thi", "^\"This is terrible, (.-)%. You have deviated from the true path! You know that (.-) requires the most strident devotion of this order%. The (%S+)hood must stand for utmost piety%. \"Go from here, atone for your sins against (.-)%. Return only when you have purified yourself%.\"$", "p,d,s,d", "「实在痛心，%p。你已偏离了正道！你深知%d对本门要求何等严苛的虔诚，本门%s众人更当以至诚敬畏立身。\n\n离开此处，为你忤逆%d的罪过忏悔赎罪吧。唯有涤净身心之后，方可归来。」" }
+			{ "\"ala", "^\"Alas, (.-), it is not yet to be%. A mere (.-) could never withstand the might of (.-)%. Go forth, again into the world, and return when you have attained the post of (.-)%.\"$", "p,r,n,R", "「唉，%p，时机尚未成熟。区区一名%r，绝无可能抵挡%n的威势。再度踏入红尘历练吧，待你修成%R之位阶后，再行归来。」" }
+			{ "you ", "^You find yourself standing in sight of (.-)%. Something is obviously wrong here%. Strange shapes lumber around outside (.-)! You realize that (.-) needs your assistance!$", "H,H,l", "你发现自己正立于可遥望%H之处。这里显然出了变故——诡异的身影正在%H之外蹒跚徘徊！\n\n你顿时明白，%l此刻正需要你的援手！" }
+			{ "the ", "^The stench of brimstone is all about you, and the elementals close in from all sides! Ahead, there is a small clearing amidst the bubbling pits of lava%.%.%.$", "", "刺鼻的硫磺恶臭弥漫四周，元素生物正从四面八方步步逼近！\n\n前方翻滚冒泡的熔岩深坑之间，隐约露出一小片空地……" }
+			{ "as y", "^As you pick up (.-), you feel the essence of (.-) fill your soul%. You know now why (.-) stole (%S+) from (.-), for with (%S+), (.-) of (.-) could easily defeat his plans%. You sense a message from (.-)%. Though not verbal, you get the impression that you must return to (.-) as soon as possible%.$", "o,d,n,oi,H,oi,ca,d,d,l", "当你拾起%o之际，只觉%d的神圣精华充盈灵台。你此刻终于明白%n为何要从%H盗走此宝——因为一旦手握%o，任何侍奉%d的%c都能轻易粉碎他的图谋。\n\n你隐约感应到来自%d的启示。虽无片言只语，你却深知自己必须尽快赶回%l身边。" }
+			{ "\"you", "^\"You have prevailed, (.-)! (.-) is surely with you%. Now, you must take the Amulet, and sacrifice it on (.-) altar on the Astral Plane%. I suspect that I shall never see you again in this life, but I hope to at (.-) feet%.\"$", "p,d,ds,ds", "「你已得胜归来，%p！%d定然常伴你左右。如今，你必须携炎陀护符登上太虚星界，将其献祭于%d的祭坛之上。此生之中，我恐再难与你重逢，但愿来日能在%d足下再会。」" }
+			{ "", "^(.-) gasps: \"You have only defeated this mortal body%. Know this: my spirit is strong%. I shall return and reclaim what is mine!\" With that, (.-) expires%.$", "nC,n", "%n喘息着说道：\n\n「你击败的不过是这具凡胎肉身。记住：我的魂灵无比强大，终有一日我将归来，夺回属于我的一切！」\n\n话音未落，%n便气绝身亡。" }
+			{ "\"ah,", "^\"Ah, (.-), my (%S+)%. You have returned to us at last%. A great blow has befallen our order; perhaps you can help us%. First, however, I must determine if you are prepared for this great challenge%.\"$", "p,S", "「啊，%p，我的%S，你终于回到我们身边了。本门遭遇大难，或许唯有你能施以援手。不过在此之前，我须先确认你是否已足以迎接这场严峻考验。」" }
+			{ "\"you", "^\"You are a heretic, (.-)! How can you, (.-), deviate so from the teachings of (.-)%? Begone from this temple%. You are no longer (.-) to this order%. We will pray to (.-) for other assistance, as you have failed us utterly%.\"$", "p,ra,d,sa,d", "「你这异端之徒，%p！身为%r，你怎能如此背离%d的教诲？速速滚出这座寺院！你已不再是本教团的%s。既然你已彻底辜负了我们的托付，我们唯有向%d祈求另降援手了。」" }
+			{ "you ", "^You remember the descriptions of (.-), given to you by (.-)%. It is ahead that you will find (.-)'s trail%.$", "i,l,n", "你回想起%l曾向你描述过的%i。再往前行，便能寻见%n的踪迹。" }
+			{ "\"ah,", "^\"Ah, so (.-) has sent another (.-) to retrieve (.-)%. \"No, I see you are no (.-)%. Perhaps I shall have some fun today after all%. Prepare to die, (.-)! You shall never regain (.-)%.\"$", "l,g,o,g,r,o", "「呵，原来%l又派了一名%g来夺回%o啊。\n\n不对，看来你并非寻常%g。如此一来，今日倒还能有些乐子可寻。受死吧，%r！你休想再夺回%o。」" }
+			{ "\"you", "^\"You have returned, (.-)%. And with (.-), I see%. Congratulations%. \"I have been in meditation, and have received direction from a minion of (.-)%. (.-) commands that you retain (.-)%. With (%S+), you must recover the Amulet of Yendor%. \"Go forth, and let (.-) guide your steps%.\"$", "p,o,d,d,o,oi,d", "「你回来了，%p。而且还带回了%o，实在可喜可贺。\n\n此前我在冥想之中，已蒙%d麾下使者降下神谕。%d谕令你保留%o，并凭其之力去寻回炎陀护符。\n\n前去吧，愿%d指引你的每一步。」" }
+			{ "", "^(.-) studies (.-) for a moment, then returns his gaze to you%. \"(.-) must remain with you%. Use (%S+) as you resume your search for the Amulet%. (.-) await your return through the magic portal that brought you here%.\"$", "lC,o,oC,oi,Z", "%l端详了%o片刻，随即重新将目光投向你。\n\n「%o必须留在你身边。善用其力，继续踏上寻找炎陀护符的征途吧。穿过带你来到此处的魔法传送门，%Z正等待着你的归来。」" }
+			{ "agai", "^Again you face (.-)%. Your intuition hints that this may be the final time you come here%.$", "H", "你再次面对%H。直觉隐隐告诉你，这或许是你最后一次来到这里。" }
+		Pri :
+			{ "\"yes", "^\"Yes, (.-)%. You are truly ready now%. Attend to me and I shall tell you of what has transpired: \"At one of the Great Festivals a short time ago, (.-) and a legion of undead invaded (.-)%. Many (.-) were killed, including the one carrying (.-)%. \"As a final act of vengefulness, (.-) desecrated the altar here%. Without it, we could not mount a counter%-attack%. Now, there are barely enough (.-) left to keep the undead at bay%. \"We need you to find (.-), then, from there, travel to (.-) lair%. If you can manage to defeat (.-) and return (.-) here, we can then drive off the legions of undead that befoul the land%. \"Go with (.-) as your guide, (.-)%.\"$", "p,n,H,gP,o,n,gP,i,ns,n,o,d,p", "「不错，%p。你如今确实已准备就绪。且听我细说近来发生的变故：\n\n「不久前的一场大祭典上，%n率领一支亡灵大军突袭了%H。众多%g惨遭杀害，连携带%o之人亦未能幸免。\n\n「临走之际，%n更出于怨毒亵渎了此地的祭坛。失了祭坛庇佑，我们无力组织反攻。如今残存的%g已寥寥无几，勉强才能挡住亡灵的侵袭。\n\n「我们需要你寻出%i，再由此深入%n的巢穴。若你能击败%n并将%o带回此处，我们便能驱逐玷污这片大地的亡灵大军。\n\n「愿%d指引你的前路，%p。」" }
+			{ "\"thi", "^\"This is terrible, (.-)%. You have deviated from the true path! You know that (.-) requires the most strident devotion of this order%. The (%S+)hood must stand for utmost piety%. \"Go from here, atone for your sins against (.-)%. Return only when you have purified yourself%.\"$", "p,d,s,d", "「太令人痛心了，%p！你竟已偏离正道！你明知%d对本教团要求何等严苛的虔诚，我等%s之盟必当以至诚敬神为本。\n\n「离开这里，为你在%d面前犯下的罪孽赎罪吧。唯有涤净身心之后，方许归来。」" }
+			{ "\"ala", "^\"Alas, (.-), it is not yet to be%. A mere (.-) could never withstand the might of (.-)%. Go forth, again into the world, and return when you have attained the post of (.-)%.\"$", "p,r,n,R", "「唉，%p，时机尚未成熟。区区一介%r绝无可能抵挡%n的威能。再入红尘历练吧，待你晋升为%R之后再来。」" }
+			{ "you ", "^You find yourself standing in sight of (.-)%. Something is obviously wrong here%. The doors to (.-), which usually stand open, are closed%. Strange human shapes shamble around outside%. You realize that (.-) needs your assistance!$", "H,H,l", "你站立之处已能望见%H。此地显然出了大事。平日敞开的%H大门此刻紧闭着，门外游荡着一道道步履蹒跚的诡异人形。\n\n你立刻意识到，%l正亟需你的援助！" }
+			{ "the ", "^The stench of brimstone is all about you, and the shrieks and moans of tortured souls assault your psyche%. Ahead, there is a small clearing amidst the bubbling pits of lava%.%.%.$", "", "刺鼻的硫磺恶臭弥漫四周，受尽折磨的亡魂发出阵阵凄厉尖啸与哀嚎，直击你的心神。\n\n前方翻滚沸腾的熔岩池之间，隐约露出一小片空地……" }
+			{ "as y", "^As you pick up (.-), you feel the essence of (.-) fill your soul%. You know now why (.-) stole it from (.-), for with it, (.-) of (.-) could easily defeat his plans%. You sense a message from (.-)%. Though not verbal, you get the impression that you must return to (.-) as soon as possible%.$", "o,d,n,H,ca,d,d,l", "当你拾起%o的刹那，一股源自%d的圣洁精粹充盈了你的灵魂。你终于明白%n为何要从%H将它盗走——只要握有此物，一名侍奉%d的%c便能轻易粉碎他的图谋。\n\n你感应到一道来自%d的启示。虽无片言只语，你心中却明晰无比：必须尽快返回%l身边。" }
+			{ "\"you", "^\"You have prevailed, (.-)! (.-) is surely with you%. Now, you must take the amulet, and sacrifice it on (.-) altar on the Astral Plane%. I suspect that I shall never see you again in this life, but I hope to at (.-) feet%.\"$", "p,d,ds,ds", "「你终获全胜了，%p！%d定然与你同在。现在，你必须携着护符前往太虚星界，将它献祭于%d的祭坛之上。此生恐怕难再相见，但愿来日能于%d座前重逢。」" }
+			{ "you ", "^You feel a wrenching shift in the ether as (.-) body dissolves into a cloud of noxious gas%. Suddenly, a voice booms out: \"Thou hast defeated the least of my minions, (.-)%. Know now that Moloch is aware of thy presence%. As for thee, (.-), I shall deal with thy failure at my leisure%.\" You then hear the voice of (.-), screaming in terror%.%.%.$", "ns,r,n,n", "随着%n的躯体化作一团剧毒瘴气消散，你感到周遭以太剧烈扭曲震荡。\n\n骤然间，一个洪亮威严的声音轰然响起：\n\n「尔不过击杀了吾麾下最卑微的奴仆，%r。须知摩洛已然察觉尔之存在。至于你，%n，待吾得闲，自会清算你的无能。」\n\n紧接着，你听到%n发出一声惊恐绝望的惨叫……" }
+			{ "\"ah,", "^\"Ah, (.-), my (%S+)%. You have returned to us at last%. A great blow has befallen our order; perhaps you can help us%. First, however, I must determine if you are prepared for this great challenge%.\"$", "p,S", "「啊，%p，我的%S，你终于回到我们身边了。本教团遭遇了一场沉重打击，或许你能助我们渡过此劫。不过在此之前，我必须先确认你是否已准备好迎接这场严峻的考验。」" }
+			{ "\"you", "^\"You are a heretic, (.-)! How can you, (.-), deviate so from the teachings of (.-)%? Begone from this temple%. You are no longer (.-) to this order%. We will pray to (.-) for other assistance, as you have failed us utterly%.\"$", "p,ra,d,sa,d", "「你这个异端，%p！身为一名%r，你怎敢如此背离%d的教诲？滚出这座神殿！你已不再是本教团的%s。你彻底辜负了我们，我们唯有向%d另求援手。」" }
+			{ "you ", "^You stand facing a large graveyard%. The sky above is filled with clouds that seem to get thicker closer to the center%. You sense the presence of undead in larger numbers than you have ever encountered before%. You remember the descriptions of (.-), given to you by (.-)%. It is ahead that you will find (.-) trail%.$", "i,l,ns", "你面前是一片广阔的墓地。头顶乌云密布，越靠近中心便越发浓重压抑。你感应到无数亡灵的气息，其数量之庞大前所未见。\n\n你想起%l曾对你描述过的%i。向前行进，你便能寻得%n的踪迹。" }
+			{ "\"ah,", "^\"Ah, so (.-) has sent another (.-) to retrieve (.-)%. \"No, I see you are no (.-)%. Perhaps I shall have some fun today after all%. Prepare to die, (.-)! You shall never regain (.-)%.\"$", "l,gC,o,gC,r,o", "「呵，原来%l又派了一名%g来夺回%o。\n\n「不，我看你并非寻常%g。看来今日倒还能找点乐子。受死吧，%r！你休想再夺回%o。」" }
+			{ "\"you", "^\"You have returned, (.-)%. And with (.-), I see%. Congratulations%. \"I have been in meditation, and have received direction from a minion of (.-)%. (.-) commands that you retain (.-)%. With it, you must recover the Amulet of Yendor%. \"Go forth, and let (.-) guide your steps%.\"$", "p,o,d,d,o,d", "「你回来了，%p，而且还带回了%o。可喜可贺。\n\n「我方才在冥想中得到了%d使者的神谕。%d谕令由你保留%o，并凭它之力寻回炎陀护符。\n\n「去吧，愿%d指引你的每一步。」" }
+			{ "", "^(.-) reiterates that (.-) is yours now%. \"The time has come to resume your search for the Amulet%. (.-) await your return through the magic portal that brought you here%.\"$", "lC,o,Z", "%l再次申明，%o如今已归你所有。\n\n「是时候继续追寻炎陀护符了。穿过带你来此的魔法传送门，%Z正等待着你的归来。」" }
+			{ "agai", "^Again you face (.-)%. Your intuition hints that this may be the final time you come here%.$", "H", "你再次面对%H。直觉隐隐告诉你，这或许是你最后一次踏足此地。" }
+		Ran :
+			{ "\"you", "^\"You are indeed ready, (.-)%. I shall tell you what has transpired, and why we so desperately need your help: \"A short time ago, the mountain centaurs to the east invaded and enslaved the plains centaurs in this area%. The local leader is now only a figurehead, and serves (.-)%. \"During our last gathering of worship here, we were beset by hordes of hostile centaurs, as you witnessed%. In the first onslaught a group, headed by (.-) (%S+)self, managed to breach the grove and steal (.-)%. \"Since then, we have been besieged%. We do not know how much longer we will be able to maintain our magical barriers%. \"If we are to survive, you, (.-), must infiltrate (.-)%. There, you will find a pathway down, to the underground cavern of (.-)%. He has always coveted (.-), and will surely keep it%. \"Recover (.-) for us, (.-)! Only then will (.-) be safe%.\"$", "p,n,n,ni,o,p,i,n,o,o,p,d", "「你果然已准备妥当，%p。且听我道来究竟发生了何事，以及我们为何如此迫切需要你的援手：\n\n「不久之前，东方的山地半人马大举入侵，奴役了这一带的平原半人马。如今此地的首领不过是个傀儡，早已臣服于%n。\n\n「上一次我们在此举行祭祀集会时，正如你所目睹的那般，遭到了成群敌对半人马的围攻。在第一波猛攻中，一支由%n亲自率领的队伍攻破了圣林防线，盗走了%o。\n\n「自那以后，我们便一直身陷重围。我们不知道还能撑多久，才不致让魔法结界崩溃。\n\n「若要保住性命，你必须潜入%i，%p。在那里你会找到一条向下通往%n地下洞穴的通道。他素来觊觎%o，定会将它留在身边。\n\n「为我们夺回%o吧，%p！唯有如此，%d的圣域方能化险为夷。」" }
+			{ "\"you", "^\"You have strayed, (.-)! You know that (.-) requires that we maintain a pure devotion to things (%S+)! \"You must go from us%. Return when you have purified yourself%.\"$", "p,d,a", "「你误入歧途了，%p！你明知%d要求我们对%a之道保持至纯的虔心！\n\n「你必须离开这里。待涤净自身之后，再回来吧。」" }
+			{ "", "^\"(.-), you are yet too inexperienced to withstand the demands of that which we need you to do%. (.-) might just be able to do this thing%. \"Return to us when you have learned more, my (%S+)%.\"$", "p,RA,S", "「%p，你的阅历尚浅，还担不起我们托付的重任。至少也得是%R，方有望成事。\n\n「多去历练一番再回来吧，我的%S。」" }
+			{ "you ", "^You arrive in familiar surroundings%. In the distance, you (%S+) the ancient forest grove, the place of worship to (.-)%. Something is wrong, though%. Surrounding the grove are centaurs! And they've noticed you!$", "x,d", "你踏入了熟悉的环境。遥望远处，你%x那片供奉%d的古老圣林。\n\n然而情况大为不妙。半人马正团团围困着圣林——而且它们已经发现你了！" }
+			{ "you ", "^You descend into a weird place, in which roughly cut cave%-like walls join with smooth, finished ones, as if someone was in the midst of finishing off the construction of a subterranean complex%. Off in the distance, you hear a sound like the clattering of many hooves on rock%.$", "", "你下行至一处诡异之地：粗凿如岩洞般的粗糙石壁与修整光滑的墙面奇异地衔接在一起，仿佛有人正修建着一座宏大的地下建筑群，却半途而止。\n\n远处传来一阵宛如千蹄踏岩般的杂沓声响。" }
+			{ "as y", "^As you pick up (.-), it seems to glow, and a warmth fills you completely%. You realize that its power is what has protected your (%S+) against their enemies for so long%. You must now return it to (.-) without delay %-%- their lives depend on your speed%.$", "o,sp,l", "当你拾起%o时，它仿佛泛起微光，一股暖意瞬间流遍你的全身。你顿然醒悟，正是它的力量长久以来庇护着你的%s们免遭强敌摧残。\n\n此刻你必须火速将它交还%l——他们的生死全系于你的速度。" }
+			{ "\"you", "^\"You have it! You have recovered the Amulet of Yendor! Now attend to me, (.-), and I will tell you what must be done: \"The Amulet has within it magic, the capability to transport you to the Astral Plane, where the primary circle of (.-) resides%. \"To activate this magic, you must travel upwards as far as you can%. When you reach the temple, sacrifice the Amulet to (.-)%. \"Thus will you fulfill your destiny%.\"$", "p,d,d", "「你拿到了！你成功寻回了炎陀护符！现在听我说，%p，我来告诉你接下来该如何行事：\n\n「护符之中蕴藏着玄妙魔力，能将你传送至太虚星界——那里正是%d的主圣环所在。\n\n「若要唤醒这股魔力，你必须竭尽所能向上攀行。抵达神殿之后，将护符献祭给%d。\n\n「如此，你便成就了自身的宿命。」" }
+			{ "", "^(.-) collapses to the ground, cursing you and (.-), then says: \"You have defeated me, (.-)! But I curse you one final time, with my dying breath! You shall die before you leave my castle!\"$", "nC,l,r", "%n轰然倒地，口中恶毒地咒骂着你与%l，随后嘶声道：\n\n「你赢了我，%r！但我必用这最后一口气向你降下临终诅咒！你还没走出我的城堡就会命丧黄泉！」" }
+			{ "", "^\"(.-)! You have returned! Thank (.-)%. \"We have great need of you%. But first, I must see if you have the required abilities to take on this responsibility%.\"$", "pC,d", "「%p！你回来了！感谢%d保佑。\n\n「我们眼下急需你的相助。但在此之前，我必须先考察你是否具备肩负此任的本领。」" }
+			{ "", "^\"(.-)! You have doomed us all%. You fairly radiate (%S+) influences and weaken the power we have raised in this grove as a result! \"Begone! We renounce your (%S+)hood with us! You are an outcast now!\"$", "pC,L,s", "「%p！你害惨了我们所有人！你浑身散发着%L的气息，正不断削弱我们在这片圣林中凝聚的守护之力！\n\n「滚吧！我们断绝与你的%s之谊！你如今已被逐出此地！」" }
+			{ "this", "^This must be (.-)%. You are in a cave built of many different rooms, all interconnected by tunnels%. Your quest is to find and shoot the evil wumpus that resides elsewhere in the cave without running into any bottomless pits or using up your limited supply of arrows%. Good luck%. You are in room 9 of the cave%. There are tunnels to rooms 5, 8, and 10%. %*rustle%* %*rustle%* %(must be bats nearby%.%) %*sniff%* %(I can smell the evil wumpus nearby!%)$", "i", "这里必定就是%i。\n\n你置身于一座由众多洞室构成的洞窟之中，各室之间皆由通道相连。你的任务是在不坠入无底深坑、也不耗尽有限箭矢的前提下，寻出并射杀潜伏在洞窟他处的邪恶洞窟怪。祝你好运。\n\n你目前位于洞窟的9号室。这里有通往5号、8号和10号室的通道。\n*沙沙* *沙沙*（附近必定有蝙蝠。）\n*嗅嗅*（我闻到了附近邪恶洞窟怪的气味！）" }
+			{ "once", "^Once again, you descend into (.-)%. %*whoosh%* %(I feel a draft from some pits%.%) %*rustle%* %*rustle%* %(must be bats nearby%.%)$", "i", "你再次深入%i。\n\n*呼呼*（我感到几处深坑传来的阴风。）\n*沙沙* *沙沙*（附近必定有蝙蝠。）" }
+			{ "\"so,", "^\"So, (.-)%. (.-) has sent you to recover (.-)%. \"Well, I shall keep that bauble%. It pleases me%. You, (.-), shall die%.\"$", "c,lC,o,c", "「哦，%c。原来是%l派你来夺回%o的。\n\n「可惜，这件小玩意儿甚合我意，我就自己留着了。而你，%c，就去死吧。」" }
+			{ "\"i s", "^\"I shall have (.-) from you, (.-)%. Then I shall kill you%.\"$", "o,r", "「我要从你手里夺回%o，%r。然后再杀了你。」" }
+			{ "", "^\"(.-)! You have succeeded! I feared it was not possible! \"You have returned with (.-)! \"I fear, now, that the Centaurs will regroup and plot yet another raid%. This will take some time, but if you can recover the Amulet of Yendor for (.-) before that happens, we will be eternally safe%. \"Take (.-) with you%. It will aid in your quest for the Amulet%.\"$", "pC,o,d,o", "「%p！你成功了！我原本还担心此事绝无可能办到！\n\n「你竟然真的带回了%o！\n\n「只是我担忧，半人马迟早会重整旗鼓，密谋新一轮袭击。这尚需些时日，但若你能在那之前为%d寻回炎陀护符，我们便能永享安宁。\n\n「带上%o一起上路吧。它必将助你寻得护符。」" }
+			{ "", "^(.-) flexes (.-) reverently%. \"With this wondrous bow, one need never run out of arrows%. You are its keeper now, and the time has come to resume your search for the Amulet%. (.-) await your return through the magic portal that brought you here%.\"$", "l,o,Z", "%l怀着崇敬之情轻轻拉了拉%o的弓弦。\n\n「有了这把神弓，便永无箭矢告罄之虞。如今你已是它的守护者，也是时候继续追寻护符了。穿过带你来此的魔法传送门，%Z正等待着你的归来。」" }
+			{ "you ", "^You have the oddest feeling that this may be the last time you are to enter (.-)%.$", "H", "你心中涌起一种奇异的预感，这或许是你最后一次踏入%H。" }
+			{ "\"wel", "^\"Welcome, (.-)%. How have you fared on your quest for the Amulet of Yendor%?\"$", "p", "「欢迎归来，%p。追寻炎陀护符的征程进展如何？」" }
+		Rog :
+			{ "\"wil", "^\"Will everyone not going to retrieve (.-) from that jerk, (.-), take one step backwards%. Good choice, (.-), because I was going to send you anyway%. My other (.-) are too valuable to me%. \"Here's the deal%. I want (.-), (.-) has (.-)%. You are going to get (.-) and bring it back to me%. So simple an assignment even you can understand it%.\"$", "o,n,p,gp,o,n,o,o", "「不打算去从%n那个混账手里夺回%o的人，全都退后一步。选得好，%p，反正我本来就打算派你去。手下其他%g对我来说可都太金贵了。\n\n听好了，事情很简单：我要%o，而%o眼下在%n手里。你去把%o弄到手，再带回来交给我。这么简单的差事，就算是你也该听得懂吧。」" }
+			{ "\"may", "^\"Maybe I should chain you to my perch here for a while%. Perhaps watching real (%S+) men at work will bring some sense back to you%. I don't think I could stand the sight of you for that long though%. Come back when you can be trusted to act properly%.\"$", "a", "「或许我该把你拴在我这宝座旁晾上一阵子。说不定多瞧瞧真正的%a之徒是怎么干活的，能让你清醒清醒。不过我可受不了盯着你那张脸看那么久。等你懂得规矩、靠得住的时候再来吧。」" }
+			{ "\"in ", "^\"In the time that you've been gone you've only been able to master the arts of (.-)%? I've trained ten times again as many (.-) in that time%. Maybe I should send one of them, no%? Where would that leave you, (.-)%? Oh yeah, I remember, I was going to kill you!\"$", "ra,Rp,p", "「你离开了这么久，就只学了区区%r那点本事？这段时间里，我调教出来的%R早就比这多出十倍了。要不我干脆派他们当中哪个去算了，嗯？那你又该何去何从呢，%p？哦对了，我想起来了——我本来就是要杀你的！」" }
+			{ "unex", "^Unexpectedly, you find yourself back in Ransmannsby, where you trained to be a thief%. Quickly you make the guild sign, hoping that you AND word of your arrival reach (.-) den%.$", "ls", "出乎意料的是，你发现自己回到了兰斯曼斯比——你早年习得盗术之地。你赶忙打出帮会暗号，盼着你本人能与你归来的消息一同平安抵达%l的巢穴。" }
+			{ "you ", "^You feel a great swelling up of courage, sensing the presence of (.-)%. Or is it fear%?$", "o", "感知到%o的气息，你心头涌起一股浩荡的勇气……抑或是恐惧？" }
+			{ "as y", "^As you pick up (.-), the hairs on the back of your neck fall out%. At once you realize why (.-) was willing to die to keep it out of (.-) hands%. Somehow you know that you must do likewise%.$", "o,n,ls", "当你拾起%o的一刻，你后颈的寒毛仿佛吓得根根脱落。你霎时明白为何%n宁愿一死，也不肯让它落入%l之手。冥冥之中你知道，你也必须这么做。" }
+			{ "\"i s", "^\"I see that with your abilities, and my brains, we could rule this world%. \"All that we would need to be all%-powerful is for you to take that little trinket you've got there up to the Astral Plane%. From there, (.-) will show you what to do with it%. Once that's done, we will be invincible!\"$", "d", "「我看出来了，凭你的本事，加上我的头脑，咱们足以统治这天下。\n\n要想称霸一切、无所不能，你只需把你手里那件小玩意儿带上太虚星界。到了那儿，%d自会指点你该如何处置它。等这事一成，咱们便天下无敌了！」" }
+			{ "\"i k", "^\"I know what you are thinking, (.-)%. It is not too late for you to use (.-) wisely%. For the sake of your guild (%S+), do what is right%.\" You sit and wait for death to come for (.-), and then you brace yourself for your next meeting with (.-)!$", "p,o,sp,n,l", "「我知道你在想什么，%p。现在善用%o还为时不晚。看在帮会众%s的份上，去做正确之事吧。」\n\n你坐在一旁静待死神降临带走%n，随后打起精神，准备迎接下一次与%l的会面！" }
+			{ "\"wel", "^\"Well, look who it is boys %-%- (.-) has come home%. You seem to have fallen behind in your dues%. I should kill you as an example to these other worthless cutpurses, but I have a better plan%. If you are ready maybe you could work off your back dues by performing a little job for me%. Let us just see if you are ready%.%.%.\"$", "p", "「哟，弟兄们快瞧瞧是谁来了——%p回家啦。你好像拖欠了不少帮费啊。我本该宰了你，给这群没用的小扒手杀鸡儆猴，但我有个更好的主意。要是你准备好了，不妨替我办件小差事来抵消欠债。这就让我瞧瞧你够不够格吧……」" }
+			{ "\"wel", "^\"Well (.-), it looks like our friend has forgotten who is the boss around here%. Our friend seems to think that (.-) have been put in charge%. Wrong%. DEAD WRONG!\" Your sudden shift in surroundings prevents you from hearing the end of (.-) curse%.$", "gp,rp,ls", "「好啊，众%g，看来咱们这位朋友忘了这儿谁才是老大。咱们这位朋友似乎觉得现在轮到%r当家做主了。大错特错！找死！」\n\n周遭景象骤然一变，你没能听完%l后面的咒骂。" }
+			{ "\"wel", "^\"Well, I didn't expect to see you back%. It shows that you are either stupid, or you are finally ready to accept my offer%. Let us hope for your sake it isn't stupidity that brings you back%.\"$", "", "「呵，真没想到你还敢回来。这说明你要么蠢透了，要么终于准备好接受我的提议了。看在你自己小命的份上，咱们姑且盼着把你带回来的不是愚蠢吧。」" }
+			{ "\"did", "^\"Did you perhaps mistake me for some other (.-)%? You must think me as stupid as your behavior%. I warn you not to try my patience%.\"$", "lt", "「你莫非把我错当成别的什么%l了？你准是以为我和你的行径一样愚蠢。我警告你，别挑战我的耐心。」" }
+			{ "\"sur", "^\"Surely, (.-), you have learned that you cannot trust any bargains that (.-) has made%. I can show you how to continue on your quest without having to run into him again%.\"$", "p,l", "「%p，你肯定早就明白，%l立下的任何交易都信不得。我可以指点你如何继续你的使命，而不必再撞见他。」" }
+			{ "\"ple", "^\"Please, think for a moment about what you are doing%. Do you truly believe that (.-) would want (.-) to have (.-)%?\"$", "d,l,o", "「请停下来想一想你正在做什么。你真的相信%d会希望%l得到%o吗？」" }
+			{ "once", "^Once again, you find yourself back in Ransmannsby%. Fond memories are replaced by fear, knowing that (.-) is waiting for you%.$", "l", "你再次回到了兰斯曼斯比。一想到%l正在等着你，昔日温馨的回忆瞬间被恐惧取代。" }
+			{ "\"wel", "^\"Well, I'll be damned%. You got it%. I am proud of you, a fine (.-) you've turned out to be%. \"While you were gone I got to thinking, you and (.-) together could bring me more treasure than either of you apart, so why don't you take it with you%. All I ask is a cut of whatever loot you come by%. That is a better deal than I offered (.-)%. \"But, you see what happened to (.-) when he refused%. Don't make me find another to send after you this time%.\"$", "r,o,n,n", "「嘿，真见鬼，你居然弄到手了！我真为你骄傲，你如今已长成了一名出色的%r。\n\n你出去这阵子我琢磨了琢磨，你和%o联手，比拆开来能给我捞到更多财宝，所以不如你就带在身上吧。我只要你日后搜刮来的一切赃物里分我一份就行。这条件可比我当初给%n的厚道多了。\n\n不过你也瞧见了，%n拒绝之后是什么下场。这次可别逼我再派别人去追杀你。」" }
+			{ "", "^(.-) seems tempted to swap (.-) for the mundane one you detect in his pocket, but noticing your alertness, evidently chickens out%. \"Go filch the Amulet before someone else beats you to it%. (.-) are back the way you came, through the magic portal%.\"$", "lC,o,Z", "%l似乎动了歪念，想用你察觉到藏在他衣袋里的那把普通钥匙偷换%o，但见你警觉异常，显然又打消了念头。\n\n「趁别人还没抢先一步，赶紧去把炎陀护符顺回来吧。沿来时的路穿过传送法阵，就能回到%Z。」" }
+			{ "you ", "^You rub your hands through your hair, hoping that the little ones on the back of your neck stay down, and prepare yourself for your meeting with (.-)%.$", "l", "你伸手捋了捋头发，盼着后颈那些寒毛别再竖起来，同时做好准备去面见%l。" }
+			{ "\"qui", "^\"Quite the little thief, aren't we, (.-)%. Can I interest you in a swap for (.-)%? Look around, anything in the keep is yours for the asking%.\"$", "p,o", "「真是个了不得的小贼呀，是不是，%p？有没有兴趣拿%o跟我换点东西？四下瞧瞧吧，这堡垒里的东西只要你开口，统统归你。」" }
+		Sam :
+			{ "\"dom", "^\"Domo (.-)%-san, indeed you are ready%. I can now tell you what it is that I require of you%. \"The daimyo, (.-), has betrayed us%. He has stolen from us (.-) and taken it to his donjon deep within (.-)%. \"If I cannot show the emperor (.-) when he comes for the festival he will know that I have failed in my duty, and request that I commit seppuku%. \"You must gain entrance to (.-) and retrieve the emperor's property%. Be quick! The emperor will be here for the cha%-no%-you in 5 sticks%. \"Wakarimasu ka%?\"$", "p,n,o,i,o,i", "「很好，%p君，你果然已准备就绪。如今我便将托付予你的重任相告。\n\n大名%n背叛了我们。他从我等手中盗走了%o，并将其藏匿于%i深处的天守阁中。\n\n待天皇驾临祭典之时，若我无法呈上%o，陛下必知我失职误事，定会赐我切腹谢罪。\n\n你必须设法闯入%i，夺回属于天皇的御物。务须速行！再过五炷香功夫，天皇便要驾临茶会。\n\n明白了吗？」" }
+			{ "", "^\"(.-)%-san, you would do better to join the kyokaku%. \"You have skills, but until you can call upon the bushido to know when and how to use them you are not samurai%. When you can think (%S+) and act (%S+) then return%.\"$", "p,a,a", "「%p君，你倒不如去投奔市井侠客算了。\n\n你确有武艺在身，但在懂得遵循武士道、明辨何时以及如何施展本领之前，你算不得真正的武士。待你心怀%a、行合%a之时，再来见我。」" }
+			{ "", "^\"(.-)%-san, you have learned well and honored your family%. I require the skills of (.-) in order to defeat (.-)%. Go and seek out teachers%. Learn what they have learned%. When you are ready, return to me%.\"$", "p,Ra,n", "「%p君，你潜心修习，已为家族争光。然而欲击败%n，我需要的是%R级别的武艺。去遍访名师、尽学其道吧。待准备妥当，再来见我。」" }
+			{ "even", "^Even before your senses adjust, you recognize the kami of (.-)%. You (%S+) the standard of your teki, (.-), flying above the town%. How could such a thing have happened%? Why are ninja wandering freely; where are the samurai of your daimyo, (.-)%? You quickly say a prayer to Izanagi and Izanami and walk towards town%.$", "H,x,n,l", "感官尚未完全适应，你便已认出%H的神灵气息。\n\n你%x仇敌%n的军旗正在城镇上空飘扬。怎会发生如此变故？为何忍者肆无忌惮地四处游荡？效忠你家大名%l的武士们又身在何处？\n\n你连忙向伊邪那岐与伊邪那美默念祷词，大步迈向城镇。" }
+			{ "in y", "^In your mind, you hear the taunts of (.-)%. You become like the rice plant and bend to the ground, offering a prayer to (.-)%. But when the wind has passed, you stand proudly again%. Putting your kami in the hands of fate, you advance%.$", "n,d", "脑海之中，隐隐响起%n的挑衅之声。\n\n你宛如稻禾般向大地俯身，虔诚向%d献上祈祷。待狂风掠过，你再次傲然挺立。将心神托付于天命，你毅然向前迈进。" }
+			{ "as y", "^As you arrive once again at the home of (.-), your thoughts turn only to (.-)%.$", "n,o", "当你再次抵达%n的居城，心中所念唯有%o。" }
+			{ "as y", "^As you pick up (.-), you feel the strength of its karma%. You realize at once why so many good samurai had to die to defend it%. You are humbled knowing that you hold one of the artifacts of the sun goddess%.$", "o", "当你拾起%o的一刻，你感受到了其中蕴含的深重宿业之力。你霎时明白，为何有那么多忠义武士不惜以身殉道来守护它。想到自己手中紧握的竟是太阳女神所遗神器之一，你不禁心生敬畏。" }
+			{ "\"ah,", "^\"Ah, (.-)%-sama%. You have wasted your efforts returning home%. Now that you are in possession of the Amulet, you are honor%-bound to finish the quest you have undertaken%. There will be plenty of time for saki and stories when you have finished%. \"Go now, and may our prayers be a wind at your back%.\"$", "p", "「啊，%p大人。您不必枉费心力专程归乡。既已手握炎陀护符，依武士荣辱之道，您理应将所承使命进行到底。待大功告成之后，自会有大把时光把酒言欢、畅叙奇闻。\n\n即刻启程吧，愿我等的祈祷化作顺风，护送您一路前行。」" }
+			{ "your", "^Your healing skills tell you that (.-) wounds are mortal%. You know that the bushido tells you to finish him and let his kami die with honor, but the thought of so many samurai dead due to this man's dishonor prevents you from giving the final blow%. You order that his unwashed head be given to the crows and his body thrown into the sea%.$", "ns", "你的医伤经验告诉你，%n所受之创已是必死之伤。\n\n你深知武士道要求你补上最后一击，好让他的魂灵带着荣耀辞世；但一想到无数忠义武士因这厮的卑劣无耻而枉死，你便决意不给他这体面的解脱。\n\n你下令不必洁面洗首，直接将他的首级喂予乌鸦，尸身投入大海。" }
+			{ "\"ah,", "^\"Ah, (.-)%-san, it is good to see you again%. I need someone who can lead my samurai against (.-)%. If you are ready, you will be that person%.\"$", "p,n", "「啊，%p君，重逢甚慰。我正需要一位能够率领麾下武士讨伐%n之人。若你准备就绪，此任非你莫属。」" }
+			{ "\"you", "^\"You are no longer my samurai, (.-)%. \"Hara%-kiri is denied%. You are ordered to shave your head and then to become a monk%. Your fief and family are forfeit%. Wakarimasu ka%?\"$", "p", "「%p，你不再是我的武士了。\n\n我不准你切腹自尽。命你即刻削发为僧，你的领地与家门尽数没收。听明白了吗？」" }
+			{ "\"onc", "^\"Once again, (.-)%-san, you kneel before me%. Are you yet capable of being my vassal%?\"$", "p", "「%p君，你再度跪伏于我座前。如今你可堪担当我的家臣了？」" }
+			{ "\"you", "^\"You begin to test my matsu, (.-)%-san%. If you cannot determine what I want in a samurai, how can I rely on you to figure out what I need from a samurai%?\"$", "p", "「%p君，你开始考验我的耐心了。若你连我期望一名武士具备何种品格都参不透，我又怎能指望你领会我对武士的期许？」" }
+			{ "you ", "^You instinctively reach for your swords%. You do not recognize the lay of this land, but you know that your teki are everywhere%.$", "", "你本能地伸手按住佩刀。虽不熟识此地地势，但你心知四周处处皆是敌踪。" }
+			{ "than", "^Thankful that your (%S+) at (.-) cannot see your fear, you prepare again to advance%.$", "sp,H", "你暗自庆幸远在%H的%s看不见你此刻的畏惧，随即重整心神，再度准备向前迈进。" }
+			{ "\"ah,", "^\"Ah, so it is to be you, (.-)%-san%. I offer you seppuku%. I will be your second if you wish%.\"$", "p", "「呵，原来来的是你啊，%p君。我准你切腹自尽；若你愿意，我可亲自为你介错。」" }
+			{ "\"i h", "^\"I have offered you the honorable exit%. Now I will have your head to send unwashed to (.-)%.\"$", "l", "「我本已给了你体面赴死的机会。如今我便要斩下你那颗未经洗净的首级，送去给%l！」" }
+			{ "\"you", "^\"You have fought my samurai; surely you must know that you will not be able to take (.-) back to (.-)%.\"$", "o,H", "「你已与我麾下武士交过手；想必心知肚明，你是绝不可能把%o带回%H的。」" }
+			{ "as y", "^As you bow before (.-), he welcomes you: \"You have brought your family great honor, (.-)%-sama%. \"While you have been gone the emperor's advisors have discovered in the ancient texts that the karma of the samurai who seeks to recover the Amulet and the karma of (.-) are joined as the seasons join to make a year%. \"Because you have shown such fidelity, the emperor requests that you take leave of other obligations and continue on the road that fate has set your feet upon%. I would consider it an honor if you would allow me to watch your household until you return with the Amulet%.\" With that, (.-) bows, and places his sword atop (.-)%.$", "l,p,o,l,o", "你向%l躬身行礼，他郑重迎道：\n\n「%p大人，您已为家族赢得了无上荣耀。\n\n在您离去期间，天皇的近臣们在古籍中查明：立志夺回炎陀护符的武士之宿业，与%o的宿业紧密相连，宛如四季相接而成一岁。\n\n因您展现出如此忠贞大义，天皇特命您暂卸其他事务，继续踏上命运为您铺就的征途。在您携炎陀护符凯旋之前，若能蒙您应允由我代为照看家眷府邸，实乃在下之荣幸。」\n\n言毕，%l深深一躬，将佩剑郑重覆于%o之上。" }
+			{ "", "^(.-) holds (.-) tightly for a moment, then returns his gaze to you%. \"The time is ripe to recover the Amulet%. Return to (.-) through the magic portal that transported you here so that you may achieve the destiny which awaits you%.\"$", "l,o,Z", "%l紧握%o片刻，随后将目光重新投向你。\n\n「夺回炎陀护符的时机已至。穿过送你至此的传送法阵返回%Z，去成就等待着你的天命吧。」" }
+			{ "you ", "^You are back at (.-)%. Instantly you sense a subtle change in your karma%. You seem to know that if you do not succeed in your quest, (.-) will have destroyed the kami of (.-) before you return again%.$", "H,n,H", "你回到了%H。\n\n刹那间，你察觉到自身宿业发生了微妙的变化。你隐隐预感，若此行未能功成，%n必将在你下次归来之前彻底毁灭%H的神灵气息。" }
+		Tou :
+			{ "\"yes", "^\"Yes, you've become a great (.-) since I last saw you%. \"Sadly, things haven't been going so well here in (.-)%. A new (.-) was appointed, and he hosted a dinner to meet other civic leaders%. At the door, one of his henchmen offered to look after my wallet%. \"I know what you're thinking: 'How kind!' But it turns out that even in the Thieves' Guild, there are people you can't trust%. My wallet contained %-%- you know the Royal Mint has been trialing credit cards, so we won't have to carry bags of gold around%? Most of the prototypes haven't worked, and are only good for picking locks%. This one, (.-), is one of a kind%. As the highest spending and most often mugged resident of (.-), it was entrusted to me%. But when I got my wallet back, the Card was missing%. I appealed to the Patrician, and he said the matter fell under the doctrine of _detectores custodes_%. \"We believe (.-) has the Card, and that he's holed himself up in (.-)%. With the power of (.-), the Thieves are bolder than ever%. Citizens are frightened, and tourism is down%. We need somebody to find their way into (.-) and recover the Card before there are no (.-) left! \"So, (.-), are you ready for a little Detour%?\"$", "c,H,nt,o,H,n,i,o,i,cp,p", "「没错，自从上次一别，你已成长为一名了不起的%c了。\n\n可惜，%H近来却不太太平。城里新上任了一位%n，他设宴款待各方贤达。进门时，他手下的一名跟班还主动提出替我保管钱袋。\n\n我知道你在想什么：『多好心啊！』可谁能想到，就连盗贼行会里也有信不过的家伙呢。我钱袋里装着——你知道皇家造币厂一直在试行信用卡吧，好让我们出门不必扛着沉甸甸的金币袋？大多数试制品都不太灵光，只配用来撬锁。唯独这一张——%o，乃是举世无双的孤品。作为%H花销最大、也最常遭劫的居民，它便交由我来保管。可等我拿回钱袋时，那张卡却不翼而飞了。我向执政官申诉，他竟说这事适用『拾得归己』的古律原则。\n\n我们断定那张卡就在%n手里，而他正龟缩在%i中。仗着%o的威能，盗贼们愈发肆无忌惮。城中百姓惶惶不可终日，观光业也一落千丈。我们急需有人潜入%i，趁城里还没彻底断绝%c的踪影之前把卡夺回来！\n\n那么，%p，你准备好来一段小小的『绕道游』了吗？」" }
+			{ "\"oh,", "^\"Oh, (.-), you haven't stayed true to the (%S+) path%. You know (.-) doesn't like it when you stray%. You can't possibly go after (.-) like this! \"Get back to the Dungeon%. Work on yourself%. Come back when you're truly (%S+), and we'll talk%.\"$", "p,a,d,n,a", "「哎呀，%p，你没有坚守%a之路啊。你也知道，%d最不喜欢人偏离正轨。你现在这副样子，可没法去对付%n！\n\n先回地牢去吧，好好修心养性。等你真正重归%a之后再来，咱们再细谈。」" }
+			{ "", "^\"(.-), you're still only (.-)%. I don't think you're prepared to take on (.-) yet%. \"Carry on with your Tour%. Explore%. Take photos%. Learn things%. Come back when you're a (.-), and you might stand a chance%. (.-) will still be here when you're ready for him%.\"$", "pC,ra,n,R,nC", "「%p，你如今还只是一名%r。我看你还没准备好去对付%n呢。\n\n继续你的游历吧。四处探险，多拍些照片，长长见识。等你成为%R再来，或许就有一战之力了。等你做好万全准备，%n也跑不了，还会在这里等着你。」" }
+			{ "you ", "^You come round to find yourself looking at the familiar sights of (.-)%. You breathe a sigh of relief, taking in the polluted air%. But this isn't (.-) as you remember it%. The streets are%.%.%. quiet%? Doors close, curtains twitch, and a few residents scurry about nervously, but you can't hear the hawkers selling their ropy meat pies, or the cargo barges bulldozing their way along the river%. A whiff of rotten cabbages suggests that the fields outside the city aren't being tended properly%. Something isn't right%. Hopefully, it's all some sort of misunderstanding%. (.-) will sort it out, when you find him%.$", "H,H,lC", "你定睛一看，眼前正是熟悉的%H街景。你深吸一口污浊的空气，顿时松了口气。\n\n然而，眼前的%H却与记忆中截然不同。街道竟然……如此寂静？房门紧闭，窗帘后人影晃动，仅有寥寥几名居民神色慌张地匆匆而过。往日小贩叫卖黏糊糊肉馅饼的吆喝声不见了，货船沿着河道硬生生推开污泥前行的轰鸣也销声匿迹。空气中飘来一阵烂卷心菜的酸腐味，看来城外的田地也没人好好照料了。\n\n肯定出了什么岔子。但愿这一切只是场误会。等找到%l，他自会把事情理顺的。" }
+			{ "you ", "^You feel a rich contentment as you pick up (.-)%. That'll do nicely! You'd better return it to (.-) as soon as possible%.$", "o,l", "拾起%o的刹那，一阵富足而踏实的满足感涌上心头。这样就再好不过了！你还是尽快把它交还给%l吧。" }
+			{ "", "^\"(.-)! And you found the Amulet of Yendor%? Amazing! \"But you can't keep it here in (.-)%. It won't be safe! \"Besides, the Amulet isn't for us (.-), it's for (.-)%. I've heard (%S+) has a temple on the Astral Plane, which incidentally is a gorgeous place to visit this time of year%. Find your way there, then offer it to (.-) on (%S+) high altar%. (%S+)'ll be delighted to have it to (%S+)self at last! Safe journey, (.-)%.\"$", "pC,H,cp,d,dh,d,dj,dH,dI,p", "「%p！你竟然找到了炎陀护符？太了不起了！\n\n不过你可不能把它留在%H，放在这里可不安全！\n\n再说了，这枚护符也不是给我们%c留着的，而是属于%d的。听说%d在太虚星界有座神殿，顺带一提，每年这个时候去星界观光可美极了。设法赶往那里，再把护符供奉在%d的高阶祭坛上吧。终于能亲自收下这件宝物，%d一定会欣喜若狂的！\n\n祝你一路平安，%p。」" }
+			{ "", "^(.-)' body buckles%. As he gasps for breath, (%S+) manages to curse: \"You won't get away, (.-)! My guys will come after you wherever you go, and take (.-) back for the Thieves%.\" And he's gone%. For a moment, a black cloaked figure flickers in the corner of your eye, and you thought you could hear hoofbeats%.$", "nC,nh,p,o", "%n的身躯颓然垮下。喘息未定之际，仍咬牙咒骂道：\n\n「你逃不掉的，%p！无论你逃到天涯海角，我的弟兄们都会追杀你，替盗贼行会把%o夺回来！」\n话音未落，气绝身亡。\n\n刹那间，你眼角余光瞥见一道黑袍身影一闪而逝，耳畔仿佛隐约响起一阵马蹄声。" }
+			{ "\"alo", "^\"Aloha (.-), it's so good to see you! How goes your Tour%? Listen, I'm so sorry to cut your vacation short, but we've got a little bit of a situation here%. Somebody has to do something about (.-)! Could that somebody be you%? Let me take a look at you%.%.%.\"$", "p,n", "「阿罗哈，%p！真高兴见到你！你的旅行还顺利吗？\n\n听我说，真抱歉打断了你的假期，但咱们这儿眼下摊上了点小麻烦。总得有人去收拾%n才行！这个人会不会就是你呢？让我好好瞧瞧你……」" }
+			{ "\"oh,", "^\"Oh, no, (.-)%. You're no (.-)%. Leave (.-), and don't show your face here again%. Your membership of the (.-) Guild of Trespassers is revoked%. Aloha%.\"$", "p,c,H,H", "「哎，不行啊，%p。你根本算不上%c。离开%H吧，别再在这里露面了。你在%H闯入者行会的会籍已被正式吊销。阿罗哈。」" }
+			{ "this", "^This isn't the friendliest part of town%. There are Thieves' marks everywhere, and (.-) flunkies creep along the alleyways%.$", "ns", "这片城区可算不上什么友善之地。随处可见盗贼留下的暗记，%n的狗腿子们正鬼鬼祟祟地潜行在暗巷之间。" }
+			{ "\"so,", "^\"So, (.-), (.-) thinks you're gonna take (.-) from me%. How cute is that%? \"He sends (.-) to defeat me%. Me! When this is over, I'll put you in cement shoes and throw you onto the river!\"$", "p,l,o,ra", "「哟，%p，%l居然以为你能从我手里把%o夺走？可真够天真的啊。\n\n他竟然派一名%r来打倒我。打倒我！等这事了结，我就给你灌双水泥鞋，把你扔到河面上！」" }
+			{ "\"i l", "^\"I let you get away the last time, (.-)%. This time, I'll destroy you%.\"$", "p", "「上回算你侥幸逃脱，%p。这一次，我要将你彻底碾碎。」" }
+			{ "\"the", "^\"These meetings are starting to bore me%. You're eating into my precious scheming time%. \"If you don't run away now, I'm gonna make you suffer so bad that (.-) will feel guilty for sending you here%.\"$", "l", "「咱们这么一再碰面，我都快腻味了。你正在浪费我宝贵的密谋时间。\n\n现在要是不赶紧夹着尾巴逃跑，我就要折磨得你生不如死，让%l都后悔派你来这儿！」" }
+			{ "\"you", "^\"You putz%. You don't even know how to use (.-)%. Give it back to me and I'll teach you, and together, we can rule (.-)%. And we really can! I'm not just saying that so you'll give me (.-) back, I swear%. Thief's honor! \"But do it now, 'cause I'm running out of patience%.\"$", "o,H,o", "「你这蠢货，根本连%o怎么用都不知道。赶紧把它还给我，我教你用，咱俩联手就能称霸%H！说真的，绝对能成！我可不是为了骗你把%o交回来才这么说的，我发誓，以盗贼的信誉起誓！\n\n不过你最好立刻交出来，我的耐心可快耗尽了。」" }
+			{ "", "^(.-) takes (.-) and flexes it in his hand, then looks up and smiles%. \"(.-), while you were away, (.-) appeared to me, and suggested I transfer (.-) to you%. Carry it with you on your quest for the Amulet of Yendor, and you'll travel in good company%. \"Remember %-%- there are some things gold can buy%. For everything else, there's (.-)%.\"$", "lC,o,pC,d,o,o", "%l接过%o，在手中轻轻弯了弯，随后抬起头露出笑容。\n\n「%p，在你离开的这段时间里，%d向我显现神迹，嘱托我将%o转赠于你。带着它去寻觅炎陀护符吧，有它相伴，你此行必不孤单。\n\n记住——世上有些东西是黄金能买到的。至于其他一切，全靠%o。」" }
+			{ "", "^\"(.-) is yours%. Don't leave home without it! (.-) are right on the other side of the magic portal you used to get here%.\"$", "oC,Z", "「%o归你了。出门千万别忘了带上它！你来时穿过的魔法传送门另一端，便是%Z。」" }
+			{ "you ", "^You are back at (.-)%. Things are looking so dead, you feel there may soon be no (.-) here at all%.$", "H,cp", "你又回到了%H。城中一片死气沉沉，你觉得用不了多久，这里恐怕连一个%c都不会剩下了。" }
+			{ "\"jus", "^\"Just look at you, (.-)! Tell me all about your Tour%. Did you find the Amulet of Yendor yet%?\"$", "p", "「快瞧瞧你，%p！快把你的旅行见闻统统讲给我听听。你找到炎陀护符了吗？」" }
+		Val :
+			{ "\"it ", "^\"It is not clear, (.-), for my sight is limited without our relic%. But it is now likely that you can defeat (.-), and recover (.-)%. \"A short time ago, (.-) and his minions attacked this place%. They opened the huge volcanic vents you (%S+) about the hill, and attacked%. I knew that this was to come to pass, and had asked (.-) for a group of (.-) to help defend this place%. The few you (%S+) here are the mightiest of Valhalla's own, and are all that are left of one hundred (.-) sent%. \"Despite the great and glorious battle we fought, (.-) managed at last to steal (.-)%. This has upset the balance of the universe, and unless (%S+) is returned into my care, (.-) may start Ragnarok%. \"You must find the entrance to (.-)%. Travel downward from there and you will find (.-) lair%. Defeat him and return (.-) to me%.\"$", "p,n,o,n,x,d,gP,x,d,n,o,oh,n,i,ns,o", "「天机尚不明朗，%p，失去了圣物，我的预视之力大受局限。但如今看来，你已有望击败%n，夺回%o。\n\n不久之前，%n率领麾下爪牙悍然来犯。他们撕开了你在山丘四周%x的巨大火山喷气孔，趁势发起猛攻。我早料到会有此一劫，便向%d求援，请来一众%g协守此地。你在此%x的寥寥数人，皆是英灵殿中最勇武的精锐，也是%d派来的百名勇士中仅存的幸存者。\n\n虽经一番壮烈而辉煌的血战，%n最终还是趁机盗走了%o。此举动摇了宇宙的平衡，若不能将%o归还我手，%n恐将掀起诸神黄昏。\n\n你必须找到%i的入口，由此一路向下，便可寻见%n的巢穴。击溃他，将%o带回给我。」" }
+			{ "\"no!", "^\"NO! This is terrible%. I see you becoming an ally of (.-), and leading his armies in the final great battles%. This must not come to pass! You have strayed from the (%S+) path%. You must purge yourself, and return here only when you have regained a state of purity%.\"$", "n,a", "「不！这太可怕了。我竟预见你沦为%n的同党，在终末大战中统率他的军阵。此等祸事绝不可发生！你已偏离了%a之路。你必须涤荡罪愆，唯有重归纯粹之境时，方可再来此地。」" }
+			{ "\"i s", "^\"I see you and (.-) fighting, (.-)%. But you are not prepared and shall die at (.-) hand if you proceed%. No%. This will not do%. Go back out into the world, and grow more experienced at the ways of war%. Only when you have returned (.-) will you be able to defeat (.-)%.\"$", "n,p,ns,Ra,n", "「我看见你与%n激战的景象了，%p。但你眼下准备不足，若贸然前行，必将丧命于%n之手。不行，绝不可如此。回到世间去，在征战之道上多加磨砺吧。唯有当你晋升为%R归来之时，方能击败%n。」" }
+			{ "you ", "^You materialize at the base of a snowy hill%. Atop the hill sits a place you know well, (.-)%. You immediately realize that something here is very wrong! In places, the snow and ice have been melted into steaming pools of water%. Fumaroles and pools of bubbling lava surround the hill%. The stench of sulphur is carried through the air, and you (%S+) creatures that should not be able to live in this environment moving towards you%.$", "H,x", "你的身影在一座覆雪山丘脚下凝聚成形。山巅之上正是你无比熟悉之地——%H。刹那间，你便察觉此地出了大变故！\n\n四处冰雪多已消融，化作热气蒸腾的水潭；火山喷气孔与翻涌冒泡的岩浆池环绕着整座山丘。空气中弥漫着刺鼻的硫磺恶臭，你%x一些本不该存活于此地的怪物正朝你逼近。" }
+			{ "thro", "^Through clouds of sulphurous gasses, you (%S+) a rock palisade surrounded with a moat of bubbling lava%. You remember the description from something that (.-) said%. This is the lair of (.-)%.$", "x,l,n", "透过滚滚硫磺毒雾，你%x一座被沸腾岩浆护城河环绕的岩石壁垒。你想起了%l曾经提过的描述——此处正是%n的巢穴。" }
+			{ "as y", "^As you pick up (.-), your mind is suddenly filled with images, and you perceive all of the possibilities of each potential choice you could make%. As you begin to control and channel your thoughts, you realize that you must return (.-) to (.-) immediately%.$", "o,o,l", "拾起%o的刹那，无数幻象骤然涌入脑海，每一种抉择背后的万千可能尽数呈现在你眼前。当你逐渐收束心神、驾驭思绪时，你顿时明白，必须即刻将%o交还给%l。" }
+			{ "\"exc", "^\"Excellent, (.-)%. I see you have recovered the Amulet! \"You must take the Amulet to the Great Temple of (.-), on the Astral Plane%. There you must offer the Amulet to (.-)%. \"Go now, my (%S+)%. I cannot tell you your fate, as the power of the Amulet interferes with mine%. I hope for your success%.\"$", "p,d,d,S", "「甚好，%p。我已看见你夺回了炎陀护符！\n\n你必须将护符带往太虚星界的%d大神殿，在那里将其献祭于%d。\n\n去吧，我的%S。护符的伟力干扰了我的预视，我已无法窥见你的宿命。唯有祝愿你功成圆满。」" }
+			{ "a lo", "^A look of surprise and horror appears on (.-) face%. \"No!!! (.-) has lied to me! I have been misled!\" Suddenly, (.-) grasps his head and screams in agony, then dies%.$", "ns,o,n", "%n的脸上骤然浮现出惊愕与骇然之色。\n\n「不！！！%o欺骗了我！我竟然被它蒙蔽了！」\n\n刹那间，%n抱住头颅发出凄厉惨嚎，随即气绝身亡。" }
+			{ "\"ah,", "^\"Ah, (.-), my (%S+)%. You have returned to (.-) at last%. We are in dire need of your aid, but I must determine if you are yet ready for such an undertaking%. \"Let me read your fate%.%.%.\"$", "p,S,H", "「啊，%p，我的%S。你终于回到了%H。我们眼下正急需你的相助，但我必须先审视一番，确认你是否已足以肩负此等重任。\n\n让我来窥测你的命途……」" }
+			{ "\"no,", "^\"No, (.-)%. Your fate is sealed%. I must cast about for another champion%. Begone from my presence, and never return%. Know this, that you shall never succeed in this life, and Valhalla is denied to you%.\"$", "p", "「不必了，%p。你的命数已定。我只得另寻英杰了。速速退下，永勿再来见我。谨记此事：你此生注定无功而返，英灵殿之门亦将永远对你紧闭。」" }
+			{ "\"let", "^\"Let me read the future for you now, (.-), perhaps you have managed to change it enough%.%.%.\"$", "p", "「让我再为你窥测一番未来吧，%p，或许你已将命途扭转得足够多了……」" }
+			{ "\"aga", "^\"Again, I shall read your fate, my (%S+)%. Let us both hope that you have made changes to become ready for this task%.%.%.\"$", "S", "「我将再次窥测你的命运，我的%S。但愿你我所盼成真，你已脱胎换骨，足以承担此任……」" }
+			{ "the ", "^The ice and snow gives way to a valley floor%. You (%S+) ahead of you a huge round hill surrounded by pools of lava%. This then is the entrance to (.-)%. It looks like you're not going to get in without a fight though%.$", "x,i", "冰雪渐退，前方展开一片谷地。你%x一座被岩浆池环绕的巨大圆丘矗立在眼前。这里便是%i的入口了。不过看情形，不经历一番苦战，你是休想踏入其中的。" }
+			{ "\"so!", "^\"So! (.-) has finally sent (.-) to challenge me! \"I thought that mastering (.-) would enable me to challenge (.-), but it has shown me that first I must kill you! So come, little (%S+)%. Once I defeat you, I can at last begin the final battle with (.-)%.\"$", "lC,ca,o,d,s,d", "「哼！%l终于派了一名%c来挑战我了！\n\n我本以为掌控%o便能直接挑战%d，可它却向我昭示，在此之前我必先斩杀于你！来吧，弱小的%s。只要击败了你，我便终于能与%d展开那场终末之战了。」" }
+			{ "as y", "^As you approach, (.-) rises and touches (.-)%. \"You may take (.-) with you, (.-)%. I have removed from it the power to foretell the future, for that power no mortal should have%. Its other abilities, however, you have at your disposal%. \"You must now begin in (.-) name to search for the Amulet of Yendor%. May your steps be guided by (.-), my (%S+)%.\"$", "l,o,o,p,ds,d,S", "见你走近，%l缓缓起身，轻触了一下%o。\n\n「%p，你可以将%o带在身边了。我已剥去了它预知未来之能，因为那并非凡人所当执掌的伟力。至于它的其余神通，皆可任凭你驱策。\n\n如今，你当以%d之名踏上征程，去寻回炎陀护符。愿%d指引你的每一步，我的%S。」" }
+			{ "\"car", "^\"Careful, (.-)! (.-) might break, and that would be a tragic loss%. You are its keeper now, and the time has come to resume your search for the Amulet%. (.-) await your return through the magic portal that brought you here%.\"$", "p,oC,Z", "「当心，%p！%o若是不慎碎裂，那将是痛彻心扉的损失。如今你已是它的守护者，也该重拾寻觅护符的征途了。穿过带你来到此处的魔法传送门，%Z正等待着你的归来。」" }
+			{ "agai", "^Again you materialize near (.-) abode%. You have a nagging feeling that this may be the last time you come here%.$", "ls", "你的身影再次在%l的居所附近显现。你心头萦绕着一丝挥之不去的不安——这或许是你最后一次踏足此地了。" }
+			{ "\"gre", "^\"Greetings, (.-)%. I have not been able to pay as much attention to your search for the Amulet as I have wished%. How do you fare%?\"$", "p", "「安好，%p。近来我未能如愿时刻关注你寻觅护符的进展。你此行可还顺遂？」" }
+		Wiz :
+			{ "\"yes", "^\"Yes, (.-), you truly are ready for this dire task%. Listen, carefully, for what I tell you now will be of vital importance%. \"Since you left us to hone your skills in the world, we unexpectedly came under attack by the forces of (.-)%. As you know, we thought (.-) had perished at the end of the last age, but, alas, this was not the case%. \"(.-) sent an army of abominations against us%. Among them was a minion, mindless and ensorcelled, and thus, in the confusion, it was able to penetrate our defenses%. Alas, this creature has stolen (.-) and I fear has delivered (%S+) to (.-)%. \"Over the years, I had woven most of my power into this amulet, and thus, without it, I have but a shadow of my former power, and I fear that I shall soon perish%. \"You must travel to (.-), and within its dungeons, find and overcome (.-), and return (.-) to me%. \"Go now, with (.-), and complete this quest before it is too late%.\"$", "p,n,n,nC,o,oh,n,i,n,o,d", "「不错，%p，你的确已准备好肩负这项凶险的重任。仔细听好，我接下来所言至关重要。\n\n自从你离塔远行、历练技艺以来，我们猝不及防地遭到了%n麾下大军的袭击。如你所知，我们本以为%n已在上个纪元终结时覆灭，可惜事与愿违。\n\n%n遣来一支妖魔孽物大军进犯我等。其中有一名丧失心智、受其魅惑的爪牙，趁乱突破了我们的防线。痛哉，这孽畜盗走了%o，恐怕已经将其献给了%n。\n\n这些年来，我已将毕生大半法力织入这枚护符之中；失此重宝，如今我只余昔日法力的一缕残影，只怕命不久矣。\n\n你必须前往%i，深入其地牢，寻得并击败%n，将%o带回交予我。\n\n快启程吧，愿%d与你同在，趁为时未晚完成此番使命。」" }
+			{ "\"you", "^\"You amaze me, (.-)! How many times did I tell you that the way of a mage is an exacting one%. One must use the world with care, lest one leave it in ruins and simplify the task of (.-)%. \"You must go back and show your worthiness%. Do not return until you are truly ready for this quest%. May (.-) guide you in this task%.\"$", "p,n,d", "「%p，你真令我愕然！我曾告诫过你多少次，法师之道严苛非常。行事必须谨守分寸、善待世间万物，免得令苍生涂炭，反倒替%n行了方便。\n\n你必须回去重新证明自身品行。在真正配得上此番使命之前，莫再归来。愿%d在此途中指引你。」" }
+			{ "\"ala", "^\"Alas, (.-), you have not yet shown your proficiency as a worthy spellcaster%. As (.-), you would surely be overcome in the challenge ahead%. Go, now, expand your horizons, and return when you have attained renown as (.-)%.\"$", "p,ra,Ra", "「唉，%p，你尚未展现出堪当重任的施法造诣。凭你如今%r的修为，面对前方凶险必将溃败。去吧，广开眼界、精进道行，待你以%R之名扬威天下时再回来。」" }
+			{ "you ", "^You are suddenly in familiar surroundings%. You notice what appears to be a large, squat stone structure nearby%. Wait! That looks like the tower of your former teacher, (.-)%. However, things are not the same as when you were last here%. Mists and areas of unexplained darkness surround the tower%. There is movement in the shadows%. Your teacher would never allow such unaesthetic forms to surround the tower%.%.%. unless something were dreadfully wrong!$", "l", "你骤然置身于一片熟悉的环境之中。你注意到附近矗立着一座宽大而低矮敦实的石砌建筑。等等！那看起来分明是昔日恩师%l的高塔。\n\n然而，此地的景象已与你上次到访时截然不同。迷雾与来历不明的漆黑阴影笼罩着高塔四周，暗影之中似有异物蠢动。\n\n你的恩师绝不会容忍如此丑陋诡异之物盘踞塔外……除非这里出了天大的变故！" }
+			{ "as y", "^As you touch (.-), its comforting power infuses you with new energy%. You feel as if you can detect others' thoughts flowing through it%. Although you yearn to wear (.-) and attack the Wizard of Yendor, you know you must return it to its rightful owner, (.-)%.$", "o,o,l", "就在你触及%o的一瞬，一股温润抚慰之力涌入你的体内，令你精力焕发。你仿佛能透过它察觉他人流淌的思绪。尽管你满心渴望戴上%o去迎战延多尔大法师，但你深知必须将其物归原主，交还给%l。" }
+			{ "\"con", "^\"Congratulations, (.-)%. I always knew that if anyone could succeed in defeating the Wizard of Yendor and his minions, it would be you%. \"Go now, and take the Amulet to the Astral Plane%. Once there, present the Amulet on the altar of (.-)%. Along the way you shall pass through the four Elemental Planes%. These planes are like nothing you have ever experienced before, so be prepared! \"For this you were born, (%S+)! I am very proud of you%.\"$", "p,d,s", "「祝贺你，%p。我向来深信，世间若有人能击败延多尔大法师及其爪牙，非你莫属。\n\n启程吧，携炎陀护符前往太虚星界。抵达彼处之后，将护符献祭于%d的祭坛之上。沿途你将穿越四大元素位面。那些位面迥异于你此前所见的一切，务必做好万全准备！\n\n%s，你正是为此而生！我为你深感骄傲。」" }
+			{ "", "^(.-), whose body begins to shrivel up, croaks out: \"I shall haunt your progress until the end of time%. A thousand curses on you and (.-)%.\" Then, the body bursts into a cloud of choking dust, and blows away%.$", "nC,l", "%n的躯体开始干瘪萎缩，喉间挤出嘶哑的诅咒：\n\n「我将纠缠你的前路，直至时间尽头！愿万千诅咒降临你与%l之身！」\n\n话音未落，那具尸骸轰然爆散成一团令人窒息的灰尘，随风飘散无踪。" }
+			{ "\"com", "^\"Come closer, (.-), for my voice falters in my old age%. Yes, I see that you have come a long way since you went out into the world, leaving the safe confines of this tower%. However, I must first determine if you have all of the skills required to take on the task I require of you%.\"$", "p", "「近前来吧，%p，我年事已高，嗓音渐显衰弱。不错，我看得出，自从你离开这座安稳之塔步入红尘以来，确实成长了许多。不过，我必须先考察一番，确认你是否已具备承担这项重任所需的全部本领。」" }
+			{ "\"you", "^\"You fool, (.-)! Why did I waste all of those years teaching you the esoteric arts%? Get out of here! I shall find another%.\"$", "p", "「你这蠢材，%p！我究竟为何白费这么多年光阴，向你传授秘传法术？给我滚出去！我另寻他人便是。」" }
+			{ "\"thi", "^\"This is getting tedious, (.-), but perseverance is a sign of a true mage%. I certainly hope that you are truly ready this time!\"$", "p", "「这事未免有些烦琐了，%p，但持之以恒本就是真正法师的风范。我由衷希望这一次你是真的准备好了！」" }
+			{ "\"ah,", "^\"Ah, I recognize you, (.-)%. So, (.-) has sent you to steal (.-) from me, hmmm%? Well, (%S+) is a fool to send such a mental weakling against me%. \"Your destruction, however, should make for good sport%. In the end, you shall beg me to kill you!\"$", "p,l,o,lh", "「啊，我认得你，%p。这么说，是%l派你来从我手中盗取%o的，嗯？哼，%l真是愚不可及，竟派你这等心智孱弱之辈来与我作对。\n\n不过，毁灭你倒是一桩不错的消遣。到头来，你会苦苦哀求我给你个痛快的！」" }
+			{ "\"how", "^\"How nice of you to return, (.-)! I enjoyed our last meeting%. Are you still hungry for more pain%? \"Come! Your soul, like (.-), shall soon be mine to command%.\"$", "p,o", "「真难得你还敢回来，%p！上次会面我可是尽兴得很。你还渴望品尝更多痛楚吗？\n\n来吧！你的灵魂很快就会同%o一样，尽归我驱使！」" }
+			{ "\"i'm", "^\"I'm sure that your perseverance shall be the subject of innumerable ballads, but you shall not be around to hear them, I fear!\"$", "", "「我敢肯定，你的顽强不屈日后必将被无数歌谣传唱——只可惜，恐怕你是没命活着听到了！」" }
+			{ "\"thi", "^\"Thief! (.-) belongs to me, now%. I shall feed your living flesh to my minions%.\"$", "oC", "「窃贼！%o如今已归我所有。我要将你的活肉撕扯喂给我的爪牙！」" }
+			{ "", "^(.-) notices (.-) in your possession, beams at you and says: \"I knew you could defeat (.-) and retrieve (.-)%. We shall never forget this brave service%. \"Take (%S+) with you in your quest for the Amulet of Yendor%. I can sense that it has attuned (%S+)self to you already%. \"May (.-) guide you in your quest, and keep you from harm%.\"$", "lC,o,n,o,oh,oi,d", "%l注意到你身上携带着%o，顿时面露喜色，对你说道：\n\n「我就知道你定能击败%n、夺回%o。这份英勇功绩，我们永志难忘。\n\n带着%o踏上追寻炎陀护符的征途吧。我能感应到，它已经与你的灵息共鸣契合。\n\n愿%d在你的征途中指引前路，护佑你安然无恙。」" }
+			{ "\"you", "^\"You are the keeper of (.-) now%. It is time to recover the /other/ Amulet%. (.-) await your return through the magic portal which brought you here%.\"$", "o,Z", "「如今你已是%o的守护者。是时候去寻回那『另一枚』护符了。穿过带你来到此处的传送法阵，%Z正静候你的归来。」" }
+			{ "you ", "^You are back at (.-)%. You have an odd feeling this may be the last time you ever come here%.$", "H", "你又回到了%H。你心头升起一阵奇异的预感，这或许是你最后一次踏足此地。" }
+			{ "\"com", "^\"Come near, my (%S+), and share your adventures with me%. So, have you succeeded in your quest for the Amulet of Yendor%?\"$", "S", "「近前来吧，我的%S，与我分享你的历险见闻。那么，你追寻炎陀护符之行可已功成？」" }
+	lines :
+		common :
+			{ "\"rep", "^\"Repent, and thou shalt be saved!\"$", "", "「悔悟吧，汝便可获救赎！」" }
+			{ "\"tho", "^\"Thou shalt pay for thine insolence!\"$", "", "「汝必为自身狂妄付出代价！」" }
+			{ "\"ver", "^\"Very soon, my child, thou shalt meet thy maker%.\"$", "", "「孩子，很快汝便要去见造物主了。」" }
+			{ "\"the", "^\"The great (.-) has sent me to make you pay for your sins!\"$", "D", "「伟大的%D遣我前来，令你偿还罪孽！」" }
+			{ "\"the", "^\"The wrath of (.-) is now upon you!\"$", "D", "「%D之怒火已降临你身！」" }
+			{ "\"thy", "^\"Thy life belongs to (.-) now!\"$", "D", "「汝之性命，此刻已归%D所有！」" }
+			{ "\"dos", "^\"Dost thou wish to receive thy final blessing%?\"$", "", "「汝可愿领受最后的赐福？」" }
+			{ "\"tho", "^\"Thou art but a godless void%.\"$", "", "「汝不过一具无神之空壳。」" }
+			{ "\"tho", "^\"Thou art not worthy to seek the Amulet%.\"$", "", "「汝根本不配追寻炎陀护符。」" }
+			{ "\"no ", "^\"No one expects the Spanish Inquisition!\"$", "", "「绝无人能料到西班牙宗教裁判所的降临！」" }
+			{ "\"jud", "^\"Judgment hath been passed upon thee, (.-)%.\"$", "p", "「%p，对汝之审判已下。」" }
+			{ "\"thy", "^\"Thy reckoning is at hand, (.-)%.\"$", "p", "「%p，汝之清算之刻已至。」" }
+			{ "\"tho", "^\"Thou shalt be brought before (.-) for thy crimes!\"$", "D", "「汝必因所犯之罪被押至%D座前！」" }
+			{ "\"wit", "^\"With (.-) as my witness, I shall strike thee down%.\"$", "D", "「以%D为证，我必将汝当场诛灭。」" }
+			{ "[you", "^%[You are banished from (.-) for betraying your allegiance to (.-)%.%]$", "H,d", "[因背叛对%d的效忠，你已被逐出%H。]" }
+			{ "\"i f", "^\"I first mistook thee for a statue, when I regarded thy head of stone%.\"$", "", "「瞧你那颗石头脑袋，我起初还当你是尊雕像呢。」" }
+			{ "\"com", "^\"Come here often%?\"$", "", "「常来这儿逛吗？」" }
+			{ "\"dot", "^\"Doth pain excite thee%? Wouldst thou prefer the whip%?\"$", "", "「痛楚会让你兴奋吗？莫非你更偏爱鞭子？」" }
+			{ "\"thi", "^\"Thinkest thou it shall tickle as I rip out thy lungs%?\"$", "", "「等我把你的肺扯出来时，你猜会不会痒痒的？」" }
+			{ "\"eat", "^\"Eat slime and die!\"$", "", "「吃一嘴黏液去死吧！」" }
+			{ "\"go ", "^\"Go ahead, fetch thy mama! I shall wait%.\"$", "", "「去吧，叫你娘来！我在这儿等着。」" }
+			{ "\"go ", "^\"Go play leapfrog with a herd of unicorns!\"$", "", "「去跟一群独角兽玩跳山羊吧！」" }
+			{ "\"has", "^\"Hast thou been drinking, or art thou always so clumsy%?\"$", "", "「你是喝高了，还是天生就这么笨手笨脚？」" }
+			{ "\"thi", "^\"This time I shall let thee off with a spanking, but let it not happen again%.\"$", "", "「这回先打你一顿屁股放你一马，下不为例啊。」" }
+			{ "\"i'v", "^\"I've met smarter %(and prettier%) acid blobs%.\"$", "", "「我见过的酸液泥都比你聪明（而且长得好看）。」" }
+			{ "\"loo", "^\"Look! Thy bootlace is undone!\"$", "", "「快看！你鞋带散了！」" }
+			{ "\"mer", "^\"Mercy! Dost thou wish me to die of laughter%?\"$", "", "「饶命吧！你是想把我笑死吗？」" }
+			{ "\"run", "^\"Run away! Live to flee another day!\"$", "", "「快逃吧！留得青山在，改日继续逃！」" }
+			{ "\"tho", "^\"Thou hadst best fight better than thou canst dress!\"$", "", "「你最好打起架来比穿衣打扮强点！」" }
+			{ "\"twi", "^\"Twixt thy cousin and thee, Medusa is the prettier%.\"$", "", "「跟你那位美杜莎表亲比起来，还是美杜莎更好看些。」" }
+			{ "\"met", "^\"Methinks thou wert unnaturally stirred by yon corpse back there, eh, varlet%?\"$", "", "「我看你刚才对着后头那具尸体很是动心呢，嗯，小无赖？」" }
+			{ "\"up ", "^\"Up thy nose with a rubber hose!\"$", "", "「拿根胶管捅你鼻孔！」" }
+			{ "\"ver", "^\"Verily, thy corpse could not smell worse!\"$", "", "「说真的，就算你变成尸体也不可能更臭了！」" }
+			{ "\"wai", "^\"Wait! I shall polymorph into a grid bug to give thee a fighting chance!\"$", "", "「等等！我这就变成一只电光虫，好给你留点胜算！」" }
+			{ "\"why", "^\"Why search for the Amulet%? Thou wouldst but lose it, cretin%.\"$", "", "「找什么炎陀护符啊？就算拿到手你这蠢货也得弄丢。」" }
+			{ "\"tho", "^\"Thou ought to be a comedian, thy skills are so laughable!\"$", "", "「你这身手实在滑稽，真该去当个喜剧艺人！」" }
+			{ "\"thy", "^\"Thy gaze is so vacant, I thought thee a floating eye!\"$", "", "「你眼神空洞成这样，我还以为你是只浮游魔眼呢！」" }
+			{ "\"thy", "^\"Thy head is unfit for a mind flayer to munch upon!\"$", "", "「你这颗脑袋，连夺心魔都嫌寒碜不肯下嘴！」" }
+			{ "\"onl", "^\"Only thy reflection could love thee!\"$", "", "「大概只有镜子里的倒影才会爱你吧！」" }
+			{ "\"has", "^\"Hast thou considered masking thine odour%?\"$", "", "「你有没有想过遮一遮自己身上的臭味？」" }
+			{ "\"hol", "^\"Hold! Thy face is a most exquisite torture!\"$", "", "「住手！看你这张脸简直是世上最精致的酷刑！」" }
+			{ "\"i s", "^\"I should fart in thy direction, but it might improve thy smell!\"$", "", "「我本想冲你放个屁，又怕反而帮你提了提味儿！」" }
+			{ "", "^%[(.-) has chosen you to recover the Amulet of Yendor for (%S+)%.%]$", "dC,dI", "[%d已选中你，命你为其寻回炎陀护符。]" }
+			{ "", "^%[(.-) has chosen you to recover the Amulet of Yendor for (%S+)%.%]$", "dC,dI", "[%d已选中你，命你为其寻回炎陀护符。]" }
+			{ "you ", "^You receive a faint telepathic message from (.-):$", "l", "你收到来自%l的微弱心灵传音：" }
+			{ "your", "^Your help is urgently needed at (.-)!$", "H", "「%H急需你的援助！」" }
+			{ "look", "^Look for a %.%.%.ic transporter%.$", "", "「去寻找一座……法传送门。」" }
+			{ "you ", "^You couldn't quite make out that last message%.$", "", "最后那句传音你未能完全听清。" }
+			{ "you ", "^You again sense (.-) pleading for help%.$", "l", "你再次感应到%l正在向你恳求援助。" }
+			{ "you ", "^You again sense (.-) demanding your attendance%.$", "l", "你再次感应到%l正在催促你速去觐见。" }
+		Arc :
+			{ "", "^%[(.-) has stolen (.-)%. Locate (.-), defeat (%S+), and return (.-)%.%]$", "nC,o,i,ni,O", "[%n盗走了%o。找到%i，击败%n，并将%O带回。]" }
+			{ "", "^%[\"(.-), you have strayed from the (%S+) path%. Purify yourself!\"%]$", "pC,a", "[「%p，你已偏离%a之道。去净化自身吧！」]" }
+			{ "", "^%[(.-), a mere (.-) is too inexperienced%.%]$", "pC,r", "[%p，区区一名%r还太过稚嫩。]" }
+			{ "\"try", "^\"Try your best, (.-)%. You cannot defeat me%.\"$", "p", "「尽管使出浑身解数吧，%p。你绝不可能打败我。」" }
+			{ "\"i s", "^\"I shall rend the flesh from your body whilst you still breathe!\"$", "", "「我要趁你还有一口气时，把你身上的血肉一片片撕下来！」" }
+			{ "\"fir", "^\"First you, (.-), then I shall destroy your mentor, (.-)%.\"$", "p,l", "「先解决了你，%p，下一个便轮到你的导师%l了。」" }
+			{ "\"tir", "^\"Tiring yet, (.-)%? I draw my power from my master and cannot falter!\"$", "p", "「这就力竭了吗，%p？我的力量源自吾主，绝不会动摇半分！」" }
+			{ "\"i s", "^\"I shall rend thy soul from thy body and consume it!\"$", "", "「我要将你的魂魄从躯壳中生生抽离，一口吞噬！」" }
+			{ "\"you", "^\"You are far too (%S+) %-%- it weakens you%. You shall die in this place%.\"$", "a", "「你太过%a——这只会让你变得软弱。今日你必葬身此地。」" }
+			{ "", "^\"(.-) has forsaken you! You are lost now!\"$", "d", "「%d已经抛弃了你！你如今已是穷途末路！」" }
+			{ "\"a m", "^\"A mere (.-) cannot hope to defeat me!\"$", "r", "「区区一名%r，也妄想战胜我！」" }
+			{ "\"if ", "^\"If you are the best (.-) can send, I have nothing to fear%.\"$", "l", "「若%l能派出的最强之人不过如此，那我便毫无惧意了。」" }
+			{ "\"die", "^\"Die (.-)! I shall exhibit your carcass as a trophy%.\"$", "c", "「受死吧，%c！我要把你的尸骸当作标本公开展出。」" }
+			{ "\"bew", "^\"Beware, for (.-) is powerful and cunning%.\"$", "n", "「务须当心，%n既强大又狡诈。」" }
+			{ "\"to ", "^\"To locate the entrance to (.-), you must pass many traps%.\"$", "i", "「要寻得%i的入口，你必须闯过重重机关陷阱。」" }
+			{ "", "^\"A (.-) may be vulnerable to attacks by magical cold%.\"$", "nt", "「%n或许畏惧寒冰魔法的攻势。」" }
+			{ "\"cal", "^\"Call upon (.-) when you encounter (.-)%.\"$", "d,n", "「遭遇%n之时，不妨向%d祈求庇佑。」" }
+			{ "\"you", "^\"You must destroy (.-)%. It will pursue you otherwise%.\"$", "n", "「你必须彻底消灭%n，否则它定会紧追不舍。」" }
+			{ "", "^\"(.-) is a mighty talisman%. With it you can destroy (.-)%.\"$", "oC,n", "「%o乃是一件威力非凡的护身法宝。有它相助，你便能彻底击溃%n。」" }
+			{ "\"go ", "^\"Go forth with the blessings of (.-)%.\"$", "d", "「携着%d的祝福踏上征程吧。」" }
+			{ "\"i w", "^\"I will have my (.-) watch for your return%.\"$", "gP", "「我会嘱咐我的%g们留意守候你的归来。」" }
+			{ "\"rem", "^\"Remember not to stray from the true (%S+) path%.\"$", "a", "「切记不可偏离真正的%a之道。」" }
+			{ "\"you", "^\"You may be able to sense (.-) when you are near%.\"$", "o", "「靠近之时，你或许能隐约感应到%o的气息。」" }
+			{ "[you", "^%[You arrive at (.-), but all is not well%.%]$", "H", "[你抵达了%H，但这里显然不太平。]" }
+			{ "you ", "^You have returned to (.-) lair%.$", "ns", "你再度回到了%n的巢穴。" }
+			{ "[thi", "^%[This strange feeling must be the presence of (.-)%.%]$", "o", "[这股奇异的感应必定来自%o的气息。]" }
+			{ "the ", "^The familiar presence of (.-) is in the ether%.$", "o", "空气中弥漫着%o那熟悉的气息。" }
+			{ "[the", "^%[The power of (.-) flows through your body! You must return it to (.-)%.%]$", "o,l", "[%o的力量流遍你的全身！你必须将它带回给%l。]" }
+			{ "\"did", "^\"Did you see Lash LaRue in 'Song of Old Wyoming' the other night%?\"$", "", "「前天晚上你看拉什·拉鲁主演的《老怀俄明之歌》了吗？」" }
+			{ "\"hey", "^\"Hey man, got any potions of hallucination for sale%?\"$", "", "「嘿哥们，手头有致幻药水卖吗？」" }
+			{ "\"i g", "^\"I guess you are guaranteed to make full professor now%.\"$", "", "「我看你这下铁定能评上正教授了。」" }
+			{ "\"so,", "^\"So, what was worse, (.-) or your entrance exams%?\"$", "n", "「话说回来，%n和你的入学考试，到底哪个更让人头疼？」" }
+			{ "", "^\"(.-) is impressive, but nothing like the bones I dug up!\"$", "oC", "「%o确实了不起，但可比不上我挖出来的那些骨头！」" }
+			{ "\"did", "^\"Did you see Lash LaRue in 'Song of Old Wyoming' the other night%?\"$", "", "「前天晚上你看拉什·拉鲁主演的《老怀俄明之歌》了吗？」" }
+			{ "\"hey", "^\"Hey man, got any potions of hallucination for sale%?\"$", "", "「嘿哥们，手头有致幻药水卖吗？」" }
+			{ "\"did", "^\"Did you see the artifact (.-) brought back from the last dig%?\"$", "l", "「你见到%l上次发掘带回来的那件古物了吗？」" }
+			{ "\"so ", "^\"So what species do %*you%* think we evolved from%?\"$", "", "「那在『你』看来，我们究竟是从什么物种进化而来的？」" }
+			{ "\"so ", "^\"So you're (.-) prize pupil! I don't know what he sees in you%.\"$", "ls", "「原来你就是%l最得意的门生！真不知道他看上你哪一点。」" }
+			{ "[tak", "^%[Take the Amulet to the Astral Plane and sacrifice it at the altar of (.-)%.%]$", "d", "[携炎陀护符前往太虚星界，将其献祭于%d的祭坛。]" }
+			{ "the ", "^The body of (.-) dissipates in a cloud of noxious fumes%.$", "n", "%n的躯体化作一团刺鼻的毒雾消散无踪。" }
+			{ "[\"yo", "^%[\"You have returned, (.-), to a difficult task%.\"%]$", "p", "[「你回来了，%p，一项艰巨的任务正等着你。」]" }
+			{ "", "^%[\"(.-), you have failed us%. Begone!\"%]$", "pC", "[「%p，你辜负了我们。滚出去吧！」]" }
+			{ "[thi", "^%[This foreboding edifice must hide the entrance to (.-)%.%]$", "i", "[这座阴森的建筑必定隐藏着%i的入口。]" }
+			{ "once", "^Once again, you are near the entrance to (.-)%.$", "i", "你再次来到了%i的入口附近。" }
+			{ "[\"co", "^%[\"Come, (.-), I shall destroy you!\"%]$", "p", "[「来吧，%p，我要将你彻底粉碎！」]" }
+			{ "[\"ag", "^%[\"Again you try to best me, (.-)%? You shall never recover (.-)%.\"%]$", "p,o", "[「又来挑战我了么，%p？你休想夺回%o。」]" }
+			{ "\"you", "^\"You persist yet (.-)! Good%. Now, you shall die!\"$", "p", "「你竟还执迷不悟，%p！很好。现在，受死吧！」" }
+			{ "once", "^Once again, you are back at (.-)%.$", "H", "你再次回到了%H。" }
+			{ "", "^%[(.-) instructs you to guard (.-) from now on%.%]$", "lC,o", "[%l嘱托你自此守护%o。]" }
+			{ "[\"re", "^%[\"Resume your search for the Amulet beyond the magic portal to (.-)%.\"%]$", "Z", "[「穿过魔法传送门返回%Z，继续追寻炎陀护符吧。」]" }
+			{ "[\"ha", "^%[\"Have you progressed with your quest to regain the Amulet of Yendor for (.-)%?\"%]$", "d", "[「你为%d寻回炎陀护符的征途可有所进展？」]" }
+		Bar :
+			{ "[\"fi", "^%[\"Find (.-), defeat (%S+), and return (.-) to us%.\"%]$", "n,ni,o", "[「找出%n，将其击败，把%o带回给我们。」]" }
+			{ "[\"yo", "^%[\"You have wandered from the path of the (%S+)%. Come back when you have atoned%.\"%]$", "a", "[「你已偏离%a之道。待你赎罪后再回来吧。」]" }
+			{ "[\"yo", "^%[\"You are too inexperienced%. Come back when you are (.-)%.\"%]$", "Ra", "[「你历练尚浅。等你成为%R再来吧。」]" }
+			{ "\"my ", "^\"My pets will dine on your carcass tonight!\"$", "", "「今晚我的宠物们就能拿你的尸体大快朵颐了！」" }
+			{ "\"you", "^\"You are a sorry excuse for (.-)%.\"$", "ra", "「就你这副德行，也好意思自称%r？」" }
+			{ "\"run", "^\"Run while you can, (.-)%. My next spell will be your last%.\"$", "c", "「趁现在还能逃，快滚吧，%c。我的下一道法术便是你的死期。」" }
+			{ "\"i s", "^\"I shall use your very skin to bind my next grimoire%.\"$", "", "「我要亲手剥下你的皮，拿来装订我下一本魔导书。」" }
+			{ "", "^\"(.-) cannot protect you now%. Here, you die%.\"$", "d", "「%d此刻护不了你。这里就是你的葬身之地。」" }
+			{ "\"you", "^\"Your (%S+) nature makes you weak%. You cannot defeat me%.\"$", "a", "「你那%a的天性令你软弱不堪。你绝不可能战胜我。」" }
+			{ "\"com", "^\"Come, (.-)%. I shall kill you, then unleash the horde on your tribe%.\"$", "c", "「放马过来吧，%c。等我宰了你，便放任大军血洗你的部落。」" }
+			{ "\"onc", "^\"Once you are dead, my horde shall finish off (.-), and your tribe%.\"$", "l", "「等你一死，我的大军便会顺手了结%l和你的整个部落。」" }
+			{ "\"fig", "^\"Fight, (.-), or are you afraid of the mighty (.-)%?\"$", "c,n", "「拔刃一战吧，%c！莫非你惧怕威名赫赫的%n不成？」" }
+			{ "\"you", "^\"You have failed, (.-)%. Now, my victory is complete%.\"$", "c", "「你败了，%c。至此，我的胜利已然无可撼动。」" }
+			{ "", "^\"(.-) is strong in the dark arts, but not immune to cold steel%.\"$", "nC", "「%n虽精于黑魔法，却挡不住冰冷的利刃。」" }
+			{ "\"rem", "^\"Remember that (.-) is a great sorcerer%. He lived in the time of Atlantis%.\"$", "n", "「切记，%n乃是一位绝世大术士。他在亚特兰蒂斯的时代便已存世。」" }
+			{ "\"if ", "^\"If you fail, (.-), I will not be able to protect these people long%.\"$", "p", "「%p，若你此行失手，我恐怕也护不住这些族人多久了。」" }
+			{ "\"to ", "^\"To enter (.-), you must be very stealthy%. The horde will be on guard%.\"$", "i", "「潜入%i之时务须小心隐蔽，黑潮大军必定戒备森严。」" }
+			{ "\"cal", "^\"Call upon (.-) in your time of need%.\"$", "d", "「身陷绝境之时，向%d祈祷呼唤吧。」" }
+			{ "\"may", "^\"May (.-) protect you, and guide your steps%.\"$", "d", "「愿%d庇佑着你，引领你前行的步伐。」" }
+			{ "\"if ", "^\"If you can lay hands upon (.-), carry it for good fortune%.\"$", "o", "「若你能夺得%o，便将它带在身上以求吉运。」" }
+			{ "\"i c", "^\"I cannot stand against (.-) sorcery%. But (.-) will help you%.\"$", "ns,d", "「我无力抗衡%n的邪法，但%d定会助你一臂之力。」" }
+			{ "\"do ", "^\"Do not fear (.-)%. I know you can defeat (%S+)%.\"$", "n,ni", "「莫要畏惧%n。我深知你必能将其击败。」" }
+			{ "\"you", "^\"You have a great road to travel, (.-), but only after you defeat (.-)%.\"$", "p,n", "「你前方还有漫长而辉煌的征途，%p，但前提是先击败%n。」" }
+			{ "[you", "^%[You reach the vicinity of (.-), but sense evil magic nearby%.%]$", "H", "[你抵达了%H附近，却察觉到近旁弥漫着邪恶的魔法气息。]" }
+			{ "[thi", "^%[This is surely the lair of (.-)%.%]$", "n", "[此处定然便是%n的巢穴。]" }
+			{ "yet ", "^Yet again you feel the air around you heavy with malevolent magical energy%.$", "", "你再次感到四周的空气沉重异常，充斥着充满恶意的魔力波动。" }
+			{ "[you", "^%[You feel the power of (.-) flowing through your hands%.%]$", "o", "[你感到%o的力量顺着双手流淌。]" }
+			{ "\"the", "^\"The battles here have been good %-%- our enemies' blood soaks the soil!\"$", "", "「这里的厮杀痛快极了——敌人的鲜血浸透了大地！」" }
+			{ "\"rem", "^\"Remember that glory is crushing your enemies beneath your feet!\"$", "", "「记住，真正的荣耀，便是将敌人狠狠碾碎在脚下！」" }
+			{ "\"tim", "^\"Times will be good again, now that the horde is vanquished%.\"$", "", "「黑潮大军既已覆灭，好日子又要回来了。」" }
+			{ "\"you", "^\"You have brought our clan much honor in defeating (.-)%.\"$", "n", "「你击败了%n，为我们氏族赢得了无上荣光。」" }
+			{ "\"you", "^\"You will be a worthy successor to (.-)%.\"$", "l", "「你必将成为%l当之无愧的继承人。」" }
+			{ "\"the", "^\"The battles here have been good %-%- our enemies' blood soaks the soil!\"$", "", "「这里的厮杀痛快极了——敌人的鲜血浸透了大地！」" }
+			{ "\"rem", "^\"Remember that glory is crushing your enemies beneath your feet!\"$", "", "「记住，真正的荣耀，便是将敌人狠狠碾碎在脚下！」" }
+			{ "\"the", "^\"There has been little treasure to loot, since the horde arrived%.\"$", "", "「自从黑潮大军杀到之后，能抢的财宝就少得可怜了。」" }
+			{ "\"the", "^\"The horde is mighty in numbers, but they have little courage%.\"$", "", "「那帮大军虽然人多势众，胆色却没多少。」" }
+			{ "", "^\"(.-) is a strange one, but he has helped defend us%.\"$", "lC", "「%l这人怪是怪了点，但确实帮着守住了我们。」" }
+			{ "[\"ta", "^%[\"Take the Amulet to the altar of (.-) on the Astral Plane and offer it%.\"%]$", "d", "[「将炎陀护符带往太虚星界，献祭于%d的祭坛之上。」]" }
+			{ "", "^%[(.-) curses you, but you feel the overpowering aura of magic fading%.%]$", "nC", "[%n向你发出诅咒，但你感到那股压迫性的魔力正在消退。]" }
+			{ "[\"at", "^%[\"At last you have returned%. There is a great quest you must undertake%.\"%]$", "", "[「你终于归来了。有一项伟大的使命正等着你去肩负。」]" }
+			{ "[\"yo", "^%[\"You have betrayed (.-); soon (.-) will destroy us%. Begone!\"%]$", "d,n", "[「你背叛了%d；很快%n便会毁灭我们。滚吧！」]" }
+			{ "", "^\"(.-), you are back%. Are you ready now for the challenge%?\"$", "p", "「%p，你回来了。如今你可做好迎接挑战的准备了？」" }
+			{ "\"aga", "^\"Again, you stand before me, (.-)%. Surely you have prepared yourself%.\"$", "p", "「你又一次站在了我面前，%p。想必这一次你已做好万全准备了吧。」" }
+			{ "[you", "^%[You have located (.-)%.%]$", "i", "[你已找到了%i。]" }
+			{ "yet ", "^Yet again you have a chance to infiltrate (.-)%.$", "i", "你再次获得了潜入%i的契机。" }
+			{ "", "^%[(.-) boasts that (%S+) has slain many%. \"Prepare to die, (.-)%.\"%]$", "nC,nh,c", "[%n夸口称自己已斩杀过无数人。「受死吧，%c。」]" }
+			{ "\"i h", "^\"I have wasted too much time on you already%. Now, you shall die%.\"$", "", "「我在你身上浪费的时间已经够多了。现在，受死吧。」" }
+			{ "\"you", "^\"You return yet again, (.-)! Are you prepared for death now%?\"$", "c", "「你竟又一次送上门来了，%c！这回可做好赴死的觉悟了？」" }
+			{ "", "^%[(.-) tells you to guard (.-), and to return when you have triumphed%.%]$", "lC,o", "[%l嘱咐你守护%o，并待你凯旋后归来。]" }
+			{ "[\"yo", "^%[\"You keep (.-)%. Return to (.-) to search for the Amulet%.\"%]$", "o,Z", "[「由你保管%o。返回%Z，继续追寻炎陀护符吧。」]" }
+			{ "\"tel", "^\"Tell us, (.-), have you fared well on your great quest%?\"$", "p", "「告诉我们，%p，你那场伟大的征途可还顺利？」" }
+		Cav :
+			{ "[fin", "^%[Find and defeat (.-), recover (.-), and return with it%.%]$", "n,o", "[找到并击败%n，夺回%o并将其带回。]" }
+			{ "[\"yo", "^%[\"You no longer follow the path of the (%S+)%. Go, and purify yourself%.\"%]$", "a", "[「你已不再恪守%a之路。去吧，涤净自身。」]" }
+			{ "", "^%[\"(.-) is too inexperienced%. Come back when you have progressed%.\"%]$", "rA", "[「%r阅历尚浅。等你有所精进后再回来吧。」]" }
+			{ "\"you", "^\"You are weak, (.-)%. No challenge for the Mother of all Dragons%.\"$", "c", "「你太弱小了，%c。对万龙之母而言根本不值一提。」" }
+			{ "\"i g", "^\"I grow hungry, (.-)%. You look like a nice appetizer!\"$", "r", "「我有些饿了，%r。你看起来倒像一道不错的开胃小菜！」" }
+			{ "\"joi", "^\"Join me for lunch%? You're the main course, (.-)%.\"$", "c", "「赏脸共进午餐吗？你就是主菜，%c。」" }
+			{ "\"wit", "^\"With (.-), I am invincible! You cannot succeed%.\"$", "o", "「手握%o，我便所向披靡！你绝无胜算。」" }
+			{ "\"you", "^\"Your mentor, (.-) has failed%. You are nothing to fear%.\"$", "l", "「连你的导师%l都败下阵来，你又有何可惧？」" }
+			{ "\"you", "^\"You shall die here, (.-)%. (.-) cannot hope to defeat me%.\"$", "c,rA", "「你将葬身于此，%c。区区%r也妄想击败我？」" }
+			{ "\"you", "^\"You, a mere (.-) challenge the might of (.-)%? Hah!\"$", "r,n", "「就凭你这区区%r，也敢挑战%n的威严？哈！」" }
+			{ "\"i a", "^\"I am the Mother of all Dragons! You cannot hope to defeat me%.\"$", "", "「我乃万龙之母！你绝无希望击败我。」" }
+			{ "\"my ", "^\"My claws are sharp now%. I shall rip you to shreds!\"$", "", "「我的利爪如今正锋利无比。我要将你撕成碎片！」" }
+			{ "", "^\"(.-) has deserted you, (.-)%. This is my domain%.\"$", "d,c", "「%d已经抛弃你了，%c。这里是我的领地。」" }
+			{ "", "^\"(.-) is immune to her own breath weapons%. You should use magic upon her that she does not use herself%.\"$", "nC", "「%n免疫自身的吐息攻击。你应当施展她自己不会使用的魔法来对付她。」" }
+			{ "\"whe", "^\"When you encounter (.-), call upon (.-) for assistance%.\"$", "n,d", "「当你遭遇%n时，切记祈求%d赐予援手。」" }
+			{ "\"the", "^\"There will be nowhere to hide inside (.-) inner sanctum%.\"$", "ns", "「在%n的巢穴深处，你将无处可藏。」" }
+			{ "\"you", "^\"Your best chance with (.-) will be to keep moving%.\"$", "n", "「面对%n，你最大的胜机便是不断移动。」" }
+			{ "\"do ", "^\"Do not be distracted by the great treasures in (.-) lair%. Concentrate on (.-)%.\"$", "ns,o", "「切莫被%n巢穴中的无数珍宝分散心神，要专注于夺回%o。」" }
+			{ "", "^\"(.-) is the only object that (.-) truly fears%.\"$", "oC,n", "「%o是%n唯一真正畏惧之物。」" }
+			{ "\"do ", "^\"Do not be fooled by (.-) size%. She is fast, and it is rumored that she uses magic%.\"$", "ns", "「切莫被%n庞大的身躯所迷惑。她动作迅捷，而且传闻她还会施展魔法。」" }
+			{ "\"i w", "^\"I would send a party of (.-) with you, but we will need all of our strength to defend ourselves%.\"$", "gP", "「我本想派一队%g与你同行，但我们必须倾尽全力才能守卫洞窟。」" }
+			{ "\"rem", "^\"Remember, be (%S+) at all times%. This is your strength%.\"$", "a", "「切记，时刻秉持%a之心。这正是你的力量所在。」" }
+			{ "\"if ", "^\"If only we had an amulet of reflection, this would not have happened%.\"$", "", "「要是我们当初有一枚镜反护符，这一切便不会发生了。」" }
+			{ "[you", "^%[You arrive back at (.-), but something is wrong here%.%]$", "H", "[你回到了%H，但这里似乎有些不对劲。]" }
+			{ "[you", "^%[You enter a large cavern%. (.-) is present%.%]$", "nC", "[你踏入一座宽阔的洞穴。%n就在其中。]" }
+			{ "once", "^Once again, you find yourself in the lair of (.-)%.$", "n", "你再次置身于%n的巢穴之中。" }
+			{ "", "^%[(.-) fills you with a feeling of power%.%]$", "oC", "[%o令你感到浑身充满力量。]" }
+			{ "\"the", "^\"The rains have returned and the land grows lush again%.\"$", "", "「甘霖重降，大地又恢复了郁郁葱葱。」" }
+			{ "\"pea", "^\"Peace has returned, give thanks to (.-)!\"$", "d", "「安宁重归，感谢%d庇佑！」" }
+			{ "\"wel", "^\"Welcome back! Did you find (.-)%?\"$", "o", "「欢迎归来！你找到%o了吗？」" }
+			{ "\"so,", "^\"So, (.-), tell us the story of your fight with (.-)%.\"$", "p,n", "「来吧，%p，给我们讲讲你与%n激战的故事吧。」" }
+			{ "", "^\"(.-) grows old%. Perhaps you will guide us after he ascends%.\"$", "lC", "「%l日渐苍老。待他羽化飞升之后，或许将由你来引领我们。」" }
+			{ "\"we ", "^\"We have not been able to gather as much food since the Giants sealed off our access to the outer world%.\"$", "", "「自从巨人族封锁了我们通往外界的通道，我们便再也采集不到足够的食物了。」" }
+			{ "\"sin", "^\"Since (.-) sent her minions, we have been constantly fighting%.\"$", "n", "「自从%n派来爪牙之后，我们便一直战火不息。」" }
+			{ "\"i h", "^\"I have heard your vision quest was successful%. Is this so%?\"$", "", "「我听说你的灵视试炼大获成功，当真如此吗？」" }
+			{ "\"so,", "^\"So, tell me, (.-), how have you fared%?\"$", "p", "「快说说看，%p，你近来一切可好？」" }
+			{ "", "^\"(.-) grows old%. We know not who will guide us after he ascends%.\"$", "lC", "「%l日渐苍老，我们真不知待他羽化飞升后，还有谁能引领族人。」" }
+			{ "[\"ta", "^%[\"Take the Amulet to the altar of (.-) on the Astral Plane and offer it%.\"%]$", "d", "[「携炎陀护符前往太虚星界的%d祭坛，将其献祭。」]" }
+			{ "[\"yo", "^%[\"You have returned%. We are in dire need of your help%.\"%]$", "", "[「你回来了。我们如今急需你的相助。」]" }
+			{ "[\"yo", "^%[\"You have betrayed the (%S+)%. Begone!\"%]$", "L", "[「你背叛了%L。滚出去！」]" }
+			{ "\"aga", "^\"Again, you return to us, (.-)%. Let me see if you are ready now%.\"$", "p", "「你再次回到我们身边了，%p。让我看看你如今是否已准备就绪。」" }
+			{ "\"ah,", "^\"Ah, (.-)%. Are you finally ready%?\"$", "p", "「啊，%p。你终于准备好了吗？」" }
+			{ "[you", "^%[You (%S+) many large claw marks, smell carrion, and notice bones%.%]$", "x", "[你%x许多巨大的爪痕，闻到腐肉气味，并注意到遍地白骨。]" }
+			{ "once", "^Once again, you approach (.-)%.$", "i", "你再次逼近了%i。" }
+			{ "", "^%[(.-) threatens to eat you%.%]$", "nC", "[%n扬言要吃掉你。]" }
+			{ "\"you", "^\"You are getting annoying, (.-)%. Prepare to die%.\"$", "c", "「你真是越来越烦人了，%c。受死吧。」" }
+			{ "\"i'l", "^\"I'll have (.-) from you, (.-)%. You shall die%.\"$", "o,c", "「我要从你手里夺回%o，%c。你必死无疑。」" }
+			{ "once", "^Once again, you arrive back at (.-)%.$", "H", "你再次回到了%H。" }
+			{ "[\"ta", "^%[\"Take (.-) with you%. It will help in your quest for the Amulet of Yendor%.\"%]$", "o", "[「带着%o走吧。它将在你追寻炎陀护符的旅途中助你一臂之力。」]" }
+			{ "[\"yo", "^%[\"You are the keeper of (.-) now%. Return to (.-) to search for the Amulet%.%]$", "o,Z", "[「如今你便是%o的守护者。返回%Z，继续追寻护符吧。」]" }
+		Hea :
+			{ "[tra", "^%[Travel to (.-) on your way to recover (.-) from (.-)%.%]$", "i,o,n", "[前往%i，踏上从%n手中夺回%o的征途。]" }
+			{ "[ret", "^%[Return when you are more (%S+)%.%]$", "a", "[等你更为秉持%a之后再回来。]" }
+			{ "[you", "^%[You are too inexperienced%. Return when you are (.-)%.%]$", "Ra", "[你阅历尚浅。等你成为%R后再回来。]" }
+			{ "\"the", "^\"They might as well give scalpels to wizards as to let you try to use (.-)!\"$", "o", "「让你来摆弄%o，还不如把手术刀交给巫师呢！」" }
+			{ "\"if ", "^\"If I could strike (.-), surrounded by (%S+) (.-), imagine what I can do to you here by yourself%.\"$", "l,lj,gP", "「就算有一群%g簇拥左右，%l照样栽在我手里——想想看，孤身一人的你在这里会是什么下场！」" }
+			{ "\"i w", "^\"I will put my (.-) to work making a physic out of your ashes%.\"$", "Rp", "「我要命手下的%R们把你的骨灰炼成一剂药汤。」" }
+			{ "\"as ", "^\"As we speak, Hades gathers your patients to join you%.\"$", "", "「就在说话这会儿，哈得斯正召集你的病患们准备与你团聚呢。」" }
+			{ "\"aft", "^\"After I'm done with you, I'll destroy (.-) as well%.\"$", "l", "「收拾完你之后，下一个被我毁掉的就是%l。」" }
+			{ "\"you", "^\"You will have to kill me if you ever hope to leave this place%.\"$", "", "「若想活着离开这里，就先杀了我再说吧。」" }
+			{ "\"i w", "^\"I will impale your head on my caduceus for all to see%.\"$", "", "「我要把你的脑袋挑在双蛇杖上，让天下人看个清楚。」" }
+			{ "\"the", "^\"There is no materia medica in your sack which will cure you of me!\"$", "", "「你那药囊里，可没有什么灵丹妙药能治得了我的手段！」" }
+			{ "\"do ", "^\"Do not fight too hard, I want your soul strong, not weakened!\"$", "", "「别挣扎得太费力了，我要的是强健的灵魂，可不要油尽灯枯的残魂！」" }
+			{ "\"you", "^\"You should have stopped studying at veterinary%.\"$", "", "「你当年学完兽医就该打住的。」" }
+			{ "\"rem", "^\"Remember, (.-), to always wash your hands before operating%.\"$", "p", "「切记，%p，动刀施治前一定要先洗手。」" }
+			{ "", "^\"(.-) has no real magic of (%S+) own%. To this (%S+) is vulnerable%.\"$", "nC,nj,nh", "「%n本身并不通晓真正的魔法，这正是他的软肋。」" }
+			{ "\"if ", "^\"If you have been true to (.-), you can draw on the power of (.-)%.\"$", "d,o", "「若你对%d忠贞不渝，便能引动%o的力量。」" }
+			{ "\"bri", "^\"Bring with you antidotes for poisons%.\"$", "", "「记得随身携带解毒良药。」" }
+			{ "\"rem", "^\"Remember this, (.-) can twist the powers of (.-) to hurt instead of heal%.\"$", "n,o", "「务必铭记，%n能够扭曲%o的力量，化疗愈为伤人之器。」" }
+			{ "\"i h", "^\"I have sent for Chiron, but I am afraid he will come too late%.\"$", "", "「我已派人去请喀戎，但只怕他赶来时为时已晚。」" }
+			{ "\"may", "^\"Maybe when you return the snakes will once again begin to shed%.\"$", "", "「或许等你归来之时，圣蛇便会重新开始蜕皮吧。」" }
+			{ "\"the", "^\"The plague grows worse as we speak%. Hurry, (.-)!\"$", "p", "「就在说话之间，瘟疫又加剧了。快些行动吧，%p！」" }
+			{ "\"man", "^\"Many times (.-) has caused trouble in these lands%. It is time that (%S+) was eradicated like the diseases (%S+) has caused%.\"$", "n,nh,nh", "「%n屡次在这片土地上酿成祸端。是时候将他如同他散播的恶疾一般彻底根除了。」" }
+			{ "\"wit", "^\"With but one eye, (.-) should be easy to blind%. Remember this%.\"$", "n", "「%n只有一只眼睛，应当极易致盲。务必记牢这一点。」" }
+			{ "[you", "^%[You arrive back at (.-) and must find (.-)%.%]$", "H,l", "[你回到了%H，必须尽快找到%l。]" }
+			{ "[you", "^%[You have reached the lair of (.-)%. Take (.-) away from (%S+)%.%]$", "n,o,ni", "[你已抵达%n的巢穴。从他手中夺回%o。]" }
+			{ "once", "^Once again, you (%S+) the Isle of (.-) in the distance%.$", "x,n", "你再次%x远方的%n之岛。" }
+			{ "[you", "^%[You feel the healing power of (.-) and should return it to (.-)%.%]$", "o,l", "[你感受到了%o的疗愈之力，应当将其归还给%l。]" }
+			{ "\"did", "^\"Did you read that new treatise on the therapeutic use of leeches%?\"$", "", "「你读过那篇关于水蛭疗法的新论著了吗？」" }
+			{ "\"pai", "^\"Paint a red caduceus on your shield and monsters won't hit you%.\"$", "", "「在盾牌上画一根红色双蛇杖，怪物就不会打你啦。」" }
+			{ "\"how", "^\"How are you feeling%? Perhaps a good bleeding will improve your spirits%.\"$", "", "「你感觉怎么样？或许好好放一次血能让你精神焕发呢。」" }
+			{ "\"hav", "^\"Have you heard the absurd new theory that diseases are caused by microscopic organisms, and not ill humors%?\"$", "", "「你听过那个荒谬的新学说吗？居然说疾病是由肉眼看不见的微小生物引起的，而不是体液失调！」" }
+			{ "\"i s", "^\"I see that you bring (.-), now you can cure this plague!\"$", "o", "「我看到你把%o带回来了，这下你就能治愈这场瘟疫了！」" }
+			{ "\"did", "^\"Did you read that new treatise on the therapeutic use of leeches%?\"$", "", "「你读过那篇关于水蛭疗法的新论著了吗？」" }
+			{ "\"pai", "^\"Paint a red caduceus on your shield and monsters won't hit you%.\"$", "", "「在盾牌上画一根红色双蛇杖，怪物就不会打你啦。」" }
+			{ "\"i p", "^\"I passed handwriting so they are demoting me a rank%.\"$", "", "「我书法考核居然及格了，结果他们要把我降一级。」" }
+			{ "\"i'v", "^\"I've heard that even (.-) has not been able to cure Chiron%.\"$", "l", "「我听说连%l都未能治好喀戎。」" }
+			{ "\"we ", "^\"We think (.-) has used (%S+) alchemists, and (.-), to unleash a new disease we call 'the cold' on Gehennom%.\"$", "n,nj,o", "「我们怀疑%n动用了手下的炼金术士与%o，在赤焰幽冥散播了一种我们称之为『风寒』的新疫病。」" }
+			{ "[\"yo", "^%[\"You have recovered the Amulet%. Travel to the Astral Plane and return it to (.-)%.\"%]$", "d", "[「你已寻回炎陀护符。前往太虚星界，将其归还给%d。」]" }
+			{ "", "^%[(.-) curses you as (%S+) dies%.%]$", "nC,nh", "[%n临死前对你降下诅咒。]" }
+			{ "", "^%[(.-) is weak from the struggle with (.-)%. (%S+) wants to examine you%.%]$", "l,n,lH", "[%l在与%n的抗争中虚弱不堪。%l想要诊察你的实力。]" }
+			{ "[you", "^%[You are a failure as a healer%.%]$", "", "[作为一名医者，你彻底失败了。]" }
+			{ "[you", "^%[You have reached (.-) but all is not well%.%]$", "i", "[你已抵达%i，但情况颇为不妙。]" }
+			{ "once", "^Once again you stand at the entrance to (.-)%.$", "i", "你再次立于%i的入口之前。" }
+			{ "[\"i ", "^%[\"I will take your life, then defeat (.-)%.\"%]$", "l", "[「我要夺走你的性命，再去击败%l。」]" }
+			{ "\"unl", "^\"Unlike your patients, you seem to keep coming back, (.-)!\"$", "p", "「和你的病人们不同，你倒是总能一次次回来啊，%p！」" }
+			{ "\"whi", "^\"Which would you like, (.-)%? Boils, pleurisy, convulsions%?\"$", "p", "「你想要哪一种呢，%p？恶疮、胸膜炎，还是抽搐痉挛？」" }
+			{ "", "^%[(.-) touches (.-) and tells (%S+) (.-) to do so too, then tells you to take it with you%.%]$", "l,o,lj,gP", "[%l触碰%o并命麾下%g依次效仿，随后嘱托你将其带走。]" }
+			{ "", "^%[(.-) tells you to keep (.-) and return to (.-) to search for the Amulet%.%]$", "l,o,Z", "[%l嘱托你保管%o，并返回%Z继续追寻护符。]" }
+		Kni :
+			{ "[pas", "^%[Pass through (.-) to reach (.-)%. Destroy (%S+) and return with (.-)%.%]$", "i,n,ni,o", "[穿过%i以寻觅%n。诛杀%n并携%o归来。]" }
+			{ "[go ", "^%[Go and do penance%. Return when you are truly (%S+)%.%]$", "a", "[前去忏悔赎罪。待你真正回归%a之道时再归来。]" }
+			{ "[you", "^%[You are not prepared to face (.-)%. Return when you are (.-)%.%]$", "n,Ra", "[你尚未做好直面%n的准备。待你晋升为%R时再归来。]" }
+			{ "\"a m", "^\"A mere (.-) can never withstand me!\"$", "r", "「区区一名%r，岂能抵挡我的神威！」" }
+			{ "\"i s", "^\"I shall kill thee now, and feast!\"$", "", "「我现在就宰了你，大快朵颐！」" }
+			{ "\"pun", "^\"Puny (.-)%. What manner of death dost thou wish%?\"$", "c", "「渺小的%c，你想选哪种死法？」" }
+			{ "\"fir", "^\"First thee, (.-), then I shall feast upon (.-)%.\"$", "p,l", "「先拿你开胃，%p，接着我再去享用%l！」" }
+			{ "\"hah", "^\"Hah! Thou hast failed, (.-)%. Now thou shalt die%.\"$", "r", "「哈！你已经败了，%r。现在受死吧！」" }
+			{ "\"die", "^\"Die, (.-)%. Thou art as nothing against my might%.\"$", "c", "「受死吧，%c！在我的伟力面前，你不过如蝼蚁般微不足道。」" }
+			{ "\"i s", "^\"I shall suck the marrow from thy bones, (.-)%.\"$", "c", "「我要吸干你骨头里的骨髓，%c！」" }
+			{ "\"let", "^\"Let's see%.%.%. Baked%? No%. Fried%? Nay%. Broiled%? Yea verily, that is the way I like my (.-) for dinner%.\"$", "c", "「让我瞧瞧……烘烤？不行。油煎？不好。炙烤？没错，我的晚餐最爱这么烹调%c了！」" }
+			{ "\"thy", "^\"Thy strength waneth, (.-)%. The time of thy death draweth near%.\"$", "p", "「你的气力正在衰竭，%p。你的死期就要到了。」" }
+			{ "\"cal", "^\"Call upon thy precious (.-), (.-)%. It shall not avail thee%.\"$", "d,p", "「尽管向你珍视的%d呼救吧，%p，那也救不了你。」" }
+			{ "\"rem", "^\"Remember, (.-), follow always the path of (.-)%.\"$", "p,d", "「切记，%p，始终遵循%d的指引。」" }
+			{ "\"tho", "^\"Though (.-) is verily a mighty foe, We have confidence in thy victory%.\"$", "n", "「尽管%n确乃强敌，本王仍坚信你必能凯旋。」" }
+			{ "\"bew", "^\"Beware, for (.-) hath surrounded (%S+)self with hordes of foul creatures%.\"$", "n,ni", "「务必小心，%n已在周身纠集了成群污秽魔物。」" }
+			{ "\"gre", "^\"Great treasure, 'tis said, is hoarded in the lair of (.-)%.\"$", "n", "「据说%n的巢穴之中囤积着无数稀世珍宝。」" }
+			{ "\"if ", "^\"If thou possessest (.-), (.-), (.-) magic shall therewith be thwarted%.\"$", "o,p,ns", "「%p，只要你手握%o，%n的魔力便会被其克制。」" }
+			{ "\"the", "^\"The gates of (.-) are guarded by forces unseen, (.-)%. Go carefully%.\"$", "i,p", "「%i的门户由无形之力守卫，%p，切记谨慎前行。」" }
+			{ "\"ret", "^\"Return (.-) to Us quickly, (.-)%.\"$", "o,p", "「速将%o带回给本王，%p。」" }
+			{ "\"des", "^\"Destroy (.-), (.-), else (.-) shall surely fall%.\"$", "n,p,H", "「务必要诛杀%n，%p，否则%H必将陷落。」" }
+			{ "\"cal", "^\"Call upon (.-) when thou art in need%.\"$", "d", "「危难之际，当向%d祈愿求助。」" }
+			{ "\"to ", "^\"To find (.-), thou must keep thy heart pure%.\"$", "i", "「欲寻得%i，你须常保本心纯洁无瑕。」" }
+			{ "[sig", "^%[Signs of battle include long gouges in the walls of (.-)%.%]$", "H", "[大战留下的痕迹中，包括%H城墙上狭长的爪痕。]" }
+			{ "[you", "^%[You (%S+) the entrance to a cavern inside a hill%.%]$", "x", "[你%x通往山腹洞窟的入口。]" }
+			{ "agai", "^Again, you stand at the entrance to (.-) lair%.$", "ns", "你再次立于%n巢穴的入口之前。" }
+			{ "[you", "^%[You feel the magic of (.-)%.%]$", "o", "[你感受到了%o的魔力。]" }
+			{ "\"hai", "^\"Hail, (.-)! Verily, thou lookest well%.\"$", "p", "「向你致敬，%p！见你精神如此健旺，实在令人欣喜。」" }
+			{ "\"so,", "^\"So, (.-), didst thou find (.-) in the fens near (.-)%?\"$", "p,n,i", "「那么，%p，你果然在%i附近的沼泽里寻见了%n吗？」" }
+			{ "\"wor", "^\"Worthy (.-), hast thou proven thy right purpose on the body of (.-)%?\"$", "p,n", "「尊贵的%p，你是否已用%n的性命昭示了你的正义之志？」" }
+			{ "\"ver", "^\"Verily, (.-) could have no better champion, (.-)%.\"$", "l,p", "「诚然，%l绝无可能找到比你更出色的冠军骑士了，%p。」" }
+			{ "\"has", "^\"Hast thou indeed recovered (.-)%?\"$", "o", "「你果真已成功夺回%o了吗？」" }
+			{ "\"hai", "^\"Hail, (.-)! Verily, thou lookest well%.\"$", "p", "「向你致敬，%p！见你精神如此健旺，实在令人欣喜。」" }
+			{ "\"the", "^\"There is word, (.-), that (.-) hath been sighted in the fens near (.-)%.\"$", "p,n,i", "「有消息称，%p，有人在%i附近的沼泽一带目击了%n的身影。」" }
+			{ "\"tho", "^\"Thou art our only hope now, (.-)%.\"$", "p", "「如今你是我们唯一的希望了，%p。」" }
+			{ "\"ver", "^\"Verily, (.-) could have no better champion, (.-)%.\"$", "l,p", "「诚然，%l绝无可能找到比你更出色的冠军骑士了，%p。」" }
+			{ "\"man", "^\"Many brave (.-) died when (.-) attacked%.\"$", "cP,n", "「%n来犯之时，许多英勇的%c皆战死沙场。」" }
+			{ "[tak", "^%[Take the Amulet to the Astral Plane and deliver it to (.-)%.%]$", "d", "[携护符前往太虚星界，献予%d。]" }
+			{ "", "^%[(.-) curses you as (%S+) dies%.%]$", "nC,nh", "[%n临死前对你发出诅咒。]" }
+			{ "", "^%[(.-) checks whether you are ready for a great undertaking%.%]$", "lC", "[%l正在察验你是否已准备好承担这项重任。]" }
+			{ "[you", "^%[You are a disgrace as (.-)%.%]$", "ca", "[你作为%c已然沦为耻辱。]" }
+			{ "\"wel", "^\"Welcome again, (.-)%. We hope thou art ready now%.\"$", "p", "「欢迎再次归来，%p。本王期盼你如今已做好准备。」" }
+			{ "\"onc", "^\"Once again, thou standest before Us, (.-)%. Art thou ready now%?\"$", "p", "「你再次立于本王驾前，%p。如今你可已准备就绪？」" }
+			{ "[you", "^%[You have reached (.-) and can (%S+) a shrine%.%]$", "i,x", "[你已抵达%i，并能%x一座神殿。]" }
+			{ "agai", "^Again, you stand at the foot of (.-)%.$", "i", "你再次伫立于%i之麓。" }
+			{ "", "^%[(.-) taunts you and issues a threat against (.-)%.%]$", "nC,H", "[%n出言嘲讽你，并扬言攻陷%H。]" }
+			{ "\"aga", "^\"Again, thou challengest me, (.-)%? So be it%. Thou wilt die here%.\"$", "r", "「你竟敢再度向我挑战，%r？也罢，你今日便葬身于此吧。」" }
+			{ "\"tho", "^\"Thou art truly foolish, (.-)%. I shall dispatch thee anon%.\"$", "r", "「你真是愚不可及，%r。我即刻便送你上路。」" }
+			{ "once", "^Once again you stand in the shadows of (.-)%.$", "H", "你再次伫立于%H的阴影之下。" }
+			{ "", "^%[(.-) is yours now%. It will aid in your search for the Amulet%.%]$", "oC", "[%o现已归你所有，它将助你寻觅炎陀护符。]" }
+			{ "[you", "^%[You are the keeper of (.-)%. Return to (.-) and find the Amulet%.%]$", "o,Z", "[你是%o的守护者。返回%Z，去寻觅炎陀护符吧。]" }
+			{ "\"wel", "^\"Well met, (.-)%. How goeth thy search for the Amulet of Yendor%?\"$", "p", "「别来无恙，%p。你寻访炎陀护符之事进展如何？」" }
+		Mon :
+			{ "[fin", "^%[Find (.-), then continue to (.-) lair%. Defeat (%S+) and return with (.-)%.%]$", "i,ns,ni,o", "[寻得%i，再继续前往%n的巢穴。击败%n并携%o归来。]" }
+			{ "[you", "^%[You must atone%. Come back when you are worthy of (.-)%.%]$", "d", "[你必须忏悔赎罪。待你无愧于%d之时再归来。]" }
+			{ "[you", "^%[You are not ready to face (.-)%. Come back when you are (.-)%.%]$", "n,Ra", "[你尚未做好直面%n的准备。待你晋升为%R时再归来。]" }
+			{ "\"sub", "^\"Submit to my will, (.-), and I shall spare you%.\"$", "c", "「顺从我的意志吧，%c，我可以饶你不死。」" }
+			{ "\"you", "^\"Your puny powers are no match for me, (.-)%.\"$", "c", "「你这点微末修为，岂是我的对手，%c。」" }
+			{ "\"i s", "^\"I shall have you turned into a zombie for my pleasure!\"$", "", "「我要将你炼成僵尸，供我取乐！」" }
+			{ "\"des", "^\"Despair now, (.-)%. (.-) cannot help you%.\"$", "r,d", "「绝望吧，%r。%d也救不了你。」" }
+			{ "\"i s", "^\"I shall feast upon your soul for many days, (.-)%.\"$", "c", "「我要用好些时日慢慢吞噬你的魂灵，%c。」" }
+			{ "\"you", "^\"Your death will be slow and painful%. That I promise!\"$", "", "「你的死状必将漫长而痛苦，这点我向你保证！」" }
+			{ "\"you", "^\"You cannot defeat (.-), you fool%. I shall kill you now%.\"$", "n", "「蠢货，你绝不可能战胜%n。现在我就取你性命。」" }
+			{ "\"you", "^\"Your precious (.-) will be my next victim%.\"$", "lt", "「你敬重的%l，便是我的下一个祭品。」" }
+			{ "\"i f", "^\"I feel your powers failing you, (.-)%. You shall die now%.\"$", "r", "「我已察觉你的真气正在枯竭，%r。你今日必死无疑。」" }
+			{ "\"wit", "^\"With (.-), nothing can stand in my way%.\"$", "o", "「有了%o在手，世间再无一物能阻我前路。」" }
+			{ "\"you", "^\"You can prevail, if you rely on (.-)%.\"$", "d", "「只要你笃信%d，便定能克敌制胜。」" }
+			{ "\"rem", "^\"Remember that (.-) has great magic at his command%.\"$", "n", "「切记，%n掌控着极其强大的法术。」" }
+			{ "\"be ", "^\"Be pure, my (%S+)%.\"$", "S", "「常守本心澄净，我的%S。」" }
+			{ "\"bew", "^\"Beware, (.-) is surrounded by hordes of earth elementals%.\"$", "i", "「务必当心，%i四周盘踞着成群的土元素。」" }
+			{ "\"rem", "^\"Remember your studies, and you will prevail!\"$", "", "「牢记你平日所修习的功课，你必能得胜！」" }
+			{ "\"acq", "^\"Acquire and wear (.-) if you can%. They will aid you against (.-)%.\"$", "o,n", "「若能寻得%o，务必将其戴上。它必将助你对抗%n。」" }
+			{ "\"cal", "^\"Call upon (.-) when your need is greatest%. You will be answered%.\"$", "d", "「在最危急的关头向%d祈祷，神明必会回应于你。」" }
+			{ "\"rem", "^\"Remember to use the elementals' strength against them!\"$", "", "「切记借力打力，以元素之力反制其身！」" }
+			{ "\"do ", "^\"Do not lose faith, (.-)%. If you do so, (.-) will grow stronger%.\"$", "p,n", "「切莫动摇信念，%p。一旦失却道心，%n便会愈发强大。」" }
+			{ "\"wea", "^\"Wear (.-)%. They will assist you in your efforts%.\"$", "o", "「戴上%o吧，它定会助你一臂之力。」" }
+			{ "[you", "^%[You have reached (.-) but something is wrong%. (.-) needs your aid%.%]$", "H,lC", "[你已抵达%H，却察觉异变骤生。%l需要你的援手。]" }
+			{ "[you", "^%[You are surrounded by brimstone, lava, and elementals%.%]$", "", "[你正身处硫磺、熔岩与元素生物的合围之中。]" }
+			{ "agai", "^Again, you have invaded (.-) domain%.$", "ns", "你再次踏入了%n的领地。" }
+			{ "[you", "^%[You feel the essence of (.-) and realize that you should take (.-) to (.-)%.%]$", "d,o,l", "[你感应到%d的神圣精华，领悟到应尽快将%o带回给%l。]" }
+			{ "\"gre", "^\"Greetings, honorable (.-)%. It is good to see you again%.\"$", "r", "「向你致意，可敬的%r。很高兴再次见到你。」" }
+			{ "\"ah,", "^\"Ah, (.-)! Our deepest gratitude for all of your help%.\"$", "p", "「啊，%p！对于你的鼎力相助，我们致以最深切的谢意。」" }
+			{ "\"gre", "^\"Greetings, (%S+)%. Perhaps you will take some time to meditate with us%?\"$", "s", "「向你致意，%s。不知可否拨冗与我们一同打坐禅修？」" }
+			{ "\"wit", "^\"With this test behind you, may (.-) bring you enlightenment%.\"$", "d", "「历经此番试炼之后，愿%d赐予你觉悟与启迪。」" }
+			{ "\"may", "^\"May (.-) be with you, (%S+)%.\"$", "d,s", "「愿%d与你同在，%s。」" }
+			{ "\"gre", "^\"Greetings, honorable (.-)%. It is good to see you%.\"$", "r", "「向你致意，可敬的%r。很高兴再次见到你。」" }
+			{ "\"ah,", "^\"Ah, (.-)! Surely you can help us in our hour of need%.\"$", "p", "「啊，%p！在这危难关头，你一定能助我们一臂之力。」" }
+			{ "\"gre", "^\"Greetings, (%S+)%. (.-) has great need of your help%.\"$", "s,lC", "「向你致意，%s。%l眼下亟需你的援手。」" }
+			{ "\"ala", "^\"Alas, it seems as if even (.-) has deserted us%.\"$", "d", "「唉，眼下竟仿佛连%d也已弃我们而去了。」" }
+			{ "\"may", "^\"May (.-) be with you, (%S+)%.\"$", "d,s", "「愿%d与你同在，%s。」" }
+			{ "[tak", "^%[Take the Amulet to the Astral Plane and deliver it to (.-)%.%]$", "d", "[携护符前往太虚星界，献予%d。]" }
+			{ "[as ", "^%[As (.-) dies, (%S+) threatens to return%.%]$", "n,nh", "[%n临终之际扬言必将归来。]" }
+			{ "", "^%[(.-) checks whether you are ready for the great challenge%.%]$", "lC", "[%l正在察验你是否已准备好迎接这场严峻考验。]" }
+			{ "[you", "^%[You are a heretic and have failed utterly%.%]$", "", "[你被斥为异端，彻底辜负了宗门的托付。]" }
+			{ "\"aga", "^\"Again, my (%S+), you stand before me%. Are you ready now to help us%?\"$", "S", "「我的%S，你再次立于我面前。如今你已准备好助我们一臂之力了吗？」" }
+			{ "\"onc", "^\"Once more, (.-), you stand within the sanctum%. Are you ready now%?\"$", "p", "「%p，你又一次踏入圣殿之中。如今你可已准备妥当？」" }
+			{ "[you", "^%[You have reached (.-)%. (.-) lurks further ahead%.%]$", "i,nC", "[你已抵达%i。%n正潜伏在更前方。]" }
+			{ "agai", "^Again, you stand before (.-)%.$", "i", "你再次立于%i之前。" }
+			{ "[you", "^%[You are no (.-)%. You shall never regain (.-)%.%]$", "g,o", "[你并非%g。对方扬言你休想夺回%o。]" }
+			{ "\"so,", "^\"So, (.-)%. Again you challenge me%.\"$", "r", "「哼，%r。你竟敢再度向我挑战。」" }
+			{ "\"die", "^\"Die now, (.-)%. (.-) has no power here to aid you%.\"$", "r,d", "「受死吧，%r。在这里，%d无力助你分毫。」" }
+			{ "\"you", "^\"You shall die, (.-), and I will have (.-) back%.\"$", "r,o", "「你必将死于此处，%r，而%o也将重归我手。」" }
+			{ "once", "^Once again, you stand before (.-)%.$", "H", "你再次立于%H之前。" }
+			{ "[kee", "^%[Keep (.-)%. (%S+) will help you recover the Amulet of Yendor%.%]$", "o,oH", "[留用%o。它将助你寻回炎陀护符。]" }
+			{ "[kee", "^%[Keep (.-) and return to (.-) to search for the Amulet%.%]$", "o,Z", "[留用%o，返回%Z继续寻找炎陀护符。]" }
+			{ "\"wel", "^\"Welcome back, (.-)%. How is your quest for the Amulet going%?\"$", "p", "「欢迎回来，%p。你寻找炎陀护符的征途进展如何？」" }
+		Pri :
+			{ "", "^%[(.-) invaded (.-) and captured (.-)%. Defeat (%S+) and retrieve (%S+)%.%]$", "nC,H,o,ni,oh", "[%n入侵了%H并夺走了%o。击败%n，夺回%o。]" }
+			{ "[you", "^%[You have deviated from the path%. Return when you have purified yourself%.%]$", "", "[你已偏离正道。待涤净身心后再归来。]" }
+			{ "", "^%[(.-) cannot withstand (.-)%. Come back when you are (.-)%.%]$", "rA,n,Ra", "[%r难以抗衡%n。待你成为%R后再回来。]" }
+			{ "\"sub", "^\"Submit to my will, (.-), and I shall spare you%.\"$", "c", "「臣服于我的意志吧，%c，我可以饶你不死。」" }
+			{ "\"you", "^\"Your puny powers are no match for me, (.-)%.\"$", "c", "「你那点微末本事绝非我的对手，%c。」" }
+			{ "\"i s", "^\"I shall have you turned into a zombie for my pleasure!\"$", "", "「我要把你变成僵尸，供我取乐！」" }
+			{ "\"des", "^\"Despair now, (.-)%. (.-) cannot help you%.\"$", "r,d", "「绝望吧，%r。%d救不了你。」" }
+			{ "\"i s", "^\"I shall feast upon your soul for many days, (.-)%.\"$", "c", "「你的灵魂够我大快朵颐好些天了，%c。」" }
+			{ "\"you", "^\"Your death will be slow and painful%. That I promise!\"$", "", "「你将在漫长的痛苦中死去。我向你保证！」" }
+			{ "\"you", "^\"You cannot defeat (.-), you fool%. I shall kill you now%.\"$", "n", "「蠢货，你绝不可能击败%n。现在就拿命来吧。」" }
+			{ "\"you", "^\"Your precious (.-) will be my next victim%.\"$", "lt", "「你那位敬爱的%l将是我的下一个猎物。」" }
+			{ "\"i f", "^\"I feel your powers failing you, (.-)%. You shall die now%.\"$", "r", "「我能感觉到你的力量正在枯竭，%r。受死吧。」" }
+			{ "\"wit", "^\"With (.-), nothing can stand in my way%.\"$", "o", "「有了%o在手，世间无人能挡我前路。」" }
+			{ "\"you", "^\"You can prevail, if you rely on (.-)%.\"$", "d", "「只要倚仗%d，你便能克敌制胜。」" }
+			{ "\"rem", "^\"Remember that (.-) has great magic at his command%.\"$", "n", "「切记，%n掌控着极其强大的法术。」" }
+			{ "\"be ", "^\"Be pure, my (%S+)%.\"$", "S", "「保持身心纯净，我的%S。」" }
+			{ "\"bew", "^\"Beware, (.-) is surrounded by a great graveyard%.\"$", "i", "「当心，%i四周环绕着一片庞大的墓地。」" }
+			{ "\"you", "^\"You may be able to affect (.-) with magical cold%.\"$", "n", "「你或许能以魔法寒冰伤及%n。」" }
+			{ "\"acq", "^\"Acquire and wear (.-) if you can%. It will aid you against (.-)%.\"$", "o,n", "「若有机会，务必夺得并戴上%o。它能助你对抗%n。」" }
+			{ "\"cal", "^\"Call upon (.-) when your need is greatest%. You will be answered%.\"$", "d", "「在最危急的关头呼唤%d吧，祈祷必将得到回应。」" }
+			{ "\"the", "^\"The undead legions are weakest during the daylight hours%.\"$", "", "「亡灵大军在白昼时分最为虚弱。」" }
+			{ "\"do ", "^\"Do not lose faith, (.-)%. If you do so, (.-) will grow stronger%.\"$", "p,n", "「切莫动摇信念，%p。你若失了信仰，%n便会愈发强大。」" }
+			{ "\"wea", "^\"Wear (.-)%. It will assist you against the undead%.\"$", "o", "「戴上%o吧，它能助你抵御亡灵。」" }
+			{ "[you", "^%[You are at (.-); the doors are closed%. (.-) needs your help!%]$", "H,lC", "[你已抵达%H，大门紧闭。%l需要你的帮助！]" }
+			{ "[the", "^%[The stench of brimstone surrounds you, the shrieks and moans are endless%.%]$", "", "[四周弥漫着硫磺恶臭，凄厉的哀嚎不绝于耳。]" }
+			{ "agai", "^Again, you have invaded (.-) domain%.$", "ns", "你再次踏入了%n的领地。" }
+			{ "[you", "^%[You feel (.-) as you pick up (.-); return (%S+) to (.-)%.%]$", "d,o,oh,l", "[拾起%o时你感应到了%d的力量，快将%o带回给%l。]" }
+			{ "\"gre", "^\"Greetings, (.-)%. It is good to see you again%.\"$", "r", "「向您致敬，%r。很高兴再次见到您。」" }
+			{ "\"ah,", "^\"Ah, (.-)! Our deepest gratitude for all of your help%.\"$", "p", "「啊，%p！万分感谢您的鼎力相助。」" }
+			{ "\"wel", "^\"Welcome back, (%S+)! With (.-), no undead can stand against us%.\"$", "s,o", "「欢迎归来，%s！有了%o，再无亡灵能与我们抗衡。」" }
+			{ "\"pra", "^\"Praise be to (.-), for delivering us from (.-)%.\"$", "d,n", "「赞美%d，将我们从%n的魔爪下解救出来。」" }
+			{ "\"may", "^\"May (.-) be with you, (%S+)%.\"$", "d,s", "「愿%d与你同在，%s。」" }
+			{ "\"gre", "^\"Greetings, honored (.-)%. It is good to see you%.\"$", "r", "「向您致敬，尊贵的%r。很高兴见到您。」" }
+			{ "\"ah,", "^\"Ah, (.-)! Surely you can help us in our hour of need%.\"$", "p", "「啊，%p！在这危难关头，您一定能伸出援手吧。」" }
+			{ "\"gre", "^\"Greetings, (%S+)%. (.-) has great need of your help%.\"$", "s,lC", "「你好，%s。%l正迫切需要你的帮助。」" }
+			{ "\"ala", "^\"Alas, it seems as if even (.-) has deserted us%.\"$", "d", "「唉，仿佛连%d也已抛弃了我们。」" }
+			{ "\"may", "^\"May (.-) be with you, (%S+)%.\"$", "d,s", "「愿%d与你同在，%s。」" }
+			{ "[tak", "^%[Take the Amulet to the Astral Plane and offer it on (.-) altar%.%]$", "ds", "[将炎陀护符带往太虚星界，献祭于%d的祭坛之上。]" }
+			{ "", "^%[(.-) dies%. Moloch is aware of you and angry at (.-)%.%]$", "nC,n", "[%n已死。摩洛察觉了你的存在，并对%n震怒不已。]" }
+			{ "[you", "^%[You have returned and we need your help%. Are you ready%?%]$", "", "[你已归来，我们需要你的帮助。你准备好了吗？]" }
+			{ "[you", "^%[You are a heretic who has deviated from the teachings of (.-)%.%]$", "d", "[你是背离%d教诲的异端。]" }
+			{ "\"aga", "^\"Again, my (%S+), you stand before me%. Are you ready now to help us%?\"$", "S", "「我的%S，你又站到我面前了。现在你准备好帮助我们了吗？」" }
+			{ "\"onc", "^\"Once more, (.-), you stand within the sanctum%. Are you ready now%?\"$", "p", "「%p，你再次踏入圣殿之中。如今你准备好了吗？」" }
+			{ "[you", "^%[You have found (.-)%. The trail to (.-) lies ahead%.%]$", "i,n", "[你已找到%i。通往%n的踪迹就在前方。]" }
+			{ "agai", "^Again, you stand before (.-)%.$", "i", "你再次站在了%i之前。" }
+			{ "", "^%[(.-) has sent you, but you are no (.-)%. I shall destroy you%.%]$", "lC,gC", "[你奉%l之命而来，却非寻常%g。我要将你彻底毁灭。]" }
+			{ "\"so,", "^\"So, (.-)%. Again you challenge me%.\"$", "r", "「哦，%r。你竟又来向我挑战了。」" }
+			{ "\"die", "^\"Die now, (.-)%. (.-) has no power here to aid you%.\"$", "r,d", "「受死吧，%r。在此地，%d无力助你。」" }
+			{ "\"you", "^\"You shall die, (.-), and I will have (.-) back%.\"$", "r,o", "「你必死无疑，%r，而我将夺回%o。」" }
+			{ "once", "^Once again, you stand before (.-)%.$", "H", "你再次站在了%H之前。" }
+			{ "[con", "^%[Congratulations, (.-)%. Keep (.-); go and recover the Amulet%.%]$", "p,o", "[恭喜你，%p。保留%o，前去寻回炎陀护符吧。]" }
+			{ "", "^%[(.-) is yours now%. Return to (.-) and find the Amulet%.%]$", "oC,Z", "[%o如今归你所有。返回%Z去寻找炎陀护符吧。]" }
+			{ "\"wel", "^\"Welcome back, (.-)%. How is your quest for the Amulet going%?\"$", "p", "「欢迎回来，%p。寻找护符的征途进展如何？」" }
+		Ran :
+			{ "", "^%[(.-) has stolen (.-)%. Infiltrate (.-) and retrieve (%S+) for us%.%]$", "nC,o,i,oh", "[%n盗走了%o。潜入%i，为我们夺回%o。]" }
+			{ "[you", "^%[You are not sufficiently (%S+)%. Come back when you have purified yourself%.%]$", "a", "[你对%a的虔心不足。待涤净自身后再回来。]" }
+			{ "[you", "^%[You are too inexperienced%. Come back when you are (.-)%.%]$", "Ra", "[你的历练尚浅。待你成为%R后再回来。]" }
+			{ "\"you", "^\"Your (.-) is nothing, (.-)%. You are mine now!\"$", "d,c", "「你的%d算什么东西，%c。你如今是我的囊中之物了！」" }
+			{ "\"run", "^\"Run away little (.-)! You can never hope to defeat (.-)!\"$", "c,n", "「快逃吧，弱小的%c！你休想击败%n！」" }
+			{ "\"my ", "^\"My servants will rip you to shreds!\"$", "", "「我的爪牙会把你撕成碎片！」" }
+			{ "\"i s", "^\"I shall display your head as a trophy%. What do you think about that wall%?\"$", "", "「我要割下你的头颅当作猎首炫耀。你瞧那面墙挂着可好？」" }
+			{ "\"i s", "^\"I shall break your (.-) grove, and destroy all the (.-)!\"$", "ls,gP", "「我要踏平%l的圣林，将所有%g斩尽杀绝！」" }
+			{ "", "^\"(.-) has abandoned you, (.-)%. You are doomed%.\"$", "d,c", "「%d已经抛弃你了，%c。你死定了。」" }
+			{ "", "^\"(.-)%? (.-) sends a mere (.-) against me%? Hah!\"$", "rA,lC,r", "「区区%r？%l竟派一介%r来对付我？哈！」" }
+			{ "", "^\"(.-) has failed, (.-)%. (.-) will never leave here%.\"$", "lC,c,oC", "「%l已经败了，%c。%o绝不会离开此地半步。」" }
+			{ "\"you", "^\"You really think you can defeat me, eh (.-)%? You are wrong!\"$", "c", "「你真以为自己能打赢我吗，%c？大错特错！」" }
+			{ "\"you", "^\"You weaken, (.-)%. I shall kill you now%.\"$", "c", "「你力竭了，%c。现在就送你上路。」" }
+			{ "\"it ", "^\"It is rumored that the Forest and Mountain Centaurs have resolved their ancient feud and now band together against us%.\"$", "", "「坊间传闻，森林半人马与山地半人马已化解旧怨，如今正联手对抗我们。」" }
+			{ "", "^\"(.-) is strong, and very smart%.\"$", "nC", "「%n不仅强悍，而且极为狡诈。」" }
+			{ "\"use", "^\"Use (.-), when you find it%. It will help you survive to reach us%.\"$", "o", "「找到%o后便即刻用上它，它能助你活着回到我们身边。」" }
+			{ "\"rem", "^\"Remember, let (.-) be your guide%.\"$", "d", "「切记，让%d指引你的方向。」" }
+			{ "\"cal", "^\"Call upon (.-) when you face (.-)%. The very act of doing so will infuriate him, and give you advantage%.\"$", "d,n", "「直面%n时高呼%d之名。单是此举便足以激怒他，为你赢得先机。」" }
+			{ "", "^\"(.-) and his kind have always hated us%.\"$", "n", "「%n与他的同族向来对我们恨之入骨。」" }
+			{ "\"we ", "^\"We cannot hold the grove much longer, (.-)%. Hurry!\"$", "p", "「我们撑不了太久了，%p，务必抓紧时间！」" }
+			{ "\"to ", "^\"To infiltrate (.-), you must be very stealthy%.\"$", "i", "「若要潜入%i，行事务必隐秘谨慎。」" }
+			{ "\"rem", "^\"Remember that (.-) is a braggart%. Trust not what he says%.\"$", "n", "「记住，%n是个狂妄自大之徒，切莫轻信他的鬼话。」" }
+			{ "\"you", "^\"You can triumph, (.-), if you trust in (.-)%.\"$", "p,d", "「只要信赖%d，你定能凯旋而归，%p。」" }
+			{ "[the", "^%[The ancient forest grove is surrounded by centaurs%.%]$", "", "[古老的圣林已被半人马团团包围。]" }
+			{ "[you", "^%[You descend into a subterranean complex%. Hooves clatter in the distance%.%]$", "", "[你下入一座地下建筑群，远处传来杂沓的蹄声。]" }
+			{ "once", "^Once again, you enter the distorted castle of (.-)%.$", "n", "你再次踏入了%n那座扭曲诡异的城堡。" }
+			{ "[you", "^%[You pick up (.-) and feel power%. It's time to return (%S+) to (.-)%.%]$", "o,oh,l", "[拾起%o后你感到一股伟力。是时候将%o带回给%l了。]" }
+			{ "", "^\"(.-)! I have not seen you in many moons%. How do you fare%?\"$", "pC", "「%p！好几个月不见了，近来可好？」" }
+			{ "\"bir", "^\"Birdsong has returned to the grove, surely this means you have defeated (.-)%.\"$", "n", "「林间又响起了鸟鸣，这定然意味着你已经击败了%n。」" }
+			{ "", "^\"(.-) seems to have regained some of his strength%.\"$", "lC", "「%l的气色似乎恢复了几分。」" }
+			{ "\"so,", "^\"So, tell us how you entered (.-), in case some new evil arises there%.\"$", "i", "「快跟我们讲讲你是怎么闯进%i的吧，免得日后那里再滋生什么新祸患。」" }
+			{ "\"is ", "^\"Is that truly (.-) that I see you carrying%?\"$", "o", "「你身上背着的，当真是%o吗？」" }
+			{ "", "^\"(.-)! I have not seen you in many moons%. How do you fare%?\"$", "pC", "「%p！好几个月不见了，近来可好？」" }
+			{ "", "^\"(.-) continues to threaten the grove%. But we hold fast%.\"$", "nC", "「%n仍在不断威逼圣林，但我们寸步不退。」" }
+			{ "", "^\"(.-) is growing weak%. The magic required to defend the grove drains us%.\"$", "lC", "「%l越发虚弱了。维持护林结界的魔法正在不断榨干我们的精力。」" }
+			{ "\"rem", "^\"Remember (.-) is hard to enter%. Beware the distraction of leatherwings%.\"$", "i", "「记住，%i极难潜入。当心那些皮翼蝙蝠的纠缠骚扰。」" }
+			{ "\"we ", "^\"We must regain (.-)%. Without it we will be overrun%.\"$", "o", "「我们必须夺回%o，否则圣林终将沦陷。」" }
+			{ "[you", "^%[You have the Amulet! Take it to the Astral Plane and offer it to (.-)%.%]$", "d", "[你已取得护符！将它带往太虚星界献祭给%d。]" }
+			{ "", "^%[(.-) curses you as (%S+) dies%.%]$", "nC,nh", "[%n临死前对你降下了诅咒。]" }
+			{ "[you", "^%[You have returned, (.-)%. We need your help%. Are you ready%?%]$", "p", "[你回来了，%p。我们需要你的帮助，你准备好了吗？]" }
+			{ "[you", "^%[You are not sufficiently (%S+)%. We renounce your (%S+)hood%.%]$", "a,s", "[你对%a的虔心不足。我们断绝与你的%s之谊。]" }
+			{ "\"onc", "^\"Once again, (.-), you stand in our midst%. Are you ready now%?\"$", "p", "「%p，你再次立于我们之中。如今你准备好了吗？」" }
+			{ "\"ah,", "^\"Ah, you are here again, (.-)%. Allow me to determine your readiness%.%.%.\"$", "p", "「啊，你又回来了，%p。且让我检验一下你是否已准备就绪……」" }
+			{ "[thi", "^%[This is (.-)%. There are bats nearby%. Beware the wumpus!%]$", "i", "[这里就是%i。附近有蝙蝠。小心洞窟怪！]" }
+			{ "[you", "^%[You are in (.-)%. There are pits%. There are bats nearby%.%]$", "i", "[你身处%i。附近有深坑，也有蝙蝠。]" }
+			{ "[you", "^%[You have come to recover (.-), but I shall keep (%S+) and you shall die%.%]$", "o,oh", "[你是来夺回%o的，但我会留着%o，并取你性命。]" }
+			{ "\"bac", "^\"Back again, eh%? Well, a mere (.-) is no threat to me! Die, (.-)!\"$", "r,c", "「又回来了？哼，区区%r对我构不成丝毫威胁！受死吧，%c！」" }
+			{ "\"you", "^\"You haven't learned your lesson, (.-)%. You can't kill me! You shall die now%.\"$", "c", "「看来你还没长记性啊，%c。你根本杀不了我！现在就去死吧。」" }
+			{ "once", "^Once again, you stand before (.-)%.$", "H", "你再次站在了%H之前。" }
+			{ "[you", "^%[You have succeeded%. Take (.-) with you as you go to find the Amulet%.%]$", "o", "[你成功了。带上%o去寻找炎陀护符吧。]" }
+			{ "[you", "^%[You are the keeper of (.-) now%. Go and find the Amulet%.%]$", "o", "[你如今是%o的守护者了。去寻找炎陀护符吧。]" }
+		Rog :
+			{ "[get", "^%[Get (.-) from (.-) and bring it to (.-)%.%]$", "o,n,l", "[从%n手中夺取%o，交给%l。]" }
+			{ "[com", "^%[Come back when you are really (%S+)%.%]$", "a", "[等你真正归于%a之时再来。]" }
+			{ "", "^%[(.-) is not adequately trained to handle this job%.%]$", "rA", "[区区%r的本事还不足以胜任这桩差事。]" }
+			{ "\"may", "^\"May I suggest a compromise%. Are you interested in gold or gems%?\"$", "", "「容我提个折中之策。你对黄金或宝石可感兴趣？」" }
+			{ "\"ple", "^\"Please don't force me to kill you%.\"$", "", "「请不要逼我对你痛下杀手。」" }
+			{ "\"gri", "^\"Grim times are upon us all%. Will you not see reason%?\"$", "", "「如今世道险恶，人人自危。你就不能通情达理一回吗？」" }
+			{ "\"i k", "^\"I knew (.-), and you're no (.-), thankfully%.\"$", "l,lt", "「我认识%l，谢天谢地，你可算不上什么%l。」" }
+			{ "\"it ", "^\"It is a shame that we are not meeting under more pleasant circumstances%.\"$", "", "「真遗憾，我们竟未能在更愉快的场合下相见。」" }
+			{ "\"i w", "^\"I was once like you are now, (.-)%. Believe in me %-%- our way is better%.\"$", "p", "「我也曾像如今的你一样，%p。相信我——我们走的路才更好。」" }
+			{ "\"sta", "^\"Stay with me, and I will make you (.-) guardian%.\"$", "os", "「留下来跟着我，我便让你成为%o的守护者。」" }
+			{ "\"whe", "^\"When you return, with or without (.-), (.-) will have you killed%.\"$", "o,l", "「无论你带不带回%o，只要你回去，%l都会派人要你的命。」" }
+			{ "\"do ", "^\"Do not be fooled; I am prepared to kill to defend (.-)%.\"$", "o", "「切莫心存侥幸；为了守护%o，我早已做好杀人的觉悟。」" }
+			{ "\"i c", "^\"I can reunite you with the Twain%. Oh, the stories you can swap%.\"$", "", "「我大可送你去和那对双杰团聚。呵，你们想必有不少故事可以互相聊聊。」" }
+			{ "\"you", "^\"You don't seem to understand, (.-) isn't here so neither should you be!\"$", "o", "「你好像还没搞明白，%o不在这儿，所以你也不该赖在这儿！」" }
+			{ "\"may", "^\"May (.-) curse you with lead fingers%. Get going!\"$", "d", "「愿%d诅咒你十指如铅般笨拙！还不快滚去干活！」" }
+			{ "\"we ", "^\"We don't have all year%. GET GOING!\"$", "", "「我们可没一整年陪你磨蹭。快给我动身！」" }
+			{ "\"how", "^\"How would you like a scar necklace%? I'm just the jeweler to do it!\"$", "", "「想不想戴条刀疤项链？我正好是干这行的好手艺匠人！」" }
+			{ "\"laz", "^\"Lazy S%.O%.B%. Maybe I should call up someone else%.%.%.\"$", "", "「懒骨头混账玩意儿。说不定我该另请高明了……」" }
+			{ "\"may", "^\"Maybe I should open your skull and see if my instructions are inside%?\"$", "", "「要不要我劈开你的天灵盖，瞧瞧我吩咐的话到底进没进你脑子？」" }
+			{ "\"thi", "^\"This is not a task you can complete in the afterlife, you know%.\"$", "", "「你心里有数，这差事可不是下到阴曹地府还能办成的。」" }
+			{ "\"ins", "^\"Inside every living person is a dead person trying to get out, and I have your key!\"$", "", "「每个活人皮囊里都关着个急着出来透气的死鬼——而你那把钥匙正攥在我手里！」" }
+			{ "\"we'", "^\"We're almost out of hell%-hound chow, so why don't you just get moving!\"$", "", "「咱们这儿的地狱犬口粮眼看快见底了，你还不赶紧麻利儿动身！」" }
+			{ "\"you", "^\"You know, (.-) isn't going to come when you whistle%. You must get it yourself%.\"$", "o", "「你该明白，吹声口哨可唤不来%o。你得亲自去把它弄到手。」" }
+			{ "[you", "^%[You are in Ransmannsby, where you trained%. Find (.-)%.%]$", "l", "[你身处当年学艺的兰斯曼斯比。去寻找%l。]" }
+			{ "[you", "^%[You sense (.-)%.%]$", "o", "[你感知到了%o的气息。]" }
+			{ "the ", "^The hairs on the back of your neck whisper %-%- it's fear%.$", "", "你后颈竖起的寒毛低声告诉你——那是恐惧。" }
+			{ "[you", "^%[You pick up (.-) and know that (.-) should not have it%.%]$", "o,l", "[你拾起了%o，并明白绝不能让它落入%l手中。]" }
+			{ "\"i w", "^\"I was sure wrong about Lady Tyvefelle's house; I barely got away with my life and lost my lock pick in the process%.\"$", "", "「我真是看走眼了蒂芙菲尔夫人的府邸；那趟我九死一生才逃出来，连开锁器都搭里头了。」" }
+			{ "\"you", "^\"You're back%? Even the Twain don't come back anymore%.\"$", "", "「你回来了？连那对双杰都不再回来了。」" }
+			{ "\"can", "^\"Can you spare an old cutpurse a zorkmid for some grog%?\"$", "", "「能赏老扒手一枚佐克米德买口烈酒喝吗？」" }
+			{ "\"fri", "^\"Fritz tried to join the other side, and now he's hell%-hound chow%.\"$", "", "「弗里茨曾想投靠对面，结果现在成了地狱犬的口粮。」" }
+			{ "\"be ", "^\"Be careful what you steal, I hear the boss has perfected turning rocks into worthless pieces of glass%.\"$", "", "「顺手牵羊时可得擦亮眼，听说老大把石头变成不值钱玻璃片的把戏已经练得炉火纯青了。」" }
+			{ "\"i h", "^\"I hear that Lady Tyvefelle's household is lightly guarded%.\"$", "", "「听说蒂芙菲尔夫人的府邸守卫松懈得很。」" }
+			{ "\"you", "^\"You're back%? Even the Twain don't come back anymore%.\"$", "", "「你回来了？连那对双杰都不再回来了。」" }
+			{ "\"can", "^\"Can you spare an old cutpurse a zorkmid for some grog%?\"$", "", "「能赏老扒手一枚佐克米德买口烈酒喝吗？」" }
+			{ "\"fri", "^\"Fritz tried to join the other side, and now he's hell%-hound chow%.\"$", "", "「弗里茨曾想投靠对面，结果现在成了地狱犬的口粮。」" }
+			{ "\"be ", "^\"Be careful what you steal, I hear the boss has perfected turning rocks into worthless pieces of glass%.\"$", "", "「顺手牵羊时可得擦亮眼，听说老大把石头变成不值钱玻璃片的把戏已经练得炉火纯青了。」" }
+			{ "[tak", "^%[Take the Amulet to the Astral Plane and find (.-) temple%.%]$", "ds", "[携带炎陀护符前往太虚星界，寻访%d的神殿。]" }
+			{ "[bef", "^%[Before dying, (.-) tells you to use the (.-) wisely%.%]$", "n,o", "[临终前，%n嘱咐你善用%o。]" }
+			{ "[you", "^%[You owe back dues to your guild%. You can pay them off if you're up to the job%.%]$", "", "[你拖欠了帮会会费。若能胜任差事，便可借此抵债。]" }
+			{ "[you", "^%[You must go%.%]$", "", "[你必须离开。]" }
+			{ "[are", "^%[Are you stupid or are you ready%?%]$", "", "[你究竟是犯蠢，还是准备好了？]" }
+			{ "thos", "^Those damn little hairs tell you that you are nearer to (.-)%.$", "o", "后颈那撮该死的寒毛告诉你，你离%o越来越近了。" }
+			{ "not ", "^Not wanting to face (.-) without having stolen (.-), you continue%.$", "l,o", "你可不想没偷到%o就去面对%l，于是继续前行。" }
+			{ "\"ah!", "^\"Ah! You must be (.-) %.%.%. er, `hero'%. A pleasure to meet you%.\"$", "ls", "「啊！你必定就是%l派来的……呃，『英雄』了吧。幸会幸会。」" }
+			{ "\"we ", "^\"We meet again%. Please reconsider your actions%.\"$", "", "「咱们又见面了。请重新斟酌你的所作所为。」" }
+			{ "[you", "^%[You cannot trust (.-)%.%]$", "l", "[%l不可信任。]" }
+			{ "", "^%[(.-) should not have (.-)%.%]$", "lC,o", "[绝不能让%l得到%o。]" }
+			{ "[tak", "^%[Take (.-) with you and go%.%]$", "o", "[带上%o启程吧。]" }
+			{ "[tak", "^%[Take (.-) and acquire the Amulet%.%]$", "o", "[带上%o，去夺取炎陀护符。]" }
+			{ "[how", "^%[How about trading (.-) for something%?%]$", "o", "[要不要拿%o交换些什么？]" }
+		Sam :
+			{ "[you", "^%[You must enter (.-), then regain (.-) from (.-)%.%]$", "i,o,n", "[你必须潜入%i，从%n手中夺回%o。]" }
+			{ "[whe", "^%[When you can think (%S+) and act (%S+) then return%.%]$", "a,a", "[待你心怀%a、行合%a之时再来。]" }
+			{ "[\"i ", "^%[\"I require (.-) to defeat (.-)%. Return when you are ready%.\"%]$", "Ra,n", "[「欲击败%n，我需要%R之才。准备妥当时再来。」]" }
+			{ "\"ahh", "^\"Ahh, I finally meet the daimyo of the kyokaku!\"$", "", "「呵，终于见到这群侠客浪徒的大名了！」" }
+			{ "\"the", "^\"There is no honor for me in your death%.\"$", "", "「取你性命，于我而言毫无荣耀可言。」" }
+			{ "\"you", "^\"You know that I cannot resash my swords until they have killed%.\"$", "", "「你该清楚，我的佩刀一旦出鞘，不见人血绝不归鞘。」" }
+			{ "\"you", "^\"Your presence only compounds the dishonor of (.-) in not coming (%S+)self%.\"$", "l,li", "「%l不敢亲至，偏派你前来，更是耻上加耻！」" }
+			{ "\"i w", "^\"I will make tea with your hair and serve it to (.-)%.\"$", "l", "「我要用你的头发煎茶，端去献给%l品尝。」" }
+			{ "\"you", "^\"Your fear shows in your eyes, coward!\"$", "", "「你的眼中满是恐惧，懦夫！」" }
+			{ "\"i h", "^\"I have not heard of you, (.-)%-san; has your life been that unworthy%?\"$", "p", "「我从未听闻过你，%p君；你这一生难道如此微不足道吗？」" }
+			{ "\"if ", "^\"If you will not obey me, you will die%.\"$", "", "「若不顺从于我，唯有一死。」" }
+			{ "\"kne", "^\"Kneel now and make the two cuts of honor%. I will tell your (%S+) of your honorable death%.\"$", "sp", "「此刻跪下，行十文字切腹之礼。我会将你壮烈赴死之事告知你的%s。」" }
+			{ "\"you", "^\"Your master was a poor teacher%. You will pay for his mistakes in your teaching%.\"$", "", "「你的师父教导无方。你今日便要为他传艺失误付出代价。」" }
+			{ "\"to ", "^\"To defeat (.-) you must overcome the seven emotions: hate, adoration, joy, anxiety, anger, grief, and fear%.\"$", "n", "「欲败%n，必先克制七情：憎恶、爱慕、喜悦、忧虑、愤怒、悲伤与恐惧。」" }
+			{ "\"rem", "^\"Remember your honor is my honor, you perform in my name%.\"$", "", "「切记，你的荣耀便是我的荣耀，你乃奉我之名而战。」" }
+			{ "\"i w", "^\"I will go to the temple and burn incense for your safe return%.\"$", "", "「我会前往寺庙焚香祷告，祈愿你平安凯旋。」" }
+			{ "\"say", "^\"Sayonara%.\"$", "", "「就此别过。」" }
+			{ "\"the", "^\"There can be honor in defeat, but no gain%.\"$", "", "「战败或许犹存荣耀，却毫无所得。」" }
+			{ "\"you", "^\"Your kami must be strong in order to succeed%.\"$", "", "「唯有神魂坚毅强盛，方能大功告成。」" }
+			{ "\"you", "^\"You are indeed a worthy (.-), but now you must be a worthy samurai%.\"$", "R", "「你确乃当之无愧的%R，但此刻你更须成为一名无愧本心的武士。」" }
+			{ "\"if ", "^\"If you fail, (.-) will be like a tai%-fun on the land%.\"$", "n", "「你若失败，%n便会化作席卷大地的狂暴台风。」" }
+			{ "\"if ", "^\"If you are truly (%S+), (.-) will listen%.\"$", "a,d", "「若你真乃%a之士，%d自会垂听你的祈愿。」" }
+			{ "\"sha", "^\"Sharpen your swords and your wits for the task before you%.\"$", "", "「磨砺你的刀锋与智识，迎接眼前的重任吧。」" }
+			{ "[the", "^%[The banner of (.-) flies above town%. What has happened to (.-)%?%]$", "n,l", "[%n的军旗在城镇上空飘扬。%l究竟遭遇了何事？]" }
+			{ "as y", "^As you arrive once again at the home of (.-)%.$", "n", "你再次抵达了%n的居城。" }
+			{ "[you", "^%[You feel the taunts (.-), but after offering a prayer to (.-), you proceed%.%]$", "n,d", "[你感受到%n的挑衅，但向%d祈祷之后毅然前行。]" }
+			{ "[you", "^%[You feel the power of (.-) and are humbled%.%]$", "o", "[你感受到%o的伟力，心中肃然起敬。]" }
+			{ "\"com", "^\"Come, join us in celebrating with some sake%.\"$", "", "「来吧，与我们一同共饮清酒庆贺！」" }
+			{ "\"ika", "^\"Ikaga desu ka%?\"$", "", "「近来可好？」" }
+			{ "\"you", "^\"You have brought our clan and (.-) much honor%.\"$", "l", "「您为我族与%l赢得了无上荣耀。」" }
+			{ "\"ple", "^\"Please (.-), sit for a while and tell us how you overcame the Ninja%.\"$", "r", "「请留步，%r，不妨暂坐片刻，为我们讲讲您是如何击败那些忍者的。」" }
+			{ "", "^\"(.-) still lives! You have saved us from becoming ronin%.\"$", "lC", "「%l尚在人世！您免去了我们沦为浪人的命运。」" }
+			{ "\"to ", "^\"To succeed, you must walk like a butterfly on the wind%.\"$", "", "「欲成大业，行步须如乘风之蝶，轻灵无滞。」" }
+			{ "\"ika", "^\"Ikaga desu ka%?\"$", "", "「近来可好？」" }
+			{ "\"i f", "^\"I fear for The Land of The Gods%.\"$", "", "「我实在为这神国之土忧心不已。」" }
+			{ "", "^\"(.-) has hired the Ninja %-%- be careful%.\"$", "nC", "「%n雇佣了大批忍者——务请多加小心。」" }
+			{ "\"if ", "^\"If (.-) is not returned, we will all be ronin%.\"$", "o", "「若未能寻回%o，我等恐怕全都要沦为浪人了。」" }
+			{ "[tak", "^%[Take the Amulet to the Astral Plane to finish your task%.%]$", "", "[携带炎陀护符前往太虚星界，完成你的使命。]" }
+			{ "", "^%[(.-) dies without honor%.%]$", "nC", "[%n在毫无荣耀中死去。]" }
+			{ "", "^%[(.-) needs someone to lead (%S+) samurai against (.-)%. Are you ready%?%]$", "lC,lj,n", "[%l需要有人率领麾下武士讨伐%n。你准备好了吗？]" }
+			{ "[lea", "^%[Leave and do not come back%.%]$", "", "[离去吧，勿再归来。]" }
+			{ "[are", "^%[Are you truly a samurai%?%]$", "", "[你当真是一名武士吗？]" }
+			{ "\"aft", "^\"After I have dispatched you, I will curse your kami%.\"$", "", "「送你上路之后，我定要连你的魂灵一并诅咒！」" }
+			{ "once", "^Once again, you are back at (.-)%.$", "H", "你再次回到了%H。" }
+			{ "[the", "^%[The emperor wants you to take (.-) and recover the Amulet%.%]$", "o", "[天皇命你携%o前去夺回炎陀护符。]" }
+			{ "[tak", "^%[Take (.-), return to (.-), and recover the Amulet%.%]$", "o,Z", "[带上%o返回%Z，夺回炎陀护符。]" }
+			{ "", "^%[(.-) is threatened by (.-)%.%]$", "HC,n", "[%H正遭受%n的威胁。]" }
+			{ "", "^(.-) bows%. \"(.-)%-sama, tell us of your search for the Amulet%.\"$", "lC,p", "%l躬身行礼。「%p大人，请为我们讲述您寻觅炎陀护符的历程吧。」" }
+		Tou :
+			{ "[ent", "^%[Enter (.-) and recover (.-) from (.-)%.%]$", "i,o,n", "[潜入%i，从%n手中夺回%o。]" }
+			{ "[you", "^%[You are not sufficiently (%S+)%. Return when you are%.%]$", "a", "[你的%a立场还不够坚定，待重归本心后再回来。]" }
+			{ "[ret", "^%[Return when you are (.-)%.%]$", "Ra", "[等你成为%R后再回来。]" }
+			{ "\"i b", "^\"I beat (.-) real bad and I'll beat you even worse, (.-)%.\"$", "l,p", "「我把%l揍得够呛，轮到你只会更惨，%p！」" }
+			{ "\"not", "^\"Not even (.-) can help you here%.\"$", "d", "「在这儿，就算%d也救不了你。」" }
+			{ "\"beg", "^\"Beg for mercy, and maybe I'll consider thinking about going easy on you%.\"$", "", "「跪下来求饶吧，说不定我会考虑一下要不要对你手下留情。」" }
+			{ "\"you", "^\"You coulda made a good Thief if you weren't so damn (%S+)%.\"$", "a", "「要不是你死脑筋守着%a，本来还能当个挺像样的盗贼呢。」" }
+			{ "\"wri", "^\"Write your postcards, (.-)%. Your Tour ends here%.\"$", "p", "「赶紧写好你的明信片吧，%p。你的旅行到此为止了。」" }
+			{ "\"cou", "^\"Couldn't (.-) send me a better (.-) to beat up%?\"$", "l,c", "「%l就不能派个像样点的%c来让我活动活动筋骨吗？」" }
+			{ "\"wit", "^\"With (.-), I'm gonna run up a bill that'll bankrupt (.-)%.\"$", "o,H", "「有了%o，我要刷出一笔足以让%H彻底破产的巨额账单！」" }
+			{ "\"nob", "^\"Nobody defeats (.-)%. NOBODY!\"$", "n", "「没人能打倒%n。绝对没有！」" }
+			{ "\"poo", "^\"Poor, naive (.-)%. Did he send you to ask me nicely to give (.-) back%?\"$", "l,o", "「可怜又天真的%l啊。难道他派你来，是想客客气气地请我把%o还回去吗？」" }
+			{ "\"how", "^\"How do you spell (.-)%? I want to make sure your grave is spelled right%.\"$", "p", "「%p这名字怎么写来着？我可不想把你墓碑上的字给刻错了。」" }
+			{ "\"who", "^\"Who'd have thought (.-) would be such a criminal!\"$", "n", "「真没想到%n竟是如此十恶不赦的歹徒！」" }
+			{ "\"loo", "^\"Look out for the traps on the way to (.-)%. Some date back to the Mage Wars!\"$", "i", "「去往%i的路上小心陷阱，有些还是当年法师大战留下的呢！」" }
+			{ "\"get", "^\"Get (.-) back, and hopefully I can cancel (.-) transactions%.\"$", "o,ns", "「把%o抢回来吧，但愿我还来得及把%n刷的消费全都撤销掉。」" }
+			{ "\"if ", "^\"If you're stuck, try praying to (.-)%. (%S+)'s whimsical, but (%S+) sometimes helps (.-) out%.\"$", "d,dH,dh,cp", "「要是陷入困境，不妨向%d祈祷。%d虽性情捉摸不定，但有时也会拉我们%c一把。」" }
+			{ "\"you", "^\"You have to defeat (.-), or (%S+)'ll follow you back here!\"$", "n,nh", "「你必须击败%n，不然对方准会一路追回这里来！」" }
+			{ "\"if ", "^\"If you can grab (.-) from (.-), it might help you beat (%S+)%.\"$", "o,n,ni", "「要是你能从%n手里夺下%o，说不定还能借它之力反过来将其击败。」" }
+			{ "\"hur", "^\"Hurry, (.-)! We're all depending on you%.\"$", "p", "「快去吧，%p！大伙儿全指望你了。」" }
+			{ "\"i k", "^\"I know you won't let me down, (.-)!\"$", "p", "「我就知道你不会让我失望的，%p！」" }
+			{ "\"sta", "^\"Stay (%S+)%. Remember, (.-) don't take sides, we take photos%.\"$", "a,cp", "「保持%a。记住，我们%c从不选边站队，我们只管拍照。」" }
+			{ "\"if ", "^\"If anybody gives you trouble, remember: a smile can go a long way%.\"$", "", "「要是有人给你找麻烦，记住：一个真诚的微笑往往能化解不少风波。」" }
+			{ "[you", "^%[You're back at (.-), but it's still ominously quiet%.%]$", "H", "[你回到了%H，但这里却透着一股不祥的死寂。]" }
+			{ "you'", "^You're back at (.-) lair%.$", "ns", "你又回到了%n的巢穴。" }
+			{ "you ", "^You feel the presence of (.-) nearby%.$", "o", "你隐约感应到%o的气息就在近旁。" }
+			{ "you'", "^You'll find (.-) this time, for sure!$", "o", "这一次，你定能找到%o！" }
+			{ "[you", "^%[You feel contented as you pick up (.-)%. Now to return it to (.-)%.%]$", "o,l", "[拾起%o后你心满意足，现在该把它还给%l了。]" }
+			{ "\"geh", "^\"Gehennom on 5 zorkmids a day %-%- more like 500 a day if you ask me%.\"$", "", "「《每日5佐克米德游九幽炼狱》——要我说，每天500还差不多。」" }
+			{ "\"do ", "^\"Do you know where I could find some nice postcards of The Gnomish Mines%?\"$", "", "「你知道哪儿能买到焦侥矿脉的精美明信片吗？」" }
+			{ "\"hav", "^\"Have you tried the weird toilets%?\"$", "", "「你试过那些古怪的厕所了吗？」" }
+			{ "\"if ", "^\"If you stick around, I'll show you the pictures from my latest trip%.\"$", "", "「你要是再多待一会儿，我给你看看我最近那趟旅行拍的照片。」" }
+			{ "\"did", "^\"Did you bring me back any souvenirs%?\"$", "", "「你给我带什么纪念品回来了吗？」" }
+			{ "\"geh", "^\"Gehennom on 5 zorkmids a day %-%- more like 500 a day if you ask me%.\"$", "", "「《每日5佐克米德游九幽炼狱》——要我说，每天500还差不多。」" }
+			{ "\"do ", "^\"Do you know where I could find some nice postcards of The Gnomish Mines%?\"$", "", "「你知道哪儿能买到焦侥矿脉的精美明信片吗？」" }
+			{ "\"hav", "^\"Have you tried the weird toilets%?\"$", "", "「你试过那些古怪的厕所了吗？」" }
+			{ "\"don", "^\"Don't stay at the Inn, I hear the food is terrible and it has rats%.\"$", "", "「别住那家客栈，听说饭菜难吃得要命，还闹耗子。」" }
+			{ "\"the", "^\"They told me that this was the off season!\"$", "", "「他们明明跟我说现在是旅游淡季啊！」" }
+			{ "[you", "^%[You have the Amulet%. Take it to the Astral Plane to finish your task%.%]$", "", "[你已获得护符，将其带往太虚星界以完成使命。]" }
+			{ "", "^%[(.-) curses at you as (%S+) dies%.%]$", "nC,nh", "[%n临死前对你恶言诅咒。]" }
+			{ "[som", "^%[Someone must defeat (.-)%. Are you ready%?%]$", "n", "[必须有人击败%n。你准备好了吗？]" }
+			{ "[lea", "^%[Leave (.-) and never return%.%]$", "H", "[离开%H，永不再归。]" }
+			{ "\"alo", "^\"Aloha again, (.-)%. Feeling ready this time%?\"$", "p", "「又见面啦，阿罗哈，%p。这回觉得准备好了吗？」" }
+			{ "\"i h", "^\"I hope you've prepared yourself this time%.\"$", "", "「希望你这回已经做好万全准备了。」" }
+			{ "[you", "^%[You (%S+) the handiwork of (.-) flunkies%.%]$", "x,ns", "[你%x%n爪牙的蛛丝马迹。]" }
+			{ "you ", "^You know that this time you'll have to destroy (.-)%.$", "n", "你心里清楚，这一回你必须彻底铲除%n。" }
+			{ "", "^%[(.-) will not defeat me%.%]$", "rA", "[区区%r休想打倒我。]" }
+			{ "[run", "^%[Run away or you will suffer severely%.%]$", "", "[快逃，否则必遭惨痛折磨。]" }
+			{ "[\"re", "^%[\"Return (.-) to me and we will rule (.-)%.\"%]$", "o,H", "[「把%o还给我，我们一起统治%H。」]" }
+			{ "once", "^Once again, you are back at (.-)%.$", "H", "你再次回到了%H。" }
+			{ "[tak", "^%[Take (.-) and with (.-) guidance, recover the Amulet%.%]$", "o,ds", "[带上%o，在%d的指引下寻回护符。]" }
+			{ "[kee", "^%[Keep (.-) and return to (.-) through the portal%.%]$", "o,Z", "[收好%o，经传送门返回%Z。]" }
+		Val :
+			{ "[fin", "^%[Find (.-); defeat (.-); return with (.-)%.%]$", "i,n,o", "[寻得%i；击败%n；携%o归来。]" }
+			{ "[you", "^%[You have strayed from the (%S+) path%. Return after you purify yourself%.%]$", "a", "[你已偏离%a之路，待涤净身心后再回来。]" }
+			{ "[com", "^%[Come back when you are (.-)%.%]$", "Ra", "[等你成为%R后再回来。]" }
+			{ "\"i a", "^\"I am your death, (.-)%.\"$", "c", "「我便是你的死神，%c。」" }
+			{ "\"you", "^\"You cannot prevail, (.-)%. I have foreseen your every move%.\"$", "r", "「你绝无胜算，%r。你的一举一动早已尽在我预料之中。」" }
+			{ "\"wit", "^\"With you out of the way, Valhalla will be mine for the taking%.\"$", "", "「除掉你之后，英灵殿便唾手可得了。」" }
+			{ "\"i k", "^\"I killed scores of (.-) best when I took (.-)%. Do you really think that one (.-) can stand against me%?\"$", "ds,o,c", "「当初夺取%o时，我斩杀了数十名%d麾下的精锐。你真以为区区一名%c能与我抗衡？」" }
+			{ "\"who", "^\"Who bears the souls of (.-) to Valhalla, (.-)%?\"$", "cP,r", "「%r，倘若%c陨落，又有谁来引渡你们的英魂前往英灵殿？」" }
+			{ "\"no,", "^\"No, (.-) cannot help you here%.\"$", "d", "「死心吧，在这里，%d也救不了你。」" }
+			{ "\"som", "^\"Some instrument of (.-) you are, (.-)%. You are a weakling!\"$", "d,p", "「%p，就凭你也配当%d的利刃？不过是个懦弱之辈！」" }
+			{ "\"nev", "^\"Never have I seen (.-) so clumsy in battle%.\"$", "ca", "「我从未见过战技如此笨拙的%c。」" }
+			{ "\"you", "^\"You die now, little (%S+)%.\"$", "s", "「你的死期到了，弱小的%s。」" }
+			{ "\"you", "^\"Your body I destroy now, your soul when my hordes overrun Valhalla!\"$", "", "「今日我先毁你肉身，待我的大军踏平英灵殿，再将你的灵魂彻底碾碎！」" }
+			{ "\"go ", "^\"Go with the blessings of (.-)%.\"$", "d", "「愿%d的赐福与你同在，去吧。」" }
+			{ "\"cal", "^\"Call upon (.-) when you are in need%.\"$", "d", "「身陷险境之际，当向%d虔诚呼唤。」" }
+			{ "\"use", "^\"Use (.-) if you can%. It will protect you%.\"$", "o", "「若有机会，善用%o吧，它会护佑于你。」" }
+			{ "\"mag", "^\"Magical cold is very effective against (.-)%.\"$", "n", "「寒冰法术对%n颇具奇效。」" }
+			{ "\"to ", "^\"To face (.-), you will need to be immune to fire%.\"$", "n", "「欲直面%n，你必须拥有火焰免疫之力。」" }
+			{ "\"may", "^\"May (.-) strengthen your sword%-arm%.\"$", "d", "「愿%d赐你执剑之臂无穷神力。」" }
+			{ "\"tru", "^\"Trust in (.-)%. He will not desert you%.\"$", "d", "「信赖%d吧，他绝不会弃你于不顾。」" }
+			{ "\"it ", "^\"It becomes more likely that Ragnarok will come with every passing moment%. You must hurry, (.-)%.\"$", "p", "「每耽搁片刻，诸神黄昏便逼近一分。你必须抓紧时间，%p。」" }
+			{ "\"if ", "^\"If (.-) can master (.-), he will be powerful enough to face (.-) far earlier than is fated%. This must not be!\"$", "n,o,d", "「倘若%n彻底掌控了%o，他便能在宿命降临之前获得足以抗衡%d的力量。此事万万不可发生！」" }
+			{ "\"rem", "^\"Remember your training, (.-)%. You can succeed%.\"$", "p", "「谨记你所受的历练，%p。你定能凯旋。」" }
+			{ "[you", "^%[You arrive below (.-)%. Something is wrong; there is lava present%.%]$", "H", "[你抵达%H脚下。此地异变突生，四周竟遍布岩浆。]" }
+			{ "[thi", "^%[This is the lair of (.-)%.%]$", "n", "[此处便是%n的巢穴。]" }
+			{ "once", "^Once again, you stand in sight of (.-) lair%.$", "ns", "你再次望见了%n的巢穴。" }
+			{ "[you", "^%[You must return (.-) to (.-)%.%]$", "o,l", "[你必须将%o交还给%l。]" }
+			{ "\"hai", "^\"Hail, and well met, brave (.-)%.\"$", "c", "「向你致敬，幸会，英勇的%c。」" }
+			{ "\"may", "^\"May (.-) guide your steps, (.-)%.\"$", "d,p", "「愿%d指引你的前路，%p。」" }
+			{ "", "^\"(.-) told us you had succeeded!\"$", "lC", "「%l已经告诉我们，你大获全胜了！」" }
+			{ "\"you", "^\"You recovered (.-) just in time, (.-)%.\"$", "o,p", "「你夺回%o真是恰逢其时，%p。」" }
+			{ "\"hai", "^\"Hail (.-), for delivering (.-) back to us%.\"$", "d,o", "「赞美%d，赐予我们将%o完璧归赵之功！」" }
+			{ "\"hai", "^\"Hail, and well met, brave (.-)%.\"$", "c", "「向你致敬，幸会，英勇的%c。」" }
+			{ "\"may", "^\"May (.-) guide your steps, (.-)%.\"$", "d,p", "「愿%d指引你的前路，%p。」" }
+			{ "", "^\"(.-) weakens%. Without (.-), her foresight is dim%.\"$", "lC,o", "「%l日渐衰弱。失去%o之后，她的预视之力已黯淡难明。」" }
+			{ "\"you", "^\"You must hurry, (.-), else Ragnarok may well come%.\"$", "p", "「你必须火速行动，%p，否则诸神黄昏恐怕真会降临。」" }
+			{ "\"i w", "^\"I would deal with this foul (.-) myself, but (.-) forbids it%.\"$", "n,d", "「我恨不得亲手解决那卑劣的%n，奈何%d降下禁令，不许我擅动。」" }
+			{ "[tak", "^%[Take the Amulet to (.-) temple on the Astral Plane and offer it%.%]$", "ds", "[将护符带往太虚星界的%d神殿并献祭。]" }
+			{ "", "^%[(.-) dies%.%]$", "nC", "[%n死了。]" }
+			{ "[we ", "^%[We need your aid%. Are you ready%?%]$", "", "[我们需要你的相助。你准备好了吗？]" }
+			{ "[\"be", "^%[\"Begone from my presence and never return%.\"%]$", "", "[「速速退下，永勿再归。」]" }
+			{ "[thi", "^%[This is the entrance to (.-)%.%]$", "i", "[此处便是%i的入口。]" }
+			{ "once", "^Once again, you stand before the entrance to (.-)%.$", "i", "你再次站在了%i的入口之前。" }
+			{ "", "^%[\"(.-) has shown me that I must kill you%.\"%]$", "oC", "[「%o已昭示我必先斩杀于你。」]" }
+			{ "\"aga", "^\"Again you challenge me, (.-)%. Good%. I will kill you now%.\"$", "r", "「你竟敢再度向我挑战，%r。很好，这次我便亲手了结你。」" }
+			{ "\"hav", "^\"Have you not learned yet%? You cannot defeat (.-)!\"$", "n", "「你还没吸取教训吗？你是绝不可能击败%n的！」" }
+			{ "\"i w", "^\"I will kill you, (.-), and wrest (.-) from your mangled hands%.\"$", "c,o", "「我要杀了你，%c，再从你血肉模糊的手中夺回%o！」" }
+			{ "once", "^Once again, you are near the abode of (.-)%.$", "l", "你再次来到了%l的居所附近。" }
+			{ "[tak", "^%[Take (.-)%. Search for the Amulet%.%]$", "o", "[带上%o，去寻觅炎陀护符。]" }
+			{ "[you", "^%[You are (.-) keeper now%. Return through the portal and find the Amulet%.%]$", "os", "[如今你是%o的守护者。穿过传送门归去，寻回护符。]" }
+		Wiz :
+			{ "[tra", "^%[Travel to (.-); overcome (.-); return with (.-)%.%]$", "i,n,o", "[前往%i；击败%n；携%o归来。]" }
+			{ "[go;", "^%[Go; come back when you are worthy of (.-)%.%]$", "d", "[离去吧；待你无愧于%d之名时再回来。]" }
+			{ "[go;", "^%[Go; return when you are (.-)%.%]$", "Ra", "[离去吧；待你晋升为%R时再归来。]" }
+			{ "\"you", "^\"Your puny powers are no match for me, fool!\"$", "", "「蠢货，你那点微末法力根本不是我的对手！」" }
+			{ "\"whe", "^\"When you are defeated, your torment will last for a thousand years%.\"$", "", "「待你落败之后，等待你的将是绵延千年的酷刑折磨。」" }
+			{ "\"aft", "^\"After your downfall, (.-), I shall devour (.-) for dessert!\"$", "p,l", "「%p，等你一命呜呼后，我就把%l当饭后甜点吞下腹中！」" }
+			{ "\"are", "^\"Are you ready yet to beg for mercy%? I could be lenient%.%.%.\"$", "", "「你可准备好跪地求饶了？我或许还能法外开恩呢……」" }
+			{ "\"you", "^\"Your soul shall join the enslaved multitude I command!\"$", "", "「你的魂魄很快便会沦为我麾下无数奴魂中的一员！」" }
+			{ "\"you", "^\"Your lack of will is evident, and you shall die as a result%.\"$", "", "「你意志薄弱、一目了然，今日必因此丧命。」" }
+			{ "\"you", "^\"Your faith in (.-) is for naught! Come, submit to me now!\"$", "d", "「你对%d的信仰不过徒劳！来吧，立刻向我臣服！」" }
+			{ "\"a m", "^\"A mere (.-) is nothing compared to my skill!\"$", "r", "「区区一名%r，在我的造诣面前不值一提！」" }
+			{ "\"so,", "^\"So, you are the best hope of (.-)%? How droll%.\"$", "l", "「哼，你就是%l最后的指望？真是滑稽透顶。」" }
+			{ "\"fee", "^\"Feel my power, (.-)! My victory is imminent!\"$", "c", "「感受我的威能吧，%c！我的胜利近在咫尺！」" }
+			{ "\"bew", "^\"Beware, for (.-) is immune to most magical attacks%.\"$", "n", "「当心，%n能免疫绝大多数法术攻击。」" }
+			{ "\"to ", "^\"To enter (.-) you must pass many traps%.\"$", "i", "「欲入%i，必先闯过重重陷阱。」" }
+			{ "", "^\"(.-) may be vulnerable to physical attacks%.\"$", "nC", "「%n对物理兵刃攻击或许较为脆弱。」" }
+			{ "", "^\"(.-) will come to your aid when you call%.\"$", "d", "「当你呼唤之时，%d自会降临相助。」" }
+			{ "\"you", "^\"You must utterly destroy (.-)%. He will pursue you otherwise%.\"$", "n", "「你必须将%n彻底诛灭，否则他必将对你追杀不休。」" }
+			{ "", "^\"(.-) is a mighty artifact%. With it you can destroy (.-)%.\"$", "oC,n", "「%o乃威力无匹的神器。执之在手，你便能彻底摧毁%n。」" }
+			{ "\"go ", "^\"Go forth with the blessings of (.-)%.\"$", "d", "「带着%d的赐福前行吧。」" }
+			{ "\"i w", "^\"I will have my (.-) watch for your return%.\"$", "gP", "「我会命门下%g留意你的归来。」" }
+			{ "\"fee", "^\"Feel free to take any items in that chest that might aid you%.\"$", "", "「那口箱中凡是能帮上忙的器物，你尽管取用便是。」" }
+			{ "\"you", "^\"You will know when (.-) is near%. Proceed with care!\"$", "o", "「一旦接近%o，你自会有所感应。务必步步小心！」" }
+			{ "[you", "^%[You have arrived at (.-) tower but something is very wrong%.%]$", "ls", "[你已抵达%l的高塔，但此地显然出了大变故。]" }
+			{ "you ", "^You have returned to (.-) lair%.$", "ns", "你再次回到了%n的巢穴。" }
+			{ "you ", "^You feel your mentor's presence; perhaps (.-) is nearby%.$", "o", "你感受到了恩师的气息；或许%o就在附近。" }
+			{ "the ", "^The aura of (.-) tingles at the edge of your perception%.$", "o", "%o散发出的灵气在你感知的边缘微微震颤。" }
+			{ "[you", "^%[You feel (.-) power and know you should return (%S+) to (.-)%.%]$", "os,oh,l", "[你感受到了%o的力量，明白应当将其归还给%l。]" }
+			{ "\"i h", "^\"I have some eye of newt to trade, do you have a spare blind%-worm's sting%?\"$", "", "「我这儿有些蝾螈之眼想换点东西，你手头有多余的盲蛇毒刺吗？」" }
+			{ "\"the", "^\"The magic portal now seems like it will remain stable for quite some time%.\"$", "", "「那座传送法阵如今看来能稳定维持相当长一段时间了。」" }
+			{ "\"hav", "^\"Have you noticed how much stronger (.-) is since (.-) was recovered%?\"$", "l,o", "「你注意到没有，自从找回%o之后，%l变得强盛了多少？」" }
+			{ "\"tha", "^\"Thank (.-)! We weren't positive you would defeat (.-)%.\"$", "d,n", "「谢天谢地，感谢%d！我们原本可没把握你能击败%n呢。」" }
+			{ "\"i, ", "^\"I, too, will venture into the world, because (.-) was but one of many evils to be vanquished%.\"$", "n", "「我也打算外出闯荡世间，毕竟%n只是诸多待除妖邪中的一患罢了。」" }
+			{ "\"wou", "^\"Would you happen to have some eye of newt in that overstuffed pack, (%S+)%?\"$", "s", "「%s，你那塞得满满当当的行囊里，可巧带着蝾螈之眼吗？」" }
+			{ "\"ah,", "^\"Ah, the spell to create the magic portal worked%. Outstanding!\"$", "", "「啊，开辟传送法阵的法术成功了。太出色了！」" }
+			{ "\"hur", "^\"Hurry! (.-) may not survive that casting of the portal spell!\"$", "lC", "「快点！%l强行施展那道传送法术，恐怕撑不了多久了！」" }
+			{ "\"the", "^\"The spells of (.-) were just too powerful for us to withstand%.\"$", "n", "「%n的法术实在太过强横，我们根本无力抵挡。」" }
+			{ "\"i, ", "^\"I, too, will venture into the world, because (.-) is but one of many evils to be vanquished%.\"$", "n", "「我也打算外出闯荡世间，毕竟%n只是诸多待除妖邪中的一患罢了。」" }
+			{ "[tak", "^%[Take the Amulet to (.-) altar on the Astral Plane%.%]$", "ds", "[将炎陀护符带往太虚星界，献祭于%d的祭坛。]" }
+			{ "", "^%[(.-) curses you as (%S+) dies%.%]$", "nC,nh", "[%n临死前对你降下恶毒诅咒。]" }
+			{ "[you", "^%[You have come a long way, but are you ready for the task I require%?%]$", "", "[你虽已历练良多，但你可真正准备好肩负我交付的重任了？]" }
+			{ "[\"ge", "^%[\"Get out of here!\"%]$", "", "[「给我滚出去！」]" }
+			{ "\"wel", "^\"Well, (.-), you have returned%. Perhaps you are now ready%.%.%.\"$", "p", "「哦，%p，你回来了。或许这一次你已经准备好了……」" }
+			{ "wisp", "^Wisps of fog swirl nearby%. You feel that (.-) lair is close%.$", "ns", "缕缕薄雾在近旁盘旋缭绕。你隐约感到%n的巢穴已近在眼前。" }
+			{ "you ", "^You believe that you may once again invade (.-)%.$", "i", "你确信自己能够再度闯入%i。" }
+			{ "[\"yo", "^%[\"Your destruction should make for good sport%.\"%]$", "", "[「毁灭你倒是一桩不错的消遣。」]" }
+			{ "[\"yo", "^%[\"Your soul shall soon be mine to command%.\"%]$", "", "[「你的灵魂很快就会尽归我驱使。」]" }
+			{ "once", "^Once again, you are back at (.-)%.$", "H", "你再次回到了%H。" }
+			{ "[tak", "^%[Take (.-) with you in your quest for the Amulet%.%]$", "o", "[携%o踏上追寻炎陀护符之途。]" }
+			{ "[kee", "^%[Keep (.-), return through the portal to (.-); find the other Amulet%.%]$", "o,Z", "[保留%o，经传送法阵返回%Z，去寻找另一枚护符。]" }
