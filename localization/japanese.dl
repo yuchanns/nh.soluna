@@ -793,7 +793,7 @@ japanese :
 	nh.scroll.menucontrols_body : "【メニュー操作案内】\n\n· タッチ / マウス：項目やチェック枠をタップして選択。複数選択で個数がある品目は右側の「- / 個数 / +」で部分数量を指定できます。スワイプ・ホイール・矢印ボタンでスクロール。\n· キーボード：上下キー / PageUp / PageDown で移動、項目文字で選択切替、Space / Enter で決定、Esc でキャンセル。\n· 拡張指令（#）：英語名・日本語説明の両方で絞り込み検索できます。"
 	nh.scroll.menucontrols_body_touch : "【メニュー操作（タッチ）】\n\n· 選択と数量指定：項目をタップで選択、複数選択でスタック品目は右側の「-」「個数」「+」で部分数量を調整できます（個数タップで半分と全数を切替）。\n· ページ送り：上下スワイプまたは左下の矢印ボタンでページを切り替えられます。\n· 確定と中止：右下の「決定」で実行、「キャンセル」または右上×で戻ります。"
 	nh.scroll.license_body : "【NetHack ライセンス】\n\nNetHack は NetHack General Public License（NGPL）に基づき公開されています。"
-	nh.scroll.contact_body : "【サポート情報】\n\nNetHack 公式サイト：https://www.nethack.org/\n更始道（nh.soluna）のご要望・不具合報告は GitHub リポジトリまでお寄せください。"
+	nh.scroll.contact_body : "【サポート情報】\n\nNetHack 公式サイト・不具合報告：https://www.nethack.org/\nNetHack 開発チームへ直接連絡する場合は、公式サイトのお問い合わせフォームまたは <devteam@nethack.org> をご利用ください。\n『更始道』（nh.soluna）に関するご要望・不具合報告は GitHub リポジトリまでお寄せください。"
 	nh.scroll.usage_body : "【起動方法について】\n\n本版は画面上から新規作成・入門試練・続きから再開をすべて操作できます。"
 	nh.scroll.usage_body_touch : "【遊び方について（タッチ）】\n\nタイトル画面のボタンをタップするだけで、新規冒険・入門試練・続きから再開をすべて開始できます。"
 	nh.scroll.wizhelp_body : "【検証モード指令一覧】\n\nF3 またはメニューの「検証」から操作できます：\n· ^W 願望（英語名で品を生成、例：12 blessed arrows）\n· ^I 所持品をすべて完全鑑定\n· ^F 階層全体の地形と隠し扉を表示\n· ^G 近くに指定の魔物を召喚\n· ^V 階層転移（階数または home）\n· ^E 周囲のわな・隠し扉・魔物を探知\n· ^O 諸界一覧 · ^X 詳細能力値確認"

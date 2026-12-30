@@ -6463,8 +6463,8 @@ function L.scroll_lines(lines, disp_file, role_code, touch_ui, rip_ctx, hero_nam
 			file_key = "nh.scroll.menucontrols_body"
 		elseif string_find(head_blob, "NETHACK GENERAL PUBLIC LICENSE", 1, true) then
 			file_key = "nh.scroll.license_body"
-		elseif string_find(head_blob, "To contact local support", 1, true)
-			or string_find(head_blob, "To contact the NetHack development team", 1, true) then
+		elseif string_find(first, "To contact local support", 1, true)
+			or string_find(first, "To contact the NetHack development team", 1, true) then
 			file_key = "nh.scroll.contact_body"
 		elseif string_find(head_blob, "How dynamically setting options works", 1, true) then
 			file_key = "nh.scroll.optmenu_body"
