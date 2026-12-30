@@ -181,91 +181,64 @@ function V.mount(spec, opts)
 end
 
 -- Declarative click-outside & Escape dismissal registry backed by ui.signal + Yoga node refs.
--- Each registered layer binds a reactive `active` signal, one or more persistent Yoga rect refs
--- (`tree:ref(id)`), an `on_dismiss` callback, and optional z-order `priority` (higher checked first).
--- Zero per-frame allocations: `has_active` is an S.memo and `handle_outside`/`dismiss_top` inspect
--- the persistent Yoga rect tables directly in place.
-function V.dismiss_scope()
-	local layers <const> = table_create(12, 0)
-	local n = 0
-	local rev_sig <const>, set_rev <const> = S.signal(0)
-
-	local has_active <const> = S.memo(function()
-		local _ <const> = rev_sig()
+-- `layers` is a fixed priority-ordered array (highest z-order first); each entry provides
+-- `{ active = sig, refs = { r1, ... }, on_dismiss = fn }`.
+-- One S.memo (`top`) caches the topmost active entry so touch capture, outside hit-testing,
+-- and Escape share a single O(1) read with zero steady-frame or per-input allocations.
+function V.dismiss_scope(layers)
+	local n <const> = #layers
+	local top <const> = S.memo(function()
 		for i = 1, n do
-			if layers[i].active() then
-				return true
+			local layer <const> = layers[i]
+			if layer.active() then
+				return layer
 			end
 		end
-		return false
+		return nil
 	end)
 
 	local scope <const> = {
-		has_active = has_active,
+		top = top,
 	}
 
-	function scope:register(spec)
-		local prio <const> = spec.priority or 0
-		local entry <const> = {
-			active = spec.active,
-			refs = spec.refs,
-			on_dismiss = spec.on_dismiss,
-			priority = prio,
-		}
-		local pos = n + 1
-		for i = 1, n do
-			if prio > layers[i].priority then
-				pos = i
-				break
-			end
-		end
-		for i = n, pos, -1 do
-			layers[i + 1] = layers[i]
-		end
-		layers[pos] = entry
-		n = n + 1
-		set_rev(n)
-		return entry
+	function scope:has_active()
+		return top() ~= nil
 	end
 
 	-- If the topmost active layer has at least one laid-out Yoga ref and (x, y) lies outside
 	-- all of its refs, invoke on_dismiss and return true (click consumed).
 	function scope:handle_outside(x, y)
-		for i = 1, n do
-			local layer <const> = layers[i]
-			if layer.active() then
-				local refs <const> = layer.refs
-				local laid_out = false
-				if refs then
-					for j = 1, #refs do
-						local r <const> = refs[j]
-						if r and r.w > 0 and r.h > 0 then
-							laid_out = true
-							if x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h then
-								return false
-							end
-						end
+		local layer <const> = top()
+		if not layer then
+			return false
+		end
+		local refs <const> = layer.refs
+		local laid_out = false
+		if refs then
+			for i = 1, #refs do
+				local r <const> = refs[i]
+				if r and r.w > 0 and r.h > 0 then
+					laid_out = true
+					if x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h then
+						return false
 					end
 				end
-				if not laid_out then
-					return false
-				end
-				layer.on_dismiss()
-				return true
 			end
 		end
-		return false
+		if not laid_out then
+			return false
+		end
+		layer.on_dismiss()
+		return true
 	end
 
 	function scope:dismiss_top()
-		for i = 1, n do
-			local layer <const> = layers[i]
-			if layer.active() then
-				layer.on_dismiss()
-				return true
-			end
+		local layer <const> = top()
+		if not layer then
+			return false
 		end
-		return false
+		layer.on_dismiss()
+		return true
 	end
 
 	return scope

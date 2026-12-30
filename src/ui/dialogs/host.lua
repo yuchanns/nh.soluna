@@ -435,36 +435,16 @@ function host_mod.new(ui_layout, draw_ctx, session, prompt, blink_sig)
 			return dlg and dlg.HINT_KEY or nil
 		end)
 
-		local dismiss <const> = V.dismiss_scope()
-		dismiss:register {
-			priority = 100,
-			active = is_debug,
-			refs = { dbg._rects.modal },
-			on_dismiss = function() dbg:close() end,
-		}
-		dismiss:register {
-			priority = 100,
-			active = is_extcmd,
-			refs = { extcmd._rects.modal },
-			on_dismiss = function() session:send_ext_cmd(-1) end,
-		}
-		dismiss:register {
-			priority = 100,
-			active = is_text,
-			refs = { text._rects.modal },
-			on_dismiss = function() session:send_key(32) end,
-		}
-		dismiss:register {
-			priority = 100,
-			active = is_menu,
-			refs = { menu._rects.modal },
-			on_dismiss = function() session:send_menu(nil) end,
+		self._dismiss = V.dismiss_scope {
+			{ active = is_debug, refs = { dbg._rects.modal }, on_dismiss = function() dbg:close() end },
+			{ active = is_extcmd, refs = { extcmd._rects.modal }, on_dismiss = function() session:send_ext_cmd(-1) end },
+			{ active = is_text, refs = { text._rects.modal }, on_dismiss = function() session:send_key(32) end },
+			{ active = is_menu, refs = { menu._rects.modal }, on_dismiss = function() session:send_menu(nil) end },
 		}
 
 		self._debug = dbg
 		self._extcmd = extcmd
 		self._registry = registry
-		self._dismiss = dismiss
 		self.active_kind_sig = active_kind_sig
 		self.active_hint_key_sig = active_hint_key_sig
 	end)

@@ -77,10 +77,6 @@ end
 
 function SpellPanel:handle_click(x, y, session, quickbar, on_open_spellbooks, on_toast)
 	local r <const> = self._rects
-	if not pt_in(x, y, r.modal) then
-		self:close()
-		return true
-	end
 	if pt_in(x, y, r.btn_close) then
 		self:close()
 		return true

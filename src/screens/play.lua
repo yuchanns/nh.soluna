@@ -75,6 +75,8 @@ function PlayScreen:_clear_pointer_state()
 	self._map_dragging = false
 	self._map_long_fired = false
 	self._touch_ui = false
+	self._touch_dlg = nil
+	self._touch_hud_layer = nil
 	self._touch_x = nil
 	self._touch_y = nil
 	self._touch_last_y = nil
@@ -222,8 +224,12 @@ function PlayScreen:on_touch_begin(x, y)
 	if x and y then
 		self.hud:set_mouse(x, y)
 	end
-	if self.dialogs:is_open() or self.hud:has_dismissible() or (x and y and self.hud:is_over_chrome(x, y, self.prompt)) then
+	local dlg_kind <const> = self.dialogs.active_kind_sig()
+	local hud_layer <const> = (dlg_kind == nil) and self.hud:top_dismissible() or nil
+	if dlg_kind ~= nil or hud_layer ~= nil or (x and y and self.hud:is_over_chrome(x, y, self.prompt)) then
 		self._touch_ui = true
+		self._touch_dlg = dlg_kind
+		self._touch_hud_layer = hud_layer
 		self._touch_x = x
 		self._touch_y = y
 		self._touch_last_y = y
@@ -232,6 +238,8 @@ function PlayScreen:on_touch_begin(x, y)
 		self.hud:reset_drag()
 	else
 		self._touch_ui = false
+		self._touch_dlg = nil
+		self._touch_hud_layer = nil
 		self:_begin_map_pointer("touch", x, y)
 	end
 end
@@ -263,15 +271,27 @@ end
 function PlayScreen:on_touch_end(x, y)
 	if self._touch_ui then
 		local down_x <const>, down_y <const> = self._touch_x, self._touch_y
+		local touch_dlg <const> = self._touch_dlg
+		local touch_layer <const> = self._touch_hud_layer
 		local tx <const> = x or down_x
 		local ty <const> = y or down_y
 		local moved_far <const> = tx and ty and down_x and down_y
 			and (math_abs(tx - down_x) > POINTER_DRAG_SLOP or math_abs(ty - down_y) > POINTER_DRAG_SLOP)
 		local should_tap <const> = not self._touch_moved and not moved_far
 		self._touch_ui = false
+		self._touch_dlg = nil
+		self._touch_hud_layer = nil
 		self._touch_moved = false
 		self._touch_last_y = nil
 		if should_tap and tx and ty then
+			local cur_dlg <const> = self.dialogs.active_kind_sig()
+			if touch_dlg ~= nil then
+				if cur_dlg ~= touch_dlg then return end
+			elseif touch_layer ~= nil then
+				if cur_dlg ~= nil or self.hud:top_dismissible() ~= touch_layer then return end
+			else
+				if cur_dlg ~= nil or self.hud:top_dismissible() ~= nil then return end
+			end
 			self:on_pointer_down(tx, ty)
 		end
 		return
@@ -284,6 +304,8 @@ function PlayScreen:on_touch_cancelled()
 	self._map_dragging = false
 	self._map_long_fired = false
 	self._touch_ui = false
+	self._touch_dlg = nil
+	self._touch_hud_layer = nil
 	self._touch_moved = false
 	self._touch_last_y = nil
 end
@@ -428,17 +450,11 @@ function PlayScreen:on_pointer_down(x, y)
 		return
 	end
 
-	-- Layer 2: Stage 3 HUD, Drawers, PromptOverlay & WorldInteract
+	-- Layer 2: Stage 3 HUD, Drawers, PromptOverlay & WorldInteract (UI-only entry point)
 	local hit <const> = self.hud:hit_test(mx, my, self.prompt, self.session, self.inp)
-	if hit then
-		if hit.kind == "action" then
-			self:_handle_hud_action(hit.id, hit.a, hit.b)
-		end
-		return
+	if hit and hit.kind == "action" then
+		self:_handle_hud_action(hit.id, hit.a, hit.b)
 	end
-
-	-- Layer 3: World map click
-	self:_click_map_tile(mx, my, false)
 end
 
 function PlayScreen:track_key_down(keycode)

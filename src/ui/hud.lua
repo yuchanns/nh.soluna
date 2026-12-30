@@ -82,7 +82,11 @@ function Hud:has_overlay_open()
 end
 
 function Hud:has_dismissible()
-	return self._dismiss.has_active()
+	return self._dismiss:has_active()
+end
+
+function Hud:top_dismissible()
+	return self._dismiss.top()
 end
 
 function Hud:dismiss_top()
@@ -347,62 +351,17 @@ function hud_mod.new(ui_layout, draw_ctx, session, prompt, world, modal_kind_sig
 		self.actions_drawer = actions_mod.new(ui_layout, draw_ctx, is_actions, make_setter("actions"))
 		self.options_drawer = options_mod.new(ui_layout, draw_ctx, session, is_options, make_setter("options"))
 
-		local dismiss <const> = V.dismiss_scope()
-		dismiss:register {
-			priority = 50,
-			active = is_bag,
-			refs = { self.inv_drawer._rects.modal },
-			on_dismiss = function() self.inv_drawer:close() end,
+		self._dismiss = V.dismiss_scope {
+			{ active = is_bag, refs = { self.inv_drawer._rects.modal }, on_dismiss = function() self.inv_drawer:close() end },
+			{ active = is_spells, refs = { self.spell_panel._rects.modal }, on_dismiss = function() self.spell_panel:close() end },
+			{ active = is_sheet, refs = { self.char_sheet._rects.modal }, on_dismiss = function() self.char_sheet:close() end },
+			{ active = is_actions, refs = { self.actions_drawer._rects.modal }, on_dismiss = function() self.actions_drawer:close() end },
+			{ active = is_options, refs = { self.options_drawer._rects.modal }, on_dismiss = function() self.options_drawer:close() end },
+			{ active = tr.map_open_sig, refs = { tr._tree:ref("map_modal") }, on_dismiss = function() tr:close_popovers() end },
+			{ active = tr.sys_open_sig, refs = { tr._tree:ref("sys_pop") }, on_dismiss = function() tr:close_popovers() end },
+			{ active = hc.tip_open_sig, refs = hc.tip_refs, on_dismiss = function() hc:clear_tooltip() end },
+			{ active = wi.menu_open_sig, refs = { wi._tree:ref("wi_box") }, on_dismiss = function() wi:close() end },
 		}
-		dismiss:register {
-			priority = 50,
-			active = is_spells,
-			refs = { self.spell_panel._rects.modal },
-			on_dismiss = function() self.spell_panel:close() end,
-		}
-		dismiss:register {
-			priority = 50,
-			active = is_sheet,
-			refs = { self.char_sheet._rects.modal },
-			on_dismiss = function() self.char_sheet:close() end,
-		}
-		dismiss:register {
-			priority = 50,
-			active = is_actions,
-			refs = { self.actions_drawer._rects.modal },
-			on_dismiss = function() self.actions_drawer:close() end,
-		}
-		dismiss:register {
-			priority = 50,
-			active = is_options,
-			refs = { self.options_drawer._rects.modal },
-			on_dismiss = function() self.options_drawer:close() end,
-		}
-		dismiss:register {
-			priority = 40,
-			active = tr.map_open_sig,
-			refs = { tr._tree:ref("map_modal") },
-			on_dismiss = function() tr:close_popovers() end,
-		}
-		dismiss:register {
-			priority = 30,
-			active = tr.sys_open_sig,
-			refs = { tr._tree:ref("sys_pop") },
-			on_dismiss = function() tr:close_popovers() end,
-		}
-		dismiss:register {
-			priority = 20,
-			active = hc.tip_open_sig,
-			refs = hc.tip_refs,
-			on_dismiss = function() hc:clear_tooltip() end,
-		}
-		dismiss:register {
-			priority = 10,
-			active = wi.menu_open_sig,
-			refs = { wi._tree:ref("wi_box") },
-			on_dismiss = function() wi:close() end,
-		}
-		self._dismiss = dismiss
 
 		-- Automatically close Stage 3 drawers when NetHack pops a modal dialog or enters targeting.
 		S.effect(function()

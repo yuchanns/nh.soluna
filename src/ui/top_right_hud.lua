@@ -215,7 +215,7 @@ end
 function TopRightHud:hit_test(x, y, world)
 	local r <const> = self._rects
 	if self.map_open_sig() then
-		if pt_in(x, y, r.map_close) or not pt_in(x, y, r.map_modal) then
+		if pt_in(x, y, r.map_close) then
 			self._set_map_open(false)
 			return "consume"
 		end
@@ -244,17 +244,13 @@ function TopRightHud:hit_test(x, y, world)
 	end
 
 	if self.sys_open_sig() then
-		if pt_in(x, y, r.sys_pop) then
-			local items <const> = self._sys_items()
-			for i = 1, #items do
-				if pt_in(x, y, r[SYS_IDS[i]]) then
-					self._set_sys_open(false)
-					return items[i].action
-				end
+		local items <const> = self._sys_items()
+		for i = 1, #items do
+			if pt_in(x, y, r[SYS_IDS[i]]) then
+				self._set_sys_open(false)
+				return items[i].action
 			end
-			return "consume"
 		end
-		self._set_sys_open(false)
 		return "consume"
 	end
 

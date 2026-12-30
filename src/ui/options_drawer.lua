@@ -97,10 +97,6 @@ end
 
 function OptionsDrawer:handle_click(x, y, session)
 	local r <const> = self._rects
-	if not pt_in(x, y, r.modal) then
-		self:close()
-		return true
-	end
 	if pt_in(x, y, r.btn_close) then
 		self:close()
 		return true
