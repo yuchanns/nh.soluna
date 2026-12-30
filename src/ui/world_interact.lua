@@ -246,7 +246,10 @@ local WorldInteract <const> = {}
 WorldInteract.__index = WorldInteract
 
 function WorldInteract:close()
-	self._menu_vis = false
+	if self._menu_vis then
+		self._menu_vis = false
+		self._set_menu_vis(false)
+	end
 	self._cmp_cache_ok = false
 	if self._menu_sig() ~= nil then
 		self._set_menu(nil)
@@ -255,19 +258,6 @@ end
 
 function WorldInteract:is_open()
 	return self._menu_sig() ~= nil
-end
-
-function WorldInteract:is_menu_visible()
-	return self._menu_sig() ~= nil and self._menu_vis == true
-end
-
-function WorldInteract:dismiss_if_open()
-	if self._menu_sig() ~= nil then
-		local was_vis <const> = self._menu_vis == true
-		self:close()
-		return was_vis
-	end
-	return false
 end
 
 -- Invalidate open tile context menu when hero moved, changed dungeon level, or target tile changed
@@ -535,7 +525,10 @@ function WorldInteract:try_open_tile(tx, ty, session, world, force_menu)
 		self:close()
 		return false
 	end
-	self._menu_vis = true
+	if not self._menu_vis then
+		self._menu_vis = true
+		self._set_menu_vis(true)
+	end
 	self._menu_fs = fs
 	S.begin_batch()
 	self._set_bx(bx)
@@ -907,7 +900,10 @@ function WorldInteract:draw(batch, ctx, world, session, prompt, inp, vw, vh, hov
 		local dock_h <const> = self._dock_h_sig and self._dock_h_sig() or 68
 		local bx, by, mw, _, is_2col, row_h, title_h, pad, gap, fs, ok = place_menu_from_vm(
 			vm, world, m.tx, m.ty, vw, vh, self._top_safe_fn, dock_h)
-		self._menu_vis = ok
+		if self._menu_vis ~= ok then
+			self._menu_vis = ok
+			self._set_menu_vis(ok)
+		end
 		if ok then
 			self._menu_fs = fs
 			if bx ~= self._bx_sig() or by ~= self._by_sig() or mw ~= self._mw_sig()
@@ -944,7 +940,10 @@ function WorldInteract:draw(batch, ctx, world, session, prompt, inp, vw, vh, hov
 			end
 		end
 	else
-		self._menu_vis = false
+		if self._menu_vis then
+			self._menu_vis = false
+			self._set_menu_vis(false)
+		end
 	end
 
 	-- 2. Yoga-mounted 8-direction compass + [Up] / [Self] / [Down]
@@ -982,6 +981,11 @@ function mod.new(layout, ctx, top_safe_fn, dock_h_sig, top_ver_fn)
 	self._menu_fs = 12
 
 	local menu_sig <const>, set_menu <const> = S.signal(nil)
+	local menu_vis_sig <const>, set_menu_vis <const> = S.signal(false)
+	self._set_menu_vis = set_menu_vis
+	self.menu_open_sig = S.memo(function()
+		return menu_sig() ~= nil and menu_vis_sig()
+	end)
 	local bx_sig <const>, set_bx <const> = S.signal(8)
 	local by_sig <const>, set_by <const> = S.signal(56)
 	local mw_sig <const>, set_mw <const> = S.signal(124)
@@ -1227,6 +1231,7 @@ function mod.new(layout, ctx, top_safe_fn, dock_h_sig, top_ver_fn)
 		return (menu_sig() ~= nil or cmp_active_sig()) and layout.vw_sig() > 0 and layout.vh_sig() > 0
 	end)
 	local tree <const> = V.mount(Box(root_children), { ready = ready })
+	self._tree = tree
 	self._rects = tree.rects
 	return self
 end

@@ -138,6 +138,9 @@ function HeroCard:hit_test(x, y)
 		self._set_tip_idx(nil)
 		return "open_sheet"
 	end
+	if self.tip_open_sig() and pt_in(x, y, r.tip_box) then
+		return "consume"
+	end
 	for i = 1, vm.badge_n do
 		if pt_in(x, y, r[BADGE_IDS[i]]) then
 			local cur <const> = self._tip_idx()
@@ -148,9 +151,6 @@ function HeroCard:hit_test(x, y)
 			end
 			return "consume"
 		end
-	end
-	if self._tip_idx() ~= nil then
-		self._set_tip_idx(nil)
 	end
 	return nil
 end
@@ -573,8 +573,19 @@ function mod.new(layout, ctx, session)
 		return vm().ready and layout.vw_sig() > 0 and layout.vh_sig() > 0 and ctx.ui_font() > 0
 	end)
 	local tree <const> = V.mount(view, { ready = ready })
+	self._tree = tree
 	self._rects = tree.rects
 	self._layout_ver = tree.layout_ver
+	local tip_refs <const> = table_create(MAX_BADGES + 1, 0)
+	tip_refs[1] = tree:ref("tip_box")
+	for i = 1, MAX_BADGES do
+		tip_refs[i + 1] = tree:ref(BADGE_IDS[i])
+	end
+	self.tip_refs = tip_refs
+	self.tip_open_sig = S.memo(function()
+		local ti <const> = tip_idx()
+		return ti ~= nil and ti <= vm().badge_n
+	end)
 	return self
 end
 

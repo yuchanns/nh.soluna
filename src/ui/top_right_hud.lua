@@ -253,10 +253,9 @@ function TopRightHud:hit_test(x, y, world)
 				end
 			end
 			return "consume"
-		else
-			self._set_sys_open(false)
-			-- Fall through if user tapped top_box buttons
 		end
+		self._set_sys_open(false)
+		return "consume"
 	end
 
 	if not pt_in(x, y, r.top_box) then
@@ -602,6 +601,7 @@ function mod.new(layout, ctx, session, world)
 		return vm().ready and layout.vw_sig() > 0 and layout.vh_sig() > 0 and ctx.ui_font() > 0
 	end)
 	local tree <const> = V.mount(view, { ready = ready })
+	self._tree = tree
 	self._rects = tree.rects
 	return self
 end

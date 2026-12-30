@@ -9,6 +9,7 @@ local table_create <const> = table.create
 
 local matquad <const> = require "soluna.material.quad"
 local S <const> = require "ui.signal"
+local V <const> = require "ui.view"
 local quickbar_mod <const> = require "ui.quickbar"
 local hero_card_mod <const> = require "ui.hero_card"
 local top_right_mod <const> = require "ui.top_right_hud"
@@ -80,6 +81,14 @@ function Hud:has_overlay_open()
 	return self.active_drawer_sig() ~= nil or self.top_right:is_modal_open()
 end
 
+function Hud:has_dismissible()
+	return self._dismiss.has_active()
+end
+
+function Hud:dismiss_top()
+	return self._dismiss:dismiss_top()
+end
+
 function Hud:sync_snapshot(snap)
 	self.feedback:sync(snap, self._layout.touch_ui(), self._ctx, self._session:role_code(snap), self._session:hero_display_name())
 	self.interact:validate(self._session)
@@ -135,19 +144,15 @@ function Hud:is_over_chrome(x, y, prompt)
 	return false
 end
 
-function Hud:hit_test_overlay_buttons(x, y)
-	local id <const> = self.top_right:hit_test(x, y, self._world)
-	if id and id ~= "consume" then
-		local hit <const> = self._hit_result
-		hit.kind, hit.id, hit.a, hit.b = "action", id, nil, nil
-		return hit
-	end
-	return nil
-end
-
 function Hud:hit_test(x, y, prompt, session, inp)
 	local hit <const> = self._hit_result
 	hit.id, hit.a, hit.b = nil, nil, nil
+
+	-- 0. Unified click-outside dismissal for topmost active drawer / map / popover / tooltip / tile menu
+	if self._dismiss:handle_outside(x, y) then
+		hit.kind = "consume"
+		return hit
+	end
 
 	-- 1. Open Stage 3 Drawers (highest HUD layer)
 	local d <const> = self.active_drawer_sig()
@@ -208,13 +213,7 @@ function Hud:hit_test(x, y, prompt, session, inp)
 		return hit
 	end
 
-	-- 7. Outside bare-map tap while tile menu is visible: close menu and consume tap without walking
-	if self.interact:dismiss_if_open() then
-		hit.kind = "consume"
-		return hit
-	end
-
-	-- 8. Dismissable bottom RPG dialogue / parchment engraving banner
+	-- 7. Dismissable bottom RPG dialogue / parchment engraving banner
 	local fb_act <const> = self.feedback:hit_test(x, y)
 	if fb_act then
 		hit.kind = "consume"
@@ -347,6 +346,63 @@ function hud_mod.new(ui_layout, draw_ctx, session, prompt, world, modal_kind_sig
 		self.char_sheet = sheet_mod.new(ui_layout, draw_ctx, session, is_sheet, make_setter("sheet"))
 		self.actions_drawer = actions_mod.new(ui_layout, draw_ctx, is_actions, make_setter("actions"))
 		self.options_drawer = options_mod.new(ui_layout, draw_ctx, session, is_options, make_setter("options"))
+
+		local dismiss <const> = V.dismiss_scope()
+		dismiss:register {
+			priority = 50,
+			active = is_bag,
+			refs = { self.inv_drawer._rects.modal },
+			on_dismiss = function() self.inv_drawer:close() end,
+		}
+		dismiss:register {
+			priority = 50,
+			active = is_spells,
+			refs = { self.spell_panel._rects.modal },
+			on_dismiss = function() self.spell_panel:close() end,
+		}
+		dismiss:register {
+			priority = 50,
+			active = is_sheet,
+			refs = { self.char_sheet._rects.modal },
+			on_dismiss = function() self.char_sheet:close() end,
+		}
+		dismiss:register {
+			priority = 50,
+			active = is_actions,
+			refs = { self.actions_drawer._rects.modal },
+			on_dismiss = function() self.actions_drawer:close() end,
+		}
+		dismiss:register {
+			priority = 50,
+			active = is_options,
+			refs = { self.options_drawer._rects.modal },
+			on_dismiss = function() self.options_drawer:close() end,
+		}
+		dismiss:register {
+			priority = 40,
+			active = tr.map_open_sig,
+			refs = { tr._tree:ref("map_modal") },
+			on_dismiss = function() tr:close_popovers() end,
+		}
+		dismiss:register {
+			priority = 30,
+			active = tr.sys_open_sig,
+			refs = { tr._tree:ref("sys_pop") },
+			on_dismiss = function() tr:close_popovers() end,
+		}
+		dismiss:register {
+			priority = 20,
+			active = hc.tip_open_sig,
+			refs = hc.tip_refs,
+			on_dismiss = function() hc:clear_tooltip() end,
+		}
+		dismiss:register {
+			priority = 10,
+			active = wi.menu_open_sig,
+			refs = { wi._tree:ref("wi_box") },
+			on_dismiss = function() wi:close() end,
+		}
+		self._dismiss = dismiss
 
 		-- Automatically close Stage 3 drawers when NetHack pops a modal dialog or enters targeting.
 		S.effect(function()

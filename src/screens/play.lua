@@ -176,7 +176,7 @@ function PlayScreen:on_mouse_button(btn, pressed)
 	if btn == 0 then
 		local mx <const>, my <const> = self.hud.hover_x, self.hud.hover_y
 		if pressed == 1 then
-			if self.dialogs:is_open() or self.hud:is_over_chrome(mx, my, self.prompt) then
+			if self.dialogs:is_open() or self.hud:has_dismissible() or self.hud:is_over_chrome(mx, my, self.prompt) then
 				self:on_pointer_down(mx, my)
 			else
 				self:_begin_map_pointer("mouse", mx, my)
@@ -222,7 +222,7 @@ function PlayScreen:on_touch_begin(x, y)
 	if x and y then
 		self.hud:set_mouse(x, y)
 	end
-	if self.dialogs:is_open() or (x and y and self.hud:is_over_chrome(x, y, self.prompt)) then
+	if self.dialogs:is_open() or self.hud:has_dismissible() or (x and y and self.hud:is_over_chrome(x, y, self.prompt)) then
 		self._touch_ui = true
 		self._touch_x = x
 		self._touch_y = y
@@ -378,10 +378,6 @@ function PlayScreen:_click_map_tile(mx, my, force_menu)
 	if self.dialogs:is_open() or self.hud:is_over_chrome(mx, my, self.prompt) then
 		return
 	end
-	if self.hud.interact:is_menu_visible() then
-		self.hud.interact:close()
-		return
-	end
 	if self.prompt.kind == "none" then
 		self.session:refresh(false)
 	end
@@ -428,13 +424,7 @@ function PlayScreen:on_pointer_down(x, y)
 
 	-- Layer 1: Engine modal dialog host
 	if self.dialogs:is_open() then
-		if self.dialogs:handle_click(mx, my, self.prompt, self.session, self._cycle_tod, self.on_return_to_create) then
-			return
-		end
-		local bhit <const> = self.hud:hit_test_overlay_buttons(mx, my)
-		if bhit and bhit.kind == "action" then
-			self:_handle_hud_action(bhit.id, bhit.a, bhit.b)
-		end
+		self.dialogs:handle_click(mx, my, self.prompt, self.session, self._cycle_tod, self.on_return_to_create)
 		return
 	end
 
@@ -484,12 +474,13 @@ function PlayScreen:on_key_down(keycode, was_down)
 		return
 	end
 
-	-- Layer 1b: Stage 3 Drawers / Map / Context Menu Escape & Scroll
+	-- Layer 1b: Stage 3 Dismissible Overlays / Drawers / Map / Popovers Escape & Scroll
+	if keycode == input_mod.K_ESCAPE and not was_down and self.hud:has_dismissible() then
+		self.hud:dismiss_top()
+		return
+	end
 	if self.hud:has_overlay_open() then
-		if keycode == input_mod.K_ESCAPE and not was_down then
-			self.hud:close_overlays()
-			return
-		elseif keycode == input_mod.K_UP then
+		if keycode == input_mod.K_UP then
 			self.hud:on_scroll(-1); return
 		elseif keycode == input_mod.K_DOWN then
 			self.hud:on_scroll(1); return
